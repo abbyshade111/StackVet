@@ -1,6 +1,6 @@
 # The tenth weekly review of the decision records (week to 30 November 2026)
 
-**Status:** claimed by stackvet-weekly-adr-10, 30 November 2026
+**Status:** done, 30 November 2026
 
 The scheduled routine "Weekly decision-record review" (Monday 30 November 2026). Procedure: 0091 and `docs/adr/README.md`,
 "When a record is written, and how it stays true". The ninth review is 0742.
@@ -120,3 +120,35 @@ trial results) were taken as history.
 
 *Filed by this review:* 0762 (the AC.4.1 entry that is never asked about again), 0763 (ADR-086's unbuilt half),
 0764 (`runtime` and ADR-145), and 0765 (four comments and a guide page behind the code).
+
+*Checks.* `cargo fmt --all --check`: clean. `cargo clippy --all-targets -- -D warnings`: clean. `python3
+tools/adr_check.py --self-test`: ok; on this pull request, nothing owed, with its one line for ADR-154. `cargo test
+--workspace --no-fail-fast` (Linux cloud container, no Docker, no outside network), begun at the claim's commit, which
+is `b9a3378` and this item's file: 388 `test result` lines, 4,869 passed, 3 failed, 1 ignored. Two are the `sv probe`
+tests that need an outside address, the same container-only failures as the fifth to ninth reviews. The third,
+`the_listing_names_the_commit_sv_was_built_from`, was this session's own doing: it moved the branch to the merged
+claim while the run was going, so the commit the test read was not the one `sv` was built from. Run again by itself
+with the branch still, its file passed (14 of 14). Tests that start an app took the honest-absence path, there being
+no Docker. The run was not repeated whole after the records were edited.
+One fault was this review's own, caught by CI and not by the runs above: the entry on ADR-083 first named a field of
+the record in backticks, and `decision_records` reads a backticked name with three underscores as a test's name and
+found no such test. The entry now names it in words. `decision_records` (7) and `backlog_board` (4) pass after it.
+
+**For the owner to decide:**
+- (1) Backlog 0763: is "the findings fixed, set aside, and new" still wanted on the dashboard's build-loop section?
+  You chose it on 10 October and it was not built; no reason is written.
+- (2) Backlog 0762: should `sv review` ask "who reviewed it" once more for an AC.4.1 entry you signed before the
+  question existed (you would sign it again), or should the report stop saying that it asks?
+- (3) Backlog 0764: should the Rust dynamic-code rule read a receiver named plainly `runtime`, as ADR-145 says, or is
+  leaving it out deliberate?
+- (4) Backlog 0748 and 0749, filed by the pipeline's session: the amd64 image has no signed statement of its own, and
+  Checkov makes a request under `cv check`. Both are now said on their records and neither is mended. 0748 needs a
+  change to a workflow, which waits for your review whoever writes it.
+- (5) `crates/sv-scan/src/lib.rs` carries ADR-015's and ADR-031's decisions and is governed by no record. Adding it
+  whole would make every change to a busy file owe two lines; named parts would be the ninth review's point (5)
+  again. Not done here.
+- (6) How the review reads. This week's entries were 34 to 53 days late because, from 26 October, each review read
+  whole only the records its week's changes touched. A fixed share of the untouched records each week (a fifth, say)
+  would bound that at five weeks without the cost of reading all 145 every Monday. This review cost four helper
+  agents and about an hour.
+- (7) Still open from the ninth review: its points (1) to (6), none answered in the week.
