@@ -30,3 +30,8 @@ the same commit with the same OSV export, and got the same result (exit 1 for bo
 - **What to do:** update `curve25519-dalek` to 5.1.0 or later in `Cargo.lock` (`cargo update -p curve25519-dalek`), if
   `ed25519-dalek`'s requirement allows it, let `fuzz/Cargo.lock` follow (`fuzz_lock.rs` holds it to the workspace's
   versions), and check that the Audit workflow passes. This routine records; it fixes nothing.
+
+Seen again on 1 December 2026: the audit run in the nightly routine's cloud session, on `main` at `b72576f` with OSV's
+export of 3,248 records (no Audit run on GitHub fell in the last 26 hours; the last, run
+<https://github.com/abbyshade111/StackVet/actions/runs/46371205485>, is the one above), commit b72576f. Both folders
+still report RUSTSEC-2026-0620 in curve25519-dalek 5.0.0 and nothing else.
