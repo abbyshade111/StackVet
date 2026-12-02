@@ -35,3 +35,8 @@ Seen again on 1 December 2026: the audit run in the nightly routine's cloud sess
 export of 3,248 records (no Audit run on GitHub fell in the last 26 hours; the last, run
 <https://github.com/abbyshade111/StackVet/actions/runs/46371205485>, is the one above), commit b72576f. Both folders
 still report RUSTSEC-2026-0620 in curve25519-dalek 5.0.0 and nothing else.
+
+Seen again on 2 December 2026: the audit run in the nightly routine's cloud session, on `main` at `b72576f` with OSV's
+export of 3,252 records (again no Audit run on GitHub in the last 26 hours; the last is run
+<https://github.com/abbyshade111/StackVet/actions/runs/46371205485>), commit b72576f. Both folders still report
+RUSTSEC-2026-0620 in curve25519-dalek 5.0.0 and nothing else.
