@@ -1,7 +1,9 @@
+<a href="https://stackvet.dev">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/brand/stackvet-logo-dark.svg">
   <img alt="StackVet" src="docs/brand/stackvet-logo.svg" width="320">
 </picture>
+</a>
 
 # StackVet (`sv`)
 

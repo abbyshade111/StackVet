@@ -136,13 +136,17 @@ def render(md, here):
             out.append("<pre><code>" + html.escape("\n".join(code), quote=False) + "</code></pre>")
             i += 1
             continue
-        if stripped.startswith("<picture>"):
-            # The README's logo, a light and a dark image for GitHub's own page. This reader shows no
-            # images, and would otherwise show the markup as text at the top of the page.
+        linked = (re.match(r"^<a\s[^>]*>$", stripped) is not None and i + 1 < len(lines)
+                  and lines[i + 1].strip().startswith("<picture>"))
+        if stripped.startswith("<picture>") or linked:
+            # The README's logo, a light and a dark image for GitHub's own page, perhaps inside a link to the
+            # website. This reader shows no images, and would otherwise show the markup as text at the top of the page.
             flush()
             while i < len(lines) and "</picture>" not in lines[i]:
                 i += 1
             i += 1
+            if linked and i < len(lines) and lines[i].strip() == "</a>":
+                i += 1
             continue
         m = re.match(r"^(#{1,6})\s+(.*?)\s*#*\s*$", line)
         if m:
@@ -513,6 +517,10 @@ def self_test():
         ("picture" not in render('<picture>\n  <img alt="x" src="a.svg">\n</picture>\n\n# After\n', "README.md")[0]
          and 'id="after"' in render('<picture>\n  <img alt="x" src="a.svg">\n</picture>\n\n# After\n', "README.md")[0],
          "the README's logo block is left out, and what follows it is read"),
+        ("picture" not in (r := render('<a href="https://x.test">\n<picture>\n  <img alt="x" src="a.svg">\n</picture>\n'
+                                        '</a>\n\n# After\n', "README.md")[0])
+         and "&lt;a" not in r and "&lt;/a" not in r and 'id="after"' in r,
+         "a logo block inside a link is left out whole, link and all"),
     ]
     failed = [what for ok, what in checks if not ok]
     for what in failed:
