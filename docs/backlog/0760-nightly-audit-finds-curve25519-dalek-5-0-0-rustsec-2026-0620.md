@@ -46,3 +46,8 @@ Seen again on 3 December 2026: Audit, run <https://github.com/abbyshade111/Stack
 pushes just before it (`989c270`, `3df482a`, `d153db5`, and `35cc1f5`), all failing in both audit steps on this one
 advisory and nothing else. The routine's own audit in its cloud session, on `main` at `0fbac18` with OSV's export of
 3,253 records, gives the same result for both folders. Both lockfiles on `main` still pin 5.0.0.
+
+Seen again on 4 December 2026: the audit run in the nightly routine's cloud session, on `main` at `25d2a9f` with OSV's
+export of 3,254 records (no Audit run on GitHub fell in the last 26 hours; the last is run
+<https://github.com/abbyshade111/StackVet/actions/runs/47009489988>), commit 25d2a9f. Both folders still report
+RUSTSEC-2026-0620 in curve25519-dalek 5.0.0 and nothing else.
