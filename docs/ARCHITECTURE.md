@@ -286,7 +286,7 @@ and writes nothing. `av proxy`, the pass-through, starts one program, the tool s
 relays between it and the agent unchanged, and writes its record outside the app's folder; what that server connects
 to is the server's own. `av checkpoint`, run by the owner at a terminal, signs where each record has got to with the key
 `sv review` signs with, and writes that signature beside the records; the first time for an app, it also adds that key to
-this computer's list of keys trusted for the app, as `sv review` does, without yet saying so (backlog 0743). And `sv mcp` notes, in a file beside them, where the build-loop
+this computer's list of keys trusted for the app, as `sv review` does, and says so, naming the list (backlog 0743). And `sv mcp` notes, in a file beside them, where the build-loop
 record's chain has got to each time it writes a line, so a record rewritten inside the app's folder shows; through Docker it can only when `sv connect --docker` was given `--notes`, which mounts that one folder of notes into the container. A test holds what `av`'s source can show: nothing in it connects, and one file starts a
 program (`crates/av-cli/tests/report.rs`).
 

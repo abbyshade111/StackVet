@@ -1,6 +1,6 @@
 # av checkpoint adds the app to this computer's trusted keys without saying so
 
-**Status:** claimed by Claude Code session (packaging and ConfigVet), 4 December 2026
+**Status:** done, 4 December 2026
 
 Found by the ninth weekly review of the decision records (0742, 23 November 2026), reading ADR-159 against `main`.
 
