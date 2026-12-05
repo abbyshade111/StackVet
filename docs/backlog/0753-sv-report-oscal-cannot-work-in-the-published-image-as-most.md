@@ -1,6 +1,6 @@
 # sv report --oscal cannot work in the published image as most people run it: there is no home folder to make the seal's key in
 
-**Status:** open
+**Status:** claimed by Claude Code session (packaging and ConfigVet), 4 December 2026
 
 Filed 24 November 2026 by the cato-pipeline session, at the owner's word. That session reads `sv`'s `report.json`
 in a continuous-authorization pipeline, and turns it into OSCAL and a plan of action. Seen with `sv` and `cv` built

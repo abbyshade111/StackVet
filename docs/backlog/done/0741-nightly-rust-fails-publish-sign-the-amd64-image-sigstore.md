@@ -1,6 +1,6 @@
 # Nightly: Rust fails: publish, Sign the amd64 image (Sigstore tlog 404)
 
-**Status:** open
+**Status:** done, 4 December 2026
 
 Recorded by the nightly CI routine on 23 November 2026. This routine records; it does not fix.
 
@@ -26,3 +26,9 @@ fault in the Sigstore service rather than in this repository, but that was not p
 **What to do.** Check that the current `latest` image's amd64 attestation is present (`gh attestation verify
 oci://ghcr.io/abbyshade111/stackvet-sv:latest --owner abbyshade111`). If this failure comes back, consider retrying the
 signing step once, without lowering what it checks; if it does not, close this as a passing outage.
+
+**Closed, 4 December 2026, as a passing outage.** Of the Rust workflow's runs on `main` since 22 November, every one that
+finished ran `publish` to success: 32 runs to 5 December, the one failure being this one. And the check this item asked
+for passes: `gh attestation verify oci://ghcr.io/abbyshade111/stackvet-sv:latest --owner abbyshade111` exits 0, with one
+attestation, signed by `.github/workflows/rust.yml` on `refs/heads/main`. Nothing was changed. If the 404 comes back, a
+new item can weigh retrying the signing step once (backlog 0627 is the same kind of passing fault, on hold).

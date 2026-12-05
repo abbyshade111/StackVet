@@ -1,6 +1,6 @@
 # av checkpoint does not zero the typed passphrase, as sv review does
 
-**Status:** open
+**Status:** claimed by Claude Code session (packaging and ConfigVet), 4 December 2026
 
 Found by the ninth weekly review of the decision records (0742, 23 November 2026), reading ADR-043 against `main`.
 
