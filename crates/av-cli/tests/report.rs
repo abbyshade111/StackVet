@@ -765,7 +765,10 @@ fn av_s_own_source_names_nothing_that_connects_and_starts_a_program_in_one_place
             "av-record",
             "sv-check",
             "sv-report",
-            "sv-frameworks"
+            "sv-frameworks",
+            // The typed passphrase wiped from memory, as `sv review` wipes it (backlog 0747; ADR-159, Later,
+            // 4 December 2026).
+            "zeroize"
         ],
         "a dependency added to av is a decision (ADR-159)"
     );
