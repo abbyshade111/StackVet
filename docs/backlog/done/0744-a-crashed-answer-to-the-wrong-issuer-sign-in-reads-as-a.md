@@ -1,6 +1,6 @@
 # A crashed answer to the wrong-issuer sign-in reads as a refusal (V10.5.3)
 
-**Status:** claimed by Claude Code session (packaging and ConfigVet), 4 December 2026
+**Status:** done, 4 December 2026
 
 Found by the ninth weekly review of the decision records (0742, 23 November 2026), reading ADR-021 and ADR-127 against
 `main`. Read from the code; not run.

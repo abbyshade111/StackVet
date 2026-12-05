@@ -207,14 +207,29 @@ fn finish(
     back: &str,
     who: &str,
 ) -> bool {
-    if let Some(r) = http.send(&get(&format!("oidc-back-{who}"), back, session)) {
-        session.absorb(&r);
+    finish_returning(http, section, session, back, who).1
+}
+
+/// `finish`, with the status the app answered the sign-in's return with, `None` when it did not answer: a check that
+/// would read "the private page stayed shut" as a refusal must first know the return did not crash (ADR-021; backlog
+/// 0744).
+fn finish_returning(
+    http: &mut dyn Http,
+    section: &OidcSection,
+    session: &mut Session,
+    back: &str,
+    who: &str,
+) -> (Option<u16>, bool) {
+    let returned = http.send(&get(&format!("oidc-back-{who}"), back, session));
+    if let Some(r) = &returned {
+        session.absorb(r);
     }
-    ok(&http.send(&get(
+    let opened = ok(&http.send(&get(
         &format!("oidc-private-{who}"),
         &section.private,
         session,
-    )))
+    )));
+    (returned.map(|r| r.status), opened)
 }
 
 /// A whole sign-in, with the provider set to `mode` for it, keeping the session: `None` when the

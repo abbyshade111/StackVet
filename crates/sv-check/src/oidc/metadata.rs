@@ -13,7 +13,7 @@
 //!   the details are right, signs in. Without that, the refusal could be the copy not working.
 //! - **It never read them:** not assessed. An app given the provider's addresses directly has no details to check.
 
-use super::{IDS, begin, finish, set_mode, sign_in};
+use super::{IDS, begin, finish_returning, set_mode, sign_in};
 use crate::finding::Severity;
 use crate::script::{Services, Target, With};
 use crate::signed_in::{Outcome, Patient, Rule, Session, finding, get};
@@ -39,6 +39,9 @@ struct Copy {
     started: bool,
     /// Whether a sign-in to it opened the private page; `Err` with why, when the sign-in could not be begun.
     opened: Result<bool, String>,
+    /// The status it answered the sign-in's return with, when it answered: a server error there is a crash, never a
+    /// refusal (ADR-021; backlog 0744).
+    returned: Option<u16>,
 }
 
 /// How many times the provider served its details wrong since its mode was last set, or `None` when it did not say.
@@ -68,15 +71,20 @@ fn try_copy(
         return Copy {
             started: false,
             opened: Err("it did not start".to_owned()),
+            returned: None,
         };
     }
+    let mut returned = None;
     let opened = begin(http, section, who).map(|mut begun| {
         let back = begun.back.clone();
-        finish(http, section, &mut begun.session, &back, who)
+        let (status, opened) = finish_returning(http, section, &mut begun.session, &back, who);
+        returned = status;
+        opened
     });
     Copy {
         started: true,
         opened,
+        returned,
     }
 }
 
@@ -192,6 +200,19 @@ fn ask(
                 section.private
             ),
         ));
+        return;
+    }
+    // A server error on the sign-in's return is a crash, not a refusal: ADR-021's rule that no credit rests on a request
+    // that crashed holds here too, whatever the control start shows (backlog 0744).
+    if let Some(status) = wrong.returned.filter(|s| *s >= 500) {
+        not_assessed(
+            out,
+            format!(
+                "A second copy of the app, started while the test provider's published details named another \
+                 issuer, answered the sign-in's return with a server error ({status}) rather than refusing it. A \
+                 crash is not a refusal, so whether the app checks the issuer was not established."
+            ),
+        );
         return;
     }
     // Refused, or never started: credited only when a copy started while the details are right signs in.

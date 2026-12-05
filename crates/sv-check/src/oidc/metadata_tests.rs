@@ -20,6 +20,9 @@ enum App {
     NeverReads,
     /// Reads them and refuses, and signs nobody in even when they are right.
     Broken,
+    /// Reads them, and answers the sign-in's return with a server error when their issuer is not the one it was given
+    /// (backlog 0744).
+    Crashes,
 }
 
 #[derive(Default)]
@@ -73,7 +76,9 @@ impl Http for Way<'_> {
             App::Takes | App::NeverReads => false,
             App::Refuses | App::WillNotStart => wrong,
             App::Broken => true,
+            App::Crashes => false,
         };
+        let crashes = self.0.app == App::Crashes && wrong;
         Some(match path {
             "/login/oidc" => answer(
                 302,
@@ -83,6 +88,7 @@ impl Http for Way<'_> {
                 )],
                 "",
             ),
+            "/callback" if crashes => answer(500, vec![], "Internal Server Error"),
             "/callback" if refuses => answer(401, vec![], ""),
             "/callback" => {
                 state.next += 1;
@@ -349,3 +355,6 @@ fn nothing_is_started_when_the_ordinary_sign_in_did_not_work_in_the_first_copy()
     // V10.5.3 is said not assessed by the first copy's own reason, since it is in IDS.
     assert!(IDS.split(", ").any(|id| id == "V10.5.3"));
 }
+
+#[path = "metadata_crash_tests.rs"]
+mod crash;
