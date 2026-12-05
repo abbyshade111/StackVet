@@ -11,6 +11,7 @@ use av_record::plain::quiet;
 use std::io::{BufRead, Write};
 use std::path::Path;
 use sv_check::signed::{SigningKey, Stored};
+use zeroize::Zeroizing;
 
 /// How many times a passphrase is asked for before `av checkpoint` gives up.
 const TRIES: usize = 3;
@@ -27,8 +28,13 @@ fn now() -> String {
     )
 }
 
-/// Reads a passphrase from `input` without the terminal showing it, where the terminal can be told not to.
-fn passphrase(input: &mut dyn BufRead, out: &mut dyn Write) -> std::io::Result<Option<String>> {
+/// Reads a passphrase from `input` without the terminal showing it, where the terminal can be told not to. It is held
+/// in `Zeroizing` from the moment it is read, and its line ending cut off in place rather than copied, so no copy of it
+/// is left in memory when it goes out of scope, as `sv review` holds it (ADR-043, 8 October 2026; backlog 0747).
+pub(crate) fn passphrase(
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+) -> std::io::Result<Option<Zeroizing<String>>> {
     let line = {
         let _shown = quiet::hide_typing();
         if !quiet::CAN_HIDE {
@@ -36,11 +42,13 @@ fn passphrase(input: &mut dyn BufRead, out: &mut dyn Write) -> std::io::Result<O
         }
         write!(out, "The passphrase of your signing key: ")?;
         out.flush()?;
-        let mut line = String::new();
+        let mut line = Zeroizing::new(String::new());
         if input.read_line(&mut line)? == 0 {
             None
         } else {
-            Some(line.trim_end_matches(['\r', '\n']).to_owned())
+            let kept = line.trim_end_matches(['\r', '\n']).len();
+            line.truncate(kept);
+            Some(line)
         }
     };
     writeln!(out)?;
@@ -187,3 +195,7 @@ mod tests;
 #[cfg(test)]
 #[path = "checkpoint_trust_tests.rs"]
 mod trust_tests;
+
+#[cfg(test)]
+#[path = "checkpoint_passphrase_tests.rs"]
+mod passphrase_tests;

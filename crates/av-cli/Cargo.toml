@@ -18,4 +18,5 @@ sv-check = { path = "../sv-check" }
 sv-report = { path = "../sv-report" }
 # A folder's real path, read the one way the workspace reads it: the pass-through's record is named by it.
 sv-frameworks = { path = "../sv-frameworks" }
-
+# The typed passphrase wiped from memory when it goes out of scope, as `sv review` wipes it (ADR-043; backlog 0747).
+zeroize = "1"
