@@ -22,6 +22,8 @@ to git, and starts the image the way `.mcp.json` would (`docker run -i --rm --ne
 - `stackvet_record_answer`, asked for the notes file alone, writes it into the owner's folder, as a file the
   owner owns;
 - `stackvet_bundle` writes a zip beside the app, as a file the owner owns, and the committed `.env` is not in it;
+- run as a pipeline runs it, the image's own user with no `HOME` given, `sv report --oscal` seals its report and
+  writes the OSCAL file (backlog 0753);
 - the container really has no network.
 
 With `--native`, the image's findings must be the native `sv`'s, once both are known to have run.
@@ -190,6 +192,22 @@ def main():
                              capture_output=True, text=True, encoding="utf-8", timeout=120)
         check(who.returncode == 0 and who.stdout.strip() not in ("", "0"),
               f"the image runs as a user of its own, not root: {who.stdout.strip() or who.stderr.strip()}")
+
+        # As a pipeline that is not GitHub's runs it (backlog 0753): the image's own user, no HOME given. The report must
+        # be sealed and the OSCAL export written; before the image had a home folder, it was unsealed and exited 3.
+        out = root / "pipeline-out"
+        out.mkdir()
+        os.chmod(root, 0o755)
+        os.chmod(out, 0o777)
+        oscal = out / "oscal.json"
+        piped = subprocess.run(
+            ["docker", "run", "--rm", "--network", "none", "-v", f"{root}:{root}", "-w", str(app), args.image,
+             "report", str(app), "--out", str(out / "report"), "--oscal", str(oscal)],
+            capture_output=True, text=True, encoding="utf-8", timeout=600)
+        said = piped.stdout + piped.stderr
+        check(piped.returncode != 3 and "could not be sealed" not in said and oscal.is_file(),
+              f"as the image's own user with no HOME given, sv report seals and writes the OSCAL file "
+              f"(exit {piped.returncode}): {said.strip()[-200:]}")
 
         if not args.no_git and os.getuid() != 0:
             # Run as root, over a repository root does not own: git refuses it unless the image

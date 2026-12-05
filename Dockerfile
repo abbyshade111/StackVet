@@ -89,6 +89,9 @@ LABEL org.opencontainers.image.title="StackVet" \
       org.opencontainers.image.url="https://github.com/abbyshade111/StackVet" \
       org.opencontainers.image.source="https://github.com/abbyshade111/StackVet" \
       org.opencontainers.image.licenses="MIT"
-RUN useradd --system --uid 10001 --user-group --no-create-home --shell /usr/sbin/nologin sv
+# A home folder of its own (backlog 0753): without one, `sv` cannot make the folder its report-sealing key is kept in,
+# so every report in the image was unsealed and `sv report --oscal` exited 3. The key lasts as long as the container,
+# as it does under the GitHub Action, which starts the image with `HOME=/tmp`.
+RUN useradd --system --uid 10001 --user-group --create-home --home-dir /home/sv --shell /usr/sbin/nologin sv
 USER 10001:10001
 ENTRYPOINT ["sv"]
