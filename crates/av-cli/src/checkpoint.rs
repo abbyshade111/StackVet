@@ -136,8 +136,17 @@ pub fn run(
     };
     let app_id = sv_check::seal::App::of(app)?;
     // The key is named as trusted for this app on this computer, as `sv review` names it, so a report here can
-    // check what it signs.
-    sv_check::signed::trust_here(keys, &key, &app_id)?;
+    // check what it signs; and said when it is, as `sv review` says it, since the list decides whose signed answers a
+    // later report counts (backlog 0743).
+    if sv_check::signed::trust_here(keys, &key, &app_id)? {
+        writeln!(
+            out,
+            "Your key is now on this computer's list of keys trusted for this app, {}, as `sv review` puts it \
+             there, so a report here can check what you sign. Nothing else on the list was changed.",
+            keys.join(sv_check::signed::TRUSTED_FILE).display()
+        )
+        .map_err(io)?;
+    }
     let signer = key.for_app(&app_id);
     let at = now();
     for (kind, head) in &to_sign {
@@ -174,3 +183,7 @@ pub fn run(
 #[cfg(test)]
 #[path = "checkpoint_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "checkpoint_trust_tests.rs"]
+mod trust_tests;

@@ -8,9 +8,9 @@ use sv_frameworks::paths::Canonical;
 
 /// A scratch folder for an app, one for keys, and one this test's records are kept under: `av`'s records are placed
 /// by `XDG_STATE_HOME`, which is set for the test and put back, one test at a time.
-struct Scratch {
-    app: std::path::PathBuf,
-    keys: std::path::PathBuf,
+pub(super) struct Scratch {
+    pub(super) app: std::path::PathBuf,
+    pub(super) keys: std::path::PathBuf,
     _held: std::sync::MutexGuard<'static, ()>,
     before: Option<std::ffi::OsString>,
 }
@@ -18,7 +18,7 @@ struct Scratch {
 static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 impl Scratch {
-    fn new(name: &str) -> Scratch {
+    pub(super) fn new(name: &str) -> Scratch {
         let held = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let root =
             std::env::temp_dir().join(format!("av-checkpoint-cmd-{name}-{}", std::process::id()));
@@ -39,7 +39,7 @@ impl Scratch {
     }
 
     /// Runs `av checkpoint` for the app, with `typed` as what the person types.
-    fn checkpoint(&self, typed: &str) -> (Result<bool, String>, String) {
+    pub(super) fn checkpoint(&self, typed: &str) -> (Result<bool, String>, String) {
         let mut out = Vec::new();
         let done = run(&self.app, &self.keys, &mut typed.as_bytes(), &mut out);
         (done, String::from_utf8(out).unwrap())
@@ -54,7 +54,7 @@ impl Scratch {
         )
     }
 
-    fn call(&self, time: &str) {
+    pub(super) fn call(&self, time: &str) {
         av_record::build_loop::record(
             &self.app,
             &av_record::build_loop::Line {
