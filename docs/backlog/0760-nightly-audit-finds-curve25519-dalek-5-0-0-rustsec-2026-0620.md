@@ -1,6 +1,6 @@
 # Nightly: Audit finds curve25519-dalek 5.0.0: RUSTSEC-2026-0620
 
-**Status:** open
+**Status:** claimed by kind-mestorf, 4 December 2026
 
 Recorded by the nightly CI routine on 30 November 2026. The scheduled Audit run on `main` at `b9a3378` (pull request
 #2561), run <https://github.com/abbyshade111/StackVet/actions/runs/46371205485>, failed in both of its audit steps:
