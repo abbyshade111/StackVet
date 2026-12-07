@@ -1,6 +1,6 @@
 # The eleventh weekly review of the decision records (week to 7 December 2026)
 
-**Status:** claimed by stackvet-weekly-adr-11, 7 December 2026
+**Status:** done, 7 December 2026
 
 The scheduled routine "Weekly decision-record review" (Monday 7 December 2026). Procedure: 0091 and `docs/adr/README.md`,
 "When a record is written, and how it stays true". The tenth review is 0761.
@@ -95,6 +95,17 @@ backend, as #2589 says. No test a record names was replayed with its guard remov
 that built a guard each say they did. Windows behavior.
 
 *Filed by this review:* nothing. The one comment it found behind the code is mended in this pull request.
+
+*Checks.* `cargo fmt --all --check`: clean. `cargo clippy --all-targets -- -D warnings`: clean. `python3
+tools/adr_check.py --self-test`: ok; on this pull request, nothing owed, with its one line for ADR-127. `python3
+tools/backlog.py --check`: passes. `cargo test --workspace --no-fail-fast` (Linux cloud container, no Docker, no
+outside network), begun at the claim's commit (`9a6af28`), before the records and the comment were edited: 388 `test
+result` lines, 4,875 passed, 2 failed, 1 ignored. The two are the `sv probe` tests that need an outside address
+(`an_address_that_cannot_be_reached_exits_2_and_one_that_answers_exits_0` and
+`an_address_that_answers_is_told_what_to_fix_what_held_and_what_could_not_be_settled`), the same container-only
+failures as the fifth to tenth reviews. Tests that start an app took the honest-absence path. The run was not repeated
+after the edits, which are records, this item, and one comment; `decision_records` and `backlog_board` run in this
+pull request's CI.
 
 **For the owner to decide:**
 - (1) The tenth review's points (1) to (7) are all still open, none answered in the week: 0763 (ADR-086's unbuilt
