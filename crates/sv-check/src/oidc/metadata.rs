@@ -11,6 +11,8 @@
 //!   not match the one it was given (`OIDC_ISSUER`).
 //! - **It read them and refused, or did not start at all:** credited *in part* only once a third copy, started while
 //!   the details are right, signs in. Without that, the refusal could be the copy not working.
+//! - **It answered the sign-in's return with a server error (500 and up):** not assessed, whatever the third copy
+//!   shows. A crash is not a refusal (ADR-021, Later, 4 December 2026; backlog 0744).
 //! - **It never read them:** not assessed. An app given the provider's addresses directly has no details to check.
 
 use super::{IDS, begin, finish_returning, set_mode, sign_in};
