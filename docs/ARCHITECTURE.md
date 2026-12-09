@@ -292,7 +292,7 @@ program (`crates/av-cli/tests/report.rs`).
 
 ConfigVet's `cv` (ADR-157) opens no network connection in `cv check`. It reads files and, unless given `--no-tools`,
 starts hadolint, Checkov, and Trivy when they are installed, each with the flags that kept it offline when measured
-(`data/cv-adapters.json`; nothing checks that the installed version is the one measured, backlog 0746). One request was missed when they were measured: Checkov asks `pypi.org` whether a newer Checkov exists each time it starts, naming the package and nothing of the app, and no flag `cv` gives stops it yet (backlog 0749; `--no-tools` starts none of the three). Its two connections are
+(`data/cv-adapters.json`; nothing checks that the installed version is the one measured, backlog 0746). One request was missed when they were first measured: Checkov asks `pypi.org` whether a newer Checkov exists when it starts, naming the package and nothing of the app; `cv` now starts it with `CKV_SKIP_PACKAGE_UPDATE_CHECK=true`, measured on 9 December 2026 to stop that request with the same results, and a test holds it (backlog 0749). Its two connections are
 `cv live github <owner>/<repo>` and `cv live cloudflare <zone>`, typed by the person: **off** until asked for by name,
 never run by `cv check`. The first
 reads one repository's settings through `curl`, a fixed list of `GET` requests to `api.github.com` only, HTTPS only, a
