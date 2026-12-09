@@ -32,3 +32,8 @@ The "medium" is `sv`'s placeholder: none of the three carries a CVSS vector `sv`
 - **What to do:** `cargo update -p serde_json` to 1.0.157 or later (the `"1"` requirement allows it, so no `Cargo.toml`
   changes), let `fuzz/Cargo.lock` follow (`fuzz_lock.rs` holds it to the workspace's versions), and check that the
   Audit workflow passes. This routine records; it fixes nothing.
+
+Seen again on 9 December 2026: the nightly routine's own audit (no Audit run on GitHub in the last 26 hours), the
+same steps as the Audit workflow on `main` at `4ba2b67` (pull request #2597), with OSV's export of 3,289 records. Both
+steps exit 1 with the same three advisories against serde_json 1.0.154 and nothing else: 162 packages in the
+workspace, 119 in the fuzzing crate. No open pull request updates `serde_json` yet.
