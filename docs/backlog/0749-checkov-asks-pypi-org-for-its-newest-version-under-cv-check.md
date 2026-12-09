@@ -1,6 +1,6 @@
 # Checkov asks pypi.org for its newest version under cv check, twice a run, and one setting stops it
 
-**Status:** open
+**Status:** claimed by Claude Code session (packaging and ConfigVet), 9 December 2026
 
 Filed 23 November 2026 by the cato-pipeline session, at the owner's word. Found by running `cv check` (built from
 06f5032) in a sandbox that reports every connection a program tries, over a folder with two Dockerfiles. Related to

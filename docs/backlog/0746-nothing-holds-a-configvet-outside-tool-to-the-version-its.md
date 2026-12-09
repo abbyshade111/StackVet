@@ -1,6 +1,6 @@
 # Nothing holds a ConfigVet outside tool to the version its offline flags were measured at
 
-**Status:** open
+**Status:** claimed by Claude Code session (packaging and ConfigVet), 9 December 2026
 
 Found by the ninth weekly review of the decision records (0742, 23 November 2026), reading ADR-157 part 3 against
 `main`.
