@@ -138,7 +138,7 @@ pub fn to_cyclonedx_with(sbom: &Sbom, runs_on: &RunsOn) -> CycloneDx {
                 name: c.name.clone(),
                 version: Some(c.version.clone()),
                 purl: Some(c.purl()),
-                properties: vec![Property {
+                properties: std::iter::once(Property {
                     name: "securevibe:version-source".into(),
                     value: match c.source {
                         VersionSource::Locked => "locked: this is what is installed".into(),
@@ -146,7 +146,17 @@ pub fn to_cyclonedx_with(sbom: &Sbom, runs_on: &RunsOn) -> CycloneDx {
                             "declared: this is what was asked for, and may be a range".to_string()
                         }
                     },
-                }],
+                })
+                // Which file the package was read from, one property each, so a package in a second list, such as
+                // `requirements-dev.lock`, can be told from one in the first (backlog 0759).
+                .chain(
+                    sbom.read_from
+                        .get(&c.purl())
+                        .into_iter()
+                        .flatten()
+                        .map(|file| property("securevibe:read-from", file.clone())),
+                )
+                .collect(),
                 components: Vec::new(),
             })
             .chain(image_component(runs_on))
