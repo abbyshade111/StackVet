@@ -1,6 +1,6 @@
 # A lockfile under another name (requirements-dev.lock) is neither read nor named, so its packages are compared with nothing
 
-**Status:** open
+**Status:** claimed by kind-mestorf, 10 December 2026
 
 Filed 24 November 2026 by the cato-pipeline session, at the owner's word. That session reads `sv`'s `report.json`
 in a continuous-authorization pipeline, and turns it into OSCAL and a plan of action. Seen with `sv` and `cv` built

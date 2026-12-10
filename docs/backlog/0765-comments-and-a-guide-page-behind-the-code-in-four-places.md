@@ -1,6 +1,6 @@
 # Comments and a guide page behind the code in four places, found by the tenth weekly review
 
-**Status:** open
+**Status:** claimed by kind-mestorf, 10 December 2026
 
 Found by the tenth weekly review of the decision records (0761, 30 November 2026). None changes what `sv` does; each
 is a sentence a reader would be misled by. Left for a session to mend together, since two are in code files.
