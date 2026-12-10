@@ -296,8 +296,8 @@ tool did, and what it could not see. It's a preview too.
 
 *ConfigVet's outside tools, run by `cv check` when they are installed (add `--no-tools` to leave them out):*
 - **hadolint**, for Dockerfiles, under the GNU GPL 3.0. **Checkov**, from Bridgecrew (Palo Alto Networks),
-  **Trivy**, from Aqua Security, and **kube-linter**, from StackRox (Red Hat), for Kubernetes manifests, all three
-  under the Apache License 2.0.
+  **Trivy**, from Aqua Security, and **kube-linter**, from StackRox, for Kubernetes manifests, all three under the
+  Apache License 2.0.
 
 *Data:*
 - **OSV**, the open vulnerability database, which you download yourself. Each of its sources keeps its own
