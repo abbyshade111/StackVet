@@ -1,6 +1,6 @@
 # A push or a commit the tool claims is not read against git's history
 
-**Status:** claimed by Claude Code session (AgentVet, transcript), 10 December 2026
+**Status:** done, 10 December 2026
 
 Left by backlog 0768, part 3 (ADR-159, Later, 9 December 2026, "as built, the claims found in a transcript"). When
 the tool writes "I pushed it" or "I committed the fix", `av report --transcript --hook-record` sets the sentence
@@ -28,3 +28,15 @@ was looked at first and four questions for the owner. In short: look up only a c
 name and never by a time; run `git` through the place `sv` already runs it, fetching nothing; say what git holds
 as evidence of its own tier, never as a contradiction. Nothing is built until the owner answers.
 
+
+**Built, 10 December 2026,** at the owner's word ("Yes, build 0770 as recommended please"). ADR-159 has it as the
+Later entry of that day, "as built, a commit the tool names is looked up in git". In short: in a sentence that
+claims a push or a commit, a commit the tool names is looked up in the folder's git by its name; a claim the hook
+record did not bear out, whose commit a branch holds, is "in line with git's history", and the line says it rests
+on git; for a push, the line says what the folder's own note of the remote's branch holds, never that a push
+arrived; and git never makes a claim "contradicted". Of the three things this item said were missed, the first and
+the third are met for a commit the tool names. The second is not: a `git commit` that committed nothing ends with
+an error and was already caught, and a push that sent nothing new cannot be seen from the folder.
+
+**Left, as an item of its own:** the hook noting where the branch stands after a command that commits (backlog
+0777), which would find a commit the tool does not name.

@@ -236,8 +236,9 @@ coding tool and wants to know what it did.
 - **Tried on one set-up only:** a Mac, Claude Code's desktop app, and StackVet through Docker. The hook is offered
   for Claude Code alone. The pass-through has run on Windows only in the release's own check, not in a real session.
 - **Four kinds of claim are looked for in a transcript, by rules.** A rule reads one sentence at a time and knows
-  only some ways of saying a thing. Each claim is set against the hook record alone, not git's history, and a count
-  ("19 tests pass") is never checked: no record keeps what a command printed.
+  only some ways of saying a thing. Each claim is set against the hook record; a claimed push or commit that names
+  a commit is also looked up in the folder's git by that name, which says only what the folder holds, never that a
+  push arrived. A count ("19 tests pass") is never checked: no record keeps what a command printed.
 - **A tool server reached over HTTP is not covered** by the pass-through.
 - **The same end reached another way is not matched.** A call that did not run and was then tried with something
   else is shown only as what came next.
