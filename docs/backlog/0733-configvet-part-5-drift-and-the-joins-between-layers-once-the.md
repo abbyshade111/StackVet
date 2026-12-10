@@ -1,6 +1,6 @@
 # ConfigVet part 5: drift and the joins between layers, once the files and a live account can both be read
 
-**Status:** open
+**Status:** claimed by Claude Code session (packaging and ConfigVet), 9 December 2026
 
 Filed 22 November 2026, at the owner's word ("file the rest of the items"). Part 5 of ADR-157's build order (the design
 entry `docs/design/0396-configvet-a-companion-for-an-app-s-deployment-configuration.md`, "Proposed order of the build"), after part 4's two live providers (0717, GitHub; 0732, Cloudflare).
