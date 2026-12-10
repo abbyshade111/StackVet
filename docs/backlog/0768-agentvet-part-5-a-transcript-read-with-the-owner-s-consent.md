@@ -39,6 +39,9 @@ before part 2.
 2. **The reader.** `av report <folder> --transcript <file>`: one file, named by the owner for that run, and read for
    that run only. No folder is searched for one, and a hook's record of where a transcript is kept is not followed
    without the owner naming the file.
+   **Changed on 9 December 2026, at the owner's word** (below, and ADR-159): at a terminal, `--transcript` with no
+   file named lists this app's transcripts by time and size, and reads the one the person picks. `av report` also
+   says where each tool it knows keeps them.
    - Read as hostile text (ADR-159, decision 9): a limit on its size; a link or a file that is not an ordinary file
      is refused; a line the reader does not understand is counted and passed over, and the report says how many, so a
      format that changed reads as "could not be read" and never as "said nothing".
@@ -212,12 +215,12 @@ the page says, and every hook is handed its path.
 - Later, and ADR-122's to decide: the hook record keeping each session's `transcript_path`, so that `av` offers the
   one file that belongs to a session in the record.
 
-Decision 7 says `av` reads a transcript "only when the owner names it for that run". Picking one from a list `av`
-made is a wider reading of that, so it is a Later entry on ADR-159 once the owner confirms it.
+**The owner decided, 9 December 2026:** "Yes, record it", asked whether to record the offer as a decision, built as
+recommended above. It widens decision 7, which had `av` read a transcript "only when the owner names it for that
+run", and ADR-159 has the entry.
 
 **To ask the owner before part 2 is built.**
 
-- Whether to build the offer to fetch as recommended above.
 - Whether the hook `sv connect claude --hook` prints should also run for `MessageDisplay`, so that claims made
   mid-turn are kept by kind as a turn's last ones are. It is ADR-122's to decide. How long the hook held a message
   off the screen was not measured in the trial.
