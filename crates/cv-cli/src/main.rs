@@ -184,11 +184,13 @@ fn exit_code(checked: &Checked, tools: Option<&tools::Tools>, fail_on: &FailOn) 
         return ATTENTION;
     }
     let gaps = !checked.unread.is_empty() || checked.read.is_empty();
+    // A file read in part is a setting `cv` could not settle, like any other: exit 2 only when asked (backlog 0750).
+    let in_part = !checked.in_part.is_empty();
     // A tool that did not run, or ran over part of what it was given, left something not assessed.
     let tool_gaps = tools.is_some_and(|t| t.tools.iter().any(|l| l.status != "ran"));
     if gaps
         || (*fail_on == FailOn::NotAssessed
-            && (!checked.evidence.not_assessed.is_empty() || tool_gaps))
+            && (!checked.evidence.not_assessed.is_empty() || tool_gaps || in_part))
     {
         return NOT_ASSESSED;
     }
@@ -245,6 +247,12 @@ fn listing(folder: &Path, checked: &Checked) -> String {
         for (layer, file) in &checked.read {
             out.push_str(&format!("  {file} ({})\n", layer.name()));
         }
+    }
+    for part in &checked.in_part {
+        out.push_str(&format!(
+            "Read {} in part: {} (line {}) not read: {}\n",
+            part.file, part.part, part.line, part.why
+        ));
     }
     for unread in &checked.unread {
         out.push_str(&format!("Could not read {}: {}\n", unread.file, unread.why));

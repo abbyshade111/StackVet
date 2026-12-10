@@ -1,6 +1,6 @@
 # A compose file that uses an anchor is not read by cv check, and one such file makes the whole run exit 2
 
-**Status:** claimed by Claude Code session (packaging and ConfigVet), 9 December 2026
+**Status:** done, 9 December 2026
 
 Filed 23 November 2026 by the cato-pipeline session, at the owner's word. Found by running `cv check` (built from
 06f5032) over a repository with two Dockerfiles and one compose file.

@@ -12,7 +12,8 @@ pub const DEFAULT_BRANCH_REVIEW: Rule = Rule {
     id: "cv.github-default-branch-review",
     setting: "a pull request rule on the default branch",
     // AISVS Appendix C, AC.8.3: agents cannot bypass branch protection or required reviews. In part: the setting that
-    // asks for a pull request, not the alert AC.8.3 also asks for.
+    // asks for a pull request, not the alert AC.8.3 also asks for; and credited only when nobody may bypass it, since
+    // a bypass list that names someone may name an agent (backlog 0745).
     requirement_ids: &["AC.8.3"],
     cwe: &[],
     severity: Severity::Medium,
@@ -59,7 +60,8 @@ pub const ACTIONS_ANYWHERE: Rule = Rule {
     id: "cv.github-actions-from-anywhere",
     setting: "allowed_actions",
     // V15.2.4 (level 3): third-party components come from the expected repository. In part: where actions may come
-    // from, not the dependency-confusion half.
+    // from, not the dependency-confusion half. (Requiring pinned actions cites nothing: pinning keeps an action's code
+    // from changing under its name, not where it comes from. Backlog 0745.)
     requirement_ids: &["V15.2.4"],
     cwe: &["CWE-829"],
     severity: Severity::Low,
@@ -74,7 +76,9 @@ pub const ACTIONS_ANYWHERE: Rule = Rule {
 pub const ACTIONS_UNPINNED: Rule = Rule {
     id: "cv.github-actions-pinning-not-required",
     setting: "sha_pinning_required",
-    requirement_ids: &["V15.2.4"],
+    // No requirement read speaks to it: V15.2.4 is about where a component comes from, and pinning is about its code
+    // not changing under the name it is used by (backlog 0745).
+    requirement_ids: &[],
     cwe: &["CWE-829"],
     severity: Severity::Low,
     title: "Actions need not be pinned to a commit",
@@ -88,7 +92,9 @@ pub const SECRET_SCANNING: Rule = Rule {
     id: "cv.github-secret-scanning-off",
     setting: "secret_scanning",
     // V13.3.1: secrets not included in source code; AC.4.2: secret scanning among the automated testing. In part:
-    // known secret patterns only, and AC.4.2's other kinds of testing are not read.
+    // known secret patterns only, and AC.4.2's other kinds of testing are not read. A finding when it is off cites
+    // both; a credit when it is on cites AC.4.2 alone, since scanning does not show V13.3.1's vault is used, as ADR-157
+    // part 3 says of the outside tools (backlog 0745; `CREDITED`).
     requirement_ids: &["V13.3.1", "AC.4.2"],
     cwe: &[],
     severity: Severity::Medium,
@@ -114,8 +120,9 @@ pub const PUSH_PROTECTION: Rule = Rule {
 pub const ENVIRONMENT_UNREVIEWED: Rule = Rule {
     id: "cv.github-environment-unreviewed",
     setting: "required_reviewers",
-    // AC.7.2: human review and approval before running beyond a sandbox. In part: an Environment holds only for a job
-    // that names it, and this reads the setting, not the workflows.
+    // AC.7.2: human review and approval before running beyond a sandbox. In part, and loosely: an Environment's
+    // reviewer approves a job before it runs there, not the configuration it runs; it holds only for a job that names
+    // the Environment, and this reads the setting, not the workflows (backlog 0745).
     requirement_ids: &["AC.7.2"],
     cwe: &[],
     severity: Severity::Low,
@@ -140,6 +147,10 @@ pub const FORK_APPROVAL: Rule = Rule {
           General, Fork pull request workflows).",
     scope: "When forks' workflows wait for approval in",
 };
+
+/// What a credit for secret scanning or push protection cites, when either is on: AC.4.2 alone. V13.3.1 asks that a
+/// vault is used, which scanning does not show; it stays cited by the finding when either is off (backlog 0745).
+pub const CREDITED: &[&str] = &["AC.4.2"];
 
 /// Every rule this module can report, for the tests and the listing.
 pub const RULES: &[Rule] = &[
@@ -192,7 +203,12 @@ fn found(rule: &Rule, location: Location, description: String) -> Finding {
 }
 
 fn credit(rule: &Rule, what: String) -> Verified {
-    let credit = Verified::new(rule.id, rule.requirement_ids, what);
+    let cites = if rule.id == SECRET_SCANNING.id || rule.id == PUSH_PROTECTION.id {
+        CREDITED
+    } else {
+        rule.requirement_ids
+    };
+    let credit = Verified::new(rule.id, cites, what);
     // A live reading is the provider's account of a setting's value: never more than in part (ADR-157, decision 6).
     credit.in_part()
 }
@@ -223,33 +239,60 @@ pub fn judge(reading: &Reading) -> Evidence {
     let s = &reading.settings;
     let said = |rule: &Rule| format!("{} {repo}, as GitHub reports it", rule.scope);
 
-    // The default branch: a pull request rule from a ruleset, or classic protection that asks for reviews.
+    // The default branch: a pull request rule from a ruleset, or classic protection that asks for reviews. Credited
+    // only when nobody may bypass it (backlog 0745): AC.8.3 asks that agents cannot, and a list that names someone,
+    // or one GitHub did not show, may name an agent.
     let rule = &DEFAULT_BRANCH_REVIEW;
     let by_rules = s
         .branch_rules
         .as_ref()
         .map(|k| k.iter().any(|k| k == "pull_request"));
+    let branch = s.default_branch.as_deref().unwrap_or("the default branch");
     match (by_rules, s.classic_reviews) {
-        (Some(true), _) | (_, Some(true)) => {
-            let bypass = bypass_words(reading);
-            out.verified.push(credit(
+        (Some(true), _) => match bypass(reading) {
+            Bypass::Nobody => out.verified.push(credit(
                 rule,
-                format!("{}: a pull request is required{bypass}", said(rule)),
-            ));
-            if bypass.contains("not shown") {
-                out.not_assessed.push(unknown(
-                    rule,
-                    repo,
-                    "who may bypass the default branch's rulesets: GitHub did not show it to this token",
-                ));
-            }
-        }
+                format!("{}: a pull request is required, and no one may bypass the rulesets", said(rule)),
+            )),
+            Bypass::Hidden => out.not_assessed.push(unknown(
+                rule,
+                repo,
+                "a pull request is required, but who may bypass the default branch's rulesets was not shown to \
+                 this token",
+            )),
+            Bypass::Named(names) => out.not_assessed.push(unknown(
+                rule,
+                repo,
+                &format!(
+                    "a pull request is required, but someone may bypass {names}; whether an AI coding agent is \
+                     among them was not read"
+                ),
+            )),
+        },
+        (_, Some(true)) => match s.classic_binds_admins {
+            Some(true) => out.verified.push(credit(
+                rule,
+                format!(
+                    "{}: classic branch protection asks for reviews, and binds administrators too",
+                    said(rule)
+                ),
+            )),
+            Some(false) => out.not_assessed.push(unknown(
+                rule,
+                repo,
+                "classic branch protection asks for reviews, but administrators may push past it",
+            )),
+            None => out.not_assessed.push(unknown(
+                rule,
+                repo,
+                "classic branch protection asks for reviews, but whether it binds administrators was not read",
+            )),
+        },
         (Some(false), Some(false)) => out.findings.push(found(
             rule,
             place(reading, "rules"),
             format!(
-                "No ruleset requires a pull request on {}, and it has no classic protection that asks for reviews.",
-                s.default_branch.as_deref().unwrap_or("the default branch")
+                "No ruleset requires a pull request on {branch}, and it has no classic protection that asks for reviews."
             ),
         )),
         _ => out.not_assessed.push(unknown(rule, repo, "the default branch's rules could not all be read")),
@@ -376,7 +419,8 @@ pub fn judge(reading: &Reading) -> Evidence {
                     out.verified.push(credit(
                         rule,
                         format!(
-                            "{} {unit}, as GitHub reports it: {} required reviewer(s){own}; {from}",
+                            "{} {unit}, as GitHub reports it: {} required reviewer(s){own}, who approve each job \
+                             before it runs there, which is not a review of the configuration it runs; {from}",
                             rule.scope, env.reviewers
                         ),
                     ));
@@ -431,17 +475,25 @@ fn one(
     }
 }
 
-/// Who may bypass the rulesets that reach the default branch, in words for a credit's scope.
-fn bypass_words(reading: &Reading) -> String {
+/// Who may bypass the rulesets that reach the default branch.
+enum Bypass {
+    Nobody,
+    /// GitHub did not show at least one active branch ruleset's list to this token.
+    Hidden,
+    /// The rulesets whose list names someone.
+    Named(String),
+}
+
+fn bypass(reading: &Reading) -> Bypass {
     let Some(rulesets) = &reading.settings.rulesets else {
-        return String::new();
+        return Bypass::Hidden;
     };
     let branch: Vec<_> = rulesets
         .iter()
         .filter(|r| r.target == "branch" && r.enforcement == "active")
         .collect();
     if branch.iter().any(|r| r.bypass_actors.is_none()) {
-        return "; who may bypass it was not shown to this token".to_owned();
+        return Bypass::Hidden;
     }
     let open: Vec<&str> = branch
         .iter()
@@ -449,9 +501,9 @@ fn bypass_words(reading: &Reading) -> String {
         .map(|r| r.name.as_str())
         .collect();
     if open.is_empty() {
-        "; no one may bypass the branch rulesets".to_owned()
+        Bypass::Nobody
     } else {
-        format!("; someone may bypass {}", open.join(", "))
+        Bypass::Named(open.join(", "))
     }
 }
 
@@ -479,3 +531,7 @@ pub fn token_words(reading: &Reading) -> String {
 #[cfg(test)]
 #[path = "judge_tests.rs"]
 mod judge_tests;
+
+#[cfg(test)]
+#[path = "judge_citations_tests.rs"]
+mod judge_citations_tests;
