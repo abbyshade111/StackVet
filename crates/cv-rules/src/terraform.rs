@@ -107,7 +107,8 @@ pub fn read(relative: &str, text: &str) -> Result<Vec<Unit>, String> {
     Ok(out)
 }
 
-fn collect<'a>(module: &'a Value, out: &mut Vec<&'a Value>) {
+/// Every resource in a module of `planned_values`, child modules included.
+pub fn collect<'a>(module: &'a Value, out: &mut Vec<&'a Value>) {
     out.extend(
         module
             .get("resources")
@@ -127,7 +128,7 @@ fn collect<'a>(module: &'a Value, out: &mut Vec<&'a Value>) {
 
 /// The line the resource's address is first written on, for a finding to point at; the first line when it is not
 /// found as written.
-fn line_of(text: &str, address: &str) -> usize {
+pub fn line_of(text: &str, address: &str) -> usize {
     let needle = format!("\"address\": \"{address}\"");
     let compact = format!("\"address\":\"{address}\"");
     text.lines()
