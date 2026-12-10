@@ -233,7 +233,7 @@ pub fn run(
                 out.tools.push(line);
             }
             Outcome::Ran {
-                findings,
+                mut findings,
                 mut looked_away,
                 handed,
                 ..
@@ -247,6 +247,12 @@ pub fn run(
                         skipping.join(", ")
                     ));
                 }
+                let plans: Vec<String> = read
+                    .iter()
+                    .filter(|(layer, _)| *layer == Layer::TerraformPlan)
+                    .map(|(_, file)| file.clone())
+                    .collect();
+                looked_away.extend(place_plan_findings(adapter, &mut findings, &plans));
                 let made = findings.len();
                 let mut agreed = 0;
                 for mut finding in findings {
@@ -279,6 +285,65 @@ pub fn run(
     // Two tools that say the same thing, where `cv` has no rule of its own, are one finding (backlog 0757).
     fold_shared(&mut out.findings);
     out
+}
+
+/// Places on the Terraform plan a finding Trivy made in one, and says when it cannot (backlog 0736; the owner's choice,
+/// 10 December 2026). Trivy 0.74.0 reads a plan as a `main.tf` it makes from the plan, and names that file, which is
+/// not in the folder, with its own line numbers; given two plans, it named both plans' findings `main.tf`, with the same
+/// lines, and a resource both held came back once. A finding of `Type: terraformplan` is put on the plan when `cv` read
+/// one, and on the first of them, naming every one, when it read several, keeping what Trivy said of where. Returns
+/// what the run line says when it could not tell plans apart. Any other tool's findings are left as they are.
+pub fn place_plan_findings(
+    adapter: &Adapter,
+    findings: &mut [Finding],
+    plans: &[String],
+) -> Option<String> {
+    if adapter.id != "trivy" {
+        return None;
+    }
+    let mut placed = false;
+    for finding in findings.iter_mut().filter(|f| {
+        f.description
+            .lines()
+            .any(|l| l.trim().starts_with("Type: terraformplan"))
+    }) {
+        placed = true;
+        let named = format!(
+            "`{}`, line {}",
+            finding.location.file, finding.location.line
+        );
+        let where_ = match plans {
+            [] => format!(
+                "Trivy found this in a Terraform plan, and named it as {named}, a file it makes from the plan; cv read \
+                 no plan to put it on."
+            ),
+            [one] => format!(
+                "Trivy found this in the Terraform plan `{one}`, and named it as {named}, a file it makes from the plan."
+            ),
+            several => format!(
+                "Trivy found this in one of the Terraform plans {}, and named it as {named}, a file it makes from them: \
+                 which plan is not known, and if more than one holds it, it is reported once.",
+                several
+                    .iter()
+                    .map(|p| format!("`{p}`"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        };
+        finding.description = format!("{where_}\n\n{}", finding.description);
+        if let Some(first) = plans.first() {
+            finding.location.file = first.clone();
+            finding.location.line = 1;
+        }
+    }
+    (placed && plans.len() > 1).then(|| {
+        format!(
+            "Trivy names every Terraform plan's findings as one file it makes, `main.tf`, so with {} plans which one a \
+             finding is in is not known, and a resource two plans hold is reported once: {}",
+            plans.len(),
+            plans.join(", ")
+        )
+    })
 }
 
 /// A tool's finding in `cv`'s terms. A file handed by name comes back as `./Dockerfile` from hadolint, and `cv` names it
@@ -461,3 +526,7 @@ mod measured_tests;
 #[cfg(test)]
 #[path = "tools_shared_tests.rs"]
 mod tools_shared_tests;
+
+#[cfg(test)]
+#[path = "tools_plans_tests.rs"]
+mod tools_plans_tests;
