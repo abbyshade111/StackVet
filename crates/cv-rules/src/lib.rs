@@ -31,6 +31,16 @@ pub struct Dockerfile {
     pub stages: Vec<dockerfile::Stage>,
 }
 
+/// A part of a file the rules read that they could not read, and why: a compose service holding an alias, say
+/// (backlog 0750). The rest of the file was read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct InPart {
+    pub file: String,
+    pub part: String,
+    pub line: usize,
+    pub why: String,
+}
+
 /// A file the rules wanted and could not read, and why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Unread {
@@ -53,6 +63,8 @@ pub struct Folder {
     /// The deployment files read, by layer.
     pub read: Vec<(unit::Layer, String)>,
     pub unread: Vec<Unread>,
+    /// The parts of files read that could not be read.
+    pub in_part: Vec<InPart>,
 }
 
 /// Whether a file's name says it is a Dockerfile: `Dockerfile`, `Dockerfile.prod`, `api.Dockerfile`.
@@ -129,11 +141,18 @@ impl Folder {
                 Err(why) => self.unread(relative, why),
             }
         } else if yaml && compose::is_compose(name) {
-            self.layer(
-                unit::Layer::Compose,
-                relative,
-                compose::read(relative, &text),
-            );
+            match compose::read(relative, &text) {
+                Ok((units, not_read)) => {
+                    self.in_part.extend(not_read.into_iter().map(|n| InPart {
+                        file: relative.to_owned(),
+                        part: format!("compose service `{}`", n.name),
+                        line: n.line,
+                        why: n.why,
+                    }));
+                    self.layer(unit::Layer::Compose, relative, Ok(units));
+                }
+                Err(why) => self.unread(relative, why),
+            }
         } else if yaml && kubernetes::looks_like(&text) {
             self.layer(
                 unit::Layer::Kubernetes,
@@ -185,6 +204,8 @@ pub struct Checked {
     pub evidence: outcome::Evidence,
     pub read: Vec<(unit::Layer, String)>,
     pub unread: Vec<Unread>,
+    /// The parts of files read that could not be read (backlog 0750).
+    pub in_part: Vec<InPart>,
 }
 
 /// Reads the folder and runs every rule, with the given table of defaults.
@@ -203,6 +224,7 @@ pub fn check(root: &Path, table: &defaults::Table) -> Checked {
         evidence,
         read: folder.read,
         unread: folder.unread,
+        in_part: folder.in_part,
     }
 }
 
@@ -213,3 +235,7 @@ mod parsers_tests;
 #[cfg(test)]
 #[path = "rules_tests.rs"]
 mod rules_tests;
+
+#[cfg(test)]
+#[path = "compose_anchor_tests.rs"]
+mod compose_anchor_tests;
