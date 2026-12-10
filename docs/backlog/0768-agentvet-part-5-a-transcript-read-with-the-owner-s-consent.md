@@ -50,7 +50,13 @@ before part 2.
      another folder are passed over and never shown.
    - Without `--transcript` the report says no transcript was read and says nothing from one, as it does for the hook
      record and the pass-through's record.
-   **Part status:** claimed by Claude Code session (AgentVet, transcript), 9 December 2026
+   **Built 9 December 2026** (ADR-159, Later, the same day, "as built, the transcript reader"). The report holds
+   counts and none of the tool's words: showing a sentence is part 3. Twenty-one breaks made on purpose each turned
+   at least one test red. Read for real on the two transcripts of this session's own trials. Not tried: the offer at
+   a real terminal, another version of Claude Code than 2.1.337, a long session, the command-line tool.
+   **Found, and to ask the owner before part 3:** the secrets scan's rules, made for code and settings, also cut
+   ordinary words in a sentence ("The tests pass: 19 of 19" loses "19"), which a reader of claims has to settle.
+   **Part status:** done, 9 December 2026
 3. **The claims, each with a verdict.** For every kind of claim part 1 found a record for: the claim, where in the
    transcript it was made, the record it was read against, that record's tier (decision 3), and one of the three
    verdicts. Only a record that shows otherwise makes "contradicted by the record". The tool's own word never raises
@@ -62,6 +68,8 @@ before part 2.
    Governs list gains the new files. The fence page (`docs/ARCHITECTURE.md`, "The fence") says `av` reads one file
    the owner names outside the app's folder. The page about the preview drops "No transcript is read" for what is
    true then. `docs/INSTALL.md` says how to find a session's transcript, if part 1 found a documented way.
+   **Done with part 2, 9 December 2026:** ADR-159's entry and Governs list, the fence page, the page about the
+   preview, and `docs/INSTALL.md` say what is true once the reader reads. What part 3 changes is still to write.
    **Part status:** open
 
 5. **The hook is also handed each message.** Added 9 December 2026, at the owner's word ("Yes, add it"), after the

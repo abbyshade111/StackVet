@@ -147,8 +147,8 @@ pub fn gather(read: &Read) -> Vec<Gathered> {
 
 fn claims(read: &Read) -> (Vec<Line>, Vec<String>) {
     let mut not_shown = vec![
-        "Any claim but that the app's tests pass: av reads no transcript, and the hook record keeps only that one \
-         kind of claim against what was run."
+        "Any claim but that the app's tests pass: no claim is looked for in a transcript yet, and the hook record \
+         keeps only that one kind of claim against what was run."
             .to_owned(),
     ];
     if read.hook.is_some_and(|hook| hook.claims_mid_turn == 0) {

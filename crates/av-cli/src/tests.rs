@@ -14,6 +14,7 @@ fn a_folder_and_the_two_options_are_read_in_any_order() {
             folder: PathBuf::from("app"),
             hook_record: true,
             proxy_record: false,
+            transcript: None,
             json: true,
         })
     );
@@ -32,5 +33,5 @@ fn a_folder_and_the_two_options_are_read_in_any_order() {
 fn no_folder_a_second_folder_or_an_unknown_option_is_refused() {
     assert!(parse(&words(&[])).is_err());
     assert!(parse(&words(&["a", "b"])).is_err());
-    assert!(parse(&words(&["a", "--transcript"])).is_err());
+    assert!(parse(&words(&["a", "--transcripts"])).is_err());
 }

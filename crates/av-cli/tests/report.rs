@@ -121,7 +121,7 @@ fn a_folder_with_nothing_about_a_tool_exits_2_and_says_what_was_not_looked_at() 
     );
     // What it cannot see is said every time, never left as silence.
     for gap in [
-        "av reads no transcript yet",
+        "no transcript was read. One is read only when you ask, with --transcript.",
         "there is no task file (agentvet.toml) to hold it to",
         "There is none in this folder",
         "read only when you ask, with --hook-record",
@@ -716,9 +716,9 @@ fn a_folder_that_is_not_there_or_an_unknown_option_exits_3() {
     assert_eq!(code, 3);
     assert!(err.contains("is not a folder"), "{err}");
     let app = folder("failed");
-    let (code, _, err) = av(&["report", app.to_str().unwrap(), "--transcript"], &state);
+    let (code, _, err) = av(&["report", app.to_str().unwrap(), "--transcripts"], &state);
     assert_eq!(code, 3);
-    assert!(err.contains("does not know --transcript"), "{err}");
+    assert!(err.contains("does not know --transcripts"), "{err}");
     let (code, _, _) = av(&[], &state);
     assert_eq!(code, 3);
 }

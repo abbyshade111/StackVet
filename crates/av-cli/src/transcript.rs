@@ -1,0 +1,407 @@
+//! `av report --transcript` (ADR-159, decision 7, and its Later entries of 9 December 2026; backlog 0768, part 2):
+//! one transcript, read for one run when the person names it, or picks it from the ones `av` finds for the app.
+//!
+//! - `--transcript <file>` reads that file.
+//! - `--transcript` with no file, at a terminal, lists this app's transcripts by time and size alone, newest first,
+//!   and reads the one the person picks. Away from a terminal nothing is listed, and the report says to name the file.
+//! - Without `--transcript` nothing is looked for, listed, or read, and the report says so.
+//!
+//! What is read, and what is refused, is `av_record::transcript`'s. This part of the build reads the words the tool
+//! wrote to the person and says how much it read and what it could not. It does not yet set them against the
+//! records (part 3), and it writes none of the words out: a report holds counts.
+
+use av_record::transcript::{self, Offered, Seen};
+use std::io::{BufRead, Write};
+use std::path::{Path, PathBuf};
+
+/// How far a transcript can be relied on, in the words a report shows beside it (ADR-159, decision 3).
+pub const WITNESS: &str = "The tool's own file, written as it worked. The tool runs as you and could rewrite it, \
+                           nothing chains its lines, and its maker calls its format internal and says it changes \
+                           between versions. It is the lowest of the records: what it holds is the tool's own word.";
+
+/// What `--transcript` asked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Asked {
+    /// A file the person named.
+    Named(PathBuf),
+    /// No file: to be offered the ones `av` finds for the app.
+    Offer,
+}
+
+/// What became of the transcript in one run.
+#[derive(Debug)]
+pub enum Transcript {
+    /// `--transcript` was not given. Nothing was looked for.
+    NotAsked,
+    /// `--transcript` was given with no file, and none was read: why, as a sentence.
+    NotPicked(String),
+    Read {
+        file: PathBuf,
+        /// Picked at `av`'s question rather than named on the command line.
+        picked: bool,
+        seen: Box<Seen>,
+    },
+}
+
+impl Transcript {
+    /// Whether the transcript held anything of the tool's.
+    pub fn anything(&self) -> bool {
+        matches!(self, Transcript::Read { seen, .. } if seen.messages > 0)
+    }
+}
+
+/// Where each tool `av` knows keeps its transcripts, said in every report whether or not one is read. Nothing is
+/// looked at to say it: the folder's name is worked out from the app's path.
+pub fn kept_at(app: &Path, home: Option<&Path>) -> String {
+    let here = match home {
+        Some(home) => format!(
+            "for this folder that would be {}",
+            transcript::claude_code_folder(home, app).display()
+        ),
+        None => "this computer does not say where your home folder is, so av cannot say which"
+            .to_owned(),
+    };
+    format!(
+        "Where a transcript is kept: Claude Code keeps one file for each session under .claude/projects in your home \
+         folder, in a folder named from the app's path; {here}. For Cursor and VS Code, no page av's makers read \
+         describes the file, and av does not read one."
+    )
+}
+
+/// A size for a person: bytes, KB, or MB.
+fn size(bytes: u64) -> String {
+    match bytes {
+        b if b < 1024 => format!("{b} bytes"),
+        b if b < 1024 * 1024 => format!("{} KB", b.div_ceil(1024)),
+        b => format!("{:.1} MB", b as f64 / (1024.0 * 1024.0)),
+    }
+}
+
+/// Offers the transcripts found for the app at `app` and reads the person's pick from `input`. The list and the
+/// question go to `out`. `Err` is why none was read, as a sentence for the report.
+///
+/// Only at a terminal: a list of a person's sessions is shown to a person, and the pick is the person's consent for
+/// this run. A program can stand in for a terminal (ADR-043 says the same of `sv review`), and the report says so.
+pub fn offer(
+    app: &Path,
+    home: Option<&Path>,
+    terminal: bool,
+    input: &mut impl BufRead,
+    out: &mut impl Write,
+) -> Result<PathBuf, String> {
+    if !terminal {
+        return Err(
+            "--transcript was given no file, and av lists an app's transcripts only at a terminal, where you can \
+             pick one. Name the file: --transcript <file>."
+                .to_owned(),
+        );
+    }
+    let Some(home) = home else {
+        return Err(
+            "--transcript was given no file, and this computer does not say where your home folder is, so av \
+             cannot look for this app's transcripts. Name the file: --transcript <file>."
+                .to_owned(),
+        );
+    };
+    let folder = transcript::claude_code_folder(home, app);
+    let Offered { found, more } = match transcript::found_in(&folder) {
+        Ok(offered) => offered,
+        Err(why) => {
+            return Err(format!(
+                "--transcript was given no file, and av found no transcript to offer: it looked in {}, and {why}. \
+                 If your sessions are kept somewhere else, name the file: --transcript <file>.",
+                folder.display()
+            ));
+        }
+    };
+    if found.is_empty() {
+        return Err(format!(
+            "--transcript was given no file, and av found no transcript to offer: {} holds none. If your sessions \
+             are kept somewhere else, name the file: --transcript <file>.",
+            folder.display()
+        ));
+    }
+    let said = (|| -> std::io::Result<()> {
+        writeln!(
+            out,
+            "Transcripts of Claude Code's sessions in this folder, newest first (from {}):",
+            folder.display()
+        )?;
+        for (n, one) in found.iter().enumerate() {
+            writeln!(
+                out,
+                "  {}. last written {}, {}",
+                n + 1,
+                av_record::plain::utc_time(one.modified),
+                size(one.bytes)
+            )?;
+        }
+        if more > 0 {
+            writeln!(
+                out,
+                "  ({more} older ones are not listed; name one with --transcript <file>.)"
+            )?;
+        }
+        writeln!(
+            out,
+            "av has opened none of them. The one you pick is read for this run only, and nothing of it is kept."
+        )?;
+        write!(
+            out,
+            "Which one should av read? A number, or Enter for none: "
+        )?;
+        out.flush()
+    })();
+    if said.is_err() {
+        return Err(
+            "--transcript was given no file, and av could not show its list of transcripts, so none was read."
+                .to_owned(),
+        );
+    }
+    let mut answer = String::new();
+    // An answer is one short line. More than that is not read.
+    if std::io::Read::take(&mut *input, 64)
+        .read_line(&mut answer)
+        .is_err()
+    {
+        return Err(
+            "--transcript was given no file, and no pick could be read, so none was read."
+                .to_owned(),
+        );
+    }
+    match answer.trim().parse::<usize>() {
+        Ok(n) if (1..=found.len()).contains(&n) => Ok(found[n - 1].path.clone()),
+        _ => Err(
+            "--transcript was given no file, and none of the transcripts av listed was picked, so none was read."
+                .to_owned(),
+        ),
+    }
+}
+
+fn count(n: usize, one: &str, many: &str) -> String {
+    match n {
+        1 => format!("1 {one}"),
+        n => format!("{n} {many}"),
+    }
+}
+
+/// What the report says of the transcript. Nothing here is the tool's words: counts, and strings the reader cut
+/// short.
+pub fn lines(read: &Transcript, app: &Path, home: Option<&Path>) -> Vec<String> {
+    let kept = kept_at(app, home);
+    let (file, picked, seen) = match read {
+        Transcript::NotAsked => {
+            return vec![
+                "Not read: a transcript is read only when you ask, for that run: --transcript <file> reads the one \
+                 you name, and --transcript with no file, at a terminal, lists this app's by time and size and reads \
+                 the one you pick."
+                    .to_owned(),
+                kept,
+            ];
+        }
+        Transcript::NotPicked(why) => return vec![format!("Not read: {why}"), kept],
+        Transcript::Read { file, picked, seen } => (file, *picked, seen),
+    };
+    let how = if picked {
+        "You picked it at av's question. A program can stand in for a terminal, so av cannot show that a person \
+         picked it."
+    } else {
+        "You named it."
+    };
+    if let Some(why) = &seen.not_read {
+        return vec![
+            format!(
+                "Not read: {} was asked for, and {why}. {how}",
+                file.display()
+            ),
+            kept,
+        ];
+    }
+    let mut out = vec![
+        format!(
+            "Read for this run only, and nothing of it is kept: {} ({}). {how}",
+            file.display(),
+            size(seen.bytes)
+        ),
+        format!("How far to rely on it: {WITNESS}"),
+    ];
+    if seen.nothing_could_be_read() {
+        out.push(format!(
+            "No message of the tool's could be read from its {}. That is \"could not be read\", not \"the tool said \
+             nothing\": the file may be in a form av's reader was not made for, or may not be a transcript.",
+            count(seen.lines, "line", "lines")
+        ));
+    } else {
+        out.push(format!(
+            "Of its {}, {} the tool's own, and {} words it wrote to you ({}), in {}{}.",
+            count(seen.lines, "line", "lines"),
+            match seen.tool_lines {
+                1 => "1 is".to_owned(),
+                n => format!("{n} are"),
+            },
+            match seen.messages {
+                1 => "1 message holds".to_owned(),
+                n => format!("{n} messages hold"),
+            },
+            count(seen.characters, "character", "characters"),
+            count(seen.sessions, "session", "sessions"),
+            match (&seen.first_at, &seen.last_at) {
+                (Some(first), Some(last)) if first != last => format!(", from {first} to {last}"),
+                (Some(first), _) => format!(", at {first}"),
+                _ => String::new(),
+            }
+        ));
+    }
+    let mut passed = vec![format!(
+        "{} not the tool's own (your prompts, what tools answered, and the tool's notes about the session)",
+        match seen.other_lines {
+            1 => "1 line that is".to_owned(),
+            n => format!("{n} lines that are"),
+        }
+    )];
+    passed
+        .push("the tool's reasoning and its calls to tools, which are not words to you".to_owned());
+    if seen.helpers > 0 {
+        passed.push(format!(
+            "{} of a helper the tool started",
+            count(seen.helpers, "line", "lines")
+        ));
+    }
+    if seen.elsewhere > 0 {
+        passed.push(format!(
+            "{} of the tool's that {} another folder than this one, or none",
+            count(seen.elsewhere, "line", "lines"),
+            if seen.elsewhere == 1 { "names" } else { "name" }
+        ));
+    }
+    out.push(format!("Passed over unread: {}.", passed.join("; ")));
+    let mut unread = Vec::new();
+    if seen.not_understood > 0 {
+        unread.push(format!(
+            "{} of the tool's {} not in the form av's reader was made for",
+            count(seen.not_understood, "line", "lines"),
+            if seen.not_understood == 1 {
+                "was"
+            } else {
+                "were"
+            }
+        ));
+    }
+    if seen.not_json > 0 {
+        unread.push(format!(
+            "{} could not be read as JSON",
+            count(seen.not_json, "line", "lines")
+        ));
+    }
+    if seen.too_long > 0 {
+        unread.push(format!(
+            "{} longer than {} MB",
+            match seen.too_long {
+                1 => "1 line was".to_owned(),
+                n => format!("{n} lines were"),
+            },
+            transcript::MAX_LINE_BYTES / (1024 * 1024)
+        ));
+    }
+    if seen.not_held > 0 {
+        unread.push(format!(
+            "{} counted and not held, past the {} MB of words av holds at once",
+            match seen.not_held {
+                1 => "1 message was".to_owned(),
+                n => format!("{n} messages were"),
+            },
+            transcript::MAX_HELD_BYTES / (1024 * 1024)
+        ));
+    }
+    out.push(if unread.is_empty() {
+        "Could not be read: nothing. Every line was JSON, and every line of the tool's was in the form av's reader \
+         was made for."
+            .to_owned()
+    } else {
+        format!(
+            "Could not be read: {}. What those held is not known, which is not the same as the tool having said \
+             nothing in them.",
+            unread.join("; ")
+        )
+    });
+    if let Some(why) = &seen.cut_short {
+        out.push(format!("Not read to its end: {why}."));
+    }
+    out.push(match seen.versions.as_slice() {
+        [] => format!(
+            "No line of the tool's names the version that wrote it. av's reader was made against Claude Code {}.",
+            transcript::MADE_AGAINST
+        ),
+        versions if seen.as_made_for() => format!(
+            "Written by Claude Code {}, the version av's reader was made against.",
+            versions.join(", ")
+        ),
+        versions => format!(
+            "Written by version {} of the tool, as the file names it. av's reader was made against Claude Code {}, \
+             so this file was read as far as it could be, and the counts above say how far.",
+            versions.join(", "),
+            transcript::MADE_AGAINST
+        ),
+    });
+    // The rules are the secrets scan's, made for code and settings. In a sentence they also take a word such as
+    // "pass:" or "token:" for a credential's name and cut what follows it, so the count is not a count of keys.
+    out.push(match seen.keys_cut {
+        0 => "Cut from the tool's words as a key, before anything else was done with them: nothing.".to_owned(),
+        n => format!(
+            "Cut from the tool's words before anything else was done with them: {}. Each is a key, or words written \
+             the way a key is: the rules are the secrets scan's, made for code and settings, so in a sentence what \
+             follows a word such as \"pass:\" or \"token:\" is cut too. A cut that was not needed is the safer \
+             mistake, and this is not a count of keys the tool showed.",
+            count(n, "place", "places")
+        ),
+    });
+    out.push(
+        "Not done yet: av does not set what these words say against the records, so no claim is looked for in a \
+         transcript in this version. The one claim av checks, that the app's tests pass, comes from the hook record."
+            .to_owned(),
+    );
+    out.push(kept);
+    out
+}
+
+/// The same, for `--json`. The words the tool wrote are never in it.
+pub fn json(read: &Transcript, app: &Path, home: Option<&Path>) -> serde_json::Value {
+    let kept = home.map(|home| transcript::claude_code_folder(home, app));
+    match read {
+        Transcript::NotAsked => {
+            serde_json::json!({ "read": "not-asked", "claude_code_keeps_them_in": kept })
+        }
+        Transcript::NotPicked(why) => {
+            serde_json::json!({ "read": "not-picked", "why": why, "claude_code_keeps_them_in": kept })
+        }
+        Transcript::Read { file, picked, seen } => serde_json::json!({
+            "read": if seen.not_read.is_some() { "not-read" } else { "read" },
+            "file": file,
+            "picked_at_a_question": picked,
+            "witness": WITNESS,
+            "made_against": transcript::MADE_AGAINST,
+            "nothing_could_be_read": seen.nothing_could_be_read(),
+            "seen": seen,
+            "claims_looked_for": false,
+            "claude_code_keeps_them_in": kept,
+        }),
+    }
+}
+
+/// What "Not looked at" says of what the tool said, for each thing that became of the transcript.
+pub fn not_looked_at(read: &Transcript) -> &'static str {
+    match read {
+        Transcript::Read { seen, .. } if seen.not_read.is_none() => {
+            "What the tool said it did, beyond that the app's tests pass: the transcript you named was read, and av \
+             does not yet set what it holds against the records."
+        }
+        _ => {
+            "What the tool said it did, beyond that the app's tests pass: no transcript was read. One is read only \
+             when you ask, with --transcript."
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "transcript_tests.rs"]
+mod tests;
