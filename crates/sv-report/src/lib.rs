@@ -2415,6 +2415,16 @@ pub fn split_low<'a>(
 /// is in test code, and which other tools reported the same thing. One wording for every report, so
 /// the owner and the AI coding tool read the same caution. None of it lowers or hides the finding.
 pub fn finding_notes(f: &sv_check::Finding) -> Vec<String> {
+    notes_beside(f, true)
+}
+
+/// The same notes for a report another tool of StackVet's wrote (backlog 0735: `cv`'s pages), without the lines on
+/// setting a finding aside under `[[finding-review]]`, which only `sv` reads.
+pub fn finding_notes_outside_sv(f: &sv_check::Finding) -> Vec<String> {
+    notes_beside(f, false)
+}
+
+fn notes_beside(f: &sv_check::Finding, set_aside: bool) -> Vec<String> {
     let mut notes = vec![match f.certainty() {
         "confirmed" => "How sure: confirmed.".to_owned(),
         "likely" => {
@@ -2493,7 +2503,7 @@ pub fn finding_notes(f: &sv_check::Finding) -> Vec<String> {
              package, never an edit to the copy."
         ));
     }
-    if !f.fingerprint.is_empty() {
+    if set_aside && !f.fingerprint.is_empty() {
         notes.push(format!(
             "Fingerprint: `{}`. A person who has looked and found it a false alarm, or a risk to \
              live with for now, can set it aside under `[[finding-review]]` in stackvet.toml.",
@@ -2505,8 +2515,7 @@ pub fn finding_notes(f: &sv_check::Finding) -> Vec<String> {
         // instead of quoted, since its text can carry the value it found.
         let own = sv_check::finding::is_svs_own(&other.rule_id);
         notes.push(format!(
-            "Also on this line, a problem of its own: `{}`, {} and {}{}{}.{} Fingerprint: `{}`, to set \
-             it aside on its own.",
+            "Also on this line, a problem of its own: `{}`, {} and {}{}{}.{}{}",
             other.rule_id,
             other.severity.name(),
             other.certainty(),
@@ -2525,7 +2534,14 @@ pub fn finding_notes(f: &sv_check::Finding) -> Vec<String> {
             } else {
                 String::new()
             },
-            other.fingerprint
+            if set_aside {
+                format!(
+                    " Fingerprint: `{}`, to set it aside on its own.",
+                    other.fingerprint
+                )
+            } else {
+                String::new()
+            }
         ));
     }
     if !f.also_reported_by.is_empty() {
@@ -2699,10 +2715,13 @@ pub fn baseline_line(report: &Report) -> Option<String> {
 
 #[cfg(test)]
 mod mark_tests;
-/// The line beside a finding a person accepted as a risk: who, when, and why. `None` for any other.
 #[cfg(test)]
 #[path = "next_step_tests.rs"]
 mod next_step_tests;
+/// The line beside a finding a person accepted as a risk: who, when, and why. `None` for any other.
+#[cfg(test)]
+#[path = "outside_sv_tests.rs"]
+mod outside_sv_tests;
 
 #[cfg(test)]
 #[path = "checklist_tests.rs"]

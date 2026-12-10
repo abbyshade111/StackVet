@@ -29,7 +29,7 @@ pub const MARK: &str = "<svg class=\"mark\" viewBox=\"0 0 64 64\" \
                         <path class=\"mark-bracket\" d=\"M44 10 H53 V54 H44\"/>\
                         <path class=\"mark-check\" d=\"M22 33 L29 40 L43 24\"/></svg>";
 
-pub(crate) const STYLE: &str = "\
+pub const STYLE: &str = "\
 :root { color-scheme: light dark; --edge: #d8d8d8; --dim: #666; --bad: #a11; --unknown: #8a6d00;
   --seg-checked: #127a74; --seg-part: #6fb3ac; --seg-tested: #4b4fb8; --seg-word: #d6b34a; --seg-none: #c9ced8;
   --seg-none-line: #aeb4c0; --seg-apply: #4a5262; --seg-out: #e4e7ec; --seg-ai: #a995cc; }
@@ -1155,6 +1155,18 @@ fn outside_the_tables(report: &Report, b: &mut String) {
 }
 
 fn finding_section(b: &mut String, report: &Report, f: &sv_check::Finding) {
+    finding_block(b, Some(report), f);
+}
+
+/// One finding in full, for a report not `sv`'s own (backlog 0735: `cv`'s pages), as `markdown::finding_in_full`.
+pub fn finding_in_full(f: &sv_check::Finding) -> String {
+    let mut b = String::new();
+    finding_block(&mut b, None, f);
+    b
+}
+
+/// One finding in full, as `markdown::finding_block` says.
+fn finding_block(b: &mut String, report: Option<&Report>, f: &sv_check::Finding) {
     b.push_str(&format!(
         "<h3 class=\"needs-attention\">[{}] {}</h3>\n",
         escape(f.severity.name()),
@@ -1165,16 +1177,18 @@ fn finding_section(b: &mut String, report: &Report, f: &sv_check::Finding) {
         escape(&f.location.file),
         f.location.line
     ));
-    if let Some(accepted) = crate::accepted_note(report, f) {
+    if let Some(accepted) = report.and_then(|r| crate::accepted_note(r, f)) {
         b.push_str(&format!("<p><strong>{}</strong></p>\n", escape(&accepted)));
     }
-    if let Some(held) = crate::baseline_note(report, f) {
+    if let Some(held) = report.and_then(|r| crate::baseline_note(r, f)) {
         b.push_str(&format!(
             "<p class=\"note\"><em>{}</em></p>\n",
             escape(&held)
         ));
     }
-    let by = crate::found_by(report, f).map(|by| escape(&by));
+    let by = report
+        .and_then(|r| crate::found_by(r, f))
+        .map(|by| escape(&by));
     // The tool's own page about its rule, linked beside it (backlog 0378); `kept_help_uri` let only a plain address in.
     let page = f.help_uri.as_deref().map(|uri| {
         format!(
@@ -1187,10 +1201,14 @@ fn finding_section(b: &mut String, report: &Report, f: &sv_check::Finding) {
     if !said.is_empty() {
         b.push_str(&format!("<p class=\"note\">{}</p>\n", said.join(" ")));
     }
-    for note in crate::finding_notes(f) {
+    for note in if report.is_some() {
+        crate::finding_notes(f)
+    } else {
+        crate::finding_notes_outside_sv(f)
+    } {
         b.push_str(&format!("<p class=\"note\">{}</p>\n", escape(&note)));
     }
-    if let Some(step) = crate::next_step(report, f) {
+    if let Some(step) = report.and_then(|r| crate::next_step(r, f)) {
         b.push_str(&format!(
             "<p><strong>Next step.</strong> {}</p>\n",
             escape(&step)
@@ -1198,7 +1216,7 @@ fn finding_section(b: &mut String, report: &Report, f: &sv_check::Finding) {
     }
     b.push_str(&format!("<p>{}</p>\n", escape(&f.description)));
     // The lines of code it is on, the finding's own marked (backlog 0378, part 2).
-    if let Some(lines) = crate::code_of(report, f) {
+    if let Some(lines) = report.and_then(|r| crate::code_of(r, f)) {
         b.push_str("<p><strong>The code.</strong></p>\n<pre class=\"code\">");
         for (n, text) in lines {
             let mark = if *n == f.location.line { "&gt;" } else { " " };
@@ -1207,7 +1225,9 @@ fn finding_section(b: &mut String, report: &Report, f: &sv_check::Finding) {
         b.push_str("</pre>\n");
     }
     // What the finding rests on, from what `sv` kept of the running app (backlog 0378).
-    let saw = crate::what_was_seen(report, f);
+    let saw = report
+        .map(|r| crate::what_was_seen(r, f))
+        .unwrap_or_default();
     if let Some((last, shown)) = saw.split_last() {
         b.push_str("<p><strong>What StackVet saw.</strong></p>\n<ul class=\"saw\">\n");
         for line in shown {

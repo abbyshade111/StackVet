@@ -327,6 +327,18 @@ fn sv_s_marker_is_never_written_into_cv_s_report() {
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .collect();
     names.sort();
-    assert_eq!(names, [".configvet-report", "report.json", "report.sarif"]);
+    // The data, the SARIF, and the four pages the owner chose (backlog 0735), and no marker but cv's own.
+    assert_eq!(
+        names,
+        [
+            ".configvet-report",
+            "fix-now.md",
+            "not-examined.md",
+            "report.html",
+            "report.json",
+            "report.sarif",
+            "security.md",
+        ]
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
