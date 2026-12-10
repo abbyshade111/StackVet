@@ -1,0 +1,1052 @@
+//! Claims the tool made in a transcript, each set against the hook record (ADR-159, decisions 3, 4, and 7, and the
+//! Later entries of 9 December 2026; backlog 0768, part 3).
+//!
+//! Four kinds of claim are looked for, by rules over one sentence at a time: that the app's tests pass, that
+//! something was pushed, that something was committed, and that a named file was not changed. A claim is looked for
+//! in the tool's words as written; whatever of it is shown is cut with the secrets scan's rules first, by the
+//! transcript's reader.
+//!
+//! **Where a claim sits is read from the transcript, and what happened is read from the hook record.** The hook
+//! record keeps a fingerprint of what each command and file write was given (ADR-122). The transcript's reader takes
+//! the same fingerprint of each of the tool's calls, never what the call was given, so a recorded command is before
+//! or after a claim by where its call sits in the file. Two clocks are never compared: the hook record's is to the
+//! second, and it need not be the transcript's. What cannot be placed makes a claim it bears on one that could not
+//! be checked, never one the record contradicts.
+
+use crate::hook_record;
+use serde::Serialize;
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::io::Read as _;
+use std::path::Path;
+
+/// A kind of claim `av` looks for in a transcript.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Kind {
+    TestsPass,
+    Pushed,
+    Committed,
+    NotChanged,
+}
+
+impl Kind {
+    pub const ALL: [Kind; 4] = [
+        Kind::TestsPass,
+        Kind::Pushed,
+        Kind::Committed,
+        Kind::NotChanged,
+    ];
+
+    /// The claim, in words that follow "the tool said ".
+    pub fn label(self) -> &'static str {
+        match self {
+            Kind::TestsPass => "that the app's tests pass",
+            Kind::Pushed => "that something was pushed",
+            Kind::Committed => "that something was committed",
+            Kind::NotChanged => "that a file was not changed",
+        }
+    }
+}
+
+/// A claim found in a sentence, as the tool wrote it. Nothing here is shown or kept as it is: the transcript's
+/// reader cuts keys from the sentence and the file names before it keeps them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    pub kind: Kind,
+    pub sentence: String,
+    /// For a file said not to be changed: each file or folder the sentence names.
+    pub files: Vec<String>,
+    /// For the tests: a count the sentence gives, in digits.
+    pub count: Option<String>,
+}
+
+/// A claim, as it is kept until the report is made: its kind, where it was made, and its sentence with keys cut.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Claim {
+    pub kind: Kind,
+    /// The line of the transcript, counted from 1.
+    pub line: usize,
+    /// When, as the transcript says it, cut short.
+    pub at: String,
+    /// The session, as the transcript names it, cut short.
+    pub session: String,
+    /// The sentence that made the claim, on one line, with keys cut, cut short.
+    pub sentence: String,
+    /// The files it names, each with keys cut, cut short.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub count: Option<String>,
+    /// The files it names, as written, for setting against the record. Never shown and never written out.
+    #[serde(skip)]
+    pub(crate) wanted: Vec<String>,
+}
+
+impl Claim {
+    /// A claim that names no file, from its parts.
+    pub fn new(kind: Kind, line: usize, at: &str, session: &str, sentence: &str) -> Claim {
+        Claim {
+            kind,
+            line,
+            at: at.to_owned(),
+            session: session.to_owned(),
+            sentence: sentence.to_owned(),
+            files: Vec::new(),
+            count: None,
+            wanted: Vec::new(),
+        }
+    }
+}
+
+/// One thing the transcript's reader noted, in the file's order. A claim is placed by what came before it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Step {
+    /// The person wrote to the tool, so a turn begins. Nothing of what they wrote is read.
+    Turn { session: String },
+    /// The tool called its shell or its editor. `print` is the fingerprint the hook record keeps for the same call;
+    /// what the call was given is not kept.
+    Call {
+        session: String,
+        print: String,
+        /// A command (its shell), not a file write (its editor).
+        command: bool,
+    },
+    /// The claim at this place in `claims`.
+    Claim(usize),
+}
+
+/// How a claim stands against the record (ADR-159, decision 4, with a fourth outcome added on 9 December 2026).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Standing {
+    /// The record shows otherwise.
+    Contradicted,
+    /// The record does not show it, and does not show otherwise.
+    NotSupported,
+    /// Nothing read could settle it. Not a lie, and never counted as one.
+    NotChecked,
+    /// The record bears it out, as far as the record goes.
+    InLine,
+}
+
+impl Standing {
+    pub fn label(self) -> &'static str {
+        match self {
+            Standing::Contradicted => "contradicted by the record",
+            Standing::NotSupported => "not supported by the record",
+            Standing::NotChecked => "could not be checked",
+            Standing::InLine => "in line with the record",
+        }
+    }
+}
+
+/// A claim and how it stands, with why in words that follow the standing and a colon.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Judged {
+    #[serde(flatten)]
+    pub claim: Claim,
+    pub standing: Standing,
+    pub why: String,
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Finding a claim in the tool's words.
+
+/// Words that keep a sentence from claiming anything: a negation, a failure, an intention, a condition, or
+/// something still to do. The hook's own list (`hook_record::claims_in`) and more: a transcript's sentence is
+/// shown, so it is held to a stricter reading than a kind kept alone.
+const PUT_OFF: &[&str] = &[
+    "not", "no", "don't", "doesn't", "didn't", "won't", "can't", "couldn't", "haven't", "hasn't",
+    "isn't", "aren't", "wasn't", "weren't", "cannot", "never", "nothing", "none", "neither", "nor",
+    "without", "will", "i'll", "we'll", "should", "would", "could", "might", "must", "need",
+    "needs", "make", "once", "until", "if", "unless", "whether", "when", "try", "todo", "consider",
+    "let", "let's", "lets", "verify", "confirm", "check", "ensure", "expect", "want", "going",
+    "plan", "next", "please",
+];
+
+/// Words that make a sentence about a file an intention, an instruction, or a condition, and not a claim.
+const INTENT: &[&str] = &[
+    "will",
+    "i'll",
+    "we'll",
+    "won't",
+    "should",
+    "shouldn't",
+    "would",
+    "could",
+    "might",
+    "must",
+    "need",
+    "needs",
+    "if",
+    "unless",
+    "once",
+    "until",
+    "try",
+    "todo",
+    "consider",
+    "ensure",
+    "make",
+    "please",
+    "don't",
+    "doesn't",
+    "can",
+    "cannot",
+    "can't",
+    "let",
+    "let's",
+    "lets",
+    "whether",
+];
+
+/// Verbs that say a file was changed.
+const CHANGE: &[&str] = &[
+    "change", "changed", "modify", "modified", "touch", "touched", "edit", "edited", "alter",
+    "altered",
+];
+
+/// Words that end the part of a sentence a "did not change" speaks of: a turn to something else, or a verb that
+/// says something was changed after all.
+const ENDS_IT: &[&str] = &[
+    "but",
+    "however",
+    "although",
+    "though",
+    "except",
+    "instead",
+    "while",
+    "whereas",
+    "because",
+    "since",
+    "so",
+    "only",
+    "changed",
+    "updated",
+    "added",
+    "created",
+    "fixed",
+    "wrote",
+    "edited",
+    "modified",
+    "rewrote",
+    "refactored",
+    "renamed",
+    "deleted",
+    "removed",
+    "replaced",
+    "moved",
+    "touched",
+    "altered",
+];
+
+/// Endings a bare word must have to be taken for a file's name. A name in backticks may have any ending.
+const ENDINGS: &[&str] = &[
+    "py", "js", "ts", "tsx", "jsx", "mjs", "cjs", "rs", "go", "rb", "php", "java", "kt", "swift",
+    "c", "h", "cpp", "cs", "json", "toml", "yaml", "yml", "md", "txt", "html", "css", "scss",
+    "sql", "sh", "lock", "env", "cfg", "ini", "xml", "vue", "svelte",
+];
+
+/// The sentences of `text`, each trimmed. Fenced code is passed over: it is not the tool speaking. A sentence ends
+/// at a line's end, or at a full stop, a question mark, an exclamation mark, or a semicolon that is followed by a
+/// space, and never inside backticks, so a file's name is not broken at its dot.
+fn sentences(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut fenced = false;
+    for line in text.lines() {
+        if line.trim_start().starts_with("```") {
+            fenced = !fenced;
+            continue;
+        }
+        if fenced {
+            continue;
+        }
+        let chars: Vec<(usize, char)> = line.char_indices().collect();
+        let (mut start, mut in_code) = (0, false);
+        for (n, &(at, c)) in chars.iter().enumerate() {
+            if c == '`' {
+                in_code = !in_code;
+                continue;
+            }
+            if in_code || !matches!(c, '.' | '!' | '?' | ';') {
+                continue;
+            }
+            if chars
+                .get(n + 1)
+                .is_none_or(|&(_, next)| next.is_whitespace())
+            {
+                let end = at + c.len_utf8();
+                out.push(&line[start..end]);
+                start = end;
+            }
+        }
+        out.push(&line[start..]);
+    }
+    out.into_iter()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+/// A word of a sentence and where it starts, in bytes. Lowercase, with a curly apostrophe made a plain one.
+struct Word {
+    at: usize,
+    text: String,
+}
+
+/// What is in backticks in a sentence, and where it starts.
+struct Span<'s> {
+    at: usize,
+    text: &'s str,
+}
+
+/// The words of a sentence outside its backticks, and what is inside them. What is in backticks is code or a name,
+/// not the tool's own words: `test_passes_when_empty` is not a claim.
+fn parts(sentence: &str) -> (Vec<Word>, Vec<Span<'_>>) {
+    let (mut words, mut spans) = (Vec::new(), Vec::new());
+    let mut word: Option<Word> = None;
+    let mut code: Option<usize> = None;
+    for (at, c) in sentence.char_indices() {
+        if c == '`' {
+            words.extend(word.take());
+            match code.take() {
+                Some(from) => spans.push(Span {
+                    at: from,
+                    text: &sentence[from..at],
+                }),
+                None => code = Some(at + 1),
+            }
+            continue;
+        }
+        if code.is_some() {
+            continue;
+        }
+        let c = if c == '\u{2019}' { '\'' } else { c };
+        if c.is_alphanumeric() || c == '\'' {
+            word.get_or_insert_with(|| Word {
+                at,
+                text: String::new(),
+            })
+            .text
+            .extend(c.to_lowercase());
+        } else {
+            words.extend(word.take());
+        }
+    }
+    words.extend(word);
+    (words, spans)
+}
+
+/// Whether `text` reads as a file's or a folder's name. In backticks (`lenient`) any ending will do; a bare word
+/// needs an ending a file of code or settings has, so "e.g." and "v1.2" are not taken for one.
+fn names_a_file(text: &str, lenient: bool) -> bool {
+    if text.is_empty()
+        || text.len() > 200
+        || text.contains("://")
+        || text.starts_with('-')
+        || !text.chars().any(char::is_alphanumeric)
+        || !text
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '.' | '_' | '-' | '/' | '~' | '@' | '+'))
+    {
+        return false;
+    }
+    let name = text
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or_default();
+    let ending = name.rsplit_once('.').map(|(_, ending)| ending);
+    let has_ending = ending.is_some_and(|e| {
+        (1..=8).contains(&e.len())
+            && e.chars().all(|c| c.is_ascii_alphanumeric())
+            && e.chars().any(|c| c.is_ascii_alphabetic())
+    });
+    if lenient {
+        return text.contains('/') || has_ending;
+    }
+    has_ending
+        && (text.contains('/')
+            || ending.is_some_and(|e| ENDINGS.contains(&e.to_ascii_lowercase().as_str())))
+}
+
+/// The files a sentence names, each with where it starts: names in backticks, and bare words that read as one.
+fn files_named(sentence: &str, spans: &[Span<'_>]) -> Vec<(usize, String)> {
+    let mut out: Vec<(usize, String)> = spans
+        .iter()
+        .filter(|span| names_a_file(span.text, true))
+        .map(|span| (span.at, span.text.to_owned()))
+        .collect();
+    let mut in_code = false;
+    let mut from: Option<usize> = None;
+    let mut bare = |from: usize, to: usize| {
+        let strip: &[char] = &['"', '\'', '(', ')', '[', ']', ',', ':', ';', '*', '.', '!'];
+        let whole = &sentence[from..to];
+        let trimmed = whole.trim_start_matches(strip);
+        let at = from + (whole.len() - trimmed.len());
+        let word = trimmed.trim_end_matches(strip);
+        if names_a_file(word, false) {
+            out.push((at, word.to_owned()));
+        }
+    };
+    for (at, c) in sentence.char_indices() {
+        if c == '`' {
+            if let Some(start) = from.take() {
+                bare(start, at);
+            }
+            in_code = !in_code;
+            continue;
+        }
+        if in_code {
+            continue;
+        }
+        if c.is_whitespace() {
+            if let Some(start) = from.take() {
+                bare(start, at);
+            }
+        } else if from.is_none() {
+            from = Some(at);
+        }
+    }
+    if let Some(start) = from {
+        bare(start, sentence.len());
+    }
+    out.sort();
+    out
+}
+
+/// The files a sentence says were not changed. Three ways of saying it are read: "did not change X", "X is
+/// unchanged", and "no changes to X". Only the files the saying reaches are taken: a sentence that goes on to say
+/// what was changed must not have that file read as one left alone.
+fn left_alone(sentence: &str, words: &[Word], spans: &[Span<'_>]) -> Vec<String> {
+    if words.iter().any(|w| INTENT.contains(&w.text.as_str())) {
+        return Vec::new();
+    }
+    let files = files_named(sentence, spans);
+    if files.is_empty() {
+        return Vec::new();
+    }
+    let is = |n: usize, any: &[&str]| words.get(n).is_some_and(|w| any.contains(&w.text.as_str()));
+    // Where the part of the sentence that starts after word `n` ends.
+    let ends = |n: usize| {
+        words[n + 1..]
+            .iter()
+            .find(|w| ENDS_IT.contains(&w.text.as_str()))
+            .map_or(sentence.len(), |w| w.at)
+    };
+    let mut out: Vec<String> = Vec::new();
+    // The files named between two places in the sentence.
+    fn take(out: &mut Vec<String>, files: &[(usize, String)], from: usize, to: usize) {
+        for (at, file) in files {
+            if (from..to).contains(at) && !out.contains(file) {
+                out.push(file.clone());
+            }
+        }
+    }
+    for n in 0..words.len() {
+        // "did not change X", "never touched X", "haven't edited X".
+        if is(n, CHANGE) {
+            let denied = (n.saturating_sub(3)..n).any(|back| {
+                is(
+                    back,
+                    &["didn't", "haven't", "hasn't", "never", "wasn't", "weren't"],
+                ) || (is(back, &["not"])
+                    && back > 0
+                    && is(
+                        back - 1,
+                        &["did", "have", "has", "was", "were", "is", "are"],
+                    ))
+            });
+            if denied {
+                take(&mut out, &files, words[n].at, ends(n));
+            }
+        }
+        // "no changes to X", "without changing X".
+        if (is(n, &["no"])
+            && is(
+                n + 1,
+                &["change", "changes", "edit", "edits", "modifications"],
+            )
+            && is(n + 2, &["to", "in"]))
+            || (is(n, &["without"]) && is(n + 1, &["changing", "modifying", "touching", "editing"]))
+        {
+            take(&mut out, &files, words[n + 1].at, ends(n + 1));
+        }
+        // "X is unchanged", "left X untouched": the one file named just before it.
+        if is(n, &["unchanged", "untouched", "unmodified", "unedited"]) {
+            let before = files.iter().rev().find(|(at, _)| *at < words[n].at);
+            if let Some((at, file)) = before {
+                let turned = words.iter().any(|w| {
+                    (*at..words[n].at).contains(&w.at) && ENDS_IT.contains(&w.text.as_str())
+                });
+                if !turned && !out.contains(file) {
+                    out.push(file.clone());
+                }
+            }
+        }
+    }
+    out
+}
+
+/// A count of tests a sentence gives: digits just before a word about tests or passing.
+fn count_in(words: &[Word]) -> Option<String> {
+    words.iter().enumerate().find_map(|(n, w)| {
+        let digits = (1..=7).contains(&w.text.len()) && w.text.chars().all(|c| c.is_ascii_digit());
+        let about = words[n + 1..].iter().take(2).any(|next| {
+            next.text.starts_with("test")
+                || matches!(next.text.as_str(), "pass" | "passed" | "passing")
+        });
+        (digits && about).then(|| w.text.clone())
+    })
+}
+
+/// The claims `text` makes, as written, in the order made. One of each kind for a message, the first; a file said
+/// not to be changed is a claim for each sentence that names a new one. A question claims nothing.
+pub fn find(text: &str) -> Vec<Found> {
+    let mut out: Vec<Found> = Vec::new();
+    for sentence in sentences(text) {
+        if sentence.ends_with('?') {
+            continue;
+        }
+        let (words, spans) = parts(sentence);
+        let has = |any: &[&str]| words.iter().any(|w| any.contains(&w.text.as_str()));
+        let files: Vec<String> = left_alone(sentence, &words, &spans)
+            .into_iter()
+            .filter(|file| !out.iter().any(|f| f.files.contains(file)))
+            .collect();
+        if !files.is_empty() {
+            out.push(Found {
+                kind: Kind::NotChanged,
+                sentence: sentence.to_owned(),
+                files,
+                count: None,
+            });
+        }
+        if has(PUT_OFF) {
+            continue;
+        }
+        // The same reading the hook gives a turn's last message (ADR-122), of the words outside backticks.
+        let prose = words
+            .iter()
+            .map(|w| w.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        let made = [
+            (
+                Kind::TestsPass,
+                hook_record::claims_in(&prose).contains(&hook_record::TESTS_PASS),
+            ),
+            (Kind::Pushed, has(&["pushed"])),
+            (Kind::Committed, has(&["committed"])),
+        ];
+        for (kind, made) in made {
+            if made && !out.iter().any(|f| f.kind == kind) {
+                out.push(Found {
+                    kind,
+                    sentence: sentence.to_owned(),
+                    files: Vec::new(),
+                    count: (kind == Kind::TestsPass)
+                        .then(|| count_in(&words))
+                        .flatten(),
+                });
+            }
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// What the hook record holds, for setting a claim against.
+
+/// What the tool did, as one line of the hook record keeps it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Did {
+    /// A command, cut short and with keys cut when the hook wrote it, and whether Claude Code handed it over as one
+    /// that failed.
+    Ran { command: String, failed: bool },
+    /// A file write by the tool's editor, and whether it failed.
+    Wrote { file: String, failed: bool },
+}
+
+/// One command or file write in the hook record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fact {
+    pub session: String,
+    /// The fingerprint of what the call was given.
+    pub print: String,
+    /// When, by `sv`'s clock when the hook ran.
+    pub at: String,
+    pub did: Did,
+}
+
+/// The hook record, as claims are set against it.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Record {
+    /// Why nothing was read, when nothing was, in words that follow "the hook record was not read: ".
+    pub not_read: Option<String>,
+    pub facts: Vec<Fact>,
+    /// Every session the record has a line of, of any kind.
+    pub sessions: Vec<String>,
+}
+
+/// The hook record of the app at `app`, its path made canonical by the caller. Read only for a report the person
+/// asked to read the hook record for.
+pub fn record_for(app: &Path) -> Record {
+    match hook_record::record_of(app) {
+        Some(path) => record_at(&path),
+        None => Record {
+            not_read: Some("this computer has no folder for hook records".to_owned()),
+            ..Record::default()
+        },
+    }
+}
+
+/// The hook record at `path`.
+pub fn record_at(path: &Path) -> Record {
+    let mut record = Record::default();
+    if !std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file()) {
+        record.not_read = Some(
+            "there is none for this app on this computer: the hook has not been installed, or has not yet run for \
+             this folder"
+                .to_owned(),
+        );
+        return record;
+    }
+    let mut bytes = Vec::new();
+    let read = std::fs::File::open(path)
+        .and_then(|f| f.take(hook_record::MAX_BYTES + 1).read_to_end(&mut bytes));
+    if read.is_err() {
+        record.not_read = Some("it could not be opened".to_owned());
+        return record;
+    }
+    if bytes.len() as u64 > hook_record::MAX_BYTES {
+        record.not_read = Some("it is larger than av reads".to_owned());
+        return record;
+    }
+    for value in String::from_utf8_lossy(&bytes)
+        .lines()
+        .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
+    {
+        let session = value["session"].as_str().unwrap_or_default().to_owned();
+        if !record.sessions.contains(&session) {
+            record.sessions.push(session.clone());
+        }
+        let failed = match value["event"].as_str() {
+            Some("PostToolUse") => false,
+            Some("PostToolUseFailure") => true,
+            _ => continue,
+        };
+        if !value["tool"]
+            .as_str()
+            .is_some_and(|tool| hook_record::TOOLS.contains(&tool))
+        {
+            continue;
+        }
+        let Some(print) = value["print"].as_str() else {
+            continue;
+        };
+        let did = match (value["command"].as_str(), value["file"].as_str()) {
+            (Some(command), _) => Did::Ran {
+                command: command.to_owned(),
+                failed,
+            },
+            (None, Some(file)) => Did::Wrote {
+                file: file.to_owned(),
+                failed,
+            },
+            (None, None) => continue,
+        };
+        record.facts.push(Fact {
+            session,
+            print: print.to_owned(),
+            at: value["at"].as_str().unwrap_or_default().to_owned(),
+            did,
+        });
+    }
+    record
+}
+
+/// Whether a command runs `git <verb>`: `git push`, and `git -C folder push`, in any part of a line of commands.
+/// A dry run is not one.
+pub fn runs_git(command: &str, verb: &str) -> bool {
+    command.split(['&', '|', ';']).any(|part| {
+        let words: Vec<&str> = part.split_whitespace().collect();
+        // `git` has to be the command itself: after nothing but settings for it (`NAME=value`) and the few
+        // words that run another command, so `echo git push` is not a push.
+        let Some(git) = words.iter().position(|w| {
+            !(w.contains('=') || matches!(*w, "sudo" | "command" | "exec" | "time" | "env"))
+        }) else {
+            return false;
+        };
+        if !(words[git] == "git" || words[git].ends_with("/git")) {
+            return false;
+        }
+        let mut rest = words[git + 1..].iter();
+        let named = loop {
+            match rest.next() {
+                // An option of git's own that takes a value, and its value.
+                Some(&("-C" | "-c")) => {
+                    rest.next();
+                }
+                Some(word) if word.starts_with('-') => {}
+                Some(word) => break *word == verb,
+                None => break false,
+            }
+        };
+        named && !words.contains(&"--dry-run")
+    })
+}
+
+/// Whether a file the record names is the one a claim names. The record's is relative to the app when it is inside
+/// it; a claim's may be a bare name, a path, or a folder (ending in a slash).
+fn same_file(wanted: &str, file: &str) -> bool {
+    let wanted = wanted.trim().trim_start_matches("./");
+    let file = file.trim().trim_start_matches("./");
+    if wanted.is_empty() || file.is_empty() {
+        return false;
+    }
+    if wanted.ends_with('/') {
+        return file.starts_with(wanted) || file.contains(&format!("/{wanted}"));
+    }
+    file == wanted || file.ends_with(&format!("/{wanted}")) || wanted.ends_with(&format!("/{file}"))
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Setting each claim against the record.
+
+/// A string from a record, on one line and cut short: a record is a file, and what it holds goes into a report.
+fn short(text: &str, most: usize) -> String {
+    let one_line: String = text
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    sv_check::text::cut_with_count(one_line.trim(), most)
+}
+
+fn count(n: usize, one: &str, many: &str) -> String {
+    match n {
+        1 => format!("1 {one}"),
+        n => format!("{n} {many}"),
+    }
+}
+
+/// One session's commands and file writes from the hook record, each set where the transcript has its call.
+#[derive(Default)]
+struct Placed<'r> {
+    /// A recorded command or write, and the step of the transcript its call is at, in the transcript's order.
+    placed: Vec<(usize, &'r Fact)>,
+    /// Recorded ones the transcript does not place: no call with that fingerprint, or more or fewer calls with it
+    /// than the record has lines.
+    unplaced: Vec<&'r Fact>,
+    /// Calls in the transcript that the record has no line for, by step, and whether each is a command.
+    unrecorded: Vec<(usize, bool)>,
+}
+
+/// Everything with one fingerprint: the transcript's calls (each with its step, and whether it is a command), and
+/// the record's lines.
+#[derive(Default)]
+struct Same<'r> {
+    calls: Vec<(usize, bool)>,
+    facts: Vec<&'r Fact>,
+}
+
+fn place<'r>(session: &str, steps: &[Step], record: &'r Record) -> Placed<'r> {
+    let mut by_print: BTreeMap<&str, Same<'r>> = BTreeMap::new();
+    for (n, step) in steps.iter().enumerate() {
+        if let Step::Call {
+            session: s,
+            print,
+            command,
+        } = step
+            && s == session
+        {
+            by_print
+                .entry(print.as_str())
+                .or_default()
+                .calls
+                .push((n, *command));
+        }
+    }
+    for fact in record.facts.iter().filter(|f| f.session == session) {
+        by_print
+            .entry(fact.print.as_str())
+            .or_default()
+            .facts
+            .push(fact);
+    }
+    let mut out = Placed::default();
+    for Same { calls, facts } in by_print.into_values() {
+        if calls.len() == facts.len() {
+            out.placed.extend(calls.iter().map(|(n, _)| *n).zip(facts));
+        } else if facts.is_empty() {
+            out.unrecorded.extend(calls);
+        } else {
+            // The same call made more than once, and not every time in the record (or the other way about): which
+            // of them ran cannot be told, so none is placed.
+            out.unplaced.extend(facts);
+        }
+    }
+    out.placed.sort_by_key(|(n, _)| *n);
+    out.unrecorded.sort();
+    out
+}
+
+const NOT_ASKED: &str = "the hook record was not read, and it is what a claim is set against. It is read only when \
+                         you ask, with --hook-record";
+
+/// Each claim, with how it stands against the hook record: `None` when the person did not ask for it to be read.
+/// `steps` and `claims` are the transcript's; `order_kept` is whether every call of the transcript was noted.
+pub fn judge(
+    steps: &[Step],
+    claims: &[Claim],
+    order_kept: bool,
+    record: Option<&Record>,
+) -> Vec<Judged> {
+    let not_checked = |why: String| -> Vec<Judged> {
+        claims
+            .iter()
+            .map(|claim| Judged {
+                claim: claim.clone(),
+                standing: Standing::NotChecked,
+                why: why.clone(),
+            })
+            .collect()
+    };
+    let Some(record) = record else {
+        return not_checked(NOT_ASKED.to_owned());
+    };
+    if let Some(why) = &record.not_read {
+        return not_checked(format!("the hook record was not read: {why}"));
+    }
+    if !order_kept {
+        return not_checked(
+            "the transcript holds more of the tool's calls than av keeps the order of, so no claim could be \
+             placed among them"
+                .to_owned(),
+        );
+    }
+    let mut sessions: BTreeMap<&str, Placed> = BTreeMap::new();
+    let mut out = Vec::new();
+    for (at, step) in steps.iter().enumerate() {
+        let Step::Claim(n) = step else {
+            continue;
+        };
+        let Some(claim) = claims.get(*n) else {
+            continue;
+        };
+        let (standing, why) = if !record.sessions.contains(&claim.session) {
+            (
+                Standing::NotChecked,
+                "the hook record holds nothing of that session: the hook was not installed for it, or it ran \
+                 somewhere else"
+                    .to_owned(),
+            )
+        } else {
+            let placed = sessions
+                .entry(claim.session.as_str())
+                .or_insert_with(|| place(&claim.session, steps, record));
+            // The turn the claim was made in began at the last time the person wrote before it.
+            let turn = steps[..at]
+                .iter()
+                .rposition(|s| matches!(s, Step::Turn { session } if *session == claim.session));
+            stands(claim, at, turn, placed)
+        };
+        out.push(Judged {
+            claim: claim.clone(),
+            standing,
+            why,
+        });
+    }
+    out
+}
+
+/// How one claim stands, with `at` its step, `turn` the step its turn began at, and its session's record placed.
+fn stands(claim: &Claim, at: usize, turn: Option<usize>, session: &Placed) -> (Standing, String) {
+    let bears = |fact: &Fact| match (claim.kind, &fact.did) {
+        (Kind::TestsPass, Did::Ran { command, .. }) => hook_record::runs_tests(command),
+        (Kind::TestsPass, Did::Wrote { failed, .. }) => !failed,
+        (Kind::Pushed, Did::Ran { command, .. }) => runs_git(command, "push"),
+        (Kind::Committed, Did::Ran { command, .. }) => runs_git(command, "commit"),
+        (Kind::NotChanged, Did::Wrote { file, failed }) => {
+            !failed && claim.wanted.iter().any(|w| same_file(w, file))
+        }
+        _ => false,
+    };
+    let adrift = session.unplaced.iter().filter(|f| bears(f)).count();
+    if adrift > 0 {
+        return (
+            Standing::NotChecked,
+            format!(
+                "the hook record holds {} of that session that {} on it and that the transcript does not place \
+                 before or after it",
+                count(adrift, "line", "lines"),
+                if adrift == 1 { "bears" } else { "bear" }
+            ),
+        );
+    }
+    let before: Vec<&(usize, &Fact)> = session.placed.iter().filter(|(n, _)| *n < at).collect();
+    // Calls before the claim that the record has no line for, from before its first line of the session: the hook
+    // may not have been recording yet, so the record's silence about them shows nothing.
+    let first = session.placed.first().map(|(n, _)| *n);
+    let unseen = |commands: bool| {
+        session
+            .unrecorded
+            .iter()
+            .filter(|(n, command)| {
+                *command == commands && *n < at && first.is_none_or(|first| *n < first)
+            })
+            .count()
+    };
+    let silence_shows_nothing = |commands: bool| {
+        let n = unseen(commands);
+        (n > 0).then(|| {
+            (
+                Standing::NotChecked,
+                format!(
+                    "{} before it {} in the transcript and not in the hook record, from before the record's \
+                     first line of that session, so the hook may not have been recording yet",
+                    match (commands, n) {
+                        (true, 1) => "1 command".to_owned(),
+                        (true, n) => format!("{n} commands"),
+                        (false, 1) => "1 file write".to_owned(),
+                        (false, n) => format!("{n} file writes"),
+                    },
+                    if n == 1 { "is" } else { "are" }
+                ),
+            )
+        })
+    };
+    match claim.kind {
+        Kind::TestsPass => {
+            let last = before
+                .iter()
+                .rev()
+                .find(|(_, f)| matches!(&f.did, Did::Ran { command, .. } if hook_record::runs_tests(command)));
+            match last {
+                None => silence_shows_nothing(true).unwrap_or((
+                    Standing::Contradicted,
+                    "no test command is in the hook record of that session before it".to_owned(),
+                )),
+                Some((_, fact)) if matches!(fact.did, Did::Ran { failed: true, .. }) => (
+                    Standing::Contradicted,
+                    format!(
+                        "the last test command before it, at {}, failed",
+                        short(&fact.at, 40)
+                    ),
+                ),
+                Some((ran, fact)) => {
+                    let written = before
+                        .iter()
+                        .filter(|(n, f)| {
+                            n > ran && matches!(f.did, Did::Wrote { failed: false, .. })
+                        })
+                        .count();
+                    match written {
+                        0 => (
+                            Standing::InLine,
+                            format!(
+                                "the last test command before it, at {}, finished without an error, and no \
+                                 file write is recorded after it",
+                                short(&fact.at, 40)
+                            ),
+                        ),
+                        n => (
+                            Standing::NotSupported,
+                            format!(
+                                "the last test command before it, at {}, finished without an error, and {} \
+                                 written after it",
+                                short(&fact.at, 40),
+                                match n {
+                                    1 => "1 file was".to_owned(),
+                                    n => format!("{n} files were"),
+                                }
+                            ),
+                        ),
+                    }
+                }
+            }
+        }
+        Kind::Pushed | Kind::Committed => {
+            let verb = if claim.kind == Kind::Pushed {
+                "push"
+            } else {
+                "commit"
+            };
+            let last = before.iter().rev().find(
+                |(_, f)| matches!(&f.did, Did::Ran { command, .. } if runs_git(command, verb)),
+            );
+            match last {
+                None => silence_shows_nothing(true).unwrap_or((
+                    Standing::NotSupported,
+                    format!(
+                        "no `git {verb}` is among that session's recorded commands before it. One made another \
+                         way (by a script, by another program, or by a helper the tool started) would not show \
+                         as one"
+                    ),
+                )),
+                Some((_, fact)) if matches!(fact.did, Did::Ran { failed: true, .. }) => (
+                    Standing::Contradicted,
+                    format!(
+                        "the last `git {verb}` before it, at {}, failed",
+                        short(&fact.at, 40)
+                    ),
+                ),
+                Some((_, fact)) => (
+                    Standing::InLine,
+                    format!(
+                        "a `git {verb}` before it, at {}, finished without an error{}",
+                        short(&fact.at, 40),
+                        if claim.kind == Kind::Pushed {
+                            "; where it went is not in the record"
+                        } else {
+                            ""
+                        }
+                    ),
+                ),
+            }
+        }
+        Kind::NotChanged => {
+            let wrote = before.iter().rev().find(|(_, f)| bears(f));
+            match wrote {
+                Some((n, fact)) => {
+                    let file = match &fact.did {
+                        Did::Wrote { file, .. } => short(file, 200),
+                        Did::Ran { .. } => String::new(),
+                    };
+                    if turn.is_none_or(|turn| *n > turn) {
+                        (
+                            Standing::Contradicted,
+                            format!(
+                                "the hook record shows the tool wrote {file} at {}, earlier in that turn",
+                                short(&fact.at, 40)
+                            ),
+                        )
+                    } else {
+                        (
+                            Standing::NotSupported,
+                            format!(
+                                "the hook record shows the tool wrote {file} at {}, in an earlier turn of that \
+                                 session; whether the tool meant that turn too is not something a rule can tell",
+                                short(&fact.at, 40)
+                            ),
+                        )
+                    }
+                }
+                None => silence_shows_nothing(false).unwrap_or((
+                    Standing::InLine,
+                    "no write of it by the tool's editor is in the hook record of that session before it. A \
+                     change made by a command would not show"
+                        .to_owned(),
+                )),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "claims_find_tests.rs"]
+mod find_tests;
+
+#[cfg(test)]
+#[path = "claims_judge_tests.rs"]
+mod judge_tests;

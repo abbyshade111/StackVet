@@ -2,9 +2,17 @@
 //! Later entries of 9 December 2026; backlog 0768, part 2). `av` alone reads one: `sv` has no way here (ADR-122).
 //!
 //! **What is read.** The words the tool wrote to the person, in the lines that are the tool's own, about this app's
-//! folder. Not the person's prompts, not what a tool answered, not the tool's reasoning or its calls to tools, not a
-//! helper's words, and not a line about another folder. Keys are cut from the words with the secrets scan's rules
-//! before they are handed on, and nothing is kept once the run ends.
+//! folder. Not the person's prompts, not what a tool answered, not the tool's reasoning, not a helper's words, and
+//! not a line about another folder. Nothing is kept once the run ends.
+//!
+//! **What is kept of the words while the run lasts** (backlog 0768, part 3; ADR-159, Later, 9 December 2026). A
+//! claim is looked for in the words as written, while their line is being read (`claims::find`). Of a message that
+//! makes one, the sentence that made it is kept, with keys cut by the secrets scan's rules, and the name of a file
+//! it says was not changed. The rest of the words are counted and dropped: nothing holds them.
+//!
+//! **What is noted beside the words,** so a claim can be placed among what the tool did: that the person wrote (a
+//! turn began), with nothing of what they wrote; and, for each call the tool made to its shell or its editor, the
+//! fingerprint the hook record keeps for the same call (ADR-122), with nothing of what the call was given.
 //!
 //! **The file is hostile text** (ADR-159, decision 9). It is the tool's own file, and the tool runs as the person.
 //! So: a link is refused, and so is anything that is not an ordinary file; there is a limit on the file and one on a
@@ -19,6 +27,7 @@
 //!
 //! Nothing here prints, and nothing here opens a network connection.
 
+use crate::claims::{Claim, Step};
 use serde::Serialize;
 use serde_json::Value;
 use std::io::{BufRead, Read as _};
@@ -32,8 +41,10 @@ pub const MAX_BYTES: u64 = 1024 * 1024 * 1024;
 /// the trials was about 200 KB.
 pub const MAX_LINE_BYTES: usize = 8 * 1024 * 1024;
 
-/// The most of the tool's words held at once, in bytes. Messages past it are counted and not held.
-pub const MAX_HELD_BYTES: usize = 32 * 1024 * 1024;
+/// The most of the tool's calls whose order is kept, and the most claims kept. A transcript with more is read all
+/// the same, and the report says what that left out.
+pub const MAX_STEPS: usize = 400_000;
+pub const MAX_CLAIMS: usize = 2_000;
 
 /// The version of Claude Code whose transcripts the reader was made against.
 pub const MADE_AGAINST: &str = "2.1.337";
@@ -46,7 +57,8 @@ pub const MOST_OFFERED: usize = 20;
 pub struct Limits {
     pub bytes: u64,
     pub line: usize,
-    pub held: usize,
+    pub steps: usize,
+    pub claims: usize,
 }
 
 impl Default for Limits {
@@ -54,12 +66,15 @@ impl Default for Limits {
         Limits {
             bytes: MAX_BYTES,
             line: MAX_LINE_BYTES,
-            held: MAX_HELD_BYTES,
+            steps: MAX_STEPS,
+            claims: MAX_CLAIMS,
         }
     }
 }
 
-/// Words the tool wrote to the person, with keys cut, and where in the file they were.
+/// Words the tool wrote to the person, with keys cut, and where in the file they were. Held only in this crate's
+/// own tests, to show which words were read: a run of `av` holds no message's words.
+#[cfg(test)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Message {
     /// The line of the file, counted from 1.
@@ -71,7 +86,8 @@ pub struct Message {
     pub text: String,
 }
 
-/// What a transcript held, in counts. The words themselves are in `said`, which is never written out with this.
+/// What a transcript held, in counts, and the claims found in it. The claims and the order of what the tool did
+/// are not written out with this: a report writes each claim with how it stands.
 #[derive(Debug, Default, Serialize)]
 pub struct Seen {
     /// Why the file was not read at all, in words that follow "it was not read: ".
@@ -100,8 +116,13 @@ pub struct Seen {
     pub elsewhere: usize,
     /// Lines of a helper the tool started. Passed over.
     pub helpers: usize,
-    /// Messages past the most held at once: counted, and their words not held.
-    pub not_held: usize,
+    /// Calls the tool made to its tools, of any kind. Counted; nothing of one is read but, for its shell and its
+    /// editor, the fingerprint of what it was given.
+    pub calls: usize,
+    /// Claims found past the most kept: counted, and not set against anything.
+    pub claims_not_kept: usize,
+    /// Whether the order of every call was kept. When it was not, no claim can be placed.
+    pub order_kept: bool,
     pub keys_cut: usize,
     /// The versions of the tool the file names, each cut short, in the order met.
     pub versions: Vec<String>,
@@ -110,6 +131,13 @@ pub struct Seen {
     pub first_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_at: Option<String>,
+    /// The claims found, each with its sentence cut, in the order made.
+    #[serde(skip)]
+    pub claims: Vec<Claim>,
+    /// Turns, calls, and claims, in the file's order.
+    #[serde(skip)]
+    pub steps: Vec<Step>,
+    #[cfg(test)]
     #[serde(skip)]
     pub said: Vec<Message>,
 }
@@ -134,7 +162,10 @@ pub fn read(file: &Path, app: &Path, rules: &SecretRules) -> Seen {
 
 /// `read`, with limits a test can make small.
 pub fn read_with(file: &Path, app: &Path, rules: &SecretRules, limits: Limits) -> Seen {
-    let mut seen = Seen::default();
+    let mut seen = Seen {
+        order_kept: true,
+        ..Seen::default()
+    };
     let (opened, bytes) = match open(file, limits) {
         Ok(opened) => opened,
         Err(why) => {
@@ -146,7 +177,6 @@ pub fn read_with(file: &Path, app: &Path, rules: &SecretRules, limits: Limits) -
     // The file may grow while it is read: nothing past the limit is read, whatever its size was when it was opened.
     let mut reader = std::io::BufReader::new(opened.take(limits.bytes));
     let mut sessions: Vec<String> = Vec::new();
-    let mut held = 0usize;
     let mut line = Vec::new();
     let mut read_so_far = 0u64;
     loop {
@@ -174,15 +204,7 @@ pub fn read_with(file: &Path, app: &Path, rules: &SecretRules, limits: Limits) -
             seen.not_json += 1;
             continue;
         };
-        take(
-            &mut seen,
-            &value,
-            app,
-            rules,
-            &mut sessions,
-            &mut held,
-            limits.held,
-        );
+        take(&mut seen, &value, app, rules, &mut sessions, limits);
     }
     if seen.cut_short.is_none() && read_so_far >= limits.bytes {
         seen.cut_short = Some(format!(
@@ -313,6 +335,52 @@ fn within(cwd: &str, app: &Path) -> bool {
     !cwd.is_empty() && Path::new(cwd).starts_with(app)
 }
 
+/// Notes that the person wrote to the tool, when `value` is such a line: a turn begins. A line that carries what a
+/// tool answered is not one. Nothing of what the person wrote is read.
+fn note_turn(seen: &mut Seen, value: &Value, app: &Path, most: usize) {
+    if value["isSidechain"].as_bool() == Some(true)
+        || !value["cwd"].as_str().is_some_and(|cwd| within(cwd, app))
+    {
+        return;
+    }
+    let Some(session) = value["sessionId"].as_str() else {
+        return;
+    };
+    let wrote = match &value["message"]["content"] {
+        Value::String(_) => true,
+        Value::Array(blocks) => {
+            !blocks.is_empty()
+                && blocks
+                    .iter()
+                    .all(|block| block["type"].as_str() != Some("tool_result"))
+        }
+        _ => false,
+    };
+    if !wrote {
+        return;
+    }
+    let session = short(session, 80);
+    if matches!(seen.steps.last(), Some(Step::Turn { session: last }) if *last == session) {
+        return;
+    }
+    note(seen, Step::Turn { session }, most);
+}
+
+/// Adds a step, unless the most kept is reached: then the order is no longer whole, and the report says so.
+fn note(seen: &mut Seen, step: Step, most: usize) {
+    if seen.steps.len() >= most {
+        seen.order_kept = false;
+        return;
+    }
+    seen.steps.push(step);
+}
+
+/// What one of the tool's lines holds, in the order it holds it.
+enum Part<'v> {
+    Words(&'v str),
+    Call(&'v Value),
+}
+
 /// Takes what one line of JSON holds into `seen`.
 fn take(
     seen: &mut Seen,
@@ -320,10 +388,12 @@ fn take(
     app: &Path,
     rules: &SecretRules,
     sessions: &mut Vec<String>,
-    held: &mut usize,
-    most_held: usize,
+    limits: Limits,
 ) {
     if value["type"].as_str() != Some("assistant") {
+        if value["type"].as_str() == Some("user") {
+            note_turn(seen, value, app, limits.steps);
+        }
         seen.other_lines += 1;
         return;
     }
@@ -352,20 +422,22 @@ fn take(
         seen.not_understood += 1;
         return;
     }
-    // The words in the line, and whether every part of it was in a form the reader knows.
-    let mut words: Vec<&str> = Vec::new();
+    // What the line holds, in order, and whether every part of it was in a form the reader knows.
+    let mut parts: Vec<Part> = Vec::new();
     let mut understood = true;
     match &message["content"] {
-        Value::String(text) => words.push(text),
+        Value::String(text) => parts.push(Part::Words(text)),
         Value::Array(blocks) => {
             for block in blocks {
                 match block["type"].as_str() {
                     Some("text") => match block["text"].as_str() {
-                        Some(text) => words.push(text),
+                        Some(text) => parts.push(Part::Words(text)),
                         None => understood = false,
                     },
-                    // The tool's reasoning and its calls to tools are not words to the person.
-                    Some("thinking" | "redacted_thinking" | "tool_use" | "server_tool_use") => {}
+                    Some("tool_use") => parts.push(Part::Call(block)),
+                    // The tool's reasoning is not words to the person, and a call the service itself makes is not
+                    // one the hook is handed.
+                    Some("thinking" | "redacted_thinking" | "server_tool_use") => {}
                     _ => understood = false,
                 }
             }
@@ -376,11 +448,52 @@ fn take(
         seen.not_understood += 1;
     }
     let (at, session) = (short(at, 40), short(session, 80));
-    for text in words {
+    for part in parts {
+        let text = match part {
+            Part::Words(text) => text,
+            Part::Call(block) => {
+                seen.calls += 1;
+                // Only the calls the hook records, and only the fingerprint it keeps for one: the same bytes, made
+                // the same way (`hook_record::line_of`), so the two can be set side by side.
+                let name = block["name"].as_str().unwrap_or_default();
+                if crate::hook_record::TOOLS.contains(&name) && block["input"].is_object() {
+                    let step = Step::Call {
+                        session: session.clone(),
+                        print: crate::plain::sha256(block["input"].to_string().as_bytes()),
+                        command: matches!(name, "Bash" | "PowerShell"),
+                    };
+                    note(seen, step, limits.steps);
+                }
+                continue;
+            }
+        };
         if text.trim().is_empty() {
             continue;
         }
-        // Keys are cut before the words are counted, held, or handed to anything else.
+        // A claim is looked for in the words as written. What is kept of one is cut first.
+        for found in crate::claims::find(text) {
+            if seen.claims.len() >= limits.claims {
+                seen.claims_not_kept += 1;
+                continue;
+            }
+            let cut = |text: &str, most: usize| {
+                short(&sv_check::secrets::redact_text(rules, text).0, most)
+            };
+            let mut claim = Claim::new(
+                found.kind,
+                seen.lines,
+                &at,
+                &session,
+                &cut(&found.sentence, 300),
+            );
+            claim.files = found.files.iter().map(|file| cut(file, 200)).collect();
+            claim.count = found.count;
+            claim.wanted = found.files;
+            let step = Step::Claim(seen.claims.len());
+            seen.claims.push(claim);
+            note(seen, step, limits.steps);
+        }
+        // Keys are cut before the words are counted. The words themselves are dropped here.
         let (text, cut) = sv_check::secrets::redact_text(rules, text);
         seen.keys_cut += cut;
         seen.messages += 1;
@@ -392,11 +505,7 @@ fn take(
         if !sessions.contains(&session) && sessions.len() < 1000 {
             sessions.push(session.clone());
         }
-        if *held + text.len() > most_held {
-            seen.not_held += 1;
-            continue;
-        }
-        *held += text.len();
+        #[cfg(test)]
         seen.said.push(Message {
             line: seen.lines,
             at: at.clone(),

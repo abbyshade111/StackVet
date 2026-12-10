@@ -122,6 +122,11 @@ fn nothing_in_sv_s_own_source_reaches_the_transcript_reader() {
             "av_record::transcript",
             "av_record::{transcript",
             "transcript::read",
+            // The claims found in one, and what they are set against (backlog 0768, part 3).
+            "av_record::claims",
+            "av_record::{claims",
+            "claims::judge",
+            "claims::find",
         ] {
             assert!(
                 !text.contains(name),

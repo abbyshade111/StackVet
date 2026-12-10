@@ -22,6 +22,8 @@
 //!   folder each time a line is written. New on 22 November 2026 (backlog 0716).
 //! - `transcript` (ADR-159, decision 7): the words the tool wrote to the person, read from a transcript the owner
 //!   names for one run. `av`'s alone: `sv` reads none (ADR-122). New on 9 December 2026 (backlog 0768, part 2).
+//! - `claims` (ADR-159, decisions 3, 4, and 7): the claims the tool made in that transcript, each set against the
+//!   hook record. `av`'s alone. New on 9 December 2026 (backlog 0768, part 3).
 //! - `tool_behavior` (ADR-131): what the tool did that is worth a look, read from git, the hook record, and the last
 //!   report.
 //!
@@ -33,6 +35,7 @@
 pub mod asked;
 pub mod build_loop;
 pub mod checkpoint;
+pub mod claims;
 pub mod envelope;
 pub mod groups;
 pub mod held;
