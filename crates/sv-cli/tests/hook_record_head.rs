@@ -249,3 +249,23 @@ fn a_program_the_app_s_repository_names_is_not_run_by_the_hook() {
         "plain git did not run the planted program, so this proves nothing"
     );
 }
+
+#[test]
+fn the_person_is_told_that_the_hook_asks_git_before_they_add_it() {
+    let place = Place::new("told");
+    let printed = Command::new(env!("CARGO_BIN_EXE_sv"))
+        .args(["connect", "claude", "--hook"])
+        .current_dir(&place.app)
+        .env("HOME", &place.home)
+        .output()
+        .expect("sv runs");
+    assert!(printed.status.success());
+    let told = String::from_utf8_lossy(&printed.stderr);
+    assert!(
+        told.contains(
+            "After a command that runs `git commit` it asks git which commit this folder then stands at, and keeps \
+             that commit's name; it fetches nothing."
+        ),
+        "{told}"
+    );
+}

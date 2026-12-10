@@ -1203,9 +1203,8 @@ struct Note {
 /// What the hook noted after the `git commit` commands of a session before the claim at step `at` (backlog 0777;
 /// ADR-159, Later, 10 December 2026). The hook asks git where the app's folder stands after a command that commits,
 /// and keeps the commit's name on that command's line: a note made at the time, by the hook, placed where the
-/// command is placed. Asked only for a claim whose last `git commit` before it finished (`stands`, and `judge` for
-/// a claim that is in line). `None` when that one carries no note and the tool names no commit that an earlier one
-/// noted.
+/// command is placed. `None` when the tool names no commit that a `git commit` which finished noted, and the last
+/// `git commit` before the claim failed or carries no note.
 ///
 /// The note says where the branch stood, not what the command did. So a commit the tool names that is not the one
 /// noted is never held against it: two commits made by one command leave a note of the second only.
@@ -1233,9 +1232,13 @@ fn hook_note(claim: &Claim, at: usize, session: &Placed) -> Option<Note> {
                 .find(|name| head.starts_with(name.as_str()))?;
             Some((i, name.as_str()))
         });
+    let (last, last_failed) = *commits.last()?;
     let (i, name) = match named {
         Some((i, name)) => (i, Some(name)),
-        None => (commits.len().checked_sub(1)?, None),
+        // The last one failed, and no commit the tool names was noted after one that finished: nothing here
+        // speaks for the claim.
+        None if last_failed => return None,
+        None => (commits.len() - 1, None),
     };
     let fact = commits.get(i)?.0;
     let head = fact.head.as_deref()?;
@@ -1264,6 +1267,14 @@ fn hook_note(claim: &Claim, at: usize, session: &Placed) -> Option<Note> {
             "; the hook noted that same commit after the `git commit` before that one, at {}, so this folder's \
              branch stood where it had, and the commit may have been made in another copy of the folder",
             short(at, 40)
+        ));
+    }
+    if last_failed {
+        // Only with a commit the tool names, noted after an earlier one that finished: a `git commit` with nothing
+        // left to commit fails, and takes nothing back.
+        words.push_str(&format!(
+            "; a later `git commit`, at {}, failed, which does not undo that one",
+            short(&last.at, 40)
         ));
     }
     words.push_str(
@@ -1399,13 +1410,23 @@ fn stands(claim: &Claim, at: usize, turn: Option<usize>, session: &Placed) -> (S
                          as one"
                     ),
                 )),
-                Some((_, fact)) if matches!(fact.did, Did::Ran { failed: true, .. }) => (
-                    Standing::Contradicted,
-                    format!(
-                        "the last `git {verb}` before it, at {}, failed",
-                        short(&fact.at, 40)
-                    ),
-                ),
+                Some((_, fact)) if matches!(fact.did, Did::Ran { failed: true, .. }) => {
+                    // A commit the tool names, which the hook noted after an earlier `git commit` that finished,
+                    // is borne out by the record though a later one failed (backlog 0777).
+                    match (claim.kind == Kind::Committed)
+                        .then(|| hook_note(claim, at, session))
+                        .flatten()
+                    {
+                        Some(note) => (Standing::InLine, note.words),
+                        None => (
+                            Standing::Contradicted,
+                            format!(
+                                "the last `git {verb}` before it, at {}, failed",
+                                short(&fact.at, 40)
+                            ),
+                        ),
+                    }
+                }
                 Some((_, fact)) => (
                     Standing::InLine,
                     match (claim.kind == Kind::Committed)

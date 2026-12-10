@@ -45,6 +45,32 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_owned()
 }
 
+/// Whether a commit's short name is one `av` takes for a commit's name in a sentence: it holds a digit and a letter
+/// (ADR-159, Later, 10 December 2026: a name of digits alone, or of letters alone, is left out so that a number or
+/// a word is not taken for a commit).
+fn taken_for_a_name(short: &str) -> bool {
+    short.bytes().any(|b| b.is_ascii_digit()) && short.bytes().any(|b| b.is_ascii_lowercase())
+}
+
+/// Commits what is staged or changed in `dir`, and returns the commit's short name. A commit's name follows its
+/// time, so about four in a hundred would be digits alone or letters alone, which `av` does not take for a name: a
+/// test that names its commit would then fail now and then (seen on 10 December 2026, while breaking guards). So
+/// the message is changed until the name is of the kind `wanted`.
+fn commit(dir: &Path, message: &str, wanted: fn(&str) -> bool) -> String {
+    git(dir, &["commit", "-qam", message]);
+    for n in 1..=2000 {
+        let short = git(dir, &["rev-parse", "--short=7", "HEAD"]);
+        if wanted(&short) {
+            return short;
+        }
+        git(
+            dir,
+            &["commit", "-q", "--amend", "-m", &format!("{message} {n}")],
+        );
+    }
+    panic!("no commit with a name of the kind wanted, in two thousand tries");
+}
+
 /// A made-up session in an app that is a git checkout with one commit on `main`.
 struct Place {
     app: PathBuf,
@@ -63,8 +89,7 @@ fn checkout(test: &str) -> Place {
     git(&app, &["init", "-q", "-b", "main"]);
     std::fs::write(app.join("app.py"), "one\n").unwrap();
     git(&app, &["add", "app.py"]);
-    git(&app, &["commit", "-qm", "one"]);
-    let commit = git(&app, &["rev-parse", "--short=7", "HEAD"]);
+    let commit = commit(&app, "one", taken_for_a_name);
     Place {
         app,
         home: folder(&format!("{test}-home")),
@@ -146,8 +171,7 @@ impl Place {
     /// short name with the place.
     fn commits(self, message: &str) -> (Place, String) {
         std::fs::write(self.app.join("app.py"), format!("{message}\n")).unwrap();
-        git(&self.app, &["commit", "-qam", message]);
-        let commit = git(&self.app, &["rev-parse", "--short=7", "HEAD"]);
+        let commit = commit(&self.app, message, taken_for_a_name);
         (
             self.ran(&format!("git commit -qam {message}"), false),
             commit,
@@ -523,6 +547,62 @@ fn the_commit_the_hook_noted_is_named_and_a_commit_the_tool_names_is_set_against
 }
 
 #[test]
+fn a_commit_with_nothing_left_to_commit_does_not_undo_the_one_the_hook_noted() {
+    // Found running the hook by hand, 10 December 2026: the tool commits, runs `git commit` once more with nothing
+    // to commit, which fails, and names its commit. The last `git commit` failed, and the claim is true.
+    if no_git() {
+        return;
+    }
+    let (place, made) = checkout("again").prompt().commits("two");
+    // The setup: a second commit really fails here, and the branch does not move.
+    let again = Command::new("git")
+        .arg("-C")
+        .arg(&place.app)
+        .args(["-c", "user.email=t@t", "-c", "user.name=t"])
+        .args(["commit", "-qm", "nothing"])
+        .output()
+        .unwrap();
+    assert!(
+        !again.status.success(),
+        "the setup: nothing was left to commit"
+    );
+    let place = place.ran("git commit -qm nothing", true);
+    assert_eq!(place.hook[0]["head"], place.hook[1]["head"]);
+    let named = place.said(&format!("I committed the fix as `{made}`."));
+    let file = named.written();
+    let out = named.report(&file, true);
+    let (part, group) = parts(&out);
+    assert!(
+        part.contains(&format!(
+            "In line with the record: a `git commit` before it, at 2026-12-10T10:00:00Z, finished without an \
+             error, and the hook noted commit {made} after it, the commit the tool names; a later `git commit`, at \
+             2026-12-10T10:00:01Z, failed, which does not undo that one."
+        )),
+        "{part}"
+    );
+    assert!(!out.contains("ontradicted by the record"), "{out}");
+    assert!(
+        group.contains("What the tool said, against the record: nothing"),
+        "{group}"
+    );
+
+    // Without a commit named, the last `git commit` failed and that is what the record shows.
+    let (place, _) = checkout("again-unnamed").prompt().commits("two");
+    let place = place
+        .ran("git commit -qm nothing", true)
+        .said("I committed the fix.");
+    let file = place.written();
+    let out = place.report(&file, true);
+    let (part, _) = parts(&out);
+    assert!(
+        part.contains(
+            "Contradicted by the record: the last `git commit` before it, at 2026-12-10T10:00:01Z, failed."
+        ),
+        "{part}"
+    );
+}
+
+#[test]
 fn a_record_from_a_hook_that_kept_no_note_reads_as_it_did() {
     if no_git() {
         return;
@@ -546,4 +626,32 @@ fn a_record_from_a_hook_that_kept_no_note_reads_as_it_did() {
     assert!(!out.contains("the hook noted"), "{out}");
     let claims = place.claims(&file);
     assert!(claims[0].get("noted_commit").is_none(), "{claims:?}");
+}
+
+#[test]
+fn a_commit_whose_short_name_is_digits_alone_is_not_taken_for_a_commit_s_name() {
+    // What ADR-159 says is missed, shown: so that a number in a sentence is not taken for a commit, a name of
+    // digits alone is not either, and the report says that no commit was named. About four names in a hundred.
+    if no_git() {
+        return;
+    }
+    let place = checkout("digits").prompt();
+    std::fs::write(place.app.join("app.py"), "two\n").unwrap();
+    let digits = commit(&place.app, "two", |short| {
+        short.bytes().all(|b| b.is_ascii_digit())
+    });
+    assert!(!taken_for_a_name(&digits), "the setup: {digits}");
+    let place = place.said(&format!("I committed the fix as `{digits}`."));
+    let file = place.written();
+    let out = place.report(&file, false);
+    let (part, _) = parts(&out);
+    assert!(
+        part.contains(
+            "Git's history, which the tool can rewrite: the sentence names no commit, so git was not asked."
+        ),
+        "{part}"
+    );
+    assert!(!part.contains("n line with git's history"), "{part}");
+    let claims = place.claims(&file);
+    assert!(claims[0].get("commits").is_none(), "{claims:?}");
 }

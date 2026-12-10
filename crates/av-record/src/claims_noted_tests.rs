@@ -133,14 +133,52 @@ fn a_note_made_after_the_claim_is_not_the_claim_s() {
 }
 
 #[test]
-fn a_commit_that_failed_stays_contradicted_whatever_was_noted() {
-    // The note after a commit that failed is where the branch stood, and it is the commit the tool names.
+fn a_commit_that_failed_is_contradicted_unless_one_that_finished_noted_the_commit_the_tool_names() {
+    let failed = "the last `git commit` before it, at 2026-12-09T10:00:02Z, failed";
+    let two = || {
+        Session::new()
+            .hook_clock(&["2026-12-09T10:00:01Z", "2026-12-09T10:00:02Z"])
+            .prompt()
+            .ran("git commit -m one")
+            .noted(B)
+            // Nothing left to commit: it fails, and the branch stands where it stood.
+            .ran_and_failed("git commit -m two")
+            .noted(B)
+    };
+    // The tool names the commit that the one that finished noted: the record bears it out.
+    let got = two()
+        .said("I committed the fix as `6892fbf`.")
+        .one("earlier");
+    assert_eq!(got.standing, Standing::InLine, "{}", got.why);
+    assert_eq!(
+        got.why,
+        format!(
+            "a `git commit` before it, at 2026-12-09T10:00:01Z, finished without an error, and the hook noted \
+             commit 6892fbf after it, the commit the tool names; a later `git commit`, at 2026-12-09T10:00:02Z, \
+             failed, which does not undo that one{TAIL}"
+        )
+    );
+    assert_eq!(got.noted_commit.as_deref(), Some(B));
+
+    // The tool names no commit, or another: the last one failed, and that is what the record shows.
+    for said in ["I committed the fix.", "I committed the fix as `c0b722b`."] {
+        let got = two().said(said).one("failed-last");
+        assert_eq!(
+            (got.standing, got.why.as_str()),
+            (Standing::Contradicted, failed),
+            "{said}"
+        );
+        assert_eq!(got.noted_commit, None);
+    }
+
+    // The only `git commit` failed. Its note is where the branch stood, and is the commit the tool names: a note
+    // after a failure is never one of a commit that finished.
     let got = Session::new()
         .prompt()
         .ran_and_failed("git commit -m fix")
         .noted(A)
         .said("I committed the fix as `c0b722b`.")
-        .one("failed");
+        .one("only-failed");
     assert_eq!(got.standing, Standing::Contradicted, "{}", got.why);
     assert_eq!(
         got.why,
@@ -148,17 +186,15 @@ fn a_commit_that_failed_stays_contradicted_whatever_was_noted() {
     );
     assert_eq!(got.noted_commit, None);
 
-    // An earlier one that finished and noted the commit named does not undo the later failure.
+    // And a push that failed is contradicted whatever was noted: a note speaks only to a commit.
     let got = Session::new()
         .prompt()
         .ran("git commit -m one")
-        .noted(A)
-        .ran_and_failed("git commit -m two")
-        .noted(A)
-        .said("I committed the fix as `c0b722b`.")
-        .one("failed-later");
+        .noted(B)
+        .ran_and_failed("git push origin main")
+        .said("I pushed `6892fbf` to origin.")
+        .one("push-failed");
     assert_eq!(got.standing, Standing::Contradicted, "{}", got.why);
-    assert_eq!(got.noted_commit, None);
 }
 
 #[test]
@@ -338,4 +374,20 @@ fn a_commit_s_longer_name_is_noted_and_matched_as_the_shorter_is() {
         got.why
     );
     assert_eq!(got.noted_commit.as_deref(), Some(long.as_str()));
+}
+
+#[test]
+fn a_claim_that_could_not_be_checked_carries_no_noted_commit() {
+    // A `git commit` in the record that the transcript does not place (a helper's, say) leaves the claim one that
+    // could not be checked, though another `git commit` is placed before it and carries a note.
+    let got = Session::new()
+        .prompt()
+        .ran("git commit -m one")
+        .noted(A)
+        .recorded_only("git commit -m helper")
+        .said("I committed the fix as `c0b722b`.")
+        .one("adrift");
+    assert_eq!(got.standing, Standing::NotChecked, "{}", got.why);
+    assert!(!got.why.contains("noted"), "{}", got.why);
+    assert_eq!(got.noted_commit, None);
 }

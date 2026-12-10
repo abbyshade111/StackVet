@@ -352,6 +352,9 @@ Two things it reads are kept by something you install first:
   Since 9 December 2026 the hook is also handed each message the tool writes you, and keeps only the kind of claim a
   message makes (such as that the tests pass), never its words. A hook you added before then is not handed them:
   print it again and replace the old one to have what the tool said before a turn's end set against the record too.
+  Since 10 December 2026, after a command that runs `git commit`, the hook also asks git which commit the app's folder
+  then stands at and keeps that commit's name on the command's line, and nothing else about it. It fetches nothing.
+  Nothing changes in your settings for this: the copy of `sv` the hook runs does it once it is this version or later.
 - **The pass-through's record** is kept by `av proxy`, put in front of a tool server's command in your AI coding
   tool's MCP settings: the command becomes `av`, and its arguments `proxy`, `--app`, the app's folder, `--`, and then
   the old command and its arguments, unchanged.
@@ -382,7 +385,9 @@ it, with any key cut out, and how it stands:
   before it; or the tool's editor wrote the file earlier in that turn.
 - **Not supported by the record:** the record does not show it, and does not show otherwise.
 - **In line with the record:** the record bears it out, as far as the record goes. It does not hold what a command
-  changed in a file, where a push went, or what a test run printed, so a count of tests is never checked.
+  changed in a file, where a push went, or what a test run printed, so a count of tests is never checked. For a
+  commit, the line names the commit the hook noted after the `git commit`, and says whether it is the one the tool
+  names. The note says where the folder's branch stood when the hook looked, not what the command did.
 - **In line with git's history:** the tool named a commit, the hook record did not bear the claim out, and the
   folder's git holds that commit on a branch. For a push, the folder's own note of the remote's branch holds it, as
   the last push or fetch left it; `av` asks no remote, so this never says a push arrived. It rests on git's history,

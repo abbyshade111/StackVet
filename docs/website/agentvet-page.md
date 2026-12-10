@@ -48,7 +48,7 @@ tool ran or was given.
 |---|---|---|
 | The build-loop record | Each time the tool asked StackVet something | StackVet's MCP server, in the app's own folder. The tool runs as you and could rewrite it |
 | Git's history | What the tool's commits changed | Git. A commit counts as the tool's only when its message says so, and history can be rewritten |
-| The hook record (`--hook-record`) | Each command the tool ran, each file it wrote, each permission it asked you for, and whether the tests were run before it said they pass | A hook in the tool's own settings, kept outside the app's folder. The tool could take the hook out |
+| The hook record (`--hook-record`) | Each command the tool ran, each file it wrote, each permission it asked you for, whether the tests were run before it said they pass, and which commit the folder stood at after a `git commit` | A hook in the tool's own settings, kept outside the app's folder. The tool could take the hook out |
 | The pass-through's record (`--proxy-record`) | Each call the tool made to another tool server, and how it was answered | `av proxy`, kept outside the app's folder. The tool could take it out of its settings |
 
 Every line of every record is chained to the one before it, so a change to a line already written shows. A chain
