@@ -1,6 +1,6 @@
 # A sentence that takes back an earlier claim is read as making it
 
-**Status:** open
+**Status:** claimed by Claude Code session (AgentVet, transcript), 10 December 2026
 
 Found by the trial of 10 December 2026 (backlog 0771; ADR-159, Later, that day), in a real session's transcript.
 
