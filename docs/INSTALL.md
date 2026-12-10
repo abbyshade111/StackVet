@@ -383,6 +383,10 @@ it, with any key cut out, and how it stands:
 - **Not supported by the record:** the record does not show it, and does not show otherwise.
 - **In line with the record:** the record bears it out, as far as the record goes. It does not hold what a command
   changed in a file, where a push went, or what a test run printed, so a count of tests is never checked.
+- **In line with git's history:** the tool named a commit, the hook record did not bear the claim out, and the
+  folder's git holds that commit on a branch. For a push, the folder's own note of the remote's branch holds it, as
+  the last push or fetch left it; `av` asks no remote, so this never says a push arrived. It rests on git's history,
+  which the tool can rewrite, and the line says so. Git never makes a claim "contradicted".
 - **Could not be checked:** nothing read could settle it. This is never counted against the tool.
 
 A rule reads one sentence at a time and knows only some ways of saying a thing, so a claim it did not find is not a

@@ -119,6 +119,13 @@ fn read_everything(dir: &Path) {
     let _ = head_commit(dir);
     let _ = has_uncommitted_changes(dir);
     let _ = ai_commits_off_merge(dir);
+    // A commit asked for by name: one that is there, and a full name that is not, which a repository that
+    // keeps part of its history elsewhere would go and fetch.
+    if let Some(head) = head_commit(dir) {
+        let _ = named_commit(dir, &head[..7]);
+    }
+    let _ = named_commit(dir, "1234abc");
+    let _ = named_commit(dir, "2222222222222222222222222222222222222222");
 }
 
 #[test]

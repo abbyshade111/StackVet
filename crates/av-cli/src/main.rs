@@ -509,12 +509,21 @@ fn read(
     let said = match &mut transcript {
         transcript::Transcript::Read { seen, claims, .. } if seen.not_read.is_none() => {
             let record = with_hook.then(|| av_record::claims::record_for(&real));
-            *claims = av_record::claims::judge(
+            let judged = av_record::claims::judge(
                 &seen.steps,
                 &seen.claims,
                 seen.order_kept,
                 record.as_ref(),
             );
+            // A commit the tool names is looked up in the folder's git, whether or not the hook record was
+            // asked for (ADR-159, Later, 10 December 2026). The rules were read for this transcript already.
+            *claims = match sv_check::secrets::SecretRules::shared() {
+                Ok(rules) => {
+                    let git = av_record::claims::ask_git(&real, &judged, rules);
+                    av_record::claims::with_git(judged, &git)
+                }
+                Err(_) => judged,
+            };
             Some(claims.clone())
         }
         _ => None,
