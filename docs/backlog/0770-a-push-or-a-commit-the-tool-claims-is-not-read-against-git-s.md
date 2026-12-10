@@ -1,6 +1,6 @@
 # A push or a commit the tool claims is not read against git's history
 
-**Status:** open
+**Status:** claimed by Claude Code session (AgentVet, transcript), 10 December 2026
 
 Left by backlog 0768, part 3 (ADR-159, Later, 9 December 2026, "as built, the claims found in a transcript"). When
 the tool writes "I pushed it" or "I committed the fix", `av report --transcript --hook-record` sets the sentence
@@ -22,3 +22,9 @@ likely narrow: that a commit by this session's hand exists or does not, and at w
 rewritten by the tool, ADR-159, decision 3).
 
 **Records.** A Later entry on ADR-159, written first as proposed.
+
+**Proposed, 10 December 2026.** ADR-159 has the proposal as a Later entry of that day, marked proposed, with what
+was looked at first and four questions for the owner. In short: look up only a commit the tool names, by its
+name and never by a time; run `git` through the place `sv` already runs it, fetching nothing; say what git holds
+as evidence of its own tier, never as a contradiction. Nothing is built until the owner answers.
+
