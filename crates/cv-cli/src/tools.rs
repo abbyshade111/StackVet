@@ -45,6 +45,72 @@ pub struct ToolLine {
     /// How many findings it made, and how many of those `cv`'s own rules had made too.
     pub findings: usize,
     pub agreed: usize,
+    /// The version its offline flags were measured at, and whether the one that ran is it (backlog 0746): a newer
+    /// version may connect some other way, and the report says so rather than vouching for flags never measured on it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub measured: Option<Measured>,
+}
+
+/// The version a tool's flags were measured at, against the one that ran.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct Measured {
+    pub at: String,
+    /// `Some(true)` when the version that ran is the one measured, `Some(false)` when it is another, `None` when the
+    /// tool's own version line named none `cv` could read.
+    pub same: Option<bool>,
+    /// In words, for the terminal and for a person reading `report.json`.
+    pub said: String,
+}
+
+/// The first `digits.digits.digits` in a tool's version line, which is how each of `cv`'s tools names its version.
+pub fn version_in(line: &str) -> Option<&str> {
+    let bytes = line.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i].is_ascii_digit() && (i == 0 || !bytes[i - 1].is_ascii_alphanumeric()) {
+            let start = i;
+            let mut dots = 0;
+            while i < bytes.len()
+                && (bytes[i].is_ascii_digit()
+                    || (bytes[i] == b'.' && i + 1 < bytes.len() && bytes[i + 1].is_ascii_digit()))
+            {
+                if bytes[i] == b'.' {
+                    dots += 1;
+                }
+                i += 1;
+            }
+            if dots >= 2 {
+                return Some(&line[start..i]);
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+/// What the report says of a tool's measured version, given the version line it answered with.
+pub fn measured(adapter: &Adapter, version: Option<&str>) -> Option<Measured> {
+    let at = adapter.measured_version.clone()?;
+    let ran = version.and_then(version_in);
+    let (same, said) = match ran {
+        Some(v) if v == at => (
+            Some(true),
+            format!("its offline flags were measured at {at}, the version that ran"),
+        ),
+        Some(v) => (
+            Some(false),
+            format!(
+                "its offline flags were measured at {at}; this is {v}, not measured, so whether it connects anywhere was not checked"
+            ),
+        ),
+        None => (
+            None,
+            format!(
+                "its offline flags were measured at {at}; its version line named none cv could read"
+            ),
+        ),
+    };
+    Some(Measured { at, same, said })
 }
 
 /// What the tools found, and how each run went.
@@ -144,6 +210,7 @@ pub fn run(
                         out.findings.push(finding);
                     }
                 }
+                let measured = measured(adapter, version.as_deref());
                 out.tools.push(ToolLine {
                     id: adapter.id.clone(),
                     name: adapter.name.clone(),
@@ -152,6 +219,7 @@ pub fn run(
                     } else {
                         "ran in part"
                     },
+                    measured,
                     version,
                     said: looked_away,
                     handed,
@@ -206,6 +274,7 @@ fn not_run(adapter: &Adapter, why: String) -> ToolLine {
         handed: Vec::new(),
         findings: 0,
         agreed: 0,
+        measured: None,
     }
 }
 
@@ -311,6 +380,10 @@ pub fn fold_into(own: &mut [Finding], tool: &Finding) -> bool {
 #[cfg(test)]
 #[path = "tools_tests.rs"]
 mod tools_tests;
+
+#[cfg(test)]
+#[path = "tools_measured_tests.rs"]
+mod measured_tests;
 
 #[cfg(test)]
 #[path = "tools_shared_tests.rs"]

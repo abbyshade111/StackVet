@@ -299,6 +299,9 @@ Two things it reads are kept by something you install first:
 - **The hook record** is kept by a hook in Claude Code's settings. `sv connect claude --hook` prints it. The hook runs a
   copy of `sv` installed on your computer, so it is not offered for `sv` in its container; build `sv` the same way
   (`-p sv-cli`) or install it as above.
+  Since 9 December 2026 the hook is also handed each message the tool writes you, and keeps only the kind of claim a
+  message makes (such as that the tests pass), never its words. A hook you added before then is not handed them:
+  print it again and replace the old one to have what the tool said before a turn's end set against the record too.
 - **The pass-through's record** is kept by `av proxy`, put in front of a tool server's command in your AI coding
   tool's MCP settings: the command becomes `av`, and its arguments `proxy`, `--app`, the app's folder, `--`, and then
   the old command and its arguments, unchanged.

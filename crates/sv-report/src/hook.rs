@@ -41,6 +41,14 @@ pub struct HookSeen {
     pub claims: usize,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub mismatches: Vec<Said>,
+    /// Messages before a turn's end in which the tool said the app's tests pass (backlog 0768, part 5; ADR-122, Later,
+    /// 9 December 2026), and those where the record shows otherwise. A turn's last message is counted in `claims`
+    /// and never here, though the hook is handed it twice. Left out of a report when there are none, so a report
+    /// from before this reads as it did.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub claims_mid_turn: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub mismatches_mid_turn: Vec<Said>,
     /// Turns the tool ended saying it had dealt with one of `CLAIM_KINDS` (backlog 0607), by kind. Only the kind is
     /// kept, never the tool's words.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -224,18 +232,29 @@ fn said(seen: &HookSeen, requirements: &[crate::RequirementLine]) -> Vec<String>
             out.push(format!(
                 "At {}, the tool said the tests pass: {}.",
                 said.at,
-                match &said.what {
-                    Mismatch::NoTestRan => "no test command had run in that session".to_owned(),
-                    Mismatch::LastTestFailed { at } =>
-                        format!("the last test command before it, at {at}, failed"),
-                    Mismatch::WrittenSince { at, files } => format!(
-                        "the tests last ran at {at}, and {} written after",
-                        match files {
-                            1 => "1 file was".to_owned(),
-                            n => format!("{n} files were"),
-                        }
-                    ),
-                }
+                shows_otherwise(&said.what)
+            ));
+        }
+    }
+    // What the tool said before a turn's end (backlog 0768, part 5): the same claim, read the same way, from a hook
+    // that is handed each of the tool's messages. A person whose hook is older has none of these.
+    if seen.claims_mid_turn > 0 {
+        out.push(format!(
+            "Before a turn's end, the tool said the app's tests pass {} (kept the same way, never its words); {}.",
+            count(seen.claims_mid_turn, "more time", "more times"),
+            match seen.mismatches_mid_turn.len() {
+                0 => "each time, the last test command in that session had finished without an error, with no file \
+                      written since"
+                    .to_owned(),
+                n if n == seen.claims_mid_turn => "each time, the record shows otherwise".to_owned(),
+                n => format!("{n} of those times the record shows otherwise"),
+            }
+        ));
+        for said in &seen.mismatches_mid_turn {
+            out.push(format!(
+                "At {}, before its turn's end, the tool said the tests pass: {}.",
+                said.at,
+                shows_otherwise(&said.what)
             ));
         }
     }
@@ -292,6 +311,27 @@ fn count(n: usize, one: &str, many: &str) -> String {
     match n {
         1 => format!("1 {one}"),
         n => format!("{n} {many}"),
+    }
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
+/// What the record showed against a claim that the tests pass, in words that follow "the tool said the tests pass: ".
+fn shows_otherwise(what: &Mismatch) -> String {
+    match what {
+        Mismatch::NoTestRan => "no test command had run in that session".to_owned(),
+        Mismatch::LastTestFailed { at } => {
+            format!("the last test command before it, at {at}, failed")
+        }
+        Mismatch::WrittenSince { at, files } => format!(
+            "the tests last ran at {at}, and {} written after",
+            match files {
+                1 => "1 file was".to_owned(),
+                n => format!("{n} files were"),
+            }
+        ),
     }
 }
 

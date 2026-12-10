@@ -4,6 +4,7 @@
     {
       "id": "hadolint",
       "name": "hadolint",
+      "measured_version": "2.15.1",
       "language": "dockerfile",
       "version": {
         "command": "hadolint",
@@ -66,6 +67,7 @@
     {
       "id": "checkov",
       "name": "Checkov",
+      "measured_version": "3.4.6",
       "language": "dockerfile,kubernetes,terraform_plan",
       "env": {
         "CKV_SKIP_PACKAGE_UPDATE_CHECK": "true"
@@ -143,6 +145,7 @@
     {
       "id": "trivy",
       "name": "Trivy",
+      "measured_version": "0.74.0",
       "language": "dockerfile,kubernetes,terraform_plan",
       "version": {
         "command": "trivy",

@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
-# The `cv` binary (ADR-157, decision 1; backlog 0687). It depends on no crate of `sv`'s checks, runner, or report.
+# The `cv` binary (ADR-157, decision 1; backlog 0687). It depends on `sv-check` for the runner of `sv`'s outside tools (the owner's choice, 21 November 2026; backlog 0693), and on no crate of `sv`'s report.
 [[bin]]
 name = "cv"
 path = "src/main.rs"

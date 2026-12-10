@@ -2,7 +2,8 @@
 //! by a hook the person installed, outside the app's folder, and read only when the person asks for it for one report.
 //!
 //! `sv connect claude --hook` prints the hook; the person adds it to Claude Code's settings. The hook runs
-//! `sv hook-record --app DIR` after each of the tool's commands and file writes and when it ends a turn, and hands it
+//! `sv hook-record --app DIR` after each of the tool's commands and file writes, for each message it writes (kept
+//! only as the kinds of claim it makes), and when it ends a turn, and hands it
 //! the fields Claude Code's hooks page documents (`hook_event_name`, `session_id`, `tool_name`, `tool_input`). A line
 //! holds the time by `sv`'s clock, the event and tool, the session, and the command, cut short and with any key cut as
 //! the secrets scan cuts one, or the path of the file written. Never a file's contents, a command's output, the person's
@@ -35,6 +36,16 @@ pub const ASKED: &str = "Asked";
 /// A line's `event` for a tool that ran after the person was asked about it, when the tool is not one of `TOOLS`
 /// (those have a line of their own already): the tool's name and the fingerprint, and nothing of what it was given.
 pub const RAN: &str = "Ran";
+
+/// The event Claude Code hands a hook for each message of the tool's that has words, in the middle of a turn as well
+/// as at its end (backlog 0768, part 5; ADR-122, Later, 9 December 2026). In the command-line tool a message comes in
+/// pieces, each of whole lines; in the desktop app and in a run with no person at it, whole.
+pub const SAYS: &str = "MessageDisplay";
+
+/// A line's `event` for a message, or a piece of one, that made a claim: the message's id as Claude Code gives it, and
+/// the kinds of claim, found as a turn's last ones are. Never the words, and no line for a message that claims
+/// nothing, so the record is not a list of everything the tool said.
+pub const SAID: &str = "Said";
 
 /// Tools of the AI coding tool's own that reach the person through the permission event and ask no permission:
 /// Claude Code's question to the person. Nothing is kept for one.
@@ -97,6 +108,21 @@ pub fn line_of(
             let claims = claims_in(input["last_assistant_message"].as_str().unwrap_or_default());
             if !claims.is_empty() {
                 line["claims"] = json!(claims);
+            }
+        }
+        SAYS => {
+            // A message of the tool's, or a piece of one. Only the kinds of claim it makes are kept, as at a turn's
+            // end, and a message that makes none leaves no line.
+            let claims = claims_in(input["delta"].as_str().unwrap_or_default());
+            if claims.is_empty() {
+                return None;
+            }
+            line["event"] = json!(SAID);
+            line["claims"] = json!(claims);
+            // Claude Code's own id for the message: the pieces of one message carry the same one, so a claim made
+            // in two pieces of a message is counted once. It is an id, not anything the tool said.
+            if let Some(message) = input["message_id"].as_str() {
+                line["message"] = json!(sv_check::text::cut_with_count(&one_line(message), 80));
             }
         }
         ASKS => {
@@ -575,7 +601,7 @@ pub fn runs_tests(command: &str) -> bool {
 
 /// What the record at `path` holds, for a report, read against the last sealed report's tip, when there was one.
 pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::hook::HookSeen {
-    use sv_report::hook::{Earlier, HookSeen, Mismatch, Tip};
+    use sv_report::hook::{Earlier, HookSeen, Tip};
     let mut seen = HookSeen::default();
     if !std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file()) {
         seen.not_read = Some(
@@ -597,6 +623,11 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
     // Each session's last test command, when, and whether it failed, and the files written after it: a claim that the
     // tests pass is read against its own session's commands (backlog 0565).
     let mut sessions: std::collections::HashMap<String, Session> = std::collections::HashMap::new();
+    // What each session's tool has said since the last thing it did (backlog 0768, part 5): held until the next line
+    // of that session shows whether it was the turn's last message, which the hook is handed a second time at the
+    // turn's end, or one from before it.
+    let mut waiting: std::collections::HashMap<String, Vec<Waiting>> =
+        std::collections::HashMap::new();
     let mut lines = 0;
     for raw in String::from_utf8_lossy(&bytes).lines() {
         if raw.trim().is_empty() {
@@ -632,6 +663,36 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
             seen.last = at.clone();
         }
         let session = value["session"].as_str().unwrap_or_default().to_owned();
+        let said_tests_pass = value["claims"]
+            .as_array()
+            .is_some_and(|claims| claims.iter().any(|c| c == TESTS_PASS));
+        match value["event"].as_str() {
+            Some(SAID) => {
+                // Read against the session as it stands now, when the tool said it; counted once it is known not
+                // to be the turn's last message.
+                if said_tests_pass {
+                    let message = value["message"].as_str().unwrap_or_default();
+                    let held = waiting.entry(session.clone()).or_default();
+                    if message.is_empty() || held.iter().all(|w| w.message != message) {
+                        held.push(Waiting {
+                            message: message.to_owned(),
+                            at: at.clone().unwrap_or_default(),
+                            what: mismatch_of(sessions.get(&session)),
+                        });
+                    }
+                }
+            }
+            Some(_) => {
+                let mut held = waiting.remove(&session).unwrap_or_default();
+                // A turn that ends saying the tests pass was handed its last message twice: once as a message and
+                // once here. The last message waiting is that one, and is counted with the turn's end, below.
+                if value["event"].as_str() == Some("Stop") && said_tests_pass {
+                    held.pop();
+                }
+                count_mid_turn(&mut seen, held);
+            }
+            None => {}
+        }
         match (value["event"].as_str(), value["tool"].as_str()) {
             (Some("Stop"), _) => {
                 seen.turns += 1;
@@ -656,25 +717,7 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
                 if claims.iter().any(|c| c == TESTS_PASS) {
                     seen.claims += 1;
                     let at = at.clone().unwrap_or_default();
-                    let mismatch = match sessions.get(&session) {
-                        None
-                        | Some(Session {
-                            last_test: None, ..
-                        }) => Some(Mismatch::NoTestRan),
-                        Some(Session {
-                            last_test: Some((when, true)),
-                            ..
-                        }) => Some(Mismatch::LastTestFailed { at: when.clone() }),
-                        Some(Session {
-                            last_test: Some((when, false)),
-                            written_after,
-                        }) if *written_after > 0 => Some(Mismatch::WrittenSince {
-                            at: when.clone(),
-                            files: *written_after,
-                        }),
-                        Some(_) => None,
-                    };
-                    if let Some(what) = mismatch {
+                    if let Some(what) = mismatch_of(sessions.get(&session)) {
                         seen.mismatches.push(sv_report::hook::Said { at, what });
                     }
                 }
@@ -707,6 +750,10 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
             _ => {}
         }
     }
+    // What a session's tool said last, with no line after it: its turn had not ended when the record was read.
+    for (_, held) in waiting {
+        count_mid_turn(&mut seen, held);
+    }
     seen.tip = chains.last().map(|chain| Tip {
         lines: chains.len(),
         chain: chain.clone(),
@@ -726,6 +773,48 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
 struct Session {
     last_test: Option<(String, bool)>,
     written_after: usize,
+}
+
+/// A message in which the tool said the tests pass, held until `read` knows whether it was its turn's last.
+struct Waiting {
+    message: String,
+    at: String,
+    what: Option<sv_report::hook::Mismatch>,
+}
+
+/// What a session's record shows against a claim, made now, that the app's tests pass; `None` when the last test
+/// command finished without an error and no file was written since.
+fn mismatch_of(session: Option<&Session>) -> Option<sv_report::hook::Mismatch> {
+    use sv_report::hook::Mismatch;
+    match session {
+        None
+        | Some(Session {
+            last_test: None, ..
+        }) => Some(Mismatch::NoTestRan),
+        Some(Session {
+            last_test: Some((when, true)),
+            ..
+        }) => Some(Mismatch::LastTestFailed { at: when.clone() }),
+        Some(Session {
+            last_test: Some((when, false)),
+            written_after,
+        }) if *written_after > 0 => Some(Mismatch::WrittenSince {
+            at: when.clone(),
+            files: *written_after,
+        }),
+        Some(_) => None,
+    }
+}
+
+/// Counts each message in `held` as one from before its turn's end.
+fn count_mid_turn(seen: &mut sv_report::hook::HookSeen, held: Vec<Waiting>) {
+    for said in held {
+        seen.claims_mid_turn += 1;
+        if let Some(what) = said.what {
+            seen.mismatches_mid_turn
+                .push(sv_report::hook::Said { at: said.at, what });
+        }
+    }
 }
 
 /// What the record of the app at `app_dir` holds, for a report the person asked to read it for.

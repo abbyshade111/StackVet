@@ -2,7 +2,7 @@
 //! [`Unit`] per service: its `image`, `build`, `environment`, `env_file`, and `user`.
 
 use crate::unit::{Build, EnvVar, Layer, Unit, dir_of, join};
-use sv_yaml::{Value, parse};
+use sv_yaml::{Value, parse_marking_aliases};
 
 /// Whether a file's name says it is a compose file.
 pub fn is_compose(file_name: &str) -> bool {
@@ -13,16 +13,43 @@ pub fn is_compose(file_name: &str) -> bool {
     stem.is_some_and(|s| s.starts_with("docker-compose") || s.starts_with("compose"))
 }
 
-/// Each service of the file, or why it could not be read.
-pub fn read(relative: &str, text: &str) -> Result<Vec<Unit>, String> {
-    let document = parse(text)?;
+/// A service whose settings could not be read whole: its name, the line it starts on, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotRead {
+    pub name: String,
+    pub line: usize,
+    pub why: String,
+}
+
+/// The services of a file: those read, and those that hold an alias, a merge key's alias, or a tag, which are never
+/// followed (backlog 0750; ADR-157, Later, 9 December 2026). An anchor only names a value, and is read past. `Err`
+/// when the file itself cannot be read, or has no `services` that can be.
+pub fn read(relative: &str, text: &str) -> Result<(Vec<Unit>, Vec<NotRead>), String> {
+    let document = parse_marking_aliases(text)?;
     let Some(Value::Map(services)) = document.get("services") else {
-        return Err("it has no `services`".to_owned());
+        return Err(match document.get("services") {
+            Some(Value::Unread(_)) => {
+                "its `services` is written with a YAML alias or tag, which cv does not follow"
+            }
+            _ => "it has no `services`",
+        }
+        .to_owned());
     };
     let dir = dir_of(relative);
     let mut out = Vec::new();
+    let mut not_read = Vec::new();
     for (name, service) in services {
         let line = service.line().unwrap_or(1);
+        if service.has_unread() {
+            not_read.push(NotRead {
+                name: name.clone(),
+                line,
+                why: "its settings use a YAML alias, a merge key (`<<: *name`), or a tag, which cv does not follow, so \
+                      none of them was read"
+                    .to_owned(),
+            });
+            continue;
+        }
         let mut unit = Unit::new(
             Layer::Compose,
             relative,
@@ -50,7 +77,7 @@ pub fn read(relative: &str, text: &str) -> Result<Vec<Unit>, String> {
         });
         out.push(unit);
     }
-    Ok(out)
+    Ok((out, not_read))
 }
 
 /// `build: ./api` or `build: { context: ., dockerfile: docker/Dockerfile.prod }`: the Dockerfile, relative to the
