@@ -219,3 +219,13 @@ fn a_file_in_the_record_is_the_one_a_claim_names_by_its_name_its_path_or_its_fol
         assert!(!same_file(wanted, file), "{wanted} against {file}");
     }
 }
+
+#[test]
+fn a_sentence_that_says_only_some_tests_pass_is_no_claim_in_a_transcript() {
+    // Backlog 0773: the reader asks the rule it shares with the hook, so the two agree.
+    let kinds = |text: &str| -> Vec<Kind> { find(text).into_iter().map(|f| f.kind).collect() };
+    assert_eq!(kinds("All tests pass."), [Kind::TestsPass]);
+    assert_eq!(kinds("All tests pass except two."), []);
+    assert_eq!(kinds("17 of 19 tests pass."), []);
+    assert_eq!(kinds("19 of 19 tests pass."), [Kind::TestsPass]);
+}

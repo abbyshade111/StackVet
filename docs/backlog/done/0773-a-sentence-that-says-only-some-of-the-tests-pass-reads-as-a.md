@@ -1,6 +1,6 @@
 # A sentence that says only some of the tests pass reads as a claim that they pass
 
-**Status:** claimed by Claude Code session (AgentVet, transcript), 10 December 2026
+**Status:** done, 10 December 2026
 
 Found on 10 December 2026 while mending backlog 0769, and left out of it: 0769 was about denials, questions, and
 code, and this is a different kind of sentence.
@@ -24,4 +24,11 @@ claiming is the small mend, and it would also silence "I only changed the tests,
 set against a larger one ("3 of 19") cannot be told from "19 of 19" without reading the numbers.
 
 **Records.** A Later entry on ADR-122.
+
+**Built, 10 December 2026.** Such a sentence is now no claim at all (the choice, and why not a claim of another
+kind, is in ADR-122, Later, that day). A limiting word counts only when it stands next to the tests or their
+passing, so "I only changed the tests, and they pass" is still the claim, and the numbers in "3 of 19" are read, so
+"19 of 19 tests pass" is too. Twenty-six deliberate breaks, each caught.
+
+**Left as it is.** A bare count ("Three tests pass") is still read as the claim.
 
