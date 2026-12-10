@@ -1,6 +1,6 @@
 # cv writes report pages, SARIF, the seal, and the OSCAL export, as sv does
 
-**Status:** claimed by Claude Code session (packaging and ConfigVet), 9 December 2026
+**Status:** partly done: the report pages (which of sv's pages cv gets is the owner's to choose, asked with a recommendation)
 
 Filed 22 November 2026, at the owner's word. ADR-157, part 2 ("As built"): `cv check` writes a listing on the terminal
 and `report.json`, with "the report pages, SARIF, the seal, and the OSCAL export waiting for a later part"; part 3's

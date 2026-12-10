@@ -208,6 +208,14 @@ report key, the same key `sv` uses. `cv verify <report folder>` then says whethe
 files there and nothing has changed them since, or why it cannot show that. A report written on another computer
 cannot be checked on this one. `cv live` seals its report the same way.
 
+`cv export --oscal <report folder> [--out <file>]` writes a report of `cv check` as OSCAL assessment results, the form
+NIST's tools read, as `sv export --oscal` does for `sv`'s, and only from a report whose seal holds. Each ASVS
+requirement `cv`'s rules name is listed:
+- *needs attention* when a finding names it, the only conclusion the file draws (`not-satisfied`);
+- *checked in part* when a setting was read and set safely, which concludes nothing, since one setting is not all a
+  requirement asks;
+- *not verified* otherwise, which is neither a pass nor a failure.
+
 ### Reading a GitHub repository's settings
 
 `cv live github <owner>/<repo>` reads one repository's settings from GitHub: the rules on its default branch, whether
