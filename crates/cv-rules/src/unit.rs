@@ -12,6 +12,10 @@ pub enum Layer {
     Kubernetes,
     TerraformPlan,
     DjangoSettings,
+    /// nginx's configuration (backlog 0737).
+    Nginx,
+    /// A Caddyfile (backlog 0737).
+    Caddyfile,
     /// A Cloudflare zone, as `cv live cloudflare` read it (a join's other side, backlog 0733).
     CloudflareZone,
 }
@@ -24,6 +28,8 @@ impl Layer {
             Layer::Kubernetes => "Kubernetes manifest",
             Layer::TerraformPlan => "Terraform plan",
             Layer::DjangoSettings => "Django settings",
+            Layer::Nginx => "nginx configuration",
+            Layer::Caddyfile => "Caddyfile",
             Layer::CloudflareZone => "Cloudflare zone",
         }
     }
