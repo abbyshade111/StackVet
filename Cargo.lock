@@ -326,6 +326,7 @@ dependencies = [
  "sv-frameworks",
  "sv-scan",
  "sv-yaml",
+ "toml",
 ]
 
 [[package]]

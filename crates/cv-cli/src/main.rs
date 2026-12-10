@@ -35,7 +35,7 @@ Usage:
   cv --version
 
 cv check reads the folder's Dockerfiles, compose files, Kubernetes manifests, Terraform plans (as JSON), nginx
-configuration, and Caddyfiles, with the app's package.json and Django settings, and says for each setting whether it is set safely, set unsafely, missing with
+configuration, Caddyfiles, and vercel.json, netlify.toml, fly.toml, and render.yaml, with the app's package.json and Django settings, and says for each setting whether it is set safely, set unsafely, missing with
 a safe or an unsafe default, or not assessed. It then runs hadolint, Checkov, Trivy, and kube-linter over the same files, where
 they are installed, unless --no-tools is given; a tool that is not installed is said so, never counted as a pass. It
 writes report.json and report.sarif (the findings, for editors, CI, and GitHub's Security tab) into --out, by default
