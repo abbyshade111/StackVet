@@ -207,6 +207,11 @@ pub struct Checked {
     pub unread: Vec<Unread>,
     /// The parts of files read that could not be read (backlog 0750).
     pub in_part: Vec<InPart>,
+    /// Every rule that was run, whether or not it found anything to settle: what the requirement rows of the OSCAL
+    /// export are made from (backlog 0735). Each rule's id and citations are in `report.json` already, through what it
+    /// settled.
+    #[serde(skip)]
+    pub rules: Vec<&'static outcome::Rule>,
 }
 
 /// Reads the folder and runs every rule, with the given table of defaults.
@@ -214,7 +219,9 @@ pub fn check(root: &Path, table: &defaults::Table) -> Checked {
     let folder = Folder::read(root);
     let mut assessed = Vec::new();
     let mut evidence = outcome::Evidence::default();
+    let mut ran = Vec::new();
     for (rule, settled) in rules::run(&folder, table) {
+        ran.push(rule);
         for one in settled {
             evidence.add(rule, &one);
             assessed.push(one);
@@ -226,6 +233,7 @@ pub fn check(root: &Path, table: &defaults::Table) -> Checked {
         read: folder.read,
         unread: folder.unread,
         in_part: folder.in_part,
+        rules: ran,
     }
 }
 

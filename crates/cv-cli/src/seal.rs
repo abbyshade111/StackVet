@@ -94,8 +94,31 @@ pub fn verify(dir: &Path) -> Result<(Report, Place), String> {
     verify_with(&shared::key_folder(&CHECK)?, dir)
 }
 
+/// The bytes of `report.json` in a `cv check` report whose seal holds, as the seal was checked against them, with
+/// where it was sealed and its seal line: what `cv export --oscal` reads (backlog 0735), with no second read of a file
+/// that could have been replaced since.
+pub fn proven_check_report(dir: &Path) -> Result<(Vec<u8>, Place, String), String> {
+    let (report, place, bytes) = verify_keeping(&shared::key_folder(&CHECK)?, dir)?;
+    if report != Report::Check {
+        return Err("it is a report of cv live, which has no requirements to export".to_owned());
+    }
+    let marker = std::fs::read_to_string(dir.join(MARKER))
+        .map_err(|e| format!("its marker cannot be read: {e}"))?;
+    let seal = marker
+        .lines()
+        .find_map(|l| l.strip_prefix(shared::SEAL_LINE))
+        .unwrap_or_default()
+        .to_owned();
+    Ok((bytes, place, seal))
+}
+
 /// `verify`, with the report key kept in `keys`.
 fn verify_with(keys: &Path, dir: &Path) -> Result<(Report, Place), String> {
+    verify_keeping(keys, dir).map(|(report, place, _)| (report, place))
+}
+
+/// `verify_with`, with the bytes of `report.json` the seal was checked against.
+fn verify_keeping(keys: &Path, dir: &Path) -> Result<(Report, Place, Vec<u8>), String> {
     let marker = dir.join(MARKER);
     if std::fs::symlink_metadata(&marker).is_err() {
         return Err(format!(
@@ -119,8 +142,8 @@ fn verify_with(keys: &Path, dir: &Path) -> Result<(Report, Place), String> {
         ));
     }
     let missing = |name: &str| format!("{name} is missing");
-    let (_, place, _) = shared::check(report.kind(), keys, dir, &marker, &missing)?;
-    Ok((report, place))
+    let (_, place, bytes) = shared::check(report.kind(), keys, dir, &marker, &missing)?;
+    Ok((report, place, bytes))
 }
 
 #[cfg(test)]

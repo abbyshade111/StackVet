@@ -36,6 +36,7 @@ pub mod interview;
 pub mod json;
 pub mod live;
 pub mod markdown;
+pub mod oscal;
 pub mod pages;
 pub mod pdf;
 pub mod sarif;

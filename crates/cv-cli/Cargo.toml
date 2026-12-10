@@ -29,3 +29,11 @@ sv-scan = { path = "../sv-scan" }
 # `sv`'s SARIF writer, used as it is, so a finding of `cv`'s reads in SARIF as one of `sv`'s (backlog 0735; ADR-157, Later,
 # 10 December 2026). It reads and writes nothing of its own; `av` uses it already.
 sv-report = { path = "../sv-report" }
+# The UTC time `sv`'s run record writes, for when a run of `cv check` started (backlog 0735: the OSCAL export dates its
+# observations by it). It reads and writes nothing for `cv`.
+av-record = { path = "../av-record" }
+
+[dev-dependencies]
+# For the tests alone, never in `cv` itself: holds what `cv export --oscal` writes to NIST's own JSON schema, offline, as
+# `sv-cli`'s tests hold `sv`'s (ADR-156; backlog 0735). Already in the lock file, at the version `sv-cli` pins.
+boon = "=0.6.1"

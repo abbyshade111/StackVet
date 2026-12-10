@@ -8,6 +8,7 @@
 //! not assessed; 3 when `cv` itself failed and there is no result. 1 outranks 2.
 
 mod live;
+mod requirements;
 mod seal;
 mod tools;
 
@@ -30,6 +31,7 @@ Usage:
   cv live github <owner>/<repo> [--out <folder>] [--fail-on attention|not-assessed]
   cv live cloudflare <zone> [--app <folder>] [--out <folder>] [--fail-on attention|not-assessed]
   cv verify <report folder>
+  cv export --oscal <report folder> [--out <file>]
   cv --version
 
 cv check reads the folder's Dockerfiles, compose files, Kubernetes manifests, and Terraform plans (as JSON), with the
@@ -38,7 +40,8 @@ a safe or an unsafe default, or not assessed. It then runs hadolint, Checkov, an
 they are installed, unless --no-tools is given; a tool that is not installed is said so, never counted as a pass. It
 writes report.json and report.sarif (the findings, for editors, CI, and GitHub's Security tab) into --out, by default
 <folder>/cv-report, seals the folder as sv seals its reports, and opens no network connection. cv verify <report folder>
-says whether cv on this computer wrote that report and nothing has changed it since.
+says whether cv on this computer wrote that report and nothing has changed it since. cv export --oscal writes a sealed
+report of cv check as OSCAL assessment results, as sv export --oscal does.
 
 cv live github and cv live cloudflare, only when asked for by name, read one GitHub repository's settings with the
 token in GH_TOKEN, or one Cloudflare zone's with the token in CLOUDFLARE_API_TOKEN: every request a GET to
@@ -123,6 +126,18 @@ fn main() -> ExitCode {
                 }
             },
         },
+        Some("export") => match &args[1..] {
+            [flag, folder] if flag == "--oscal" => {
+                ExitCode::from(export_oscal(Path::new(folder), None))
+            }
+            [flag, folder, out, file] if flag == "--oscal" && out == "--out" => {
+                ExitCode::from(export_oscal(Path::new(folder), Some(Path::new(file))))
+            }
+            _ => {
+                eprintln!("cv: cv export takes --oscal <report folder> [--out <file>]\n\n{USAGE}");
+                ExitCode::from(FAILED)
+            }
+        },
         Some("verify") => match &args[1..] {
             [folder] => ExitCode::from(verify(Path::new(folder))),
             _ => {
@@ -146,6 +161,12 @@ fn run(options: &Options) -> u8 {
         eprintln!("cv: {} is not a folder", options.folder.display());
         return FAILED;
     }
+    // When the run started, as `sv`'s run record says it: what the OSCAL export dates its observations by.
+    let started = av_record::plain::utc_time(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs()),
+    );
     let table = match Table::load() {
         Ok(table) => table,
         Err(why) => {
@@ -207,7 +228,14 @@ fn run(options: &Options) -> u8 {
             }
         }
     }
-    match write_report(&out, &checked, tools.as_ref(), &not_the_app) {
+    match write_report(
+        &out,
+        &options.folder,
+        &started,
+        &checked,
+        tools.as_ref(),
+        &not_the_app,
+    ) {
         Ok(path) => println!("\nWrote {}", path.display()),
         Err(why) => {
             eprintln!("cv: {why}");
@@ -522,6 +550,108 @@ fn listing(folder: &Path, checked: &Checked) -> String {
     out
 }
 
+/// The app's name, as `sv` names it: its folder's own name.
+fn app_name(folder: &Path) -> String {
+    std::fs::canonicalize(folder)
+        .ok()
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .unwrap_or_else(|| "the app".to_owned())
+}
+
+/// The requirement rows (`requirements`), each with the requirement's own words when the frameworks can be read.
+fn requirement_rows(checked: &Checked, tools: Option<&tools::Tools>) -> Vec<serde_json::Value> {
+    let frameworks = sv_frameworks::Frameworks::load(&sv_frameworks::data::file("frameworks")).ok();
+    let text = |id: &str| -> Option<String> {
+        frameworks
+            .as_ref()
+            .and_then(|f| f.get(id))
+            .map(|r| r.description.clone())
+    };
+    let findings: Vec<&Finding> = checked
+        .evidence
+        .findings
+        .iter()
+        .chain(tools.iter().flat_map(|t| t.findings.iter()))
+        .collect();
+    requirements::rows(&checked.rules, &findings, &checked.evidence.verified, &text)
+}
+
+/// `cv export --oscal <folder> [--out <file>]`: a report of `cv check` whose seal holds, as OSCAL assessment results,
+/// made by `sv`'s own builder (backlog 0735; ADR-156; ADR-157, Later, 10 December 2026). Printed, or written to the
+/// file, never into the report folder, whose seal would then no longer hold.
+fn export_oscal(folder: &Path, file: Option<&Path>) -> u8 {
+    if !folder.is_dir() {
+        eprintln!("cv: {} is not a folder", folder.display());
+        return FAILED;
+    }
+    let (bytes, place, seal) = match seal::proven_check_report(folder) {
+        Ok(proven) => proven,
+        Err(why) => {
+            eprintln!(
+                "cv: cv cannot show it wrote the report in {}: {why}. An OSCAL file is written only from a report of \
+                 cv check that cv wrote on this computer, unchanged since; run cv check again.",
+                folder.display()
+            );
+            return ATTENTION;
+        }
+    };
+    if let Some(file) = file {
+        let parent = file
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        if std::fs::canonicalize(parent).ok() == std::fs::canonicalize(folder).ok() {
+            eprintln!(
+                "cv: {} is inside the report folder, whose seal would then no longer hold; write it somewhere else",
+                file.display()
+            );
+            return FAILED;
+        }
+    }
+    let result = (|| -> anyhow::Result<String> {
+        let report: serde_json::Value = serde_json::from_slice(&bytes)?;
+        let crosswalk: serde_json::Value = sv_frameworks::data::read_json(
+            &sv_frameworks::data::file("asvs-800-53-crosswalk.json"),
+        )?;
+        let provenance = sv_report::oscal::Provenance {
+            report_sha256: sv_check::report_seal::sha256(&bytes),
+            seal: (!seal.is_empty()).then(|| match place {
+                sv_check::report_seal::Place::Here => seal.clone(),
+                sv_check::report_seal::Place::Elsewhere => {
+                    format!("{seal} (sealed in the folder it was written in, and moved since)")
+                }
+            }),
+            app_commit: None,
+            image: None,
+        };
+        let document = sv_report::oscal::assessment_results(&report, &crosswalk, &provenance)?;
+        Ok(serde_json::to_string_pretty(&document)? + "\n")
+    })();
+    let text = match result {
+        Ok(text) => text,
+        Err(why) => {
+            eprintln!("cv: the OSCAL document could not be made: {why:#}");
+            return FAILED;
+        }
+    };
+    match file {
+        None => {
+            print!("{text}");
+            CLEAN
+        }
+        Some(file) => match std::fs::write(file, text) {
+            Ok(()) => {
+                println!("Wrote {}", file.display());
+                CLEAN
+            }
+            Err(why) => {
+                eprintln!("cv: {} could not be written: {why}", file.display());
+                FAILED
+            }
+        },
+    }
+}
+
 /// `cv verify <folder>`: whether `cv` on this computer wrote the report there and nothing has changed it since
 /// (backlog 0735). 0 when it holds, 1 when it does not, 3 when there is no folder to look at.
 fn verify(folder: &Path) -> u8 {
@@ -646,6 +776,8 @@ fn not_examined(checked: &Checked, tools: Option<&tools::Tools>) -> Vec<String> 
 /// writes over a person's own files.
 fn write_report(
     out: &Path,
+    folder: &Path,
+    started: &str,
     checked: &Checked,
     tools: Option<&tools::Tools>,
     not_the_app: &NotTheApp,
@@ -659,6 +791,11 @@ fn write_report(
         "checked": checked,
         "outside_tools": tools,
         "not_the_app": not_the_app,
+        // What the OSCAL export reads (backlog 0735), in `sv`'s shape: the app, when the run started, and each ASVS
+        // requirement `cv` speaks to with its status.
+        "app_name": app_name(folder),
+        "run_record": { "started": started },
+        "requirements": requirement_rows(checked, tools),
     });
     let text = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
     // The same findings as SARIF, made by `sv`'s own writer (backlog 0735; ADR-157, Later, 10 December 2026): `cv`'s
