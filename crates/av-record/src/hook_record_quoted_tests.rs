@@ -46,6 +46,8 @@ fn what_was_done_may_be_named_in_quotation_marks_when_the_tool_says_it_did_it() 
         "I added \u{201c}rate limiting\u{201d} to the sign-in route.",
         "\"Rate limiting\" is in place on the sign-in route.",
         "The banner says \"v2\", and I added rate limiting.",
+        // After a curly quotation closes, the words are the tool's own again.
+        "The banner says \u{201c}v2\u{201d}, and I added rate limiting.",
         // A quotation mark inside code is code, and opens no quotation.
         "After `grep '\"' app.py` I added rate limiting.",
     ] {
