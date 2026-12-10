@@ -1,6 +1,6 @@
 # A lockfile under another name (requirements-dev.lock) is neither read nor named, so its packages are compared with nothing
 
-**Status:** claimed by kind-mestorf, 10 December 2026
+**Status:** done, 10 December 2026
 
 Filed 24 November 2026 by the cato-pipeline session, at the owner's word. That session reads `sv`'s `report.json`
 in a continuous-authorization pipeline, and turns it into OSCAL and a plan of action. Seen with `sv` and `cv` built
@@ -33,3 +33,14 @@ each in its own pipeline (backlog 0758).
 - do not read them, and name each in the bill of materials and in a gap as a list of packages that was not
   compared, so `advisory.` is `partly` while one is there.
 - Either way a test with a second lockfile holding a package with a known advisory, which today passes unseen.
+
+**Done, 10 December 2026.** The owner chose the first course: read them. A `.lock` file whose name starts with
+`requirements`, or one in a `requirements/` folder, that no project already reads as its lockfile is now read as
+`requirements-dev.txt` is (`python_declarations_in` in `crates/sv-scan/src/ecosystems.rs`): one that pins and hashes
+every package is listed and compared with the advisories, and one that does not is named as unread. `sbom.cdx.json`
+now says for each package which file it was read from (`securevibe:read-from`). ADR-037, Later, 10 December 2026.
+Held by `crates/sv-cli/tests/requirements_lock_names.rs`, three tests: Django 2.2.0 in `requirements-mirror.lock`
+beside a clean `requirements.lock` is found, with each package's file named in the bill of materials (and, the
+control, not found without that file); an unhashed `requirements-dev.lock` is named as not read; and the
+`requirements.lock` a `pyproject.toml` reads is not read a second time. Turning off the new reading fails the first
+two; dropping the `read-from` property fails the first; reading the claimed lockfile again fails the third.

@@ -329,6 +329,7 @@ fn the_checks_that_hard_code_a_citation_are_about_what_they_cite() {
         passed_over: Vec::new(),
         disagreements: Vec::new(),
         lockfiles: Vec::new(),
+        read_from: Default::default(),
         left_out: Vec::new(),
         components: vec![Component {
             name: "flask".into(),
@@ -343,6 +344,7 @@ fn the_checks_that_hard_code_a_citation_are_about_what_they_cite() {
         passed_over: Vec::new(),
         disagreements: Vec::new(),
         lockfiles: Vec::new(),
+        read_from: Default::default(),
         left_out: Vec::new(),
         components: vec![Component {
             name: "flask".into(),

@@ -1247,6 +1247,7 @@ mod tests {
             passed_over: Vec::new(),
             disagreements: Vec::new(),
             lockfiles: Vec::new(),
+            read_from: Default::default(),
             components,
             unread: Vec::new(),
             left_out: Vec::new(),
@@ -2162,6 +2163,7 @@ mod deadline_tests {
             passed_over: Vec::new(),
             disagreements: Vec::new(),
             lockfiles: Vec::new(),
+            read_from: Default::default(),
             left_out: Vec::new(),
             components: vec![Component {
                 name: "lodash".into(),

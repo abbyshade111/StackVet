@@ -20,6 +20,7 @@ fn sbom_of(components: Vec<Component>) -> Sbom {
         passed_over: Vec::new(),
         disagreements: Vec::new(),
         lockfiles: Vec::new(),
+        read_from: Default::default(),
         components,
         unread: Vec::new(),
         left_out: Vec::new(),

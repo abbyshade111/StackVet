@@ -361,7 +361,8 @@ pub enum DeclarationKind {
     /// `setup.py` or `setup.cfg` that names packages to install (`install_requires`,
     /// `extras_require`).
     Setup,
-    /// A requirements file with another name than `requirements.txt`.
+    /// A requirements file with another name than `requirements.txt`, or one compiled under a lockfile's name
+    /// (`requirements-dev.lock`) that `detect_in` does not read as a project's lockfile.
     Requirements,
     /// A Conda environment file, whose packages come from Conda's channels rather than PyPI.
     Conda,
@@ -382,6 +383,12 @@ pub fn python_declarations_in(listing: &crate::files::Listing) -> Vec<PythonDecl
                 .rsplit_once('/')
                 .map_or(String::new(), |(dir, _)| dir.to_owned())
         })
+        .collect();
+    // Every lockfile `detect_in` already reads, or names as passed over beside the one it reads: a
+    // `requirements.lock` beside `pyproject.toml` is its lockfile, not a list of its own.
+    let claimed: BTreeSet<String> = detect_in(listing)
+        .into_iter()
+        .flat_map(|e| e.lockfile.into_iter().chain(e.passed_over))
         .collect();
     let mut out = Vec::new();
     for file in listing.app_files() {
@@ -414,6 +421,15 @@ pub fn python_declarations_in(listing: &crate::files::Listing) -> Vec<PythonDecl
                     || name.ends_with("-requirements.txt")
                     || name.ends_with("_requirements.txt")
                     || in_requirements_dir) =>
+            {
+                DeclarationKind::Requirements
+            }
+            // A requirements list compiled under a lockfile's name, as `uv pip compile -o
+            // requirements-dev.lock` writes one: read as a `.txt` one is (backlog 0759). Passed
+            // over without a word, what it installs was compared with no advisory.
+            _ if name.ends_with(".lock")
+                && (name.starts_with("requirements") || in_requirements_dir)
+                && !claimed.contains(&file.relative) =>
             {
                 DeclarationKind::Requirements
             }
