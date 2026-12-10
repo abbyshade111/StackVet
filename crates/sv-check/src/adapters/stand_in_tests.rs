@@ -225,10 +225,10 @@ fn tool(dir: &Path, rule: &str, ending: &str) -> Adapter {
     adapter
 }
 
-/// An app with a Python file, a JavaScript file, Python under `vendor/`, and a link to a Python
-/// file outside it, and a tool that reads Python, writes a clean report, and records what it was
-/// handed. Returns the run and what the tool was handed.
-fn handed(name: &str, report: &str) -> (AdapterRun, Vec<String>) {
+/// An app with a Python file, a JavaScript file, Python under `vendor/`, and, with `link`, a link
+/// to a Python file outside it, and a tool that reads Python, writes a clean report, and records
+/// what it was handed. Returns the run and what the tool was handed.
+fn handed(name: &str, report: &str, link: bool) -> (AdapterRun, Vec<String>) {
     let dir = scratch(name);
     let (_, rule) = adapter(&dir, "unused");
     let seen = dir.join("seen");
@@ -253,7 +253,9 @@ fn handed(name: &str, report: &str) -> (AdapterRun, Vec<String>) {
     // no manifest it would be the app's own (H6).
     std::fs::write(app.join("requirements.txt"), "flask\n").unwrap();
     std::fs::write(dir.join("outside.py"), "print('outside the app')\n").unwrap();
-    std::os::unix::fs::symlink(dir.join("outside.py"), app.join("linked.py")).unwrap();
+    if link {
+        std::os::unix::fs::symlink(dir.join("outside.py"), app.join("linked.py")).unwrap();
+    }
     let outcome = run_all(
         &Adapters {
             adapters: vec![adapter],
@@ -277,9 +279,15 @@ fn handed(name: &str, report: &str) -> (AdapterRun, Vec<String>) {
 fn a_tool_for_one_language_is_handed_that_language_s_files_and_nothing_else() {
     // S7 of the deep review: Bandit handed the folder followed a link out of the app and read
     // `vendor/`. Handed `sv`'s own listing, it gets the app's Python and nothing else.
-    let (outcome, given) = handed("one-language", "CLEAN");
-    assert_eq!(outcome.ran, ["primary"], "{outcome:?}");
+    let (outcome, given) = handed("one-language", "CLEAN", true);
     assert_eq!(given, ["./app.py"], "{given:?}");
+    // Nothing read what the link points at, so the run looked at the app in part (backlog 0752).
+    assert!(outcome.ran.is_empty(), "{outcome:?}");
+    assert!(
+        format!("{:?}", outcome.partly).contains("such as `linked.py`"),
+        "{:?}",
+        outcome.partly
+    );
 }
 
 #[test]
@@ -287,7 +295,8 @@ fn a_run_whose_report_says_it_could_not_read_a_file_is_not_clean() {
     // H7 of the deep review: the report says a file was skipped, so finding nothing is not a
     // clean result, and the file is named.
     let skipped = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"Tool","rules":[]}},"invocations":[{"executionSuccessful":false,"toolExecutionNotifications":[{"level":"error","message":{"text":"syntax error while parsing AST from file"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"broken.py"}}}]}]}],"results":[]}]}"#;
-    let (outcome, _) = handed("could-not-read", skipped);
+    // No link in this app, so the file the report names is the only reason the run is in part.
+    let (outcome, _) = handed("could-not-read", skipped, false);
     assert!(outcome.verified.is_empty(), "{:?}", outcome.verified);
     let partly = format!("{:?}", outcome.partly);
     assert!(
@@ -304,7 +313,7 @@ fn a_run_whose_report_says_it_could_not_read_a_file_is_not_clean() {
     );
 
     // The control: the same tool, its report saying the run succeeded, is credited.
-    let (clean, _) = handed("could-read", "CLEAN");
+    let (clean, _) = handed("could-read", "CLEAN", false);
     assert_eq!(clean.verified.len(), 1, "{clean:?}");
 }
 

@@ -83,12 +83,12 @@ fn a_tool_that_follows_links_is_not_run_over_an_app_that_holds_one() {
             && why.contains("Remove it,"),
         "{why}"
     );
-    // The controls: the same tool, not known to follow links, runs over the same app and is
-    // credited, since `sv` hands it nothing through the link; and the tool that follows them runs
-    // once the link is gone.
+    // The controls: the same tool, not known to follow links, runs over the same app, but looked at
+    // it in part, since nothing read what the link points at (backlog 0752, and the test below); and
+    // the tool that follows them runs once the link is gone.
     let out = run(&dir, fence(&dir, &[], serde_json::json!({})), &app);
-    assert_eq!(out.ran, ["fence"], "{:?}", out.not_run);
-    assert_eq!(out.verified.len(), 1);
+    assert!(out.ran.is_empty() && out.verified.is_empty(), "{out:?}");
+    assert_eq!(out.partly.len(), 1, "{:?}", out.partly);
     std::fs::remove_file(app.join("linked.py")).unwrap();
     let out = run(
         &dir,
@@ -111,6 +111,56 @@ fn a_tool_that_follows_links_is_not_run_over_an_app_that_holds_one() {
             && why.contains("Remove them,"),
         "{why}"
     );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Backlog 0752: a tool that does not follow links, run over an app that holds one, read nothing of
+/// what the link points at, as `sv`'s own checks did not. Its family says `partly` with the same
+/// reason theirs give, and finding nothing there is not a clean result; once the link is gone, the
+/// same run is clean and credited.
+#[test]
+fn a_tool_that_does_not_follow_links_looked_at_an_app_holding_one_in_part() {
+    let dir = scratch("links-partly");
+    let app = app(&dir);
+    let outside = dir.join("outside.py");
+    std::fs::write(&outside, "x = 1\n").unwrap();
+    std::os::unix::fs::symlink(&outside, app.join("sync-link.py")).unwrap();
+    // The setup: the walk met the link and did not follow it, so the reason has something to name.
+    let listing = sv_scan::files::Listing::of(&app);
+    assert_eq!(listing.links, ["sync-link.py"], "{:?}", listing.links);
+
+    let out = run(&dir, fence(&dir, &[], serde_json::json!({})), &app);
+    assert!(out.ran.is_empty(), "{:?}", out.ran);
+    assert!(out.verified.is_empty(), "{:?}", out.verified);
+    assert_eq!(
+        out.partly,
+        [(
+            "fence".to_owned(),
+            "Fence did not look at all of this app: 1 symbolic link(s) in the app were not \
+             followed, such as `sync-link.py`."
+                .to_owned()
+        )],
+    );
+    // The reason is the one `sv`'s own families give, word for word.
+    assert_eq!(
+        listing.links_not_followed().as_deref(),
+        Some("1 symbolic link(s) in the app were not followed, such as `sync-link.py`")
+    );
+    let not_clean = out.not_run.iter().find(|(id, ..)| id == "fence");
+    assert!(
+        not_clean.is_some_and(|(_, why, cause)| *cause == NotRunCause::LeftOut
+            && why.contains("not counted as a clean result")
+            && why.contains("`sync-link.py`")),
+        "{:?}",
+        out.not_run
+    );
+
+    // The control: the same tool over the same app without the link ran, and its clean run counts.
+    std::fs::remove_file(app.join("sync-link.py")).unwrap();
+    let out = run(&dir, fence(&dir, &[], serde_json::json!({})), &app);
+    assert_eq!(out.ran, ["fence"], "{:?}", out.partly);
+    assert!(out.partly.is_empty(), "{:?}", out.partly);
+    assert_eq!(out.verified.len(), 1, "{:?}", out.not_run);
     std::fs::remove_dir_all(&dir).ok();
 }
 

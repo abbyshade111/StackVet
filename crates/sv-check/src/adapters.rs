@@ -1613,6 +1613,10 @@ fn run_one_recorded(
                     let reads = |file: &str| read_by_a_loaded_rule(adapter, &loaded, file);
                     reasons.extend(unread_files(&files, scanned.as_deref(), &reads));
                 }
+                // A tool that ran over an app holding a link did not read what it points at, as `sv`'s own checks did
+                // not (backlog 0752): one handed `{files}` is given regular files only (`handed_files`), CodeQL reads
+                // no linked file (its note in `adapters.json`), and one that follows links is not run at all here.
+                reasons.extend(listing.links_not_followed());
                 reasons
             },
             findings: {
