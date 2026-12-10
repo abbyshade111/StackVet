@@ -58,10 +58,18 @@ fn reported(report: &serde_json::Value) -> Vec<String> {
         .flatten()
         .filter_map(|f| f["rule_id"].as_str().map(str::to_owned))
         .collect();
+    // A rule folded into another finding is still reported: into `cv`'s own (`AGREES`), or into another tool's that says
+    // the same thing (`SHARED`, backlog 0757).
     for f in report["checked"]["findings"]
         .as_array()
         .into_iter()
         .flatten()
+        .chain(
+            report["outside_tools"]["findings"]
+                .as_array()
+                .into_iter()
+                .flatten(),
+        )
     {
         for by in f["also_reported_by"].as_array().into_iter().flatten() {
             ids.push(by.as_str().unwrap().to_owned());

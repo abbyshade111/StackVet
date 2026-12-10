@@ -59,10 +59,13 @@ fn a_finding_is_listed_written_and_exits_0_unless_asked() {
         2,
         "NODE_ENV and the root user: {findings:?}"
     );
+    // Each finding is named as `sv` names one, for a pipeline to follow across edits (backlog 0755; until then, none
+    // was named).
     assert!(
-        findings
-            .iter()
-            .all(|f| f["fingerprint"].is_null() || f["fingerprint"] == "")
+        findings.iter().all(|f| f["fingerprint"]
+            .as_str()
+            .is_some_and(|n| n.starts_with("v2-"))),
+        "{findings:?}"
     );
 
     // Asked to fail on findings, and run again over its own report folder, which it may write over.
@@ -127,4 +130,21 @@ fn a_folder_that_is_not_there_or_an_unknown_option_exits_3() {
     let (code, stdout, _) = cv(&["--version"]);
     assert_eq!(code, 0);
     assert!(stdout.starts_with("cv "));
+}
+
+#[test]
+fn cv_version_names_the_commit_it_was_built_from() {
+    // As `sv` and `av` do (backlog 0738): built in this checkout, the commit is the checkout's, a hex string; built from
+    // an archive with nothing given, the word `unknown`, never a guess.
+    let (code, stdout, _) = cv(&["--version"]);
+    assert_eq!(code, 0);
+    let commit = stdout
+        .trim()
+        .split_once("(commit ")
+        .and_then(|(_, rest)| rest.strip_suffix(')'))
+        .unwrap_or_else(|| panic!("no commit named: {stdout}"));
+    assert!(
+        commit == "unknown" || (commit.len() >= 7 && commit.chars().all(|c| c.is_ascii_hexdigit())),
+        "{stdout}"
+    );
 }
