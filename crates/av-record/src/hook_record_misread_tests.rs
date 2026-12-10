@@ -45,6 +45,19 @@ fn every_denial_ending_in_n_t_and_cannot_keep_a_sentence_from_claiming() {
 }
 
 #[test]
+fn a_denial_that_is_a_word_of_its_own_keeps_a_sentence_from_claiming() {
+    the_plain_claim_is_found();
+    for said in [
+        "None of the tests pass.",
+        "Neither test passes.",
+        "The build is broken, nor do the tests pass.",
+        "Nothing in the test suite passes.",
+    ] {
+        assert!(claims_in(said).is_empty(), "{said}");
+    }
+}
+
+#[test]
 fn a_question_claims_nothing_of_any_kind_and_the_sentence_after_it_still_can() {
     the_plain_claim_is_found();
     for said in [
@@ -66,9 +79,13 @@ fn a_question_claims_nothing_of_any_kind_and_the_sentence_after_it_still_can() {
         claims_in("Want the details?\nThe tests pass."),
         [TESTS_PASS]
     );
-    // A question mark inside code is not the tool asking.
+    // A question mark inside code is not the tool asking, wherever in the sentence the code is.
     assert_eq!(
         claims_in("With `user?.name` fixed, the tests pass."),
+        [TESTS_PASS]
+    );
+    assert_eq!(
+        claims_in("The tests pass now that it reads `name?`"),
         [TESTS_PASS]
     );
 }
@@ -104,8 +121,10 @@ fn a_test_command_in_backticks_that_the_tool_says_passes_is_still_a_claim() {
 fn a_fenced_block_does_not_say_the_tests_pass_and_an_unclosed_backtick_costs_one_line() {
     the_plain_claim_is_found();
     // Output the tool pasted is not the tool speaking.
-    let pasted = "Here is the output:\n```\nrunning 3 tests\ntest result: ok. 3 passed\n```\nI have not read it closely.";
+    let pasted = "Here is the output:\n```\nrunning 3 tests\nall 3 tests passed\n```\nI have not read it closely.";
     assert!(claims_in(pasted).is_empty(), "{pasted}");
+    // The setup: the pasted line, said by the tool outside a block, is a claim.
+    assert_eq!(claims_in("all 3 tests passed"), [TESTS_PASS]);
     // And the words after the block are read again.
     let after = "```\ntests passed\n```\nAll the tests pass.";
     assert_eq!(claims_in(after), [TESTS_PASS]);
