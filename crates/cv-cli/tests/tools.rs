@@ -100,7 +100,7 @@ fn a_tool_that_is_not_installed_is_said_so_and_is_never_a_pass() {
     );
     // A PATH holding none of the three.
     let (code, said, report) = cv(&app, Some("/usr/bin:/bin"));
-    for id in ["hadolint", "checkov", "trivy"] {
+    for id in ["hadolint", "checkov", "trivy", "kube-linter"] {
         let line = tool(&report, id);
         assert_eq!(line["status"], "not run", "{line}");
         assert!(

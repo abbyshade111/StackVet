@@ -33,10 +33,10 @@ pub(super) fn finding(rule: &str, file: &str) -> Finding {
 }
 
 #[test]
-fn the_three_tools_load_and_each_is_kept_offline_and_from_the_app_s_settings() {
+fn the_four_tools_load_and_each_is_kept_offline_and_from_the_app_s_settings() {
     let adapters = load().expect("data/cv-adapters.json loads");
     let ids: Vec<&str> = adapters.all().iter().map(|a| a.id.as_str()).collect();
-    assert_eq!(ids, ["hadolint", "checkov", "trivy"]);
+    assert_eq!(ids, ["hadolint", "checkov", "trivy", "kube-linter"]);
     for adapter in adapters.all() {
         let args = adapter.run.args.join(" ");
         assert!(
@@ -55,6 +55,7 @@ fn the_three_tools_load_and_each_is_kept_offline_and_from_the_app_s_settings() {
                 "--disable-telemetry",
                 "--ignorefile {config}",
             ],
+            "kube-linter" => &["--config {config}", "-- {files}"],
             other => panic!("an adapter this test does not know: {other}"),
         };
         for flag in must {
@@ -82,6 +83,7 @@ fn a_tool_is_handed_only_the_files_cv_read_of_the_kinds_it_reads() {
     assert_eq!(by("hadolint"), ["Dockerfile"]);
     // Neither Checkov nor Trivy reads compose files (measured: neither reported the privileged compose service).
     assert_eq!(by("checkov"), ["Dockerfile", "k8s/web.yaml"]);
+    assert_eq!(by("kube-linter"), ["k8s/web.yaml"]);
     assert!(
         handed(
             adapters.all().iter().find(|a| a.id == "hadolint").unwrap(),

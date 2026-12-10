@@ -115,40 +115,47 @@ error handler's stack trace (Express 4 and 5), Django's `SESSION_COOKIE_SECURE` 
 
 ## The outside tools
 
-**hadolint, Checkov, and Trivy, run offline, and kept from reading the app's own settings.**
+**hadolint, Checkov, Trivy, and kube-linter, run offline, and kept from reading the app's own settings.**
 
-`cv check` runs hadolint, Checkov, and Trivy over the same files, where they are installed, unless you add
-`--no-tools`. A tool that isn't installed is reported as not run, with how to install it, and never counted as a
-pass. ConfigVet was tried with hadolint 2.15.1, Checkov 3.4.6, and Trivy 0.74.0, each installed with Homebrew.
+`cv check` runs hadolint, Checkov, Trivy, and kube-linter over the same files, where they are installed, unless you
+add `--no-tools`. A tool that isn't installed is reported as not run, with how to install it, and never counted as a
+pass. ConfigVet was tried with hadolint 2.15.1, Checkov 3.4.6, Trivy 0.74.0, and kube-linter 0.8.3, each installed
+with Homebrew.
 
 - **Offline, measured, not assumed.** Each tool was run in a sandbox that reports every connection a program tries.
   Run as they come, Trivy connected to check.trivy.dev and Checkov to api0.prismacloud.io. ConfigVet runs them with
   those switched off, and each gave the same results. Trivy uses the configuration rules built into its program, so
-  a report names the version whose rules ran. hadolint connected nowhere.
+  a report names the version whose rules ran. hadolint and kube-linter connected nowhere.
 - **The app can't switch a rule off unseen.** An app's `.hadolint.yaml`, `# hadolint ignore=` comments, `trivy.yaml`,
   and `.trivyignore` each hid a rule when tried; Trivy's `trivy.yaml` hid every one. ConfigVet gives hadolint and
-  Trivy its own settings files in their place, and every rule came back. Checkov reads an app's `.checkov.yaml`
-  whatever it is told, so while that file is there, Checkov's run counts as ran in part, and finding nothing is not
-  credited.
-- **Handed only what ConfigVet read.** hadolint and Checkov are given ConfigVet's Dockerfiles, Kubernetes manifests,
-  and Terraform plans by name, never a file it could not read, since Checkov given a plan it can't parse says nothing
-  and exits 0. Trivy takes one target, so it is given the folder; it did not follow a link out of it. Neither Checkov
+  Trivy its own settings files in their place, and every rule came back; the same held for kube-linter and an app's
+  `.kube-linter.yaml`. Checkov reads an app's `.checkov.yaml` whatever it is told, so while that file is there,
+  Checkov's run counts as ran in part, and finding nothing is not credited. kube-linter skips its checks on a
+  Kubernetes object whose own annotations tell it to, and can't be told not to, so while a manifest carries one,
+  kube-linter's run counts as ran in part, and the file is named.
+- **Handed only what ConfigVet read.** hadolint, Checkov, and kube-linter are given ConfigVet's Dockerfiles,
+  Kubernetes manifests, and Terraform plans by name, never a file it could not read, since Checkov given a plan it
+  can't parse, and kube-linter a manifest, says nothing and exits 0. Trivy takes one target, so it is given the folder; it did not follow a link out of it. Neither Checkov
   nor Trivy reads compose files.
 - **One finding where they agree.** When a tool reports a root container that ConfigVet's own rule also found, in the
-  same file, the report shows one finding and names the tools that agree.
+  same file, the report shows one finding and names the tools that agree. So do two tools' rules that say the same
+  thing, such as a privileged container.
 
-Each tool's rules are mapped to ASVS 5.0 one at a time, after reading the requirement. Of the 23 mapped so far, only
-a secret written into a Dockerfile's `ARG` or `ENV` speaks to a requirement: it is evidence against V13.3.1 and never
-credits it, since finding none doesn't show that a vault is used. A rule that isn't mapped is still a finding, with no
+Each tool's rules are mapped to ASVS 5.0 one at a time, after reading the requirement. Of the 39 mapped so far, only
+a secret written into a Dockerfile's `ARG` or `ENV`, or into a Kubernetes manifest's environment variable, speaks to
+a requirement: it is evidence against V13.3.1 and never credits it, since finding none doesn't show that a vault is
+used. A rule that isn't mapped is still a finding, with no
 requirement attached.
 
 - ADR-157, "As built", part 3, and its Later entry of 21 November 2026 (the owner's choices: built-in rules offline,
   the tools tried for real with Homebrew, one finding where they agree). What each tool needed is its `note` in
   `data/cv-adapters.json`: Trivy's `--skip-check-update`, `--skip-version-check`, and `--disable-telemetry`;
   Checkov's `--skip-download`; hadolint's `-c` and `--disable-ignore-pragma`; Trivy's `--config` and `--ignorefile`;
-  Checkov's `switched_off_by`.
+  Checkov's `switched_off_by`; kube-linter's `--config`, `unsuccessful_when_found`, and `unfinished_when`, and
+  `cv-cli`'s `tools::SKIPPED_BY_ANNOTATION` (backlog 0734).
 - The agreeing rules folded into `cv.container-root`: hadolint DL3002, Checkov CKV_DOCKER_8 and CKV_K8S_23, Trivy
-  DS-0002 and KSV-0012 (`also_reported_by`). The secret rules: hadolint DL3064 and Trivy DS-0031. With
+  DS-0002 and KSV-0012, and kube-linter run-as-non-root (`also_reported_by`). The secret rules: hadolint DL3064,
+  Trivy DS-0031, and kube-linter env-var-secret. With
   `--fail-on not-assessed`, a tool that did not run, or ran in part, exits 2.
 
 ## Files, and live accounts: GitHub and Cloudflare
@@ -290,7 +297,7 @@ Or build it from StackVet's repository with Rust's `cargo`, and the program is `
 cargo build --release --locked -p cv-cli
 ```
 
-Install hadolint, Checkov, and Trivy yourself if you want ConfigVet to run them; without them, it says they did not
+Install hadolint, Checkov, Trivy, and kube-linter yourself if you want ConfigVet to run them; without them, it says they did not
 run.
 
 If something is wrong or confusing, tell us in a [GitHub issue](https://github.com/abbyshade111/StackVet/issues).

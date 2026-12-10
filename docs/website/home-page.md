@@ -295,8 +295,9 @@ tool did, and what it could not see. It's a preview too.
   use.
 
 *ConfigVet's outside tools, run by `cv check` when they are installed (add `--no-tools` to leave them out):*
-- **hadolint**, for Dockerfiles, under the GNU GPL 3.0. **Checkov**, from Bridgecrew (Palo Alto Networks), and
-  **Trivy**, from Aqua Security, both under the Apache License 2.0.
+- **hadolint**, for Dockerfiles, under the GNU GPL 3.0. **Checkov**, from Bridgecrew (Palo Alto Networks),
+  **Trivy**, from Aqua Security, and **kube-linter**, from StackRox (Red Hat), for Kubernetes manifests, all three
+  under the Apache License 2.0.
 
 *Data:*
 - **OSV**, the open vulnerability database, which you download yourself. Each of its sources keeps its own
@@ -319,10 +320,10 @@ StackVet is not made by or endorsed by OWASP, GitHub, Semgrep, MITRE, FIRST, or 
   outside tools: the person installs each, and its license governs their own use. The Semgrep Rules License's own
   page could not be read from the session that checked (its network refused semgrep.dev); the owner's reading of
   26 September (ADR-018) stands. Three questions for the owner are backlog 0513.
-- CodeQL's C and C++ entry is `data/adapters.json`'s "CodeQL (C and C++)" (V1.4.2). ConfigVet's three tools are
+- CodeQL's C and C++ entry is `data/adapters.json`'s "CodeQL (C and C++)" (V1.4.2). ConfigVet's four tools are
   `data/cv-adapters.json`'s; their licenses were read from each repository on 21 November 2026 (backlog 0696):
-  hadolint/hadolint GPL-3.0, bridgecrewio/checkov Apache-2.0, aquasecurity/trivy Apache-2.0. `cv` runs each as a
-  program of its own and ships none of them.
+  hadolint/hadolint GPL-3.0, bridgecrewio/checkov Apache-2.0, aquasecurity/trivy Apache-2.0; and stackrox/kube-linter
+  Apache-2.0 on 10 December 2026 (backlog 0734). `cv` runs each as a program of its own and ships none of them.
 
 ## Not yet true, and filed
 
