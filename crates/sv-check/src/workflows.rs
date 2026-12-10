@@ -153,7 +153,8 @@ fn triggers(workflow: &Value) -> Vec<String> {
             .filter_map(|v| v.text().map(str::to_owned))
             .collect(),
         Value::Map(pairs) => pairs.iter().map(|(k, _)| k.clone()).collect(),
-        Value::Null => Vec::new(),
+        // `Unread` is made only by `parse_marking_aliases`; workflows are read with `parse`, which refuses the file.
+        Value::Null | Value::Unread(_) => Vec::new(),
     }
 }
 

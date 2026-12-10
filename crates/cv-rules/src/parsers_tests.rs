@@ -46,7 +46,7 @@ fn compose_services_in_both_environment_forms() {
     let text = "services:\n  web:\n    build:\n      context: ./app\n      dockerfile: docker/Dockerfile.prod\n    \
                 environment:\n      - NODE_ENV=production\n      - PASSED_THROUGH\n  db:\n    image: postgres:16\n    \
                 user: \"999\"\n    env_file:\n      - path: db.env\n";
-    let units = compose::read("deploy/compose.yaml", text).unwrap();
+    let (units, _) = compose::read("deploy/compose.yaml", text).unwrap();
     assert_eq!(units.len(), 2);
     let web = &units[0];
     assert_eq!(

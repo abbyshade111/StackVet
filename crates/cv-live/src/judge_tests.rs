@@ -127,13 +127,17 @@ fn what_could_not_be_read_is_not_assessed_never_a_pass() {
 
 #[test]
 fn a_bypass_list_github_did_not_show_is_not_assessed() {
+    // Not credited: a list GitHub did not show may name an agent (backlog 0745; until then it was credited in part,
+    // its words saying the list was not shown).
     let mut fake = whole_repository()
         .ok("/repos/o/r/rulesets/1", r#"{"name":"Main","target":"branch","enforcement":"active","rules":[{"type":"pull_request"}]}"#);
     let (_, e) = judged(&mut fake);
     assert!(
-        e.verified
+        !e.verified
             .iter()
-            .any(|v| v.check_id == DEFAULT_BRANCH_REVIEW.id && v.scope.contains("not shown"))
+            .any(|v| v.check_id == DEFAULT_BRANCH_REVIEW.id),
+        "{:?}",
+        e.verified
     );
     assert!(
         e.not_assessed
