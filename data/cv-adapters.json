@@ -67,6 +67,9 @@
       "id": "checkov",
       "name": "Checkov",
       "language": "dockerfile,kubernetes,terraform_plan",
+      "env": {
+        "CKV_SKIP_PACKAGE_UPDATE_CHECK": "true"
+      },
       "version": {
         "command": "checkov",
         "args": [
@@ -91,7 +94,7 @@
         ]
       },
       "install": "brew install checkov",
-      "note": "Measured with Checkov 3.4.6 on 21 November 2026. Run as it comes, it asked api0.prismacloud.io for its rules' guidance four times; `--skip-download` stops that, with the same results. It reads the app's `.checkov.yaml`, which hid CKV_DOCKER_2 whatever `--config-file` said, from the folder it scans and from where it runs, and it must run in the app's folder to be handed files by name: so while that file is there, a run that finds nothing is not credited (`switched_off_by`). A `# checkov:skip=` comment leaves the result in its report, marked as suppressed. It writes its report as `results_sarif.sarif` in the folder `--output-file-path` names (`report_in_database`). It exits 1 when a check failed and 0 when none did. Given a Terraform plan it cannot parse it says nothing and exits 0, which is why it is handed only the files `cv` read.",
+      "note": "Measured with Checkov 3.4.6 on 21 November 2026. Run as it comes, it asked api0.prismacloud.io for its rules' guidance four times; `--skip-download` stops that, with the same results. It also asks pypi.org whether a newer Checkov is out, once for its version command and once for its run, unless an earlier run's answer is still in its cache in the person's own folder: measured on 9 December 2026 with an empty cache, one lookup of pypi.org and one connection to it; with `CKV_SKIP_PACKAGE_UPDATE_CHECK=true` (`env`), given to both, none, with the same results (backlog 0749). It reads the app's `.checkov.yaml`, which hid CKV_DOCKER_2 whatever `--config-file` said, from the folder it scans and from where it runs, and it must run in the app's folder to be handed files by name: so while that file is there, a run that finds nothing is not credited (`switched_off_by`). A `# checkov:skip=` comment leaves the result in its report, marked as suppressed. It writes its report as `results_sarif.sarif` in the folder `--output-file-path` names (`report_in_database`). It exits 1 when a check failed and 0 when none did. Given a Terraform plan it cannot parse it says nothing and exits 0, which is why it is handed only the files `cv` read.",
       "working_directory": "{dir}",
       "finished_exits": [
         0,

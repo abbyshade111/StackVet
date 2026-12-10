@@ -1,6 +1,6 @@
 # Package av: a Homebrew formula, a Scoop manifest, and a Windows zip of its own, in the next release
 
-**Status:** claimed by Claude Code session (AgentVet), 22 November 2026
+**Status:** done, 9 December 2026
 
 Filed 22 November 2026, at the owner's word ("file and claim packaging av"). AgentVet's `av` (ADR-159) is built only
 from source today: the owner's trials ran it by its full path in a checkout. ConfigVet's `cv` was packaged by backlog
@@ -46,3 +46,8 @@ v0.3.1, with a zip of its own.
    the hook `sv connect claude --hook` prints runs a copy of `sv` installed on the computer, not the container's
    (ADR-122), which the owner's trial met.
    **Part status:** done, 22 November 2026
+
+**Closed 9 December 2026,** at the owner's word, after a look at what shipped: release v0.3.1 carries
+`av-0.3.1-windows-x86_64.zip` and its SHA-256; the tap has `Formula/av.rb`; the bucket has `bucket/av.json`, at 0.3.1
+and naming that zip; and `docs/INSTALL.md` has `av`'s section. Each was seen to be there, not installed again. Still
+true, as that section says: the Scoop install has not been tried by hand.
