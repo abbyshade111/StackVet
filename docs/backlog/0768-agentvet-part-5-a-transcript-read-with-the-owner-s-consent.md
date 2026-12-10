@@ -64,6 +64,17 @@ before part 2.
    true then. `docs/INSTALL.md` says how to find a session's transcript, if part 1 found a documented way.
    **Part status:** open
 
+5. **The hook is also handed each message.** Added 9 December 2026, at the owner's word ("Yes, add it"), after the
+   trial below; ADR-122 has the decision. The hook `sv connect claude --hook` prints also runs for `MessageDisplay`,
+   and `sv hook-record` keeps a line for a message that makes a claim: the kinds of claim, found as a turn's last
+   ones are, and never the words. A turn's last message is handed over twice, once here and once at the turn's end,
+   and is counted once. `sv report --hook-record` and `av report --hook-record` say how many times the tool said the
+   tests pass before a turn's end, and for each whether the record shows otherwise, as they do for a turn's end.
+   Held by tests that fail with the line not kept, with the words kept, with a turn's last message counted twice,
+   and with `sv hook-record` printing anything where Claude Code would take it for the text to show. The delay the
+   hook adds to a message is measured and written down. It comes before part 2: it needs no transcript.
+   **Part status:** claimed by Claude Code session (AgentVet, transcript), 9 December 2026
+
 **For the owner to choose, after part 1 and before part 2.** Each is asked with a recommendation; the ones below are
 this session's first thoughts, written before part 1, and may change with what it finds.
 
@@ -221,8 +232,6 @@ run", and ADR-159 has the entry.
 
 **To ask the owner before part 2 is built.**
 
-- Whether the hook `sv connect claude --hook` prints should also run for `MessageDisplay`, so that claims made
-  mid-turn are kept by kind as a turn's last ones are. It is ADR-122's to decide. How long the hook held a message
-  off the screen was not measured in the trial.
+- (Answered 9 December 2026: the hook also runs for `MessageDisplay`. It is part 5, and ADR-122 has the decision.)
 - The hook record keeps a claim's kind and never the tool's words (ADR-122). So "show the sentence" holds for a claim
   found in a transcript, and a claim found through the hook is shown by its kind alone, unless ADR-122 changes.
