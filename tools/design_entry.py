@@ -4,12 +4,14 @@
 Each design entry is a file of its own under docs/design/, named by a four-digit number and its title made into a file
 name (`0297-a-failed-sign-in-that-tells-which-accounts-exist.md`), whose first line is `# ` and the title. The title is
 what the code and the documents cite (`DESIGN, "Section title"`), so it is never changed once written. The numbers
-keep the order the entries were written in; two pull requests open at once may take the same number, which harms
-nothing. docs/DESIGN.md is the introduction only, and holds no entry and no list of entries: a list every new entry
+keep the order the entries were written in; a new one takes the next number free here and on every branch pushed to
+origin (`tools/record_numbers.py`), and the "Decision records" check refuses a number two pull requests share (ADR-060,
+Later, 19 October 2026). docs/DESIGN.md is the introduction only, and holds no entry and no list of entries: a list every new entry
 adds a line to would make two pull requests collide on it, which is what this layout is for.
 
     python3 tools/design_entry.py new "A title (8 October 2026)"
-        writes a new entry, numbered one past the highest, with the title and nothing else, and prints its path
+        writes a new entry, numbered the next number free here and on every pushed branch, with the title and nothing
+        else, and prints its path
     python3 tools/design_entry.py move FILE
         makes an entry of each `## ` section of FILE, a design record in the old single-file layout, whose title is not
         an entry yet; a section whose title is an entry already and whose text differs from it is named and left for a

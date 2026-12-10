@@ -4,8 +4,9 @@
 //! keeps working when its data goes with it. Looked for, in order:
 //!
 //! 1. `SV_DATA_DIR`, the whole `data` folder.
-//! 2. Beside the program: `data` next to it, or `../share/securevibe/data` from it, following any link
-//!    to the program to where it really is.
+//! 2. Beside the program: `data` next to it, then `../share/stackvet/data` from it, where
+//!    `tools/install.sh` puts it, then `../share/securevibe/data`, where an install from before the
+//!    rename put it (ADR-062), following any link to the program to where it really is.
 //! 3. The folder `sv` was built from, so a build in the repository and the Docker image work as they
 //!    always have.
 //!
@@ -96,8 +97,9 @@ fn find(env: Option<PathBuf>, program: Option<&Path>, built: &Path) -> Result<Pa
 }
 
 /// Where a program really is, following any link to it: `~/.local/bin/sv` is a link to
-/// `~/.local/share/securevibe/sv`, whose data is beside the second. Linux already gives the real
-/// place for the running program; macOS can give the link.
+/// `~/.local/share/stackvet/sv` (`~/.local/share/securevibe/sv` for an install from before the
+/// rename), whose data is beside the second. Linux already gives the real place for the running
+/// program; macOS can give the link.
 fn real_place(program: PathBuf) -> Option<PathBuf> {
     program.canonical().ok()
 }
