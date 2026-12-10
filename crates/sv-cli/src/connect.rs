@@ -216,6 +216,8 @@ pub const NOTES_DIR: &str = "loop-notes";
 /// finished or failed, and at the end of each turn. Since backlog 0718 it also runs when Claude Code is about to ask
 /// the person's permission for any tool, and after any tool: `sv hook-record` keeps a line for the asking, and for a
 /// tool with no line of its own only when it ran after an asking, so the record can show "asked, and did not run".
+/// Since backlog 0768, part 5, it also runs for each message of the tool's (`MessageDisplay`): `sv hook-record` keeps
+/// the kinds of claim a message makes and never its words, and prints nothing, so what Claude Code shows is unchanged.
 pub fn hook_block(program: &Path, folder: &Path) -> Value {
     let command = format!(
         "{} hook-record --app {}",
@@ -227,6 +229,7 @@ pub fn hook_block(program: &Path, folder: &Path) -> Value {
     json!({
         "hooks": {
             av_record::hook_record::ASKS: [{ "hooks": hooks }],
+            av_record::hook_record::SAYS: [{ "hooks": hooks }],
             "PostToolUse": [{ "hooks": hooks }],
             "PostToolUseFailure": [{ "hooks": hooks }],
             "Stop": [{ "hooks": hooks }],
@@ -370,11 +373,14 @@ fn hook_for(tool: Option<Tool>, docker: bool, folder: &Path) -> Result<String> {
 pub fn where_it_goes(args: &[String]) -> String {
     if args.iter().any(|a| a == "--hook") {
         return "Add this to .claude/settings.local.json in the app's folder, under \"hooks\" with any hooks already \
-                there, then restart Claude Code. It runs sv after each tool Claude Code uses and each time it is \
-                about to ask your permission, and records outside this folder each command it ran, each file it \
-                wrote, and each thing it asked your permission for, with whether that then ran (no file contents, \
-                output, or prompts; what a tool was to be given is cut short, with any key cut out). Nothing reads \
-                that record unless you run `sv report --hook-record` or `av report --hook-record`."
+                there, then restart Claude Code. It runs sv after each tool Claude Code uses, each time it is \
+                about to ask your permission, and for each message it writes you, and records outside this folder \
+                each command it ran, each file it wrote, and each thing it asked your permission for, with whether \
+                that then ran (no file contents, output, or prompts; what a tool was to be given is cut short, \
+                with any key cut out). Of a message it keeps only the kind of claim it made, such as that the \
+                tests pass, never its words, and nothing for a message that made none; what you are shown is \
+                unchanged. Nothing reads that record unless you run `sv report --hook-record` or \
+                `av report --hook-record`."
             .to_owned();
     }
     let notes = args

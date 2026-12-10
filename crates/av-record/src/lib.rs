@@ -55,3 +55,5 @@ mod hook_record_asked_tests;
 mod hook_record_claims_tests;
 #[cfg(test)]
 mod hook_record_kinds_tests;
+#[cfg(test)]
+mod hook_record_said_tests;

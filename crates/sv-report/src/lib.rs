@@ -2736,6 +2736,10 @@ mod hook_claims_tests;
 mod hook_kinds_tests;
 
 #[cfg(test)]
+#[path = "hook_said_tests.rs"]
+mod hook_said_tests;
+
+#[cfg(test)]
 #[path = "build_loop_tail_tests.rs"]
 mod build_loop_tail_tests;
 

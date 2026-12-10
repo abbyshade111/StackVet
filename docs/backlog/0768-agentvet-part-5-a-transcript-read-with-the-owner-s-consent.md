@@ -73,7 +73,13 @@ before part 2.
    Held by tests that fail with the line not kept, with the words kept, with a turn's last message counted twice,
    and with `sv hook-record` printing anything where Claude Code would take it for the text to show. The delay the
    hook adds to a message is measured and written down. It comes before part 2: it needs no transcript.
-   **Part status:** claimed by Claude Code session (AgentVet, transcript), 9 December 2026
+   **Built 9 December 2026** (ADR-122, Later, the same day, "As built"). Eleven breaks made on purpose each turned
+   between 1 and 8 tests red. The delay: a median of about 9 milliseconds for a message, 16 for one of about 40,000
+   characters, with a debug build; Claude Code's own time to start a hook was not timed. Not yet tried in a real
+   session with the `sv` built here; a hook added before this must be printed again to be handed messages. A turn's
+   last message handed over in pieces, with no piece holding the claim's words, can leave one earlier claim
+   uncounted; nothing is counted twice.
+   **Part status:** done, 9 December 2026
 
 **For the owner to choose, after part 1 and before part 2.** Each is asked with a recommendation; the ones below are
 this session's first thoughts, written before part 1, and may change with what it finds.
