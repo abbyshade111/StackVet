@@ -204,6 +204,94 @@ pub fn is_shallow(app_dir: &Path) -> Option<bool> {
     }
 }
 
+/// What a folder's git holds of a commit, asked by the commit's name (ADR-159, Later, 10 December 2026;
+/// backlog 0770).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NamedCommit {
+    /// No one commit here has that name.
+    Absent,
+    /// It is here. `branches` are the branches that hold it, and `remote_notes` the folder's notes of a
+    /// remote's branches that hold it, as the last push or fetch left them. Both are names somebody else
+    /// chose: text to clean before it is shown. A commit on no branch has both empty.
+    Held {
+        branches: Vec<String>,
+        remote_notes: Vec<String>,
+    },
+}
+
+/// Whether `name` could be a commit's name: seven to forty of `0` to `9` and `a` to `f`. Anything else is
+/// never handed to git, so a name read from somebody else's file cannot be an option or another kind of
+/// name (`HEAD`, a branch, `--all`).
+pub fn is_commit_name(name: &str) -> bool {
+    (7..=40).contains(&name.len()) && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// What the git of `app_dir` holds of the commit named `name`: `None` when the name is not a commit's
+/// name, the folder is not a git checkout, or git could not say.
+///
+/// Two commands, neither of which reads the files or the index, and nothing is fetched: the first asks
+/// git's object store whether one commit has that name (`cat-file --batch-check`, the name given on its
+/// input and never as an argument), and the second lists the branches whose history holds it
+/// (`for-each-ref --contains`). `git_nothing_is_fetched_tests.rs` and `git_named_commit_tests.rs` plant a
+/// program each way a repository can name one and watch for its mark.
+pub fn named_commit(app_dir: &Path, name: &str) -> Option<NamedCommit> {
+    use std::io::Write as _;
+    if !is_commit_name(name) {
+        return None;
+    }
+    let mut child = git(app_dir)
+        .args(["cat-file", "--batch-check"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    // Dropped after the write, so git sees the end of its input.
+    child
+        .stdin
+        .take()?
+        .write_all(format!("{name}^{{commit}}\n").as_bytes())
+        .ok()?;
+    let out = child.wait_with_output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    // "<the full name> commit <size>" when one commit has that name; "<what was asked> missing" or
+    // "... ambiguous" otherwise. These words are git's own output format and are not translated.
+    let answer = String::from_utf8_lossy(&out.stdout);
+    let mut words = answer.split_whitespace();
+    let (full, kind) = (words.next()?, words.next()?);
+    if kind != "commit" {
+        return matches!(kind, "missing" | "ambiguous").then_some(NamedCommit::Absent);
+    }
+    if full.len() < 40 || !full.bytes().all(|b| b.is_ascii_hexdigit()) || !full.starts_with(name) {
+        return None;
+    }
+    let out = git(app_dir)
+        .args(["for-each-ref", "--format=%(refname)", "--contains", full])
+        .args(["refs/heads", "refs/remotes"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let (mut branches, mut remote_notes) = (Vec::new(), Vec::new());
+    for line in String::from_utf8_lossy(&out.stdout).lines() {
+        if let Some(branch) = line.strip_prefix("refs/heads/") {
+            branches.push(branch.to_owned());
+        } else if let Some(note) = line.strip_prefix("refs/remotes/") {
+            // "origin/HEAD" is a pointer at another note, not a branch of the remote.
+            if !note.ends_with("/HEAD") {
+                remote_notes.push(note.to_owned());
+            }
+        }
+    }
+    Some(NamedCommit::Held {
+        branches,
+        remote_notes,
+    })
+}
+
 /// The commit checked out in `app_dir`, in full: `None` when it is not a git checkout or git could
 /// not say (ADR-113).
 pub fn head_commit(app_dir: &Path) -> Option<String> {
@@ -438,6 +526,10 @@ mod nothing_is_fetched_tests;
 #[cfg(test)]
 #[path = "git_separator_tests.rs"]
 mod separator_tests;
+
+#[cfg(test)]
+#[path = "git_named_commit_tests.rs"]
+mod named_commit_tests;
 
 #[cfg(test)]
 mod tests {
