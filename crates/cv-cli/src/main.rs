@@ -552,7 +552,7 @@ fn listing(folder: &Path, checked: &Checked) -> String {
 
 /// The app's name, as `sv` names it: its folder's own name.
 fn app_name(folder: &Path) -> String {
-    std::fs::canonicalize(folder)
+    sv_frameworks::paths::canonical(folder)
         .ok()
         .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
         .unwrap_or_else(|| "the app".to_owned())
@@ -600,7 +600,9 @@ fn export_oscal(folder: &Path, file: Option<&Path>) -> u8 {
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or(Path::new("."));
-        if std::fs::canonicalize(parent).ok() == std::fs::canonicalize(folder).ok() {
+        if sv_frameworks::paths::canonical(parent).ok()
+            == sv_frameworks::paths::canonical(folder).ok()
+        {
             eprintln!(
                 "cv: {} is inside the report folder, whose seal would then no longer hold; write it somewhere else",
                 file.display()
