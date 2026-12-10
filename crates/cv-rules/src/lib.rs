@@ -13,6 +13,7 @@
 pub mod compose;
 pub mod defaults;
 pub mod dockerfile;
+pub mod joins;
 pub mod kubernetes;
 pub mod outcome;
 pub mod rules;
@@ -239,3 +240,7 @@ mod rules_tests;
 #[cfg(test)]
 #[path = "compose_anchor_tests.rs"]
 mod compose_anchor_tests;
+
+#[cfg(test)]
+#[path = "joins_tests.rs"]
+mod joins_tests;

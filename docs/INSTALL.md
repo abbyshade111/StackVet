@@ -309,6 +309,21 @@ Two things it reads are kept by something you install first:
 `av report <folder>` reads the hook record only with `--hook-record` and the pass-through's record only with
 `--proxy-record`, each time you ask.
 
+**A transcript, the tool's own file of a session,** is read only when you ask, for that one run, and `av` keeps nothing
+of it:
+
+- `av report <folder> --transcript <file>` reads the file you name.
+- `av report <folder> --transcript`, with no file, at a terminal, lists that folder's transcripts by time and size and
+  reads the one you pick. Put the folder before `--transcript`, or the folder is taken for the file.
+- **Where the file is:** Claude Code keeps one for each session under `.claude/projects` in your home folder, in a
+  folder named from the app's path. Every report says which folder that would be. For Cursor and VS Code, no page we
+  read describes the file, and `av` does not read one.
+
+`av` reads only the words the tool wrote to you, cuts any key out of them, and says how many messages it read and what
+it could not read. It does not yet set those words against the records, so it finds no claim in a transcript yet. Claude
+Code calls the file's format internal and says it changes between versions; `av`'s reader was made against version
+2.1.337, and a file in another form is said to be one that could not be read.
+
 ## An image of your own
 
 `install = true` downloads Python packages (from `requirements.txt`) and Node packages (from `package.json`)

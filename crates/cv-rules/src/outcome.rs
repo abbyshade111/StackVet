@@ -25,11 +25,34 @@ pub struct Place {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "outcome", rename_all = "kebab-case")]
 pub enum Outcome {
-    SetSafe { value: String, at: Place },
-    SetUnsafe { value: String, at: Place },
-    MissingDefaultSafe { defaults: Vec<KnownDefault> },
-    MissingDefaultUnsafe { defaults: Vec<KnownDefault> },
-    Unknown { why: String },
+    SetSafe {
+        value: String,
+        at: Place,
+    },
+    SetUnsafe {
+        value: String,
+        at: Place,
+    },
+    MissingDefaultSafe {
+        defaults: Vec<KnownDefault>,
+    },
+    MissingDefaultUnsafe {
+        defaults: Vec<KnownDefault>,
+    },
+    Unknown {
+        why: String,
+    },
+    /// A join (backlog 0733): both layers were read, and together they make a finding, said in the join's own words.
+    Joined {
+        found: String,
+        at: Place,
+    },
+    /// A join with both layers read and no finding. Not a credit: the join shows one way in is closed, never that the
+    /// requirement is met.
+    JoinHolds {
+        said: String,
+        at: Place,
+    },
 }
 
 impl Outcome {
@@ -40,6 +63,8 @@ impl Outcome {
             Outcome::MissingDefaultSafe { .. } => "missing, default safe",
             Outcome::MissingDefaultUnsafe { .. } => "missing, default unsafe",
             Outcome::Unknown { .. } => "not assessed",
+            Outcome::Joined { .. } => "both read, a finding",
+            Outcome::JoinHolds { .. } => "both read, no finding",
         }
     }
 }
@@ -158,6 +183,17 @@ impl Evidence {
                         .collect::<Vec<_>>()
                         .join(" ")
                 ),
+            )),
+            Outcome::JoinHolds { .. } => {}
+            Outcome::Joined { .. } if assessed.reported_by.is_some() => {}
+            Outcome::Joined { found, at } => self.findings.push(finding(
+                rule,
+                Location {
+                    file: at.file.clone(),
+                    line: at.line,
+                },
+                Confidence::High,
+                format!("{}: {found}.", assessed.unit),
             )),
             Outcome::Unknown { why } => self.not_assessed.push(NotAssessed {
                 rule_id: rule.id.to_owned(),

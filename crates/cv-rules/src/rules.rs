@@ -90,6 +90,14 @@ pub fn run(folder: &Folder, table: &Table) -> Vec<(&'static Rule, Vec<Assessed>)
             django_setting(folder, table, &CSRF_COOKIE_SECURE),
         ),
         (&CONTAINER_ROOT, container_root(folder, table)),
+        (
+            &crate::joins::PROXY_HEADER_OPEN_PORT,
+            crate::joins::proxy_header_open_port(folder),
+        ),
+        (
+            &crate::joins::SECRET_KEY_FALLBACK,
+            crate::joins::secret_key_fallback(folder),
+        ),
     ]
 }
 
@@ -493,7 +501,7 @@ pub fn pip_releases(spec: &str) -> Option<Version> {
 }
 
 /// Each assignment of `name` at the start of a line in a settings module: the file, line, and value as written.
-fn assignments<'a>(folder: &'a Folder, name: &str) -> Vec<(&'a str, usize, String)> {
+pub(crate) fn assignments<'a>(folder: &'a Folder, name: &str) -> Vec<(&'a str, usize, String)> {
     let mut out = Vec::new();
     for (file, text) in &folder.django_settings {
         for (index, line) in text.lines().enumerate() {
