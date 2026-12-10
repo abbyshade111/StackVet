@@ -1,6 +1,6 @@
 # The amd64 image a computer pulls has no attestation of its own: its tag is an index, and the index is what is signed
 
-**Status:** open
+**Status:** claimed by kind-mestorf, 10 December 2026
 
 Filed 23 November 2026 by the cato-pipeline session, at the owner's word. That session keeps `sv` pinned by digest in
 a continuous-authorization pipeline, and checks the image's build provenance with `cosign` before copying it into a
