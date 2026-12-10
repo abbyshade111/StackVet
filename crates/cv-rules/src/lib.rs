@@ -18,6 +18,7 @@ pub mod joins;
 pub mod kubernetes;
 pub mod nginx;
 pub mod outcome;
+pub mod platforms;
 pub mod proxies;
 pub mod rules;
 pub mod terraform;
@@ -80,6 +81,8 @@ pub struct Folder {
     pub caddyfiles: Vec<(String, Vec<Directive>)>,
     /// Terraform plans as JSON, with their text, for drift against a live account (backlog 0733).
     pub plans: Vec<(String, String)>,
+    /// The hosting platforms' own files, read (backlog 0776).
+    pub platforms: Vec<platforms::PlatformFile>,
     /// The deployment files read, by layer.
     pub read: Vec<(unit::Layer, String)>,
     pub unread: Vec<Unread>,
@@ -133,7 +136,8 @@ impl Folder {
             || is_python_deps(name)
             || is_django_settings(relative)
             || nginx::is_nginx(relative)
-            || caddy::is_caddyfile(name);
+            || caddy::is_caddyfile(name)
+            || platforms::Kind::of(name).is_some();
         if !wanted || relative.starts_with(".github/") {
             return;
         }
@@ -146,6 +150,7 @@ impl Folder {
                     || lower == "package.json"
                     || nginx::named_nginx(relative)
                     || caddy::is_caddyfile(name)
+                    || platforms::Kind::of(name).is_some()
                 {
                     self.unread.push(Unread {
                         file: relative.to_owned(),
@@ -155,7 +160,15 @@ impl Folder {
                 return;
             }
         };
-        if nginx::is_nginx(relative) {
+        if let Some(kind) = platforms::Kind::of(name) {
+            match platforms::read(relative, kind, &text) {
+                Ok(file) => {
+                    self.read.push((unit::Layer::Platform, relative.to_owned()));
+                    self.platforms.push(file);
+                }
+                Err(why) => self.unread(relative, why),
+            }
+        } else if nginx::is_nginx(relative) {
             match nginx::parse(&text) {
                 Ok(directives) => {
                     self.read.push((unit::Layer::Nginx, relative.to_owned()));
@@ -305,3 +318,7 @@ mod proxies_parsers_tests;
 #[cfg(test)]
 #[path = "proxies_tests.rs"]
 mod proxies_tests;
+
+#[cfg(test)]
+#[path = "platforms_tests.rs"]
+mod platforms_tests;

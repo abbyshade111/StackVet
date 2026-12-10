@@ -196,9 +196,17 @@ cargo build --release --locked -p cv-cli
 ```
 
 `cv check <folder>` reads the folder's Dockerfiles, compose files, Kubernetes manifests, Terraform plans (as JSON),
-nginx configuration, and Caddyfiles. For nginx it judges whether its version is sent in every response
+nginx configuration, Caddyfiles, and the hosting platforms' own files (`vercel.json`, `netlify.toml`, `fly.toml`, and
+`render.yaml`). For nginx it judges whether its version is sent in every response
 (`server_tokens`) and which TLS versions it accepts (`ssl_protocols`), and for Caddy which TLS versions it accepts. A
 setting nginx inherits from a main configuration or an included file the folder does not hold is not assessed.
+In the platforms' files it judges:
+- whether Fly.io sends plain HTTP on to HTTPS, and which TLS versions it allows;
+- whether a Render database or Key Value is open to the whole internet;
+- whether Vercel's image optimizer serves SVG;
+- the HSTS header a file asks for.
+
+The platforms state few defaults, so a setting left out is mostly not assessed.
 
 It also runs hadolint, Checkov, Trivy, and kube-linter over the same files where they are installed,
 and says so, with how to install each, where they are not; `--no-tools` leaves them out. kube-linter skips its checks

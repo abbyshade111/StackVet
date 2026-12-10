@@ -1,6 +1,6 @@
 # Nightly: Windows fails: transcript::tests::a_report_with_no_transcript_asked_for_says_none_was_read_and_how_to_ask
 
-**Status:** claimed by kind-mestorf, 10 December 2026
+**Status:** done, 10 December 2026
 
 Filed 10 December 2026 by the nightly CI routine. It records; it does not fix.
 
@@ -23,3 +23,13 @@ CLAUDE.md asks the merging session to look at it too.
 
 **To do.** Make the test, or the report's path, right on Windows without lowering what the test checks: the report
 should still name the folder where Claude Code keeps this app's transcripts, in the form a Windows reader would type.
+
+**Done, 10 December 2026.** The report was right and the test was not: `claude_code_folder` joins the folder with
+`Path::join`, which puts `\` between the parts on Windows, and the test looked for the text
+`/home/me/.claude/projects/-work-app` with forward slashes. The test now builds the folder it looks for from its parts
+with `Path::join` (`/home/me`, `.claude`, `projects`, `-work-app`) and searches the report for that as this computer
+writes a path, which is the same text as before on macOS and Linux. It does not call `claude_code_folder` for it, so it
+still checks the folder's name and place rather than that function against itself: with `projects` renamed in
+`claude_code_folder`, or with the app's slashes kept in its folder's name, the test fails on macOS, and passes again
+when they are put back. Not run on a Windows computer here; the Windows workflow runs on `main` once this merges, and
+is the check.
