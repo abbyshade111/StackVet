@@ -4457,8 +4457,11 @@ fn the_lines_the_ai_log_checks_matched_are_kept_for_a_person_to_read() {
         "{:?}",
         o.log_lines
     );
+    // The line is labelled with the requirement whose credit rests on it, V16.3.4, and not with the V16.5 ones of the
+    // check that made the failure (backlog 0765).
+    assert_eq!(FAILURE_LOGGED.requirement_ids, ["V16.3.4"]);
     assert!(
-        o.log_lines[0].read_for.contains("V16.5.2"),
+        o.log_lines[0].read_for.contains("(V16.3.4)") && !o.log_lines[0].read_for.contains("V16.5"),
         "{:?}",
         o.log_lines
     );

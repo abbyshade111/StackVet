@@ -260,7 +260,7 @@ fn the_lines_the_ai_feature_read_are_kept_and_a_key_in_them_is_not() {
     let (key, _) = planted();
     let ai = sv_check::signed_in::Outcome {
         log_lines: vec![sv_check::logs::KeptLine {
-            read_for: "the AI service failing one message on purpose (V16.5.2, V16.5.3)".to_owned(),
+            read_for: "the AI service failing one message on purpose (V16.3.4)".to_owned(),
             line: format!("2026-10-10T03:00:02Z ERROR SVERR7 upstream key {key}"),
         }],
         ..Default::default()
