@@ -1,6 +1,6 @@
 # The claim reader has not been tried on a real session with file edits
 
-**Status:** open
+**Status:** claimed by Claude Code session (AgentVet, transcript), 10 December 2026
 
 Left by backlog 0768, part 3 (ADR-159, Later, 9 December 2026, "as built, the claims found in a transcript",
 "Tried, and not tried"). The reader places each recorded command and file write before or after a claim by a
@@ -13,13 +13,13 @@ That has matched on a real session only for commands, in one trial, on Claude Co
    fingerprints of Edit and Write in the transcript match the hook record's? If Claude Code hands the hook something
    other than what the transcript holds for an edit, every such claim is "could not be checked", which is honest and
    useless.
-   **Part status:** open
+   **Part status:** claimed by Claude Code session (AgentVet, transcript), 10 December 2026
 2. **A command the person interrupts, and one the person refuses.** The build takes a call with no line in the
    record, after the record's first line, for one that did not finish. See what each really leaves in the two files.
-   **Part status:** open
+   **Part status:** claimed by Claude Code session (AgentVet, transcript), 10 December 2026
 3. **A long command.** The hook cuts a command short at 300 characters for what it keeps; the fingerprint is of the
    whole. Confirm on a real one.
-   **Part status:** open
+   **Part status:** claimed by Claude Code session (AgentVet, transcript), 10 December 2026
 4. **Another version of Claude Code, and the command-line tool.** The transcript's format is internal and changes.
    **Part status:** open
 
