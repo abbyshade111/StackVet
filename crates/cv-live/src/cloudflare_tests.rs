@@ -86,6 +86,11 @@ pub(crate) fn whole() -> Fake {
         &format!("{Z}/rulesets/phases/http_request_cache_settings/entrypoint"),
         r#"{"success":true,"result":{"rules":[{"description":"Static","expression":"(http.request.uri.path.extension in {\"css\" \"js\"})","enabled":true,"action":"set_cache_settings","action_parameters":{"cache":true,"edge_ttl":{"mode":"respect_origin"}}}]}}"#,
     )
+    // One proxied record, sending requests on to a server (backlog 0739).
+    .ok(
+        &format!("{Z}/dns_records?proxied=true&per_page=5000"),
+        r#"{"success":true,"result":[{"type":"A","content":"203.0.113.7","proxied":true,"name":"app.stackvet.dev"}],"result_info":{"page":1,"total_pages":1,"count":1,"total_count":1}}"#,
+    )
 }
 
 fn zone() -> Zone {
@@ -93,7 +98,8 @@ fn zone() -> Zone {
 }
 
 #[test]
-fn a_whole_reading_asks_the_zone_the_token_each_setting_and_the_cache_rules_in_that_order() {
+fn a_whole_reading_asks_the_zone_the_token_each_setting_the_cache_rules_and_the_dns_records_in_that_order()
+ {
     let mut fake = whole();
     let token = user_token();
     let reading = read(&zone(), &token, &mut fake);
@@ -114,6 +120,8 @@ fn a_whole_reading_asks_the_zone_the_token_each_setting_and_the_cache_rules_in_t
     want.push(format!(
         "{Z}/rulesets/phases/http_request_cache_settings/entrypoint"
     ));
+    // Last, the proxied DNS records (backlog 0739).
+    want.push(format!("{Z}/dns_records?proxied=true&per_page=5000"));
     assert_eq!(paths, want);
     // Every request went to the one host, with the token given, and each is listed with its status.
     assert!(

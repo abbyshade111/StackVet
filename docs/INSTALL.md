@@ -232,13 +232,17 @@ a setting is not a test of what it does; what GitHub did not show the token is *
 
 `cv live cloudflare <zone>` reads one zone's settings from Cloudflare: its SSL/TLS mode (the connection from Cloudflare
 to your app's server), the lowest TLS version it accepts, TLS 1.3, Always Use HTTPS, HSTS, Automatic HTTPS Rewrites,
-and its cache rules. Every request is a `GET` to `api.cloudflare.com`, listed in its report, about ten for one zone.
+its cache rules, and how many of its proxied DNS records send requests on to a server, which says whether the SSL/TLS
+mode guards anything (a zone served by Workers alone has no such server). Every request is a `GET` to
+`api.cloudflare.com`, listed in its report, about eleven for one zone. The report keeps how many records there are,
+never their names or addresses.
 
 It needs an API token that can only read:
 
 1. In the Cloudflare dashboard: your profile, **API Tokens**, **Create Token**, **Create Custom Token**.
-2. **Permissions:** **Zone**, **Zone**, **Read**; **Zone**, **Zone Settings**, **Read**; and **Zone**, **Cache
-   Rules**, **Read**. Nothing that edits, and not **API Tokens**.
+2. **Permissions:** **Zone**, **Zone**, **Read**; **Zone**, **Zone Settings**, **Read**; **Zone**, **Cache
+   Rules**, **Read**; and **Zone**, **DNS**, **Read**. Nothing that edits, and not **API Tokens**. Without DNS Read,
+   `cv` still reads the rest, and says it could not tell whether the SSL/TLS mode guards a server.
 3. **Zone Resources:** **Include**, **Specific zone**, and pick the one to read. A short expiry is fine.
 4. Put it in `CLOUDFLARE_API_TOKEN` for the command. On a Mac, keep it in the keychain and read it for the one command:
 

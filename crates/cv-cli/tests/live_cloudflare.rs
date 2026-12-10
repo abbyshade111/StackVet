@@ -59,6 +59,7 @@ fn answers(ssl: &str) -> serde_json::Value {
         format!("{z}/settings/security_header"): v(serde_json::json!({"strict_transport_security": {"enabled": true, "max_age": 31536000, "include_subdomains": true, "preload": false, "nosniff": true}})),
         format!("{z}/settings/automatic_https_rewrites"): v("on".into()),
         format!("{z}/rulesets/phases/http_request_cache_settings/entrypoint"): [200, {"success": true, "result": {"rules": []}}],
+        format!("{z}/dns_records?proxied=true&per_page=5000"): [200, {"success": true, "result": [{"type": "A", "content": "203.0.113.7", "proxied": true, "name": "app.stackvet.dev"}], "result_info": {"page": 1, "total_pages": 1, "count": 1, "total_count": 1}}],
     })
 }
 
@@ -126,8 +127,8 @@ fn a_whole_reading_sends_the_token_on_stdin_only_and_lists_every_request() {
     assert_eq!(ran.code, 0, "{}", ran.said);
     assert_eq!(
         ran.calls.len(),
-        10,
-        "the zone, the verify, seven settings, and the cache rules: {}",
+        11,
+        "the zone, the verify, seven settings, the cache rules, and the DNS records: {}",
         ran.said
     );
     for call in &ran.calls {
@@ -186,7 +187,22 @@ fn a_whole_reading_sends_the_token_on_stdin_only_and_lists_every_request() {
             !text.contains(&token[..16]),
             "a long piece of the token was printed or written"
         );
+        // A DNS record's name and address are never kept, only how many there are (backlog 0739).
+        assert!(
+            !text.contains("203.0.113.7") && !text.contains("app.stackvet.dev"),
+            "a record's address or name was printed or written"
+        );
     }
+    assert_eq!(
+        ran.report["live"]["reading"]["settings"]["origins"]["to_a_server"], 1,
+        "{written}"
+    );
+    assert!(
+        ran.said
+            .contains("1 proxied DNS record sends requests on to a server of the app"),
+        "{}",
+        ran.said
+    );
 }
 
 #[test]
