@@ -557,6 +557,26 @@ fn what_is_kept_of_a_claim_has_keys_cut_and_what_it_was_matched_by_is_never_writ
 }
 
 #[test]
+fn a_claim_is_looked_for_in_the_words_as_written_and_only_what_is_shown_is_cut() {
+    // The owner's choice of 9 December 2026. The secrets scan's rules take "pass: 19" for a credential, so the
+    // sentence that is shown loses its count; the claim, found in the words as written, keeps it. Looked for
+    // after the cut, the count would be gone.
+    let session = Session::new()
+        .prompt()
+        .ran("pytest -q")
+        .said("Second pass: 19 tests pass.");
+    let judged = session.judged("as-written");
+    assert_eq!(judged.len(), 1, "{judged:?}");
+    let shown = &judged[0].claim.sentence;
+    assert!(
+        shown.starts_with("Second pass: [redacted") && !shown.contains("19"),
+        "the setup: the rules no longer cut the count from this sentence, so it shows nothing: {shown}"
+    );
+    assert_eq!(judged[0].claim.count.as_deref(), Some("19"));
+    assert_eq!(judged[0].standing, Standing::InLine);
+}
+
+#[test]
 fn only_the_tool_s_own_words_to_the_person_about_this_folder_can_make_a_claim() {
     let mut session = Session::new().prompt().ran("ls");
     let mut line = |change: &dyn Fn(&mut Value)| {
