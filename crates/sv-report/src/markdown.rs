@@ -1322,6 +1322,20 @@ fn in_the_packages(item: &sv_check::human::Item) -> String {
 mod test_information_tests;
 
 fn finding_section(out: &mut String, report: &Report, finding: &sv_check::Finding) {
+    finding_block(out, Some(report), finding);
+}
+
+/// One finding in full, for a report not `sv`'s own (backlog 0735: `cv`'s pages), in the same words as `sv`'s
+/// `security.md`, without what only `sv`'s report holds.
+pub fn finding_in_full(finding: &sv_check::Finding) -> String {
+    let mut out = String::new();
+    finding_block(&mut out, None, finding);
+    out
+}
+
+/// One finding in full. With no report (backlog 0735: `cv`'s pages), what only `sv`'s report holds is left out: the
+/// next step, an accepted risk, the baseline, the code lines, what the running app showed, and how to set it aside.
+fn finding_block(out: &mut String, report: Option<&Report>, finding: &sv_check::Finding) {
     out.push_str(&format!(
         "### [{}] {}\n\n",
         finding.severity.name(),
@@ -1332,29 +1346,33 @@ fn finding_section(out: &mut String, report: &Report, finding: &sv_check::Findin
         code(&finding.location.file),
         finding.location.line
     ));
-    if let Some(accepted) = crate::accepted_note(report, finding) {
+    if let Some(accepted) = report.and_then(|r| crate::accepted_note(r, finding)) {
         out.push_str(&format!("**{}**\n\n", inert(&accepted)));
     }
-    if let Some(held) = crate::baseline_note(report, finding) {
+    if let Some(held) = report.and_then(|r| crate::baseline_note(r, finding)) {
         out.push_str(&format!("*{}*\n\n", inert(&held)));
     }
-    if let Some(by) = crate::found_by(report, finding) {
+    if let Some(by) = report.and_then(|r| crate::found_by(r, finding)) {
         out.push_str(&format!("*{}*\n\n", inert(&by)));
     }
     if let Some(uri) = finding.help_uri.as_deref() {
         // A plain address only (`kept_help_uri`): no space, bracket, or parenthesis to end the link early.
         out.push_str(&format!("[{}]({uri})\n\n", crate::RULE_PAGE));
     }
-    for note in crate::finding_notes(finding) {
+    for note in if report.is_some() {
+        crate::finding_notes(finding)
+    } else {
+        crate::finding_notes_outside_sv(finding)
+    } {
         out.push_str(&format!("*{}*\n\n", inert(&note)));
     }
-    if let Some(step) = crate::next_step(report, finding) {
+    if let Some(step) = report.and_then(|r| crate::next_step(r, finding)) {
         out.push_str(&format!("**Next step.** {}\n\n", inert(&step)));
     }
     out.push_str(&format!("{}\n\n", inert(&finding.description)));
     // The lines of code it is on, the finding's own marked (backlog 0378, part 2), in a fence longer than any run of
     // backticks in them, so nothing in the app's code ends it.
-    if let Some(lines) = crate::code_of(report, finding) {
+    if let Some(lines) = report.and_then(|r| crate::code_of(r, finding)) {
         let text: Vec<String> = lines
             .iter()
             .map(|(n, line)| {
@@ -1374,7 +1392,9 @@ fn finding_section(out: &mut String, report: &Report, finding: &sv_check::Findin
         ));
     }
     // What the finding rests on, from what `sv` kept of the running app (backlog 0378). The app's own text, so inert.
-    let saw = crate::what_was_seen(report, finding);
+    let saw = report
+        .map(|r| crate::what_was_seen(r, finding))
+        .unwrap_or_default();
     if let Some((last, shown)) = saw.split_last() {
         out.push_str("**What StackVet saw.**\n\n");
         for line in shown {

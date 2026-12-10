@@ -397,3 +397,81 @@ fn with_app_a_plan_in_the_folder_is_compared_with_the_zone_and_adds_no_request()
     let findings = ran.report["live"]["evidence"]["findings"].to_string();
     assert!(findings.contains("cv.cloudflare-drift"), "{findings}");
 }
+
+/// The four pages of a live report (backlog 0735): a finding to fix, an answer not read listed with what was not
+/// examined, every credit in part, and the token on none of them.
+#[test]
+fn a_live_report_writes_the_four_pages_with_nothing_unread_as_a_pass() {
+    let dir = scratch("pages");
+    let token = user_token();
+    let mut canned = answers("flexible");
+    canned
+        .as_object_mut()
+        .unwrap()
+        .remove("/zones/z1/settings/min_tls_version");
+    // An answer only the reading names, which no rule assesses: it must still be listed.
+    canned
+        .as_object_mut()
+        .unwrap()
+        .remove("/zones/z1/dns_records?proxied=true&per_page=5000");
+    let ran = cv(
+        &dir,
+        Some(&token),
+        &["live", "cloudflare", "stackvet.dev"],
+        &canned,
+    );
+    let evidence = &ran.report["live"]["evidence"];
+    let findings = evidence["findings"].as_array().unwrap();
+    assert!(
+        !findings.is_empty(),
+        "flexible made no finding: {}",
+        ran.said
+    );
+    let read = |name: &str| {
+        std::fs::read_to_string(dir.join("report").join(name))
+            .unwrap_or_else(|e| panic!("{name}: {e}"))
+    };
+    let fix_now = read("fix-now.md");
+    for f in findings {
+        assert!(fix_now.contains(f["title"].as_str().unwrap()), "{fix_now}");
+    }
+    let not_examined = read("not-examined.md");
+    assert!(not_examined.contains("min_tls_version"), "{not_examined}");
+    assert!(
+        not_examined.contains("The DNS records (they need Zone > DNS > Read)"),
+        "{not_examined}"
+    );
+    assert!(not_examined.contains("neither a pass nor a failure"));
+    let security = read("security.md");
+    let credits = security
+        .split("## What was checked, in part")
+        .nth(1)
+        .and_then(|rest| rest.split("\n## ").next())
+        .unwrap_or_default();
+    assert!(!credits.contains("min_tls_version"), "{credits}");
+    assert!(
+        credits
+            .lines()
+            .filter(|l| l.starts_with("- "))
+            .all(|l| l.contains("checked in part")),
+        "{credits}"
+    );
+    for name in [
+        "report.html",
+        "security.md",
+        "fix-now.md",
+        "not-examined.md",
+    ] {
+        let text = read(name);
+        assert!(!text.contains(&token), "{name} holds the token");
+        assert!(
+            text.contains("stackvet.dev"),
+            "{name} does not name the zone"
+        );
+        assert!(
+            text.contains("cv live"),
+            "{name} does not say what wrote it"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -8,6 +8,7 @@
 //! not assessed; 3 when `cv` itself failed and there is no result. 1 outranks 2.
 
 mod live;
+mod pages;
 mod requirements;
 mod seal;
 mod tools;
@@ -38,8 +39,8 @@ cv check reads the folder's Dockerfiles, compose files, Kubernetes manifests, Te
 configuration, Caddyfiles, and vercel.json, netlify.toml, fly.toml, and render.yaml, with the app's package.json and Django settings, and says for each setting whether it is set safely, set unsafely, missing with
 a safe or an unsafe default, or not assessed. It then runs hadolint, Checkov, Trivy, and kube-linter over the same files, where
 they are installed, unless --no-tools is given; a tool that is not installed is said so, never counted as a pass. It
-writes report.json and report.sarif (the findings, for editors, CI, and GitHub's Security tab) into --out, by default
-<folder>/cv-report, seals the folder as sv seals its reports, and opens no network connection. cv verify <report folder>
+writes report.json, report.sarif (the findings, for editors, CI, and GitHub's Security tab), and four pages to read
+(report.html, security.md, fix-now.md, and not-examined.md) into --out, by default <folder>/cv-report, seals the folder as sv seals its reports, and opens no network connection. cv verify <report folder>
 says whether cv on this computer wrote that report and nothing has changed it since. cv export --oscal writes a sealed
 report of cv check as OSCAL assessment results, as sv export --oscal does.
 
@@ -774,7 +775,7 @@ fn not_examined(checked: &Checked, tools: Option<&tools::Tools>) -> Vec<String> 
     out
 }
 
-/// Writes `report.json` and `report.sarif` into `out`, refusing a folder that holds anything else, so `cv` never
+/// Writes `report.json`, `report.sarif`, and the four pages (`pages`) into `out`, refusing a folder that holds anything else, so `cv` never
 /// writes over a person's own files.
 fn write_report(
     out: &Path,
@@ -814,15 +815,35 @@ fn write_report(
         version: env!("CARGO_PKG_VERSION"),
         commit: env!("CV_GIT_COMMIT"),
     };
-    let sarif = sv_report::sarif::findings(&driver, &every, &not_examined(checked, tools), ".");
-    write_sealed(
-        out,
-        seal::Report::Check,
-        &[
-            ("report.json", (text + "\n").into_bytes()),
-            ("report.sarif", (sarif + "\n").into_bytes()),
-        ],
-    )
+    let unexamined = not_examined(checked, tools);
+    let sarif = sv_report::sarif::findings(&driver, &every, &unexamined, ".");
+    // The four pages the owner chose (backlog 0735, 10 December 2026): a setting not assessed is listed with what was
+    // not examined, never among the credits.
+    let mut files = vec![
+        ("report.json", (text + "\n").into_bytes()),
+        ("report.sarif", (sarif + "\n").into_bytes()),
+    ];
+    files.extend(pages::write(pages::Pages {
+        what: format!("The configuration files in {}", app_name(folder)),
+        command: "cv check",
+        findings: every,
+        credits: checked.evidence.verified.iter().collect(),
+        not_examined: unexamined
+            .into_iter()
+            .chain(not_assessed(&checked.evidence))
+            .collect(),
+        sarif: true,
+    }));
+    write_sealed(out, seal::Report::Check, &files)
+}
+
+/// Each setting a rule could not assess, and why, in a person's words, for the pages' list of what was not examined.
+pub(crate) fn not_assessed(evidence: &cv_rules::outcome::Evidence) -> Vec<String> {
+    evidence
+        .not_assessed
+        .iter()
+        .map(|n| format!("{}, {}: {}", n.rule_id, n.unit, n.why))
+        .collect()
 }
 
 #[cfg(test)]
