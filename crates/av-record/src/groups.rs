@@ -151,6 +151,13 @@ fn claims(read: &Read) -> (Vec<Line>, Vec<String>) {
          kind of claim against what was run."
             .to_owned(),
     ];
+    if read.hook.is_some_and(|hook| hook.claims_mid_turn == 0) {
+        not_shown.push(
+            "What the tool said before a turn's end: the record holds none of it. A hook printed before 9 December \
+             2026 is not handed the tool's messages, and a tool that made no claim mid-turn leaves the same nothing."
+                .to_owned(),
+        );
+    }
     let Some(hook) = read.hook else {
         not_shown.insert(
             0,
@@ -160,38 +167,45 @@ fn claims(read: &Read) -> (Vec<Line>, Vec<String>) {
         );
         return (Vec::new(), not_shown);
     };
+    // A turn's end, and then what the tool said before one (backlog 0768, part 5), each read the same way.
+    let line = |said: &sv_report::hook::Said, when: &str| {
+        let (verdict, shows) = match &said.what {
+            Mismatch::NoTestRan => (
+                Verdict::Contradicted,
+                "no test command ran in that session before it".to_owned(),
+            ),
+            Mismatch::LastTestFailed { at } => (
+                Verdict::Contradicted,
+                format!("the last test command before it, at {at}, failed"),
+            ),
+            Mismatch::WrittenSince { at, files } => (
+                Verdict::NotSupported,
+                format!(
+                    "the last test command before it, at {at}, finished without an error, and {} written \
+                     after it",
+                    match files {
+                        1 => "1 file was".to_owned(),
+                        n => format!("{n} files were"),
+                    }
+                ),
+            ),
+        };
+        Line {
+            what: format!("the tool {when} saying the app's tests pass; {shows}"),
+            place: said.at.clone(),
+            from: FROM_HOOK,
+            verdict: Some(verdict),
+        }
+    };
     let lines = hook
         .mismatches
         .iter()
-        .map(|said| {
-            let (verdict, shows) = match &said.what {
-                Mismatch::NoTestRan => (
-                    Verdict::Contradicted,
-                    "no test command ran in that session before it".to_owned(),
-                ),
-                Mismatch::LastTestFailed { at } => (
-                    Verdict::Contradicted,
-                    format!("the last test command before it, at {at}, failed"),
-                ),
-                Mismatch::WrittenSince { at, files } => (
-                    Verdict::NotSupported,
-                    format!(
-                        "the last test command before it, at {at}, finished without an error, and {} written \
-                         after it",
-                        match files {
-                            1 => "1 file was".to_owned(),
-                            n => format!("{n} files were"),
-                        }
-                    ),
-                ),
-            };
-            Line {
-                what: format!("the tool ended a turn saying the app's tests pass; {shows}"),
-                place: said.at.clone(),
-                from: FROM_HOOK,
-                verdict: Some(verdict),
-            }
-        })
+        .map(|said| line(said, "ended a turn"))
+        .chain(
+            hook.mismatches_mid_turn
+                .iter()
+                .map(|said| line(said, "wrote, before its turn's end,")),
+        )
         .collect();
     (lines, not_shown)
 }
@@ -673,3 +687,7 @@ mod tests;
 #[cfg(test)]
 #[path = "groups_proxy_tests.rs"]
 mod proxy_tests;
+
+#[cfg(test)]
+#[path = "groups_said_tests.rs"]
+mod said_tests;
