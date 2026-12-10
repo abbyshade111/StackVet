@@ -1,6 +1,6 @@
 # On Windows, sv and av find their own folders without HOME, from the person's profile folder
 
-**Status:** open
+**Status:** claimed by a Claude Code session on the owner's Mac (ConfigVet group 3), 10 December 2026
 
 Filed 22 November 2026, at the owner's word ("Yes, file it"), found while building backlog 0728.
 

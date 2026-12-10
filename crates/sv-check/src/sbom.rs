@@ -77,6 +77,9 @@ pub struct Sbom {
     /// The lockfiles the listed packages were read from, so a clean comparison can say where its
     /// list came from (deep review, improvement 2).
     pub lockfiles: Vec<String>,
+    /// Which files each package was read from, by its package URL (`Component::purl`), so the bill of materials
+    /// can say which list a package came from when an app has more than one (backlog 0759).
+    pub read_from: std::collections::BTreeMap<String, Vec<String>>,
     /// Lockfiles and manifests not read because they are in test code or in a folder named as not the app
     /// (backlog 0656, ADR-140): a test fixture's lockfile is not what the app installs. Said in `what_was_read`.
     pub left_out: Vec<String>,
@@ -323,14 +326,19 @@ fn read_listing(listing: &sv_scan::files::Listing, leave_out: &dyn Fn(&str) -> b
                 .push(eco.lockfile.clone().unwrap_or_else(|| eco.manifest.clone()));
             continue;
         }
+        let before = sbom.components.len();
         read_ecosystem(app_dir, &eco, &mut sbom);
+        let file = eco.lockfile.clone().unwrap_or_else(|| eco.manifest.clone());
+        note_read_from(&mut sbom, before, &file);
     }
     for declaration in sv_scan::ecosystems::python_declarations_in(listing) {
         if test(&declaration.path) {
             sbom.left_out.push(declaration.path.clone());
             continue;
         }
+        let before = sbom.components.len();
         read_declaration(app_dir, &declaration, &mut sbom);
+        note_read_from(&mut sbom, before, &declaration.path);
     }
     // Dependencies in an ecosystem `sv` does not read (gap analysis, item 2): named, so the list is
     // not taken for complete and V15.2.1 is not credited on the rest.
@@ -350,6 +358,16 @@ fn read_listing(listing: &sv_scan::files::Listing, leave_out: &dyn Fn(&str) -> b
     });
     sbom.components.dedup();
     sbom
+}
+
+/// Records that the packages added to the list since `before` were read from `file`.
+fn note_read_from(sbom: &mut Sbom, before: usize, file: &str) {
+    for component in &sbom.components[before..] {
+        let files = sbom.read_from.entry(component.purl()).or_default();
+        if !files.iter().any(|f| f == file) {
+            files.push(file.to_owned());
+        }
+    }
 }
 
 fn read_ecosystem(app_dir: &Path, eco: &DetectedEcosystem, sbom: &mut Sbom) {
