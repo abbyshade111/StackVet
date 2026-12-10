@@ -258,7 +258,14 @@ fn a_report_with_no_transcript_asked_for_says_none_was_read_and_how_to_ask() {
         all.starts_with("Not read: a transcript is read only when you ask"),
         "{all}"
     );
-    assert!(all.contains("/home/me/.claude/projects/-work-app"), "{all}");
+    // The folder as this computer writes a path: `/home/me/.claude/projects/-work-app` on macOS and Linux, with `\`
+    // between the parts on Windows (backlog 0772). Built here from its parts, not by `claude_code_folder`, so the test
+    // still checks the folder's name and where it is rather than comparing that function with itself.
+    let kept = Path::new("/home/me")
+        .join(".claude")
+        .join("projects")
+        .join("-work-app");
+    assert!(all.contains(&kept.display().to_string()), "{all}");
     assert!(!Transcript::NotAsked.anything());
     assert!(not_looked_at(&Transcript::NotAsked).contains("no transcript was read"));
 }
