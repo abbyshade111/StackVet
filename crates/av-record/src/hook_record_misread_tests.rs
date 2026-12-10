@@ -151,6 +151,16 @@ fn words_in_quotation_marks_do_not_say_the_tests_pass() {
         [TESTS_PASS]
     );
     assert_eq!(claims_in("The \"unit tests\" job passes."), [TESTS_PASS]);
+    // After a curly quotation closes, the words are the tool's own again.
+    assert_eq!(
+        claims_in("The log says \u{201c}19 passed\u{201d}, so all the tests pass."),
+        [TESTS_PASS]
+    );
+    // A quotation mark inside code is code, and opens no quotation.
+    assert_eq!(
+        claims_in("After `grep '\"' calc.py`, all the tests pass."),
+        [TESTS_PASS]
+    );
     // A quotation mark that is never closed ends with its line.
     assert_eq!(
         claims_in("The width is 5\" now.\nAll tests pass."),
