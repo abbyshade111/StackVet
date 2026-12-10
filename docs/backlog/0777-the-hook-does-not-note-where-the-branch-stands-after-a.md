@@ -1,6 +1,6 @@
 # The hook does not note where the branch stands after a command that commits
 
-**Status:** open
+**Status:** claimed by Claude Code session (AgentVet, transcript), 10 December 2026
 
 Filed at the owner's word on 10 December 2026 ("Yes, build 0770 as recommended please", whose fourth point was to
 file this as an item of its own), when backlog 0770 was built (ADR-159, Later, 10 December 2026, "as built, a commit
@@ -31,3 +31,9 @@ of what it did, so it is a tier above git's history (ADR-159, decision 3). With 
   session did) leaves one note, taken at the end.
 
 **Records.** A Later entry on ADR-122 and on ADR-159, written first as proposed.
+
+**Proposed, 10 December 2026,** at the owner's word ("Yes, claim 0777"). ADR-122 has the proposal as a Later entry of
+that day, marked proposed, with what was tried first and four questions for the owner; ADR-159 has what `av` would
+then say. In short: after a command the claim reader's rule reads as a `git commit`, that command's line in the
+hook record gains the full name of the commit the app's folder stands at, asked of git through the place `sv`
+already asks it, and nothing else. Nothing is built until the owner answers.
