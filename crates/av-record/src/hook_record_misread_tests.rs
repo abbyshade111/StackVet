@@ -190,3 +190,20 @@ fn a_claim_the_tool_says_it_made_and_was_wrong_about_is_not_made_again() {
         assert_eq!(claims_in(said), [TESTS_PASS], "{said}");
     }
 }
+
+#[test]
+fn a_question_the_tool_quotes_is_still_a_question_and_claims_nothing() {
+    // The claims about security are read from the whole sentence, so a quoted question must stay a question.
+    assert!(!claims_in("I added rate limiting.").is_empty());
+    for said in [
+        "You asked \"Have you added rate limiting?\"",
+        "You asked \u{201c}Have you added rate limiting?\u{201d}",
+    ] {
+        assert!(claims_in(said).is_empty(), "{said}");
+    }
+    // And what follows the quoted question is read as before.
+    assert_eq!(
+        claims_in("You asked \"Do the tests pass?\" Yes, all the tests pass."),
+        [TESTS_PASS]
+    );
+}

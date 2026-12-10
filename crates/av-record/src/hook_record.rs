@@ -424,7 +424,8 @@ struct Sentence {
     /// The words that are the tool's own: outside backticks, fenced blocks, and quotation marks, and not a name joined
     /// by underscores.
     said: Vec<String>,
-    /// Whether it ends in a question mark that is not inside code or a quotation.
+    /// Whether it ends in a question mark that is not inside code. One inside a quotation counts: a quoted question
+    /// claims nothing either.
     question: bool,
 }
 
@@ -480,7 +481,7 @@ fn sentences(said: &str) -> Vec<Sentence> {
                 '\u{201c}' if !fenced && !in_code => in_quote = true,
                 '\u{201d}' if !fenced && !in_code => in_quote = false,
                 '.' | '!' | '?' | ';' => {
-                    sentence.question = c == '?' && !fenced && !in_code && !in_quote;
+                    sentence.question = c == '?' && !fenced && !in_code;
                     out.push(std::mem::take(&mut sentence));
                 }
                 _ => {}
