@@ -387,7 +387,8 @@ it, with any key cut out, and how it stands:
 - **In line with the record:** the record bears it out, as far as the record goes. It does not hold what a command
   changed in a file, where a push went, or what a test run printed, so a count of tests is never checked. For a
   commit, the line names the commit the hook noted after the `git commit`, and says whether it is the one the tool
-  names. The note says where the folder's branch stood when the hook looked, not what the command did.
+  names. The note says where the folder's branch stood when the hook looked, not what the command did. A claim that
+  names the commit the hook noted holds though a later `git commit` failed, as one with nothing left to commit does.
 - **In line with git's history:** the tool named a commit, the hook record did not bear the claim out, and the
   folder's git holds that commit on a branch. For a push, the folder's own note of the remote's branch holds it, as
   the last push or fetch left it; `av` asks no remote, so this never says a push arrived. It rests on git's history,

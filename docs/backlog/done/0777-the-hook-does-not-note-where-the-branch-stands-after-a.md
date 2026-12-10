@@ -42,9 +42,10 @@ already asks it, and nothing else. Nothing is built until the owner answers.
 ADR-159 what `av` says with it, each as a Later entry of that day marked "as built". In short: after a command the
 claim reader's rule reads as a `git commit`, `sv hook-record` asks git which commit the app's folder stands at and
 keeps that name on the command's line; `av report --transcript --hook-record` names the commit the hook noted in a
-claim's line, says whether it is the one the tool names, and never holds a different name against the tool. No
-standing changes. Only `git commit` is noted, as the owner chose; the other commands that make a commit, and `git
-push`, are not.
+claim's line, says whether it is the one the tool names, and never holds a different name against the tool. One
+standing changes: a claim that names the commit the hook noted is no longer "contradicted" because a later `git
+commit`, with nothing left to commit, failed. Only `git commit` is noted, as the owner chose; the other commands
+that make a commit, and `git push`, are not.
 
 **Not done here:** no real Claude Code session has yet run the new hook and been read by `av`. The hook was run by
 hand as Claude Code runs it, and by the tests.
