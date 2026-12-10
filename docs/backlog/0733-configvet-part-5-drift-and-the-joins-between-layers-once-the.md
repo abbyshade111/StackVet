@@ -69,3 +69,56 @@ that builds it, and left uncited where none speaks to it.
 
 **Check:** each join has a test with both layers given that finds it, one with the safe setting that doesn't, and
 one with each layer missing that says not assessed. Each guard is broken once to see its test fail.
+
+## Proposed record for drift, 10 December 2026 (Status: proposed)
+
+Asked which settings the first round of drift compares, the owner chose everything that has a pair on both sides (10
+December 2026). Drift is a setting the folder's files intend that differs from what the live account holds (ADR-157,
+point 6); neither side is taken as right, and it is a finding of its own.
+
+**The files' side is a Terraform plan as JSON**, read as `cv check` reads one (backlog 0736): `planned_values`, which
+is what the files intend. `cv` does not read Terraform's own `.tf` files. A plan is made at a moment, so the report
+names the plan's file and says drift is against what the plan held.
+
+**How a plan is tied to a live account.** A pair is compared only where the tie is certain; otherwise it is not
+assessed, and the report says why.
+
+- **Cloudflare:** a resource's `zone_id` in `planned_values` equals the zone's ID that `cv live cloudflare` looked up.
+  A `zone_id` the plan leaves unknown (a zone made in the same plan) ties only through a `cloudflare_zone` in the same
+  plan whose `name` is the zone.
+- **GitHub:** a resource's `repository` (`repository_id` for `github_branch_protection`) equals the live repository's
+  name, and the provider's `owner` is written in the plan's configuration and equals the live owner. The provider's
+  documentation says the `GITHUB_OWNER` environment variable can also set it, so an owner not written in the plan
+  leaves the tie unknown.
+- **How it is run:** `cv live cloudflare <zone> --app <folder>` (already there for the joins) and a new
+  `cv live github <owner>/<repo> --app <folder>`. `cv check` keeps no connection of its own.
+
+**The pairs.** Each was read from both sides' documentation on 10 December 2026: the Terraform providers' resource pages
+(Cloudflare provider v5.30.0's `zone_setting` and v4's `zone_settings_override`; GitHub provider's resource pages on
+its main branch) and the live APIs `cv live` already reads.
+
+| Live setting | Terraform |
+|---|---|
+| Cloudflare `ssl`, `min_tls_version`, `tls_1_3`, `always_use_https`, `automatic_https_rewrites` | `cloudflare_zone_setting` with that `setting_id` and its `value` (v5); `cloudflare_zone_settings_override`'s `settings` attribute of the same name (v4) |
+| Cloudflare `security_header` (HSTS: `enabled`, `max_age`, `include_subdomains`, `preload`, `nosniff`) | v5's `value.strict_transport_security`; v4's `settings.security_header` |
+| GitHub default workflow token, Actions approving pull requests | `github_workflow_repository_permissions`: `default_workflow_permissions`, `can_approve_pull_request_reviews` |
+| GitHub Actions enabled, allowed actions, SHA pinning | `github_actions_repository_permissions`: `enabled`, `allowed_actions`, `sha_pinning_required` |
+| GitHub secret scanning, push protection, private | `github_repository`: `security_and_analysis`'s two `status` values, `visibility` |
+| GitHub default branch | `github_branch_default`'s `branch` |
+| A ruleset, matched by name and target | `github_repository_ruleset`: `enforcement`, and the rule types it holds |
+| Classic protection's reviews, on the default branch | `github_branch_protection` whose `pattern` is the default branch's name exactly: `required_pull_request_reviews` there or not |
+| An environment, matched by name | `github_repository_environment`: how many reviewers, `prevent_self_review`, and where it deploys from (any branch, protected branches, or custom) |
+
+**Not paired, so not assessed:**
+- Cloudflare's `ssl_automatic_mode` and cache rules: no Terraform attribute was read for them.
+- GitHub's fork approval: the provider has no resource for it.
+- An environment's `wait_timer`: the provider's page gives no unit, though GitHub's API says minutes.
+- A ruleset's `required_code_scanning`: neither page ties it to the API's `code_scanning` in words. A ruleset holding
+  it, or a rule type the provider's page does not name alike, has its rule types not assessed; its `enforcement` is
+  still compared.
+- A ruleset or environment the plan holds and the account does not is drift. The other way round is not: Terraform
+  leaves alone what it does not manage, and the account's list includes the organization's own rulesets.
+- A setting the plan leaves out is not drift: the files intend nothing for it.
+
+**Check:** each pair has a test with both sides agreeing (nothing said), differing (a finding), and each side missing
+(not assessed). Each tie has a test where it does not hold. Each guard is broken once to see its test fail.
