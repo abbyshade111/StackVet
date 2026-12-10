@@ -16,6 +16,7 @@ fn gathered(proxy: Option<&Seen>, held: Option<&Held>) -> Vec<Gathered> {
         noted: &crate::outside_note::Standing::None,
         proxy,
         asked: None,
+        said: None,
     })
 }
 
@@ -219,6 +220,7 @@ fn with_asked(asked: Option<&crate::asked::Seen>) -> Vec<Gathered> {
         noted: &crate::outside_note::Standing::None,
         proxy: None,
         asked,
+        said: None,
     })
 }
 

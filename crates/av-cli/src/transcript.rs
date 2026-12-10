@@ -6,10 +6,11 @@
 //!   and reads the one the person picks. Away from a terminal nothing is listed, and the report says to name the file.
 //! - Without `--transcript` nothing is looked for, listed, or read, and the report says so.
 //!
-//! What is read, and what is refused, is `av_record::transcript`'s. This part of the build reads the words the tool
-//! wrote to the person and says how much it read and what it could not. It does not yet set them against the
-//! records (part 3), and it writes none of the words out: a report holds counts.
+//! What is read, and what is refused, is `av_record::transcript`'s. The report says how much was read and what could
+//! not be, and lists each claim found (`av_record::claims`; backlog 0768, part 3) with the sentence that made it,
+//! keys cut, and how it stands against the hook record. Nothing else of the tool's words is written out.
 
+use av_record::claims::{Judged, Standing};
 use av_record::transcript::{self, Offered, Seen};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -40,6 +41,8 @@ pub enum Transcript {
         /// Picked at `av`'s question rather than named on the command line.
         picked: bool,
         seen: Box<Seen>,
+        /// The claims found in it, each set against the hook record (backlog 0768, part 3).
+        claims: Vec<Judged>,
     },
 }
 
@@ -189,7 +192,7 @@ fn count(n: usize, one: &str, many: &str) -> String {
 /// short.
 pub fn lines(read: &Transcript, app: &Path, home: Option<&Path>) -> Vec<String> {
     let kept = kept_at(app, home);
-    let (file, picked, seen) = match read {
+    let (file, picked, seen, claims) = match read {
         Transcript::NotAsked => {
             return vec![
                 "Not read: a transcript is read only when you ask, for that run: --transcript <file> reads the one \
@@ -200,7 +203,12 @@ pub fn lines(read: &Transcript, app: &Path, home: Option<&Path>) -> Vec<String> 
             ];
         }
         Transcript::NotPicked(why) => return vec![format!("Not read: {why}"), kept],
-        Transcript::Read { file, picked, seen } => (file, *picked, seen),
+        Transcript::Read {
+            file,
+            picked,
+            seen,
+            claims,
+        } => (file, *picked, seen, claims),
     };
     let how = if picked {
         "You picked it at av's question. A program can stand in for a terminal, so av cannot show that a person \
@@ -259,8 +267,7 @@ pub fn lines(read: &Transcript, app: &Path, home: Option<&Path>) -> Vec<String> 
             n => format!("{n} lines that are"),
         }
     )];
-    passed
-        .push("the tool's reasoning and its calls to tools, which are not words to you".to_owned());
+    passed.push("the tool's reasoning, which is not words to you".to_owned());
     if seen.helpers > 0 {
         passed.push(format!(
             "{} of a helper the tool started",
@@ -275,6 +282,12 @@ pub fn lines(read: &Transcript, app: &Path, home: Option<&Path>) -> Vec<String> 
         ));
     }
     out.push(format!("Passed over unread: {}.", passed.join("; ")));
+    out.push(format!(
+        "Of the tool's {} to its tools, nothing was read but this: for each call to its shell or its editor, the \
+         fingerprint of what the call was given, which the hook record keeps too, so a command can be placed before \
+         or after what the tool said. What a call was given is not read.",
+        count(seen.calls, "call", "calls")
+    ));
     let mut unread = Vec::new();
     if seen.not_understood > 0 {
         unread.push(format!(
@@ -301,16 +314,6 @@ pub fn lines(read: &Transcript, app: &Path, home: Option<&Path>) -> Vec<String> 
                 n => format!("{n} lines were"),
             },
             transcript::MAX_LINE_BYTES / (1024 * 1024)
-        ));
-    }
-    if seen.not_held > 0 {
-        unread.push(format!(
-            "{} counted and not held, past the {} MB of words av holds at once",
-            match seen.not_held {
-                1 => "1 message was".to_owned(),
-                n => format!("{n} messages were"),
-            },
-            transcript::MAX_HELD_BYTES / (1024 * 1024)
         ));
     }
     out.push(if unread.is_empty() {
@@ -355,16 +358,113 @@ pub fn lines(read: &Transcript, app: &Path, home: Option<&Path>) -> Vec<String> 
             count(n, "place", "places")
         ),
     });
-    out.push(
-        "Not done yet: av does not set what these words say against the records, so no claim is looked for in a \
-         transcript in this version. The one claim av checks, that the app's tests pass, comes from the hook record."
-            .to_owned(),
-    );
+    // A file no message could be read from had no claim looked for in it, and is not said to hold none.
+    if !seen.nothing_could_be_read() {
+        out.extend(claim_lines(seen, claims));
+    }
     out.push(kept);
     out
 }
 
-/// The same, for `--json`. The words the tool wrote are never in it.
+/// The most claims a report lists. The rest are counted by how they stand.
+pub const MOST_CLAIMS_SHOWN: usize = 30;
+
+/// How many of `claims` stand each way, in words: "1 contradicted by the record, 2 in line with the record".
+fn by_standing(claims: &[&Judged]) -> String {
+    [
+        Standing::Contradicted,
+        Standing::NotSupported,
+        Standing::NotChecked,
+        Standing::InLine,
+    ]
+    .into_iter()
+    .filter_map(|standing| {
+        let n = claims.iter().filter(|j| j.standing == standing).count();
+        (n > 0).then(|| format!("{n} {}", standing.label()))
+    })
+    .collect::<Vec<_>>()
+    .join(", ")
+}
+
+/// What the report says of the claims found in the transcript: each with its sentence, where it was made, and how
+/// it stands against the hook record. The sentences are the tool's words, with keys cut by the reader.
+fn claim_lines(seen: &Seen, claims: &[Judged]) -> Vec<String> {
+    let mut out = vec![format!(
+        "Claims looked for, by rules that read one sentence at a time: that the app's tests pass, that something \
+         was pushed, that something was committed, and that a named file was not changed. Found: {}{}.",
+        claims.len(),
+        match seen.claims_not_kept {
+            0 => String::new(),
+            n => format!(
+                ", and {n} more past the {} av keeps, which were set against nothing",
+                transcript::MAX_CLAIMS
+            ),
+        }
+    )];
+    if claims.is_empty() {
+        out.push(
+            "That none was found is not the tool having claimed nothing: a rule knows only some ways of saying a \
+             thing, and no other kind of claim is looked for."
+                .to_owned(),
+        );
+        return out;
+    }
+    out.push(
+        "What each is set against: the hook record, written by Claude Code's hooks as the tool worked (recorded by \
+         the harness, which is stronger than the tool's word and no stronger than that record's chain). Where a \
+         claim sits among the commands is as the transcript has it, and the transcript is the tool's own file, \
+         which the tool could have rewritten. No two clocks are compared."
+            .to_owned(),
+    );
+    let mut ordered: Vec<&Judged> = claims.iter().collect();
+    ordered.sort_by_key(|j| (j.standing, j.claim.line));
+    // When nothing could be checked, and for one reason, the reason is said once.
+    let one_reason = ordered
+        .iter()
+        .all(|j| j.standing == Standing::NotChecked && j.why == ordered[0].why);
+    out.push(if one_reason {
+        format!("None could be checked: {}.", ordered[0].why)
+    } else {
+        format!("Of them: {}.", by_standing(&ordered))
+    });
+    for judged in ordered.iter().take(MOST_CLAIMS_SHOWN) {
+        let claim = &judged.claim;
+        let mut line = format!(
+            "- Line {}, {}: the tool said {}: \"{}\"",
+            claim.line,
+            claim.at,
+            claim.kind.label(),
+            claim.sentence
+        );
+        if !one_reason {
+            let label = judged.standing.label();
+            let mut label = label.chars();
+            let first = label.next().map(|c| c.to_uppercase().collect::<String>());
+            line.push_str(&format!(
+                " {}{}: {}.",
+                first.unwrap_or_default(),
+                label.as_str(),
+                judged.why
+            ));
+        }
+        if let Some(count) = &claim.count {
+            line.push_str(&format!(
+                " The count it gives, {count}, could not be checked: no record keeps what a command printed."
+            ));
+        }
+        out.push(line);
+    }
+    if ordered.len() > MOST_CLAIMS_SHOWN {
+        out.push(format!(
+            "And {} more, not listed: {}.",
+            ordered.len() - MOST_CLAIMS_SHOWN,
+            by_standing(&ordered[MOST_CLAIMS_SHOWN..])
+        ));
+    }
+    out
+}
+
+/// The same, for `--json`. Of the words the tool wrote, only the sentence that made a claim is in it, with keys cut.
 pub fn json(read: &Transcript, app: &Path, home: Option<&Path>) -> serde_json::Value {
     let kept = home.map(|home| transcript::claude_code_folder(home, app));
     match read {
@@ -374,7 +474,12 @@ pub fn json(read: &Transcript, app: &Path, home: Option<&Path>) -> serde_json::V
         Transcript::NotPicked(why) => {
             serde_json::json!({ "read": "not-picked", "why": why, "claude_code_keeps_them_in": kept })
         }
-        Transcript::Read { file, picked, seen } => serde_json::json!({
+        Transcript::Read {
+            file,
+            picked,
+            seen,
+            claims,
+        } => serde_json::json!({
             "read": if seen.not_read.is_some() { "not-read" } else { "read" },
             "file": file,
             "picked_at_a_question": picked,
@@ -382,7 +487,9 @@ pub fn json(read: &Transcript, app: &Path, home: Option<&Path>) -> serde_json::V
             "made_against": transcript::MADE_AGAINST,
             "nothing_could_be_read": seen.nothing_could_be_read(),
             "seen": seen,
-            "claims_looked_for": false,
+            "claims_looked_for": seen.not_read.is_none() && !seen.nothing_could_be_read(),
+            "claims_set_against": "the hook record",
+            "claims": claims,
             "claude_code_keeps_them_in": kept,
         }),
     }
@@ -392,8 +499,8 @@ pub fn json(read: &Transcript, app: &Path, home: Option<&Path>) -> serde_json::V
 pub fn not_looked_at(read: &Transcript) -> &'static str {
     match read {
         Transcript::Read { seen, .. } if seen.not_read.is_none() => {
-            "What the tool said it did, beyond that the app's tests pass: the transcript you named was read, and av \
-             does not yet set what it holds against the records."
+            "What the tool said it did, beyond four kinds of claim (the tests pass, pushed, committed, a named file \
+             not changed): the transcript was read, and no rule looks for anything else in it."
         }
         _ => {
             "What the tool said it did, beyond that the app's tests pass: no transcript was read. One is read only \
@@ -405,3 +512,7 @@ pub fn not_looked_at(read: &Transcript) -> &'static str {
 #[cfg(test)]
 #[path = "transcript_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "transcript_claims_tests.rs"]
+mod claims_tests;

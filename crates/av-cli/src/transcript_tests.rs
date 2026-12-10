@@ -242,6 +242,7 @@ fn read_of(seen: Seen, picked: bool) -> Transcript {
         file: PathBuf::from("/somewhere/session.jsonl"),
         picked,
         seen: Box::new(seen),
+        claims: Vec::new(),
     }
 }
 
@@ -299,12 +300,17 @@ fn a_transcript_that_read_is_said_in_counts_with_how_far_to_rely_on_it() {
         all.contains("the version av's reader was made against"),
         "{all}"
     );
+    // No claim was found, which is said, and not as the tool having claimed nothing.
     assert!(
-        all.contains("Not done yet: av does not set what these words say against the records"),
+        all.contains("that a named file was not changed. Found: 0."),
+        "{all}"
+    );
+    assert!(
+        all.contains("That none was found is not the tool having claimed nothing"),
         "{all}"
     );
     assert!(read.anything());
-    assert!(not_looked_at(&read).contains("was read, and av does not yet set"));
+    assert!(not_looked_at(&read).contains("no rule looks for anything else in it"));
 }
 
 #[test]
@@ -316,7 +322,6 @@ fn what_could_not_be_read_is_said_and_never_as_the_tool_having_said_nothing() {
         not_understood: 3,
         not_json: 1,
         too_long: 2,
-        not_held: 1,
         elsewhere: 4,
         helpers: 1,
         cut_short: Some("reading stopped after line 20: an error".to_owned()),
@@ -327,7 +332,7 @@ fn what_could_not_be_read_is_said_and_never_as_the_tool_having_said_nothing() {
     assert!(
         all.contains(
             "Could not be read: 3 lines of the tool's were not in the form av's reader was made for; 1 line could \
-             not be read as JSON; 2 lines were longer than 8 MB; 1 message was counted and not held"
+             not be read as JSON; 2 lines were longer than 8 MB."
         ),
         "{all}"
     );
@@ -375,6 +380,8 @@ fn a_file_no_message_could_be_read_from_is_said_to_be_one_that_could_not_be_read
         "{all}"
     );
     assert!(!all.contains("messages hold words"), "{all}");
+    // No claim was looked for, so none is said to have been found or not found.
+    assert!(!all.contains("Claims looked for"), "{all}");
     // Nothing of the tool's was read, so it does not count as something about the tool.
     assert!(!read.anything());
     let json = json(&read, Path::new(APP), None);

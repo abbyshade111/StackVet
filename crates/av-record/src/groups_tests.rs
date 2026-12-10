@@ -17,6 +17,7 @@ fn nothing<'r>(build_loop: &'r BuildLoop, behavior: &'r ToolBehavior) -> Read<'r
         noted: &crate::outside_note::Standing::None,
         proxy: None,
         asked: None,
+        said: None,
     }
 }
 

@@ -90,6 +90,7 @@ const FROM_GIT: &str = "git's history";
 const FROM_HOOK: &str = "the hook record";
 const FROM_LOOP: &str = "the build-loop record";
 const FROM_PROXY: &str = "the pass-through's record";
+const FROM_TRANSCRIPT: &str = "the transcript, set against the hook record";
 
 /// Everything a run of `av report` read, as `gather` takes it.
 pub struct Read<'r> {
@@ -109,6 +110,9 @@ pub struct Read<'r> {
     pub proxy: Option<&'r crate::proxy_seen::Seen>,
     /// What the hook record shows of the permissions asked for, when the person asked for the hook record.
     pub asked: Option<&'r crate::asked::Seen>,
+    /// The claims found in a transcript, each set against the hook record, when the person named a transcript and
+    /// it was read.
+    pub said: Option<&'r [crate::claims::Judged]>,
 }
 
 /// The pass-through's record, when it was asked for and could be read.
@@ -145,12 +149,62 @@ pub fn gather(read: &Read) -> Vec<Gathered> {
         .collect()
 }
 
+/// The claims found in a transcript that the record contradicts or does not support (backlog 0768, part 3). One
+/// that could not be checked is never a line, and one in line with the record is nothing to look at.
+fn said_in_transcript(read: &Read) -> Vec<Line> {
+    use crate::claims::Standing;
+    read.said
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|judged| {
+            let verdict = match judged.standing {
+                Standing::Contradicted => Verdict::Contradicted,
+                Standing::NotSupported => Verdict::NotSupported,
+                Standing::NotChecked | Standing::InLine => return None,
+            };
+            Some(Line {
+                what: format!(
+                    "the tool wrote \"{}\"; {}",
+                    judged.claim.sentence, judged.why
+                ),
+                place: format!(
+                    "line {} of the transcript, {}",
+                    judged.claim.line, judged.claim.at
+                ),
+                from: FROM_TRANSCRIPT,
+                verdict: Some(verdict),
+            })
+        })
+        .collect()
+}
+
 fn claims(read: &Read) -> (Vec<Line>, Vec<String>) {
-    let mut not_shown = vec![
-        "Any claim but that the app's tests pass: no claim is looked for in a transcript yet, and the hook record \
-         keeps only that one kind of claim against what was run."
+    let from_transcript = said_in_transcript(read);
+    let mut not_shown = vec![match read.said {
+        None => "Any claim but that the app's tests pass: the hook record keeps only that one kind of claim \
+                 against what was run. Three more are looked for in a transcript, which is read only when you \
+                 ask, with --transcript."
             .to_owned(),
-    ];
+        Some(_) => "A claim of any kind but four (the tests pass, pushed, committed, a named file not changed), \
+                    and any said in words no rule knows: nothing looks for it."
+            .to_owned(),
+    }];
+    if let Some(said) = read.said {
+        let unchecked = said
+            .iter()
+            .filter(|j| j.standing == crate::claims::Standing::NotChecked)
+            .count();
+        if unchecked > 0 {
+            not_shown.push(format!(
+                "{} found in the transcript could not be checked. Each is in the transcript's part of this \
+                 report, with why, and none is counted against the tool.",
+                match unchecked {
+                    1 => "1 claim".to_owned(),
+                    n => format!("{n} claims"),
+                }
+            ));
+        }
+    }
     if read.hook.is_some_and(|hook| hook.claims_mid_turn == 0) {
         not_shown.push(
             "What the tool said before a turn's end: the record holds none of it. A hook printed before 9 December \
@@ -165,7 +219,7 @@ fn claims(read: &Read) -> (Vec<Line>, Vec<String>) {
              only when you ask, with --hook-record."
                 .to_owned(),
         );
-        return (Vec::new(), not_shown);
+        return (from_transcript, not_shown);
     };
     // A turn's end, and then what the tool said before one (backlog 0768, part 5), each read the same way.
     let line = |said: &sv_report::hook::Said, when: &str| {
@@ -197,7 +251,7 @@ fn claims(read: &Read) -> (Vec<Line>, Vec<String>) {
             verdict: Some(verdict),
         }
     };
-    let lines = hook
+    let mut lines: Vec<Line> = hook
         .mismatches
         .iter()
         .map(|said| line(said, "ended a turn"))
@@ -207,6 +261,14 @@ fn claims(read: &Read) -> (Vec<Line>, Vec<String>) {
                 .map(|said| line(said, "wrote, before its turn's end,")),
         )
         .collect();
+    if !lines.is_empty() && !from_transcript.is_empty() {
+        not_shown.push(
+            "Which of these lines are one claim seen twice: a claim the hook kept by its kind, and the transcript \
+             holds in words, is listed once from each."
+                .to_owned(),
+        );
+    }
+    lines.extend(from_transcript);
     (lines, not_shown)
 }
 
@@ -691,3 +753,7 @@ mod proxy_tests;
 #[cfg(test)]
 #[path = "groups_said_tests.rs"]
 mod said_tests;
+
+#[cfg(test)]
+#[path = "groups_transcript_tests.rs"]
+mod transcript_tests;

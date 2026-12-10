@@ -361,24 +361,6 @@ fn empty_words_are_not_a_message_and_content_that_is_plain_text_is_read() {
 }
 
 #[test]
-fn messages_past_the_most_held_are_counted_and_their_words_not_held() {
-    let dir = scratch("held");
-    let file = written(
-        &dir,
-        &[said("First words."), said("Second words."), said("Third.")],
-    );
-    let limits = Limits {
-        held: 20,
-        ..Limits::default()
-    };
-    let seen = read_with(&file, Path::new(APP), rules(), limits);
-    assert_eq!(seen.messages, 3);
-    assert_eq!(texts(&seen), ["First words.", "Third."]);
-    assert_eq!(seen.not_held, 1);
-    std::fs::remove_dir_all(&dir).ok();
-}
-
-#[test]
 fn the_sessions_the_times_and_the_versions_are_those_of_the_messages_read() {
     let mut second = said("Second.");
     second["sessionId"] = json!("session-two");

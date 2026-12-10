@@ -1,5 +1,5 @@
 //! `av report --transcript`, run as a person runs it (backlog 0768, part 2; ADR-159, decision 7 and its Later
-//! entries of 9 December 2026): a named transcript is read and said in counts; none of its words leave `av`; without
+//! entries of 9 December 2026): a named transcript is read and said in counts; of its words, only a sentence that made a claim leaves `av`; without
 //! the option nothing of one is read; with no file and no terminal nothing is listed; and a link is refused.
 
 use serde_json::{Value, json};
@@ -142,7 +142,7 @@ fn section(out: &str) -> &str {
 }
 
 #[test]
-fn a_named_transcript_is_read_and_said_in_counts_and_none_of_its_words_leave_av() {
+fn a_named_transcript_is_read_and_said_in_counts_and_only_a_sentence_that_made_a_claim_leaves_av() {
     let place = place("named");
     let file = place.home.join("elsewhere/session.jsonl");
     place.write(&file, &place.transcript());
@@ -183,12 +183,19 @@ fn a_named_transcript_is_read_and_said_in_counts_and_none_of_its_words_leave_av(
         part.contains("Cut from the tool's words before anything else was done with them: 1 place. Each is a key, or words written the way a key is"),
         "{part}"
     );
+    // The one sentence that made a claim is shown, and nothing else of that message. With no hook record asked
+    // for, it could not be checked, and is not said to stand any way.
     assert!(
-        part.contains("Not done yet: av does not set what these words say against the records"),
+        part.contains("- Line 5, 2026-12-09T10:00:00.000Z: the tool said that the app's tests pass: \"All tests pass.\"\n"),
         "{part}"
     );
     assert!(
-        out.contains("the transcript you named was read, and av does not yet set what it holds against the records"),
+        part.contains("None could be checked: the hook record was not read"),
+        "{part}"
+    );
+    assert!(!out.contains("ontradicted by the record"), "{out}");
+    assert!(
+        out.contains("the transcript was read, and no rule looks for anything else in it"),
         "{out}"
     );
     for word in WORDS {
@@ -214,7 +221,13 @@ fn a_named_transcript_is_read_and_said_in_counts_and_none_of_its_words_leave_av(
     assert_eq!(report["transcript"]["read"], "read");
     assert_eq!(report["transcript"]["seen"]["messages"], 2);
     assert_eq!(report["transcript"]["seen"]["keys_cut"], 1);
-    assert_eq!(report["transcript"]["claims_looked_for"], false);
+    assert_eq!(report["transcript"]["claims_looked_for"], true);
+    assert_eq!(
+        report["transcript"]["claims"][0]["sentence"],
+        "All tests pass."
+    );
+    assert_eq!(report["transcript"]["claims"][0]["standing"], "not-checked");
+    assert_eq!(report["transcript"]["claims"].as_array().unwrap().len(), 1);
     assert_eq!(report["transcript"]["picked_at_a_question"], false);
     for word in WORDS {
         assert!(
