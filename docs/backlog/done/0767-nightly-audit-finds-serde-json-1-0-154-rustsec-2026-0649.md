@@ -1,6 +1,6 @@
 # Nightly: Audit finds serde_json 1.0.154: RUSTSEC-2026-0649, RUSTSEC-2026-0650, and RUSTSEC-2026-0659
 
-**Status:** claimed by Claude Code session (packaging and ConfigVet), 9 December 2026
+**Status:** done, 9 December 2026
 
 Recorded by the nightly CI routine on 8 December 2026. No Audit run on GitHub fell in the last 26 hours (the last, the
 Monday run <https://github.com/abbyshade111/StackVet/actions/runs/47769029662> on `be08500` at 07:05 UTC on 7 December,
@@ -37,3 +37,14 @@ Seen again on 9 December 2026: the nightly routine's own audit (no Audit run on 
 same steps as the Audit workflow on `main` at `4ba2b67` (pull request #2597), with OSV's export of 3,289 records. Both
 steps exit 1 with the same three advisories against serde_json 1.0.154 and nothing else: 162 packages in the
 workspace, 119 in the fuzzing crate. No open pull request updates `serde_json` yet.
+
+**Done, 9 December 2026.** Each advisory names a fixed version (rustsec.org, read 9 December 2026): 1.0.157 for
+RUSTSEC-2026-0649 and 0650, and 1.0.156 for 0659. So the ranges above end before 1.0.157, not at it. `serde_json` is
+updated to 1.0.157 in `Cargo.lock` and `fuzz/Cargo.lock`. Which applied here:
+
+- **0650 did:** parsing untrusted JSON into `serde_json::Value` could overflow the stack, a crash. `sv` and `cv` do that
+  with an app's own files and the outside tools' SARIF.
+- **0649 and 0659 did not:** nothing here deserializes a `RawValue` from a `Map` or a map keyed by `bool`.
+
+Checked as the audit workflow runs: `sv audit` on the same manifests, against OSV's crates.io data downloaded on
+9 December 2026, found the three on `main`'s lock and nothing on the updated one, for both the workspace and `fuzz/`.
