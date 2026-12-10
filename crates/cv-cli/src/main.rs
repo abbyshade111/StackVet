@@ -477,6 +477,9 @@ fn listing(folder: &Path, checked: &Checked) -> String {
                 .collect::<Vec<_>>()
                 .join("; "),
             Outcome::Unknown { why } => why.clone(),
+            Outcome::Joined { found: said, at } | Outcome::JoinHolds { said, at } => {
+                format!("{said} ({} line {})", at.file, at.line)
+            }
         };
         out.push_str(&format!(
             "  {:<24} {}: {detail}\n",
