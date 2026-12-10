@@ -27,8 +27,10 @@ of the form `DESIGN, "Section title"`, in the code or the documents, names an en
 lines, and each merge left the others in conflict.
 
 **Adding an entry.** Write a new file, never a section here: `python3 tools/design_entry.py new "Its title (8 October
-2026)"` makes `docs/design/NNNN-its-title.md`, numbered one past the highest, with the title as its first line; write
-the entry below it. Two pull requests open at once may take the same number, which harms nothing. A later note on an
+2026)"` makes `docs/design/NNNN-its-title.md`, numbered the next number free here and on every branch pushed to
+GitHub (`tools/record_numbers.py`), with the title as its first line; write the entry below it. Two pull requests open
+at once no longer take the same number, and the "Decision records" check refuses one that does (ADR-060, Later, 19
+October 2026). A later note on an
 older decision goes at the end of that entry's own file, under a heading of its own, as before. This file holds no
 section and no list of entries, and a test fails when it does (`crates/sv-check/tests/design_entries.rs`): a list every
 entry adds a line to would bring the conflicts back.
