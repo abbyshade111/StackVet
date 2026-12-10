@@ -56,6 +56,8 @@ before part 2.
    a real terminal, another version of Claude Code than 2.1.337, a long session, the command-line tool.
    **Found, and to ask the owner before part 3:** the secrets scan's rules, made for code and settings, also cut
    ordinary words in a sentence ("The tests pass: 19 of 19" loses "19"), which a reader of claims has to settle.
+   **Asked and answered, 9 December 2026:** "Yes, cut what's shown". Claims are looked for in the words as written,
+   in memory only, and the cut is applied to everything shown (ADR-159, Later, the same day).
    **Part status:** done, 9 December 2026
 3. **The claims, each with a verdict.** For every kind of claim part 1 found a record for: the claim, where in the
    transcript it was made, the record it was read against, that record's tier (decision 3), and one of the three
@@ -63,7 +65,7 @@ before part 2.
    a tier, and a transcript is the lowest one: the report says each time that the tool could have rewritten it.
    Each kind has a made-up transcript that trips it and one that does not, and a test that fails with the detector
    taken out. Test data that must look like a key is built from pieces at run time.
-   **Part status:** open
+   **Part status:** claimed by Claude Code session (AgentVet, transcript), 9 December 2026
 4. **The documents.** ADR-159 gains the part under "As built", with what the build changed from this plan, and its
    Governs list gains the new files. The fence page (`docs/ARCHITECTURE.md`, "The fence") says `av` reads one file
    the owner names outside the app's folder. The page about the preview drops "No transcript is read" for what is
