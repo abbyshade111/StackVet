@@ -65,3 +65,5 @@ mod hook_record_kinds_tests;
 mod hook_record_misread_tests;
 #[cfg(test)]
 mod hook_record_said_tests;
+#[cfg(test)]
+mod hook_record_some_tests;
