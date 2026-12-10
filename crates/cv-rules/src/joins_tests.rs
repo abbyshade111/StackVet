@@ -398,3 +398,175 @@ fn a_join_finds_with_its_citation_and_never_credits_its_requirement() {
         );
     }
 }
+
+// ---- Flexible SSL under Django's HSTS (join 3) --------------------------------------------------------------------
+
+mod flexible {
+    use crate::Folder;
+    use crate::joins::{Behind, FLEXIBLE_UNDER_HSTS, flexible_under_hsts};
+    use crate::outcome::{Evidence, Outcome};
+
+    const SENDS_HSTS: &str = "SECURE_HSTS_SECONDS = 31_536_000\nSECURE_PROXY_SSL_HEADER = (\"HTTP_X_FORWARDED_PROTO\", \"https\")\n";
+
+    /// A test's name, the settings file's text, the zone's mode, and what the zone sends requests on to.
+    type Case<'a> = (&'a str, Option<&'a str>, Option<&'a str>, Behind);
+    /// A case that settles with no finding, and words its answer must hold.
+    type Safe<'a> = (&'a str, Option<&'a str>, Option<&'a str>, Behind, &'a str);
+
+    fn settings(test: &str, text: Option<&str>) -> Folder {
+        let root = std::env::temp_dir().join(format!("cv-join3-{test}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("web")).unwrap();
+        if let Some(text) = text {
+            std::fs::write(root.join("web/settings.py"), text).unwrap();
+        } else {
+            std::fs::write(root.join("README.md"), "an app\n").unwrap();
+        }
+        let folder = Folder::read(&root);
+        let _ = std::fs::remove_dir_all(&root);
+        folder
+    }
+
+    fn join(test: &str, text: Option<&str>, mode: Option<&str>, behind: Behind) -> Outcome {
+        flexible_under_hsts(&settings(test, text), "stackvet.dev", mode, &behind).outcome
+    }
+
+    #[test]
+    fn flexible_with_a_server_under_django_s_hsts_is_a_finding_at_the_hsts_line() {
+        match join(
+            "finds",
+            Some(SENDS_HSTS),
+            Some("flexible"),
+            Behind::Servers(2),
+        ) {
+            Outcome::Joined { found, at } => {
+                assert_eq!((at.file.as_str(), at.line), ("web/settings.py", 1));
+                assert!(
+                    found.contains("Flexible, with 2 proxied DNS records to a server"),
+                    "{found}"
+                );
+                assert!(
+                    found.contains("SECURE_PROXY_SSL_HEADER (web/settings.py line 2)"),
+                    "{found}"
+                );
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn any_one_side_read_and_safe_settles_it_with_no_finding() {
+        let cases: [Safe; 6] = [
+            (
+                "full",
+                Some(SENDS_HSTS),
+                Some("full"),
+                Behind::Servers(1),
+                "not Flexible",
+            ),
+            (
+                "no-server",
+                Some(SENDS_HSTS),
+                Some("flexible"),
+                Behind::Nothing,
+                "no plain leg",
+            ),
+            (
+                "hsts-unset",
+                Some("SECURE_PROXY_SSL_HEADER = (\"HTTP_X_FORWARDED_PROTO\", \"https\")\n"),
+                Some("flexible"),
+                Behind::Servers(1),
+                "SECURE_HSTS_SECONDS is not set",
+            ),
+            (
+                "hsts-zero",
+                Some(
+                    "SECURE_HSTS_SECONDS = 0\nSECURE_PROXY_SSL_HEADER = (\"HTTP_X_FORWARDED_PROTO\", \"https\")\n",
+                ),
+                Some("flexible"),
+                Behind::Servers(1),
+                "is 0",
+            ),
+            (
+                "proxy-unset",
+                Some("SECURE_HSTS_SECONDS = 3600\n"),
+                Some("flexible"),
+                Behind::Servers(1),
+                "SECURE_PROXY_SSL_HEADER is not set",
+            ),
+            (
+                "proxy-none",
+                Some("SECURE_HSTS_SECONDS = 3600\nSECURE_PROXY_SSL_HEADER = None\n"),
+                Some("flexible"),
+                Behind::Servers(1),
+                "is None",
+            ),
+        ];
+        for (test, text, mode, behind, says) in cases {
+            match join(test, text, mode, behind) {
+                Outcome::JoinHolds { said, .. } => assert!(said.contains(says), "{test}: {said}"),
+                other => panic!("{test}: {other:?}"),
+            }
+        }
+        // One certain side settles it, even with another not read.
+        assert!(matches!(
+            join(
+                "full-dns-unknown",
+                Some(SENDS_HSTS),
+                Some("full"),
+                Behind::NotKnown("refused".into())
+            ),
+            Outcome::JoinHolds { .. }
+        ));
+    }
+
+    #[test]
+    fn a_side_not_read_is_not_assessed_never_a_pass() {
+        let cases: [Case; 4] = [
+            ("mode-unread", Some(SENDS_HSTS), None, Behind::Servers(1)),
+            (
+                "dns-unread",
+                Some(SENDS_HSTS),
+                Some("flexible"),
+                Behind::NotKnown("the zone's DNS records were not read".into()),
+            ),
+            (
+                "hsts-from-env",
+                Some(
+                    "SECURE_HSTS_SECONDS = int(os.environ[\"HSTS\"])\nSECURE_PROXY_SSL_HEADER = (\"HTTP_X_FORWARDED_PROTO\", \"https\")\n",
+                ),
+                Some("flexible"),
+                Behind::Servers(1),
+            ),
+            ("no-django", None, Some("flexible"), Behind::Servers(1)),
+        ];
+        for (test, text, mode, behind) in cases {
+            assert!(
+                matches!(join(test, text, mode, behind), Outcome::Unknown { .. }),
+                "{test}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_join_cites_nothing_of_its_own_and_never_credits() {
+        let folder = settings("evidence", Some(SENDS_HSTS));
+        let mut e = Evidence::default();
+        let found = flexible_under_hsts(
+            &folder,
+            "stackvet.dev",
+            Some("flexible"),
+            &Behind::Servers(1),
+        );
+        e.add(&FLEXIBLE_UNDER_HSTS, &found);
+        let held =
+            flexible_under_hsts(&folder, "stackvet.dev", Some("strict"), &Behind::Servers(1));
+        e.add(&FLEXIBLE_UNDER_HSTS, &held);
+        assert_eq!(e.findings.len(), 1);
+        assert!(
+            e.findings[0].requirement_ids.is_empty(),
+            "V12.3.1 is the mode's own finding's"
+        );
+        assert!(e.verified.is_empty(), "a holding join was credited");
+    }
+}

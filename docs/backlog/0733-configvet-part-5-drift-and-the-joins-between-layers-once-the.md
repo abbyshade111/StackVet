@@ -1,6 +1,6 @@
 # ConfigVet part 5: drift and the joins between layers, once the files and a live account can both be read
 
-**Status:** partly done: join 3 (Flexible SSL under the app's HSTS, through cv live cloudflare <zone> --app <folder>) with backlog 0739; drift between the files and a live account
+**Status:** partly done: drift between the files and a live account
 
 Filed 22 November 2026, at the owner's word ("file the rest of the items"). Part 5 of ADR-157's build order (the design
 entry `docs/design/0396-configvet-a-companion-for-an-app-s-deployment-configuration.md`, "Proposed order of the build"), after part 4's two live providers (0717, GitHub; 0732, Cloudflare).

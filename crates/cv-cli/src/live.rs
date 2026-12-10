@@ -10,12 +10,12 @@
 use cv_live::cloudflare::{self, Zone};
 use cv_live::github::{self, Reading, Repo};
 use cv_live::judge::{judge, token_words};
-use cv_rules::outcome::Evidence;
+use cv_rules::outcome::{Evidence, Outcome};
 use std::path::{Path, PathBuf};
 
 pub const USAGE: &str = "\
   cv live github <owner>/<repo> [--out <folder>] [--fail-on attention|not-assessed]
-  cv live cloudflare <zone> [--out <folder>] [--fail-on attention|not-assessed]
+  cv live cloudflare <zone> [--app <folder>] [--out <folder>] [--fail-on attention|not-assessed]
 
 cv live github reads one GitHub repository's settings with the token in GH_TOKEN (or GITHUB_TOKEN): the rules on its
 default branch, what workflows may do, which actions may run, its environments, and secret scanning. Every request is a
@@ -31,6 +31,10 @@ token, which cv does not ask for, so cv cannot confirm the token is read-only: m
 Read, Cache Rules Read, and DNS Read for the one zone, and nothing else. DNS Read tells cv whether the SSL/TLS mode
 guards a connection to a server at all; the report keeps only how many records there are, never their addresses.
 
+With --app <folder>, cv live cloudflare also reads that folder's Django settings, offline, as cv check reads them, and
+joins the two: a zone in Flexible mode, with a proxied record to a server, under Django's HSTS, is a finding. The folder
+is yours to name: nothing in either says which app a zone serves.
+
 Each writes report.json into --out, by default ./cv-live-report.";
 
 /// Which account to read.
@@ -43,6 +47,8 @@ pub struct Options {
     pub target: Target,
     pub out: Option<PathBuf>,
     pub fail_on: super::FailOn,
+    /// `--app <folder>`: the app the zone serves, read offline for the joins (backlog 0733).
+    pub app: Option<PathBuf>,
 }
 
 pub fn parse(args: &[String]) -> Result<Options, String> {
@@ -63,9 +69,16 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
     let mut repo = None;
     let mut out = None;
     let mut fail_on = super::FailOn::Nothing;
+    let mut app = None;
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--out" => out = Some(PathBuf::from(rest.next().ok_or("--out needs a folder")?)),
+            "--app" if provider == "cloudflare" => {
+                app = Some(PathBuf::from(
+                    rest.next().ok_or("--app needs the app's folder")?,
+                ))
+            }
+            "--app" => return Err("--app is for cv live cloudflare".to_owned()),
             "--fail-on" => {
                 fail_on = match rest.next().map(String::as_str) {
                     Some("attention") => super::FailOn::Attention,
@@ -102,6 +115,7 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
         target,
         out,
         fail_on,
+        app,
     })
 }
 
@@ -191,11 +205,34 @@ fn run_cloudflare(zone: &str, options: &Options) -> u8 {
             return super::FAILED;
         }
     };
+    if let Some(app) = &options.app
+        && !app.is_dir()
+    {
+        eprintln!("cv: --app {} is not a folder", app.display());
+        return super::FAILED;
+    }
     let reading = cloudflare::read(&zone, &token, &mut curl);
     drop(token);
-    let evidence = cv_live::cloudflare_judge::judge(&reading);
+    let mut evidence = cv_live::cloudflare_judge::judge(&reading);
+    let joined = options.app.as_ref().map(|app| join_app(app, &reading));
+    if let Some(one) = &joined {
+        evidence.add(&cv_rules::joins::FLEXIBLE_UNDER_HSTS, one);
+    }
     let said = cv_live::cloudflare_judge::token_words(&reading);
     print!("{}", cloudflare_listing(&reading, &evidence, &said));
+    if let (Some(app), Some(one)) = (&options.app, &joined) {
+        println!(
+            "\nJoined with {}: {}: {}",
+            app.display(),
+            one.outcome.name(),
+            match &one.outcome {
+                Outcome::Joined { found: said, .. } | Outcome::JoinHolds { said, .. } =>
+                    said.clone(),
+                Outcome::Unknown { why } => why.clone(),
+                _ => String::new(),
+            }
+        );
+    }
     let out = options
         .out
         .clone()
@@ -207,6 +244,8 @@ fn run_cloudflare(zone: &str, options: &Options) -> u8 {
             "reading": &reading,
             "token_said": said,
             "evidence": &evidence,
+            "app": options.app.as_ref().map(|a| a.display().to_string()),
+            "joins": joined.as_slice(),
         },
     });
     match write_json(&out, &report) {
@@ -388,4 +427,26 @@ fn write_json(out: &Path, report: &serde_json::Value) -> Result<PathBuf, String>
     std::fs::write(&path, text + "\n")
         .map_err(|e| format!("{} could not be written: {e}", path.display()))?;
     Ok(path)
+}
+
+/// The app's folder read offline, as `cv check` reads it, and joined with the zone (backlog 0733, join 3).
+fn join_app(app: &std::path::Path, reading: &cloudflare::Reading) -> cv_rules::outcome::Assessed {
+    use cv_live::cloudflare_judge::{Guards, guards};
+    use cv_rules::joins::Behind;
+    let folder = cv_rules::Folder::read(app);
+    let (mode, behind) = match &reading.stopped {
+        Some(why) => (None, Behind::NotKnown(why.clone())),
+        None => (
+            reading.settings.text("ssl"),
+            match guards(&reading.settings) {
+                Guards::Servers(n) => Behind::Servers(n),
+                Guards::Nothing { .. } => Behind::Nothing,
+                Guards::Undecided(why) => Behind::NotKnown(why),
+                Guards::Unread => {
+                    Behind::NotKnown("the zone's DNS records were not read".to_owned())
+                }
+            },
+        ),
+    };
+    cv_rules::joins::flexible_under_hsts(&folder, &reading.zone, mode, &behind)
 }

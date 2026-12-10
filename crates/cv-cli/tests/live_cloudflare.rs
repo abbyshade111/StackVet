@@ -253,3 +253,86 @@ fn no_token_reads_nothing_and_a_token_is_never_an_option() {
         ran.said
     );
 }
+
+#[test]
+fn with_app_a_flexible_zone_under_django_s_hsts_is_joined_and_written() {
+    // Join 3 (backlog 0733): the zone in Flexible mode, a proxied record to a server, and the app's settings sending HSTS
+    // through Cloudflare's X-Forwarded-Proto. The app's folder is read offline.
+    let dir = scratch("app");
+    let app = dir.join("app");
+    std::fs::create_dir_all(app.join("web")).unwrap();
+    std::fs::write(
+        app.join("web/settings.py"),
+        "SECURE_HSTS_SECONDS = 31536000\nSECURE_PROXY_SSL_HEADER = (\"HTTP_X_FORWARDED_PROTO\", \"https\")\n",
+    )
+    .unwrap();
+    let token = user_token();
+    let app_arg = app.display().to_string();
+    let ran = cv(
+        &dir,
+        Some(&token),
+        &["live", "cloudflare", "stackvet.dev", "--app", &app_arg],
+        &answers("flexible"),
+    );
+    assert_eq!(ran.code, 0, "{}", ran.said);
+    assert_eq!(ran.calls.len(), 11, "the app adds no request: {}", ran.said);
+    assert!(
+        ran.said
+            .contains("cv.cloudflare-flexible-under-django-hsts"),
+        "{}",
+        ran.said
+    );
+    assert!(ran.said.contains("both read, a finding"), "{}", ran.said);
+    let joins = ran.report["live"]["joins"].as_array().unwrap();
+    assert_eq!(joins.len(), 1);
+    assert_eq!(joins[0]["outcome"], "joined");
+
+    // Full (strict): both read, no finding, and no credit for it.
+    let ran = cv(
+        &dir,
+        Some(&token),
+        &["live", "cloudflare", "stackvet.dev", "--app", &app_arg],
+        &answers("strict"),
+    );
+    assert!(ran.said.contains("both read, no finding"), "{}", ran.said);
+    let written = ran.report["live"]["evidence"].to_string();
+    assert!(
+        !written.contains("cv.cloudflare-flexible-under-django-hsts"),
+        "{written}"
+    );
+}
+
+#[test]
+fn app_must_be_a_folder_and_is_for_cloudflare_only() {
+    let dir = scratch("app-wrong");
+    let token = user_token();
+    let ran = cv(
+        &dir,
+        Some(&token),
+        &[
+            "live",
+            "cloudflare",
+            "stackvet.dev",
+            "--app",
+            "/no/such/folder/for/cv",
+        ],
+        &answers("flexible"),
+    );
+    assert_eq!(ran.code, 3, "{}", ran.said);
+    assert!(
+        ran.calls.is_empty(),
+        "Cloudflare was asked before the folder was checked"
+    );
+    let ran = cv(
+        &dir,
+        None,
+        &["live", "github", "o/r", "--app", "."],
+        &answers("flexible"),
+    );
+    assert_eq!(ran.code, 3, "{}", ran.said);
+    assert!(
+        ran.said.contains("--app is for cv live cloudflare"),
+        "{}",
+        ran.said
+    );
+}

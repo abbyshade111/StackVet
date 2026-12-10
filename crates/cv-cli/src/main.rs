@@ -26,7 +26,7 @@ cv: ConfigVet reviews the files that say how an app is deployed.
 Usage:
   cv check <folder> [--out <folder>] [--fail-on attention|not-assessed] [--no-tools]
   cv live github <owner>/<repo> [--out <folder>] [--fail-on attention|not-assessed]
-  cv live cloudflare <zone> [--out <folder>] [--fail-on attention|not-assessed]
+  cv live cloudflare <zone> [--app <folder>] [--out <folder>] [--fail-on attention|not-assessed]
   cv --version
 
 cv check reads the folder's Dockerfiles, compose files, Kubernetes manifests, and Terraform plans (as JSON), with the

@@ -254,6 +254,11 @@ security add-generic-password -s cv-cloudflare -a "$USER" -w
 CLOUDFLARE_API_TOKEN="$(security find-generic-password -s cv-cloudflare -a "$USER" -w)" cv live cloudflare example.com
 ```
 
+Add `--app <folder>` to name the app the zone serves, and `cv` also reads that folder's Django settings, offline, as
+`cv check` does. A zone in Flexible mode, with a proxied record to a server, under the HSTS Django sends, is then a
+finding: browsers are promised encryption all the way while Cloudflare reaches the app over plain HTTP. The folder adds
+no request; nothing in the zone or the files says which app a zone serves, which is why you name it.
+
 Cloudflare shows a token what it may do only if the token may read all of your API tokens, which `cv` does not ask
 for, so `cv` says it could not confirm the token is read-only; that is why the permissions above matter. A Global API
 Key, or the token `wrangler login` keeps, can change your whole account, and `cv` refuses either without sending it.
