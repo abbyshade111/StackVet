@@ -1,6 +1,6 @@
 # Nightly: Audit finds serde_json 1.0.154: RUSTSEC-2026-0649, RUSTSEC-2026-0650, and RUSTSEC-2026-0659
 
-**Status:** open
+**Status:** claimed by Claude Code session (packaging and ConfigVet), 9 December 2026
 
 Recorded by the nightly CI routine on 8 December 2026. No Audit run on GitHub fell in the last 26 hours (the last, the
 Monday run <https://github.com/abbyshade111/StackVet/actions/runs/47769029662> on `be08500` at 07:05 UTC on 7 December,
