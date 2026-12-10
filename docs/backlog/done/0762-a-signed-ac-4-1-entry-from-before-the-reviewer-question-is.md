@@ -1,6 +1,6 @@
 # A signed AC.4.1 entry from before the reviewer question is never asked about again, though the report says sv review asks
 
-**Status:** claimed by kind-mestorf, 10 December 2026
+**Status:** done, 10 December 2026
 
 Found by the tenth weekly review of the decision records (0761, 30 November 2026), reading ADR-133 against `main`.
 Read in the code, not run.
@@ -19,3 +19,11 @@ them it does not. The review wrote the fact on ADR-133 and changed no code.
 - Hold it with a test that starts from a signed entry with no reviewer; every case in
   `crates/sv-cli/src/review/separate_review_tests.rs` starts from an unsealed one. Break it and watch it go red.
 - A dated entry on ADR-133 with the choice.
+
+**Done, 10 December 2026.** The owner chose to ask once more. `ask_reviewer` passes over a signed AC.4.1 entry only
+when it holds an answer; one signed before the question existed is asked about, the answer written, and the entry
+listed to record again, with a line saying why. ADR-133, Later, 10 December 2026. Held by
+`an_entry_recorded_before_the_question_is_asked_once_more_and_recorded_again` in
+`crates/sv-cli/src/review/separate_review_tests.rs`, which starts from a signed entry with no reviewer (sealed in the
+test with the signing key the first run made): with the old early return put back, it fails at the question, and the
+other 91 review tests pass.
