@@ -219,9 +219,19 @@ holds the findings, `cv`'s and the outside tools', for an editor, a CI system, o
 was not examined as notes. SARIF has no way to say "not examined", so an empty list of findings in it is never, on its
 own, a clean result.
 
+Beside them are four pages to read, made with `sv`'s own words for each finding:
+- `report.html`: the whole report on one page, in a browser;
+- `security.md`: each finding in full, what was checked in part, and what was not examined;
+- `fix-now.md`: what to fix, worst first;
+- `not-examined.md`: what the report could not look at, and why.
+
+A setting `cv` could not assess is listed with what was not examined, never as a pass, and every credit says it is in
+part: one file says so, and what runs may be set somewhere `cv` did not look. `cv live` writes the same four pages
+beside its `report.json`.
+
 The folder is sealed, as `sv` seals its reports: a file `.configvet-report` holds a seal made with this computer's
 report key, the same key `sv` uses. `cv verify <report folder>` then says whether `cv` on this computer wrote those
-files there and nothing has changed them since, or why it cannot show that. A report written on another computer
+files there and nothing has changed them since, the pages included, or why it cannot show that. A report written on another computer
 cannot be checked on this one. `cv live` seals its report the same way.
 
 `cv export --oscal <report folder> [--out <file>]` writes a report of `cv check` as OSCAL assessment results, the form

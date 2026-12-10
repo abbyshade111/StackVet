@@ -1,6 +1,6 @@
 # cv writes report pages, SARIF, the seal, and the OSCAL export, as sv does
 
-**Status:** claimed by a Claude Code session on the owner's Mac (ConfigVet group 3), 10 December 2026
+**Status:** done, 10 December 2026
 
 Filed 22 November 2026, at the owner's word. ADR-157, part 2 ("As built"): `cv check` writes a listing on the terminal
 and `report.json`, with "the report pages, SARIF, the seal, and the OSCAL export waiting for a later part"; part 3's
@@ -13,7 +13,7 @@ and `report.json`, with "the report pages, SARIF, the seal, and the OSCAL export
   the owner with a recommendation, and recorded on ADR-157.
 - **Check:** a report `cv` writes is sealed and checked as `sv`'s are; nothing not assessed reads as a pass on any page.
 
-## Proposed record for the report pages, 10 December 2026 (Status: proposed)
+## Record for the report pages, 10 December 2026 (Status: accepted on ADR-157, Later, 10 December 2026)
 
 Asked which of `sv`'s report pages `cv` gets, the owner chose four on 10 December 2026. `cv check` and `cv live` will
 write them beside `report.json`, `report.sarif`, and the seal, through `sv-report`'s own page writers rather than a

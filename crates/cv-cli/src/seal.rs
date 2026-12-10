@@ -16,11 +16,25 @@ pub const MARKER: &str = ".configvet-report";
 const SENTENCE: &str = "This folder is a report cv (ConfigVet) wrote. `cv verify <this folder>` checks that \
                         nothing has changed it since.\n";
 
-/// The files of `cv check`'s report, in the order they are sealed.
-pub const CHECK_FILES: [&str; 2] = ["report.json", "report.sarif"];
+/// The files of `cv check`'s report, in the order they are sealed: the data, the SARIF, and the four pages (backlog
+/// 0735, the owner's choice of 10 December 2026).
+pub const CHECK_FILES: [&str; 6] = [
+    "report.json",
+    "report.sarif",
+    "report.html",
+    "security.md",
+    "fix-now.md",
+    "not-examined.md",
+];
 
-/// The files of `cv live`'s report.
-pub const LIVE_FILES: [&str; 1] = ["report.json"];
+/// The files of `cv live`'s report: the data and the same four pages.
+pub const LIVE_FILES: [&str; 5] = [
+    "report.json",
+    "report.html",
+    "security.md",
+    "fix-now.md",
+    "not-examined.md",
+];
 
 const CHECK: Kind = Kind {
     tool: "cv",

@@ -187,6 +187,7 @@ fn run_github(repo: &str, options: &Options) -> u8 {
         .unwrap_or_else(|| PathBuf::from("cv-live-report"));
     match write_report(
         &out,
+        &format!("The GitHub repository {}, read live", repo.full()),
         &reading,
         &evidence,
         options.app.as_deref(),
@@ -282,7 +283,13 @@ fn run_cloudflare(zone: &str, options: &Options) -> u8 {
             "drift": drift,
         },
     });
-    match write_json(&out, &report) {
+    let pages = pages(
+        &format!("The Cloudflare zone {}, read live", zone.0),
+        &evidence,
+        &reading.unread,
+        &reading.stopped,
+    );
+    match write_json(&out, &report, pages) {
         Ok(path) => println!("\nWrote {}", path.display()),
         Err(why) => {
             eprintln!("cv: {why}");
@@ -428,6 +435,7 @@ fn listing(reading: &Reading, evidence: &Evidence) -> String {
 /// Writes GitHub's `report.json` into `out`.
 fn write_report(
     out: &Path,
+    what: &str,
     reading: &Reading,
     evidence: &Evidence,
     app: Option<&Path>,
@@ -444,17 +452,49 @@ fn write_report(
             "drift": drift,
         },
     });
-    write_json(out, &report)
+    write_json(
+        out,
+        &report,
+        pages(what, evidence, &reading.unread, &reading.stopped),
+    )
+}
+
+/// The four pages of a live report (backlog 0735): each setting not assessed, each answer not read, and a reading
+/// that stopped, listed with what was not examined.
+fn pages<'a>(
+    what: &str,
+    evidence: &'a Evidence,
+    unread: &[String],
+    stopped: &Option<String>,
+) -> super::pages::Pages<'a> {
+    super::pages::Pages {
+        what: what.to_owned(),
+        command: "cv live",
+        findings: evidence.findings.iter().collect(),
+        credits: evidence.verified.iter().collect(),
+        not_examined: super::not_assessed(evidence)
+            .into_iter()
+            .chain(unread.iter().cloned())
+            .chain(
+                stopped
+                    .iter()
+                    .map(|why| format!("The reading stopped: {why}")),
+            )
+            .collect(),
+        sarif: false,
+    }
 }
 
 /// Writes `report` as `report.json` into `out`, refusing a folder that holds anything else, as `cv check` does.
-fn write_json(out: &Path, report: &serde_json::Value) -> Result<PathBuf, String> {
+fn write_json(
+    out: &Path,
+    report: &serde_json::Value,
+    pages: super::pages::Pages,
+) -> Result<PathBuf, String> {
     let text = serde_json::to_string_pretty(report).map_err(|e| e.to_string())?;
-    super::write_sealed(
-        out,
-        super::seal::Report::Live,
-        &[("report.json", (text + "\n").into_bytes())],
-    )
+    let mut files = vec![("report.json", (text + "\n").into_bytes())];
+    files.extend(super::pages::write(pages));
+    super::write_sealed(out, super::seal::Report::Live, &files)
 }
 
 /// Each drift pair, one line apiece: the same, different, or not assessed and why (backlog 0733).

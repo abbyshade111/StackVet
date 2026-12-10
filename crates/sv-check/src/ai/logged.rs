@@ -81,8 +81,7 @@ fn failure_logged(markers: &LogMarkers, log: &str, out: &mut Outcome) {
             // The line the failure was found on, kept beside the report so a person can check it (0229, part 3).
             if let Some(line) = log.lines().find(|l| l.contains(&format!("SVERR{tag}"))) {
                 out.log_lines.push(crate::logs::KeptLine {
-                    read_for: "the AI service failing one message on purpose (V16.5.2, V16.5.3)"
-                        .to_owned(),
+                    read_for: "the AI service failing one message on purpose (V16.3.4)".to_owned(),
                     line: line.to_owned(),
                 });
             }
