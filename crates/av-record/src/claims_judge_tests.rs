@@ -635,3 +635,6 @@ fn a_transcript_with_more_calls_than_are_kept_places_no_claim_and_says_so() {
     assert_eq!((seen.claims.len(), seen.claims_not_kept), (0, 1));
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[path = "claims_noted_tests.rs"]
+mod noted;

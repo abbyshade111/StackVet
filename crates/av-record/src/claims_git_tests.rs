@@ -132,6 +132,7 @@ fn judged(kind: Kind, standing: Standing, commits: &[&str]) -> Judged {
         standing,
         why: WHY.to_owned(),
         git: None,
+        noted_commit: None,
     }
 }
 
