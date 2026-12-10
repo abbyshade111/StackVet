@@ -21,4 +21,8 @@ sv-check = { path = "../sv-check" }
 # The live clients (ADR-157, decision 4; backlog 0717): `cv live <provider>` only. `sv-cli` never reaches this crate.
 cv-live = { path = "../cv-live" }
 sv-frameworks = { path = "../sv-frameworks" }
+# `stackvet.toml`'s `[repository] not-the-app`, read and guarded as `sv` reads it, so the findings in those folders are
+# listed apart (backlog 0756; ADR-157, Later, 9 December 2026). It reads files only, and depends on no crate of `sv`'s
+# checks.
+sv-manifest = { path = "../sv-manifest" }
 sv-scan = { path = "../sv-scan" }

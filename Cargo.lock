@@ -299,6 +299,7 @@ dependencies = [
  "sv-check",
  "sv-core",
  "sv-frameworks",
+ "sv-manifest",
  "sv-scan",
 ]
 

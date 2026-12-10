@@ -137,7 +137,8 @@ fn run(options: &Options) -> u8 {
         }
     };
     let mut checked = check(&options.folder, &table);
-    let tools = if options.tools {
+    let not_the_app = NotTheApp::read(&options.folder);
+    let mut tools = if options.tools {
         match (tools::load(), sv_check::secrets::SecretRules::shared()) {
             (Ok(adapters), Ok(rules)) => Some(tools::run(
                 &adapters,
@@ -162,13 +163,20 @@ fn run(options: &Options) -> u8 {
     } else {
         None
     };
+    // Findings in the folders `stackvet.toml` names as not the app are marked, as `sv` marks them: they still count,
+    // and `--fail-on` still sees them, but they are listed apart (backlog 0756; ADR-031).
+    sv_check::finding::mark_not_the_app(&not_the_app.folders, &mut checked.evidence.findings);
+    if let Some(tools) = tools.as_mut() {
+        sv_check::finding::mark_not_the_app(&not_the_app.folders, &mut tools.findings);
+    }
     print!("{}", listing(&options.folder, &checked));
+    print!("{}", not_the_app.listing());
     print!("{}", tool_listing(tools.as_ref()));
     let out = options
         .out
         .clone()
         .unwrap_or_else(|| options.folder.join("cv-report"));
-    match write_report(&out, &checked, tools.as_ref()) {
+    match write_report(&out, &checked, tools.as_ref(), &not_the_app) {
         Ok(path) => println!("\nWrote {}", path.display()),
         Err(why) => {
             eprintln!("cv: {why}");
@@ -219,13 +227,96 @@ fn tool_listing(tools: Option<&tools::Tools>) -> String {
             out.push_str(&format!("  {:<10} {said}\n", ""));
         }
     }
-    for f in &tools.findings {
+    // The app's own first; those in the folders `stackvet.toml` names as not the app after them, apart (backlog 0756).
+    let (apart, own): (Vec<_>, Vec<_>) = tools.findings.iter().partition(|f| f.marked_test_code);
+    for f in &own {
         out.push_str(&format!(
             "  {} ({}) at {} line {}\n",
             f.title, f.rule_id, f.location.file, f.location.line
         ));
     }
+    if !apart.is_empty() {
+        out.push_str(&format!(
+            "  In folders stackvet.toml names as not the app ({} findings, which still count):\n",
+            apart.len()
+        ));
+        for f in &apart {
+            out.push_str(&format!(
+                "    {} ({}) at {} line {}\n",
+                f.title, f.rule_id, f.location.file, f.location.line
+            ));
+        }
+    }
     out
+}
+
+/// `stackvet.toml`'s `[repository] not-the-app`, read and guarded as `sv` reads it (backlog 0756): the folders used, the
+/// entries refused with why, and whether the file could be read at all. With no `stackvet.toml`, empty.
+#[derive(Debug, Default, serde::Serialize)]
+struct NotTheApp {
+    /// The file it was read from, relative to the folder, when there is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    from: Option<String>,
+    folders: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    refused: Vec<String>,
+    /// Why `stackvet.toml` could not be read, when it could not: then nothing is listed apart.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unread: Option<String>,
+}
+
+impl NotTheApp {
+    fn read(folder: &Path) -> NotTheApp {
+        match sv_manifest::locate(folder) {
+            Ok(None) => NotTheApp::default(),
+            Ok(Some(located)) => {
+                let from = located
+                    .path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned());
+                match sv_manifest::Manifest::load(&located.path) {
+                    Ok(manifest) => {
+                        let (folders, refused) = manifest.not_the_app();
+                        NotTheApp {
+                            from,
+                            folders,
+                            refused,
+                            unread: None,
+                        }
+                    }
+                    Err(why) => NotTheApp {
+                        from,
+                        unread: Some(format!("{why:#}")),
+                        ..NotTheApp::default()
+                    },
+                }
+            }
+            Err(why) => NotTheApp {
+                unread: Some(format!("{why:#}")),
+                ..NotTheApp::default()
+            },
+        }
+    }
+
+    /// What the terminal says of it: nothing when there is no `stackvet.toml` and nothing to say.
+    fn listing(&self) -> String {
+        let mut out = String::new();
+        if let Some(why) = &self.unread {
+            out.push_str(&format!(
+                "\nstackvet.toml could not be read ({why}), so no finding is listed apart as not the app.\n"
+            ));
+        }
+        if !self.folders.is_empty() {
+            out.push_str(&format!(
+                "\nstackvet.toml names as not the app: {}. Findings there still count, and are listed apart.\n",
+                self.folders.join(", ")
+            ));
+        }
+        for refused in &self.refused {
+            out.push_str(&format!("  not used: {refused}\n"));
+        }
+        out
+    }
 }
 
 /// What a person reads on the terminal: what was read, then each setting with its outcome.
@@ -272,9 +363,20 @@ fn listing(folder: &Path, checked: &Checked) -> String {
             out.push_str(&format!("  {:<24} `sv check` reports this as {by}\n", ""));
         }
     }
+    let apart = checked
+        .evidence
+        .findings
+        .iter()
+        .filter(|f| f.marked_test_code)
+        .count();
     out.push_str(&format!(
-        "\n{} findings, {} credits (each in part), {} not assessed.\n",
+        "\n{} findings{}, {} credits (each in part), {} not assessed.\n",
         checked.evidence.findings.len(),
+        if apart > 0 {
+            format!(" ({apart} of them in folders stackvet.toml names as not the app)")
+        } else {
+            String::new()
+        },
         checked.evidence.verified.len(),
         checked.evidence.not_assessed.len()
     ));
@@ -287,6 +389,7 @@ fn write_report(
     out: &Path,
     checked: &Checked,
     tools: Option<&tools::Tools>,
+    not_the_app: &NotTheApp,
 ) -> Result<PathBuf, String> {
     if out.exists() {
         let entries = std::fs::read_dir(out)
@@ -308,6 +411,7 @@ fn write_report(
         "version": env!("CARGO_PKG_VERSION"),
         "checked": checked,
         "outside_tools": tools,
+        "not_the_app": not_the_app,
     });
     let path = out.join("report.json");
     let text = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
@@ -315,3 +419,7 @@ fn write_report(
         .map_err(|e| format!("{} could not be written: {e}", path.display()))?;
     Ok(path)
 }
+
+#[cfg(test)]
+#[path = "not_the_app_tests.rs"]
+mod not_the_app_tests;
