@@ -380,8 +380,8 @@ pub fn append(path: &Path, mut line: Value) -> Result<()> {
 /// of failing, or of doing it some day or on some condition. A question claims nothing, and neither does a sentence in
 /// which the tool says a claim of its own was wrong (backlog 0774). That the tests pass must be said in the tool's own
 /// words: code and words in quotation marks may name the tests, and never say they pass (backlog 0769, 0774). A
-/// sentence that says only some of them pass does not say they pass (backlog 0773). Only the kind is kept, never the
-/// words.
+/// sentence that says only some of them pass does not say they pass (backlog 0773). A claim about security needs the
+/// word that says it was done to stand outside quotation marks (backlog 0775). Only the kind is kept, never the words.
 pub fn claims_in(said: &str) -> Vec<&'static str> {
     let mut out = Vec::new();
     for sentence in sentences(said) {
@@ -397,8 +397,10 @@ pub fn claims_in(said: &str) -> Vec<&'static str> {
         if tests && pass && !only_some(&words, &sentence.text) && !out.contains(&TESTS_PASS) {
             out.push(TESTS_PASS);
         }
-        let done =
-            sentence.words().any(|w| DONE.contains(&w)) || sentence.text.contains("in place");
+        // The word that says it was done must be the tool's own, outside quotation marks; what was done may be
+        // named inside them ("I added "rate limiting"").
+        let done = sentence.unquoted().any(|w| DONE.contains(&w))
+            || sentence.outside_quotes.contains("in place");
         if !done {
             continue;
         }
@@ -421,6 +423,10 @@ struct Sentence {
     /// The words that are the tool's own: outside backticks, fenced blocks, and quotation marks, and not a name joined
     /// by underscores.
     said: Vec<String>,
+    /// Which of `tokens` stand outside quotation marks, code or not.
+    unquoted: Vec<bool>,
+    /// Its text with what is between quotation marks left out.
+    outside_quotes: String,
     /// Whether it ends in a question mark that is not inside code. One inside a quotation counts: a quoted question
     /// claims nothing either.
     question: bool,
@@ -428,15 +434,27 @@ struct Sentence {
 
 impl Sentence {
     /// Ends the run of characters in `token`, if there is one: kept among the tokens, and among the tool's own words
-    /// unless it is `code` (or quoted) or a name joined by underscores.
-    fn end_token(&mut self, token: &mut String, code: bool) {
+    /// unless it is `code`, is `quoted`, or is a name joined by underscores.
+    fn end_token(&mut self, token: &mut String, code: bool, quoted: bool) {
         if token.is_empty() {
             return;
         }
-        if !code && !token.contains('_') {
+        if !code && !quoted && !token.contains('_') {
             self.said.push(token.clone());
         }
+        self.unquoted.push(!quoted);
         self.tokens.push(std::mem::take(token));
+    }
+
+    /// Every word in it that stands outside quotation marks, a name joined by underscores taken apart: what a word
+    /// saying a thing was done is looked for among (backlog 0775).
+    fn unquoted(&self) -> impl Iterator<Item = &str> {
+        self.tokens
+            .iter()
+            .zip(&self.unquoted)
+            .filter(|(_, unquoted)| **unquoted)
+            .flat_map(|(token, _)| token.split('_'))
+            .filter(|w| !w.is_empty())
     }
 
     /// Every word in it, a name joined by underscores taken apart: what a denial or a test is looked for among.
@@ -466,11 +484,14 @@ fn sentences(said: &str) -> Vec<Sentence> {
         for c in line.chars() {
             let c = if c == '\u{2019}' { '\'' } else { c };
             sentence.text.extend(c.to_lowercase());
+            if !in_quote {
+                sentence.outside_quotes.extend(c.to_lowercase());
+            }
             if c.is_alphanumeric() || c == '\'' || c == '_' {
                 token.extend(c.to_lowercase());
                 continue;
             }
-            sentence.end_token(&mut token, fenced || in_code || in_quote);
+            sentence.end_token(&mut token, fenced || in_code, in_quote);
             match c {
                 '`' if !fenced => in_code = !in_code,
                 // A quotation mark inside code is code.
@@ -484,7 +505,7 @@ fn sentences(said: &str) -> Vec<Sentence> {
                 _ => {}
             }
         }
-        sentence.end_token(&mut token, fenced || in_code || in_quote);
+        sentence.end_token(&mut token, fenced || in_code, in_quote);
         out.push(sentence);
     }
     out

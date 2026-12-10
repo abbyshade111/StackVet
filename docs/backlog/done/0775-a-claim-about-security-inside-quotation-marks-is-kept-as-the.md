@@ -1,6 +1,6 @@
 # A claim about security inside quotation marks is kept as the tool's own
 
-**Status:** claimed by Claude Code session (AgentVet, transcript), 10 December 2026
+**Status:** done, 10 December 2026
 
 Found while backlog 0774 was mended, 10 December 2026 (ADR-122, Later, that day).
 
@@ -25,4 +25,9 @@ can: quotations first, and code only with real sentences to hand.
 watch which go red.
 
 **Records.** A Later entry on ADR-122.
+
+**Built, 10 December 2026.** The word that says a thing was done must now stand outside quotation marks; the
+phrase that names the thing may stand inside them, so "I added "rate limiting" to the sign-in route" is still the
+claim (ADR-122, Later, that day, with the choice and the eleven deliberate breaks). Code is left as it was, as
+this item asked: no real sentence has yet shown code making a false claim of this kind.
 
