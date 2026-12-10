@@ -78,7 +78,13 @@ fn a_commit_that_was_pushed_is_held_by_its_branch_and_by_the_note_of_the_remote(
     };
     // By its short name and by its full one.
     assert_eq!(named_commit(&work, &commit[..7]), Some(held.clone()));
-    assert_eq!(named_commit(&work, &commit), Some(held));
+    assert_eq!(named_commit(&work, &commit), Some(held.clone()));
+    // The folder's pointer at the remote's main branch (`origin/HEAD`, as a clone has) is not a branch of the
+    // remote, and is not named as one.
+    run(&work, &["remote", "set-head", "origin", "main"]);
+    let refs = run(&work, &["for-each-ref", "--format=%(refname)"]);
+    assert!(refs.contains("refs/remotes/origin/HEAD"), "{refs}");
+    assert_eq!(named_commit(&work, &commit[..7]), Some(held));
     std::fs::remove_dir_all(work.parent().unwrap()).ok();
 }
 

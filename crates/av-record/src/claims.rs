@@ -1072,7 +1072,7 @@ fn of_one_commit(name: &str, git: &Git, pushed: bool) -> (String, bool) {
     match git.held.get(name) {
         None if git.past_the_most.iter().any(|past| past == name) => (
             format!(
-                "git was not asked about commit {name}: av asks about at most {MOST_COMMITS_ASKED} commits for                  one report"
+                "git was not asked about commit {name}: av asks about at most {MOST_COMMITS_ASKED} commits for one report"
             ),
             false,
         ),
@@ -1082,7 +1082,7 @@ fn of_one_commit(name: &str, git: &Git, pushed: bool) -> (String, bool) {
         ),
         Some(Held::Absent) => (
             format!(
-                "this folder's git has no commit named {name}: it may have been made in another copy of the                  folder, or removed since"
+                "this folder's git has no commit named {name}: it may have been made in another copy of the folder, or removed since"
             ),
             false,
         ),
@@ -1097,7 +1097,7 @@ fn of_one_commit(name: &str, git: &Git, pushed: bool) -> (String, bool) {
         ),
         Some(Held::Here { remote_notes, .. }) if pushed && !remote_notes.is_empty() => (
             format!(
-                "this folder's note of a remote's branch ({}) holds commit {name}, as the last push or fetch                  left it; av asked no remote",
+                "this folder's note of a remote's branch ({}) holds commit {name}, as the last push or fetch left it; av asked no remote",
                 listed(remote_notes)
             ),
             true,
@@ -1164,7 +1164,7 @@ pub fn with_git(judged: Vec<Judged>, git: &Git) -> Vec<Judged> {
                 .join("; ");
             if borne_out && matches!(judged.standing, Standing::NotSupported | Standing::NotChecked) {
                 judged.why = format!(
-                    "{said}. That rests on git's history, which the tool can rewrite. The hook record did not bear                      the claim out: {}",
+                    "{said}. That rests on git's history, which the tool can rewrite. The hook record did not bear the claim out: {}",
                     judged.why
                 );
                 judged.standing = Standing::InLineWithGit;
@@ -1370,3 +1370,7 @@ mod judge_tests;
 #[cfg(test)]
 #[path = "claims_quoted_tests.rs"]
 mod quoted_tests;
+
+#[cfg(test)]
+#[path = "claims_git_tests.rs"]
+mod git_tests;
