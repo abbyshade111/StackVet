@@ -8,6 +8,7 @@
 //! not assessed; 3 when `cv` itself failed and there is no result. 1 outranks 2.
 
 mod live;
+mod seal;
 mod tools;
 
 use cv_rules::outcome::Outcome;
@@ -28,6 +29,7 @@ Usage:
   cv check <folder> [--out <folder>] [--fail-on attention|not-assessed] [--no-tools]
   cv live github <owner>/<repo> [--out <folder>] [--fail-on attention|not-assessed]
   cv live cloudflare <zone> [--app <folder>] [--out <folder>] [--fail-on attention|not-assessed]
+  cv verify <report folder>
   cv --version
 
 cv check reads the folder's Dockerfiles, compose files, Kubernetes manifests, and Terraform plans (as JSON), with the
@@ -35,7 +37,8 @@ app's package.json and Django settings, and says for each setting whether it is 
 a safe or an unsafe default, or not assessed. It then runs hadolint, Checkov, and Trivy over the same files, where
 they are installed, unless --no-tools is given; a tool that is not installed is said so, never counted as a pass. It
 writes report.json and report.sarif (the findings, for editors, CI, and GitHub's Security tab) into --out, by default
-<folder>/cv-report, and opens no network connection.
+<folder>/cv-report, seals the folder as sv seals its reports, and opens no network connection. cv verify <report folder>
+says whether cv on this computer wrote that report and nothing has changed it since.
 
 cv live github and cv live cloudflare, only when asked for by name, read one GitHub repository's settings with the
 token in GH_TOKEN, or one Cloudflare zone's with the token in CLOUDFLARE_API_TOKEN: every request a GET to
@@ -119,6 +122,13 @@ fn main() -> ExitCode {
                     ExitCode::from(FAILED)
                 }
             },
+        },
+        Some("verify") => match &args[1..] {
+            [folder] => ExitCode::from(verify(Path::new(folder))),
+            _ => {
+                eprintln!("cv: cv verify takes one report folder\n\n{USAGE}");
+                ExitCode::from(FAILED)
+            }
         },
         Some("--help" | "-h" | "help") => {
             println!("{USAGE}");
@@ -512,8 +522,98 @@ fn listing(folder: &Path, checked: &Checked) -> String {
     out
 }
 
-/// The files `cv check` writes into its report folder, and the only ones it will find there before writing.
-const REPORT_FILES: [&str; 2] = ["report.json", "report.sarif"];
+/// `cv verify <folder>`: whether `cv` on this computer wrote the report there and nothing has changed it since
+/// (backlog 0735). 0 when it holds, 1 when it does not, 3 when there is no folder to look at.
+fn verify(folder: &Path) -> u8 {
+    if !folder.is_dir() {
+        eprintln!("cv: {} is not a folder", folder.display());
+        return FAILED;
+    }
+    match seal::verify(folder) {
+        Ok((report, place)) => {
+            let which = match report {
+                seal::Report::Check => "cv check",
+                seal::Report::Live => "cv live",
+            };
+            match place {
+                sv_check::report_seal::Place::Here => println!(
+                    "{which} wrote this report on this computer, in this folder, and nothing has changed it since."
+                ),
+                sv_check::report_seal::Place::Elsewhere => println!(
+                    "{which} wrote this report on this computer, in another folder, and it was copied or moved \
+                     here; nothing has changed it since."
+                ),
+            }
+            CLEAN
+        }
+        Err(why) => {
+            println!("cv cannot show it wrote this report: {why}.");
+            ATTENTION
+        }
+    }
+}
+
+/// Writes `files` into the report folder `out` and seals them (backlog 0735), refusing a folder that holds anything
+/// but the report's own files and marker, so `cv` never writes over a person's own files. Gives the path of
+/// `report.json`. A report that could not be sealed still stands, and the terminal says why.
+pub(crate) fn write_sealed(
+    out: &Path,
+    report: seal::Report,
+    files: &[(&str, Vec<u8>)],
+) -> Result<PathBuf, String> {
+    if out.exists() {
+        let entries = std::fs::read_dir(out)
+            .map_err(|e| format!("{} could not be opened: {e}", out.display()))?;
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let ours = name == seal::MARKER
+                || seal::CHECK_FILES
+                    .iter()
+                    .chain(seal::LIVE_FILES.iter())
+                    .any(|f| name == *f);
+            if !ours {
+                return Err(format!(
+                    "{} holds files cv did not write, so cv will not write its report there; give --out a new folder",
+                    out.display()
+                ));
+            }
+        }
+    } else {
+        std::fs::create_dir_all(out)
+            .map_err(|e| format!("{} could not be made: {e}", out.display()))?;
+    }
+    // A marker from an earlier run is no longer true of what is about to be written: it goes first, and is written
+    // again last.
+    let marker = out.join(seal::MARKER);
+    if std::fs::symlink_metadata(&marker).is_ok_and(|m| m.is_file()) {
+        std::fs::remove_file(&marker)
+            .map_err(|e| format!("{} could not be removed: {e}", marker.display()))?;
+    }
+    for name in seal::CHECK_FILES.iter().chain(seal::LIVE_FILES.iter()) {
+        if !files.iter().any(|(f, _)| f == name) {
+            let stale = out.join(name);
+            if std::fs::symlink_metadata(&stale).is_ok_and(|m| m.is_file()) {
+                std::fs::remove_file(&stale)
+                    .map_err(|e| format!("{} could not be removed: {e}", stale.display()))?;
+            }
+        }
+    }
+    for (name, bytes) in files {
+        let path = out.join(name);
+        std::fs::write(&path, bytes)
+            .map_err(|e| format!("{} could not be written: {e}", path.display()))?;
+    }
+    let written: Vec<(&str, &[u8])> = files.iter().map(|(f, b)| (*f, b.as_slice())).collect();
+    match seal::seal(report, out, &written) {
+        Ok(Some(key)) => println!(
+            "Made this computer's report key, which seals what cv and sv write: {}",
+            key.display()
+        ),
+        Ok(None) => {}
+        Err(why) => eprintln!("cv: the report was written but not sealed: {why}"),
+    }
+    Ok(out.join("report.json"))
+}
 
 /// What the run did not examine, each said once, for SARIF's notes: a family of rules not run or run in part, a file
 /// not read, and a part of one not read. SARIF has no word for "not examined", so this is what keeps an empty list of
@@ -550,21 +650,6 @@ fn write_report(
     tools: Option<&tools::Tools>,
     not_the_app: &NotTheApp,
 ) -> Result<PathBuf, String> {
-    if out.exists() {
-        let entries = std::fs::read_dir(out)
-            .map_err(|e| format!("{} could not be opened: {e}", out.display()))?;
-        for entry in entries.flatten() {
-            if !REPORT_FILES.iter().any(|f| entry.file_name() == *f) {
-                return Err(format!(
-                    "{} holds files cv did not write, so cv will not write its report there; give --out a new folder",
-                    out.display()
-                ));
-            }
-        }
-    } else {
-        std::fs::create_dir_all(out)
-            .map_err(|e| format!("{} could not be made: {e}", out.display()))?;
-    }
     let report = serde_json::json!({
         "report_format": REPORT_FORMAT,
         "tool": "cv",
@@ -575,10 +660,7 @@ fn write_report(
         "outside_tools": tools,
         "not_the_app": not_the_app,
     });
-    let path = out.join("report.json");
     let text = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
-    std::fs::write(&path, text + "\n")
-        .map_err(|e| format!("{} could not be written: {e}", path.display()))?;
     // The same findings as SARIF, made by `sv`'s own writer (backlog 0735; ADR-157, Later, 10 December 2026): `cv`'s
     // and the outside tools', each once. Every finding of `cv check` is in a file, so the anchor for one with no file
     // is never used.
@@ -594,10 +676,14 @@ fn write_report(
         commit: env!("CV_GIT_COMMIT"),
     };
     let sarif = sv_report::sarif::findings(&driver, &every, &not_examined(checked, tools), ".");
-    let sarif_path = out.join("report.sarif");
-    std::fs::write(&sarif_path, sarif + "\n")
-        .map_err(|e| format!("{} could not be written: {e}", sarif_path.display()))?;
-    Ok(path)
+    write_sealed(
+        out,
+        seal::Report::Check,
+        &[
+            ("report.json", (text + "\n").into_bytes()),
+            ("report.sarif", (sarif + "\n").into_bytes()),
+        ],
+    )
 }
 
 #[cfg(test)]
