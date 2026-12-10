@@ -4,7 +4,7 @@
 use super::*;
 use sv_core::finding::{Confidence, Location, Severity};
 
-fn finding(rule: &str, file: &str) -> Finding {
+pub(super) fn finding(rule: &str, file: &str) -> Finding {
     Finding {
         rule_id: rule.to_owned(),
         title: rule.to_owned(),

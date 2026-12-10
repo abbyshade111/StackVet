@@ -161,6 +161,8 @@ pub fn run(
             }
         }
     }
+    // Two tools that say the same thing, where `cv` has no rule of its own, are one finding (backlog 0757).
+    fold_shared(&mut out.findings);
     out
 }
 
@@ -209,6 +211,84 @@ fn not_run(adapter: &Adapter, why: String) -> ToolLine {
 
 /// Folds a tool's finding into `cv`'s own finding of the same weakness in the same file, naming the tool's rule.
 /// Whether it did.
+/// Rules that two or three of the tools share where `cv` has no rule of its own (backlog 0757; ADR-157, Later, 9 December
+/// 2026): each group says one thing, as each tool's own words for its rule said it in a run of hadolint 2.15.1, Checkov
+/// 3.4.6, and Trivy 0.74.0 on 9 December 2026. A pair whose words differ in what they ask (an image tag "not latest or
+/// blank" against ":latest" used; a "high UID" with no number) is left out, and stays two findings.
+pub const SHARED: &[&[&str]] = &[
+    // "Ensure that HEALTHCHECK instructions have been added" / "No HEALTHCHECK defined"
+    &["checkov.CKV_DOCKER_2", "trivy.DS-0026"],
+    // "Use COPY instead of ADD" / "Ensure that COPY is used instead of ADD" / "ADD instead of COPY"
+    &["hadolint.DL3020", "checkov.CKV_DOCKER_4", "trivy.DS-0005"],
+    // "Avoid additional packages by specifying `--no-install-recommends`" / "'apt-get' missing '--no-install-recommends'"
+    &["hadolint.DL3015", "trivy.DS-0029"],
+    // "CPU requests should be set" / "CPU requests not specified"
+    &["checkov.CKV_K8S_10", "trivy.KSV-0015"],
+    // "CPU limits should be set" / "CPU not limited"
+    &["checkov.CKV_K8S_11", "trivy.KSV-0011"],
+    // "Memory requests should be set" / "Memory requests not specified"
+    &["checkov.CKV_K8S_12", "trivy.KSV-0016"],
+    // "Memory limits should be set" / "Memory not limited"
+    &["checkov.CKV_K8S_13", "trivy.KSV-0018"],
+    // "Container should not be privileged" / "Privileged"
+    &["checkov.CKV_K8S_16", "trivy.KSV-0017"],
+    // "Containers should not run with allowPrivilegeEscalation" / "Can elevate its own privileges"
+    &["checkov.CKV_K8S_20", "trivy.KSV-0001"],
+    // "The default namespace should not be used" / "Workloads in the default namespace"
+    &["checkov.CKV_K8S_21", "trivy.KSV-0110"],
+    // "Use read-only filesystem for containers where possible" / "Root file system is not read-only"
+    &["checkov.CKV_K8S_22", "trivy.KSV-0014"],
+    // "Ensure that the seccomp profile is set to docker/default or runtime/default" / "Runtime/Default Seccomp profile
+    // not set"
+    &["checkov.CKV_K8S_31", "trivy.KSV-0030"],
+];
+
+/// Folds the tools' findings of one shared rule in one file into the first tool's, naming the others in
+/// `also_reported_by`, as `sv` does for its own tools. Only where each tool made exactly one such finding in the file: a
+/// Kubernetes file can hold several workloads, and Checkov names a resource's first line where Trivy names a
+/// container's, so two of one rule could be two workloads, and are left as they are. Returns how many were folded.
+pub fn fold_shared(findings: &mut Vec<Finding>) -> usize {
+    let mut folded = 0;
+    for group in SHARED {
+        let mut files: Vec<String> = findings
+            .iter()
+            .filter(|f| group.contains(&f.rule_id.as_str()))
+            .map(|f| f.location.file.clone())
+            .collect();
+        files.sort();
+        files.dedup();
+        for file in files {
+            let at: Vec<usize> = (0..findings.len())
+                .filter(|&i| {
+                    findings[i].location.file == file
+                        && group.contains(&findings[i].rule_id.as_str())
+                })
+                .collect();
+            let mut rules: Vec<&str> = at.iter().map(|&i| findings[i].rule_id.as_str()).collect();
+            let how_many = rules.len();
+            rules.sort_unstable();
+            rules.dedup();
+            if at.len() < 2 || rules.len() != how_many {
+                continue;
+            }
+            let others: Vec<String> = at[1..]
+                .iter()
+                .map(|&i| findings[i].rule_id.clone())
+                .collect();
+            for rule in others {
+                if !findings[at[0]].also_reported_by.contains(&rule) {
+                    findings[at[0]].also_reported_by.push(rule);
+                }
+            }
+            for &i in at[1..].iter().rev() {
+                findings.remove(i);
+                folded += 1;
+            }
+        }
+    }
+    folded
+}
+
 pub fn fold_into(own: &mut [Finding], tool: &Finding) -> bool {
     let Some((cv_rule, _)) = AGREES
         .iter()
@@ -231,3 +311,7 @@ pub fn fold_into(own: &mut [Finding], tool: &Finding) -> bool {
 #[cfg(test)]
 #[path = "tools_tests.rs"]
 mod tools_tests;
+
+#[cfg(test)]
+#[path = "tools_shared_tests.rs"]
+mod tools_shared_tests;

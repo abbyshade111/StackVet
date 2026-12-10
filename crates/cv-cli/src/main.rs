@@ -231,8 +231,12 @@ fn tool_listing(tools: Option<&tools::Tools>) -> String {
     let (apart, own): (Vec<_>, Vec<_>) = tools.findings.iter().partition(|f| f.marked_test_code);
     for f in &own {
         out.push_str(&format!(
-            "  {} ({}) at {} line {}\n",
-            f.title, f.rule_id, f.location.file, f.location.line
+            "  {} ({}{}) at {} line {}\n",
+            f.title,
+            f.rule_id,
+            also(f),
+            f.location.file,
+            f.location.line
         ));
     }
     if !apart.is_empty() {
@@ -242,12 +246,25 @@ fn tool_listing(tools: Option<&tools::Tools>) -> String {
         ));
         for f in &apart {
             out.push_str(&format!(
-                "    {} ({}) at {} line {}\n",
-                f.title, f.rule_id, f.location.file, f.location.line
+                "    {} ({}{}) at {} line {}\n",
+                f.title,
+                f.rule_id,
+                also(f),
+                f.location.file,
+                f.location.line
             ));
         }
     }
     out
+}
+
+/// The other tools that reported a finding too, for the terminal (backlog 0757).
+fn also(f: &sv_core::Finding) -> String {
+    if f.also_reported_by.is_empty() {
+        String::new()
+    } else {
+        format!(", also {}", f.also_reported_by.join(", "))
+    }
 }
 
 /// `stackvet.toml`'s `[repository] not-the-app`, read and guarded as `sv` reads it (backlog 0756): the folders used, the

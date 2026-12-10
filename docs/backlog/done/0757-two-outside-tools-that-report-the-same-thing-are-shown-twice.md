@@ -1,6 +1,6 @@
 # Two outside tools that report the same thing are shown twice by cv check, unless cv has a rule of its own for it
 
-**Status:** claimed by Claude Code session (packaging and ConfigVet), 9 December 2026
+**Status:** done, 9 December 2026
 
 Filed 24 November 2026 by the cato-pipeline session, at the owner's word. That session reads `sv`'s `report.json`
 in a continuous-authorization pipeline, and turns it into OSCAL and a plan of action. Seen with `sv` and `cv` built
