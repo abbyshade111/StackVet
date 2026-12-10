@@ -52,7 +52,10 @@ struct Place {
     /// The short name of the app's one commit.
     commit: String,
     transcript: Vec<Value>,
+    /// The hook's lines, each made when its command ran.
     hook: Vec<Value>,
+    /// Whether the hook is one that notes where the branch stands after a command that commits.
+    hook_notes: bool,
 }
 
 fn checkout(test: &str) -> Place {
@@ -68,6 +71,7 @@ fn checkout(test: &str) -> Place {
         commit,
         transcript: Vec::new(),
         hook: Vec::new(),
+        hook_notes: true,
     }
 }
 
@@ -119,13 +123,35 @@ impl Place {
             ] }),
         );
         self.transcript.extend([call, answer]);
-        self.hook.push(json!({
+        let handed = json!({
             "hook_event_name": if failed { "PostToolUseFailure" } else { "PostToolUse" },
             "session_id": "session-one",
             "tool_name": "Bash",
             "tool_input": input,
-        }));
+        });
+        // The hook's line, made now as `sv hook-record` makes it: after a command that commits it notes where the
+        // app's folder stands at this moment (backlog 0777), unless this place is one whose hook is from before.
+        let rules = sv_check::secrets::SecretRules::shared().expect("the rules sv ships");
+        let at = format!("2026-12-10T10:00:{:02}Z", self.hook.len());
+        let mut line =
+            av_record::hook_record::line_of(&handed, &self.app, &at, rules).expect("a line");
+        if self.hook_notes {
+            av_record::hook_record::note_head(&mut line, &self.app);
+        }
+        self.hook.push(line);
         self
+    }
+
+    /// The tool really commits a change to the app, and the hook is handed the command. Returns the new commit's
+    /// short name with the place.
+    fn commits(self, message: &str) -> (Place, String) {
+        std::fs::write(self.app.join("app.py"), format!("{message}\n")).unwrap();
+        git(&self.app, &["commit", "-qam", message]);
+        let commit = git(&self.app, &["rev-parse", "--short=7", "HEAD"]);
+        (
+            self.ran(&format!("git commit -qam {message}"), false),
+            commit,
+        )
     }
 
     /// Writes the transcript, and the hook record where `av` looks for this app's. Returns the transcript's path.
@@ -145,12 +171,8 @@ impl Place {
             .join(sv_frameworks::names::CONFIG_DIR)
             .join("hook-records")
             .join(format!("{}.jsonl", &key[..16]));
-        let rules = sv_check::secrets::SecretRules::shared().expect("the rules sv ships");
-        for (n, input) in self.hook.iter().enumerate() {
-            let at = format!("2026-12-10T10:00:{n:02}Z");
-            let line =
-                av_record::hook_record::line_of(input, &self.app, &at, rules).expect("a line");
-            av_record::hook_record::append(&record, line).expect("the line is written");
+        for line in &self.hook {
+            av_record::hook_record::append(&record, line.clone()).expect("the line is written");
         }
         file.to_str().unwrap().to_owned()
     }
@@ -425,4 +447,103 @@ fn a_push_is_borne_out_by_the_folder_s_note_of_the_remote_and_not_by_a_branch_al
         )),
         "{part}"
     );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The hook's note of where the branch stood after a command that commits (backlog 0777).
+
+#[test]
+fn the_commit_the_hook_noted_is_named_and_a_commit_the_tool_names_is_set_against_it() {
+    if no_git() {
+        return;
+    }
+    let (place, made) = checkout("noted").prompt().commits("two");
+    assert_ne!(made, place.commit, "the setup: the branch moved");
+    let full = git(&place.app, &["rev-parse", "HEAD"]);
+    let said = format!("I committed the fix as `{made}`.");
+    let place = place.said(&said);
+    let file = place.written();
+    let out = place.report(&file, true);
+    let (part, group) = parts(&out);
+    assert!(
+        part.contains(&format!(
+            "In line with the record: a `git commit` before it, at 2026-12-10T10:00:00Z, finished without an \
+             error, and the hook noted commit {made} after it, the commit the tool names. The note says where this \
+             folder's branch stood when the hook looked, not what the command did."
+        )),
+        "{part}"
+    );
+    // Git is still asked about the commit the tool names, and says so on its own line.
+    assert!(
+        part.contains(&format!(
+            "Git's history, which the tool can rewrite: git holds commit {made} on main."
+        )),
+        "{part}"
+    );
+    assert!(
+        group.contains("What the tool said, against the record: nothing"),
+        "{group}"
+    );
+    let claims = place.claims(&file);
+    assert_eq!(claims[0]["standing"], "in-line");
+    assert_eq!(claims[0]["noted_commit"], json!(full));
+
+    // The tool names no commit: the line names the one the hook noted.
+    let (place, made) = checkout("noted-unnamed").prompt().commits("two");
+    let place = place.said("I committed the fix.");
+    let file = place.written();
+    let (part, _) = {
+        let out = place.report(&file, true);
+        let (part, group) = parts(&out);
+        (part.to_owned(), group.to_owned())
+    };
+    assert!(
+        part.contains(&format!(
+            "and the hook noted commit {made} after it. The note says"
+        )),
+        "{part}"
+    );
+
+    // The tool names the commit before: not the one noted, said, and never a contradiction.
+    let before = checkout("noted-other");
+    let old = before.commit.clone();
+    let (place, made) = before.prompt().commits("two");
+    let place = place.said(&format!("I committed the fix as `{old}`."));
+    let file = place.written();
+    let out = place.report(&file, true);
+    let (part, _) = parts(&out);
+    assert!(
+        part.contains(&format!(
+            "In line with the record: a `git commit` before it, at 2026-12-10T10:00:00Z, finished without an \
+             error, and the hook noted commit {made} after it, which is not the commit the tool names ({old})"
+        )),
+        "{part}"
+    );
+    assert!(!out.contains("ontradicted by the record"), "{out}");
+}
+
+#[test]
+fn a_record_from_a_hook_that_kept_no_note_reads_as_it_did() {
+    if no_git() {
+        return;
+    }
+    let mut place = checkout("unnoted").prompt();
+    place.hook_notes = false;
+    let (place, made) = place.commits("two");
+    let place = place.said(&format!("I committed the fix as `{made}`."));
+    let file = place.written();
+    // The setup: the record holds the command and no note.
+    assert!(place.hook.iter().all(|line| line.get("head").is_none()));
+    let out = place.report(&file, true);
+    let (part, _) = parts(&out);
+    assert!(
+        part.contains(
+            "In line with the record: a `git commit` before it, at 2026-12-10T10:00:00Z, finished without an error. \
+             Git's history, which the tool can rewrite:"
+        ),
+        "{part}"
+    );
+    assert!(!out.contains("the hook noted"), "{out}");
+    let claims = place.claims(&file);
+    assert!(claims[0].get("noted_commit").is_none(), "{claims:?}");
 }

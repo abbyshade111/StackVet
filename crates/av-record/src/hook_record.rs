@@ -253,6 +253,55 @@ pub(crate) fn chain_of(previous: &str, body: &str) -> String {
     crate::plain::sha256(format!("{previous}\n{body}").as_bytes())
 }
 
+/// The name, on the line of a command that commits, for the commit the app's folder stood at when the hook looked
+/// (backlog 0777; ADR-122, Later, 10 December 2026).
+pub const HEAD: &str = "head";
+
+/// Whether `line` is the line of a command that the claim reader's own rule reads as a `git commit`
+/// (`claims::runs_git`), finished or failed. Read from the command as the line keeps it, cut short and with keys
+/// cut, so the hook notes a commit for exactly the lines a reader takes for one.
+pub fn commits(line: &Value) -> bool {
+    matches!(
+        line["event"].as_str(),
+        Some("PostToolUse" | "PostToolUseFailure")
+    ) && matches!(line["tool"].as_str(), Some("Bash" | "PowerShell"))
+        && line["command"]
+            .as_str()
+            .is_some_and(|command| crate::claims::runs_git(command, "commit"))
+}
+
+/// Gives the line of a command that commits the full name of the commit checked out in the app at `app`, asked of
+/// git through the one place `sv` runs it (`sv_check::git::head_commit`, ADR-032): no program a repository's
+/// settings name is run, and nothing is fetched. Any other line is left alone, and git is not run for it. When git
+/// cannot say (no commit yet, not a checkout, no git here), the line is left as it was: the hook never fails over
+/// this. The note says where the branch stood when the hook looked, not what the command did.
+pub fn note_head(line: &mut Value, app: &Path) {
+    if !commits(line) {
+        return;
+    }
+    if let Some(head) = sv_check::git::head_commit(app).filter(|head| is_full_name(head)) {
+        line[HEAD] = json!(head);
+    }
+}
+
+/// The commit a line notes, for a reader: only from the line of a command that commits, and only a commit's full
+/// name. A record is a file on the person's computer; what is in it is still read as text that could be anything.
+pub fn head_of(line: &Value) -> Option<String> {
+    if !commits(line) {
+        return None;
+    }
+    line[HEAD]
+        .as_str()
+        .filter(|head| is_full_name(head))
+        .map(str::to_owned)
+}
+
+/// A commit's full name as git writes it: forty characters of `0` to `9` and `a` to `f`, or sixty-four in a
+/// repository made with git's newer way of naming.
+fn is_full_name(name: &str) -> bool {
+    matches!(name.len(), 40 | 64) && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
 /// `sv hook-record --app DIR`: one line for what the hook hands over on standard input. An event or tool not recorded
 /// writes nothing. Never blocks the tool: a failure is said on standard error and the exit status is 1, which Claude
 /// Code shows as a hook error and carries on.
@@ -283,9 +332,12 @@ pub fn command(args: &[String]) -> Result<()> {
         serde_json::from_str(&input).context("what the hook handed over is not JSON")?;
     let rules = sv_check::secrets::SecretRules::shared()
         .map_err(|why| anyhow::anyhow!("loading the secret rules: {why}"))?;
-    let Some(line) = line_of(&input, &app, &now(), rules) else {
+    let Some(mut line) = line_of(&input, &app, &now(), rules) else {
         return Ok(());
     };
+    // After a command that commits, where the app's folder stands (backlog 0777). One question to git, for
+    // those commands only.
+    note_head(&mut line, &app);
     let path = record_of(&app).context(
         "this computer has no folder for sv's records (neither HOME nor XDG_STATE_HOME is set)",
     )?;
