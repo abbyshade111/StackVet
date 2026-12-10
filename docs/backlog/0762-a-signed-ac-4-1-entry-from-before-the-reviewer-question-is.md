@@ -1,6 +1,6 @@
 # A signed AC.4.1 entry from before the reviewer question is never asked about again, though the report says sv review asks
 
-**Status:** open
+**Status:** claimed by kind-mestorf, 10 December 2026
 
 Found by the tenth weekly review of the decision records (0761, 30 November 2026), reading ADR-133 against `main`.
 Read in the code, not run.

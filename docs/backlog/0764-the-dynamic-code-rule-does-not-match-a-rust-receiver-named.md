@@ -1,6 +1,6 @@
 # The dynamic-code rule does not match a Rust receiver named runtime, which ADR-145 lists
 
-**Status:** open
+**Status:** claimed by kind-mestorf, 10 December 2026
 
 Found by the tenth weekly review of the decision records (0761, 30 November 2026), reading ADR-145 against `main`.
 Read in the data, not run.
