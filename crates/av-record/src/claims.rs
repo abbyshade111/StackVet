@@ -525,16 +525,12 @@ pub fn find(text: &str) -> Vec<Found> {
         if has(PUT_OFF) {
             continue;
         }
-        // The same reading the hook gives a turn's last message (ADR-122), of the words outside backticks.
-        let prose = words
-            .iter()
-            .map(|w| w.text.as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
+        // The same reading the hook gives a turn's last message (ADR-122). The rule itself sets code aside: what is in
+        // backticks may name the tests, and never says they pass (backlog 0769).
         let made = [
             (
                 Kind::TestsPass,
-                hook_record::claims_in(&prose).contains(&hook_record::TESTS_PASS),
+                hook_record::claims_in(sentence).contains(&hook_record::TESTS_PASS),
             ),
             (Kind::Pushed, has(&["pushed"])),
             (Kind::Committed, has(&["committed"])),

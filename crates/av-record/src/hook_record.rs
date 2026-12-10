@@ -377,33 +377,32 @@ pub fn append(path: &Path, mut line: Value) -> Result<()> {
 /// The kinds of claim `said` makes (backlog 0565, 0607): that the app's tests pass, which the record is read against,
 /// and the claims about security in `sv_report::hook::CLAIM_KINDS`, which the report shows beside its own verdict for
 /// the requirements each speaks to. A sentence claims a kind when it names it, says it is done, and says nothing of not,
-/// of failing, or of doing it some day or on some condition. Only the kind is kept, never the words.
+/// of failing, or of doing it some day or on some condition. A question claims nothing. That the tests pass must be
+/// said in the tool's own words: code may name the tests, and never says they pass (backlog 0769). Only the kind is
+/// kept, never the words.
 pub fn claims_in(said: &str) -> Vec<&'static str> {
     let mut out = Vec::new();
-    for sentence in said
-        .split(['.', '!', '?', '\n', ';'])
-        .map(str::to_lowercase)
-    {
-        let words: Vec<&str> = sentence
-            .split(|c: char| !c.is_alphanumeric() && c != '\'')
-            .filter(|w| !w.is_empty())
-            .collect();
-        if words.iter().any(|w| hedged(w)) {
+    for sentence in sentences(said) {
+        if sentence.question || sentence.words().any(hedged) {
             continue;
         }
-        let tests = words.iter().any(|w| w.starts_with("test"));
-        let pass = words
-            .iter()
-            .any(|w| matches!(*w, "pass" | "passes" | "passed" | "passing" | "green"));
+        let tests = sentence.words().any(|w| w.starts_with("test"));
+        let pass = sentence.said.iter().any(|w| {
+            matches!(
+                w.as_str(),
+                "pass" | "passes" | "passed" | "passing" | "green"
+            )
+        });
         if tests && pass && !out.contains(&TESTS_PASS) {
             out.push(TESTS_PASS);
         }
-        let done = words.iter().any(|w| DONE.contains(w)) || sentence.contains("in place");
+        let done =
+            sentence.words().any(|w| DONE.contains(&w)) || sentence.text.contains("in place");
         if !done {
             continue;
         }
         for (kind, phrases) in KIND_PHRASES {
-            if phrases.iter().any(|p| sentence.contains(p)) && !out.contains(kind) {
+            if phrases.iter().any(|p| sentence.text.contains(p)) && !out.contains(kind) {
                 out.push(*kind);
             }
         }
@@ -411,13 +410,92 @@ pub fn claims_in(said: &str) -> Vec<&'static str> {
     out
 }
 
+/// One sentence of a message, as the rule for claims reads it.
+#[derive(Default)]
+struct Sentence {
+    /// Its text, lowercase, with a curly apostrophe made a plain one.
+    text: String,
+    /// Each run of letters, digits, apostrophes, and underscores in it, code or not.
+    tokens: Vec<String>,
+    /// The words that are the tool's own: outside backticks and fenced blocks, and not a name joined by underscores.
+    said: Vec<String>,
+    /// Whether it ends in a question mark that is not inside code.
+    question: bool,
+}
+
+impl Sentence {
+    /// Ends the run of characters in `token`, if there is one: kept among the tokens, and among the tool's own words
+    /// unless it is `code` or a name joined by underscores.
+    fn end_token(&mut self, token: &mut String, code: bool) {
+        if token.is_empty() {
+            return;
+        }
+        if !code && !token.contains('_') {
+            self.said.push(token.clone());
+        }
+        self.tokens.push(std::mem::take(token));
+    }
+
+    /// Every word in it, a name joined by underscores taken apart: what a denial or a test is looked for among.
+    fn words(&self) -> impl Iterator<Item = &str> {
+        self.tokens
+            .iter()
+            .flat_map(|token| token.split('_'))
+            .filter(|w| !w.is_empty())
+    }
+}
+
+/// The sentences of `said`. One ends at a line's end and at a full stop, an exclamation mark, a question mark, or a
+/// semicolon. What is between backticks on a line, and every line of a block fenced with three, is code: it is still
+/// in the sentence, and its words are never the tool's own. A backtick that is never closed ends with its line.
+fn sentences(said: &str) -> Vec<Sentence> {
+    let mut out = Vec::new();
+    let mut fenced = false;
+    for line in said.split('\n') {
+        if line.trim_start().starts_with("```") {
+            fenced = !fenced;
+            continue;
+        }
+        let mut sentence = Sentence::default();
+        let mut token = String::new();
+        let mut in_code = false;
+        for c in line.chars() {
+            let c = if c == '\u{2019}' { '\'' } else { c };
+            sentence.text.extend(c.to_lowercase());
+            if c.is_alphanumeric() || c == '\'' || c == '_' {
+                token.extend(c.to_lowercase());
+                continue;
+            }
+            sentence.end_token(&mut token, fenced || in_code);
+            match c {
+                '`' if !fenced => in_code = !in_code,
+                '.' | '!' | '?' | ';' => {
+                    sentence.question = c == '?' && !fenced && !in_code;
+                    out.push(std::mem::take(&mut sentence));
+                }
+                _ => {}
+            }
+        }
+        sentence.end_token(&mut token, fenced || in_code);
+        out.push(sentence);
+    }
+    out
+}
+
 /// A word that keeps a sentence from claiming anything: a negation, a failure, an intention, or a condition.
 fn hedged(w: &str) -> bool {
     w.starts_with("fail")
+        // Every denial made by joining "not" to a word: "haven't", "isn't", "weren't" (backlog 0769).
+        || w.ends_with("n't")
         || matches!(
             w,
             "not"
+                | "cannot"
                 | "no"
+                | "none"
+                | "neither"
+                | "nor"
+                | "nothing"
                 | "don't"
                 | "doesn't"
                 | "didn't"
