@@ -1,6 +1,6 @@
 # Nightly: Windows fails: transcript::tests::a_report_with_no_transcript_asked_for_says_none_was_read_and_how_to_ask
 
-**Status:** open
+**Status:** claimed by kind-mestorf, 10 December 2026
 
 Filed 10 December 2026 by the nightly CI routine. It records; it does not fix.
 
