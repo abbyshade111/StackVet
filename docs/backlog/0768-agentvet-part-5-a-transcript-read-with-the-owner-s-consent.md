@@ -50,7 +50,7 @@ before part 2.
      another folder are passed over and never shown.
    - Without `--transcript` the report says no transcript was read and says nothing from one, as it does for the hook
      record and the pass-through's record.
-   **Part status:** open
+   **Part status:** claimed by Claude Code session (AgentVet, transcript), 9 December 2026
 3. **The claims, each with a verdict.** For every kind of claim part 1 found a record for: the claim, where in the
    transcript it was made, the record it was read against, that record's tier (decision 3), and one of the three
    verdicts. Only a record that shows otherwise makes "contradicted by the record". The tool's own word never raises
@@ -240,5 +240,8 @@ run", and ADR-159 has the entry.
 **To ask the owner before part 2 is built.**
 
 - (Answered 9 December 2026: the hook also runs for `MessageDisplay`. It is part 5, and ADR-122 has the decision.)
-- The hook record keeps a claim's kind and never the tool's words (ADR-122). So "show the sentence" holds for a claim
-  found in a transcript, and a claim found through the hook is shown by its kind alone, unless ADR-122 changes.
+- (Answered 9 December 2026: the hook is left as it is. Asked "Should I start part 2 with the hook left as it is, so
+  the sentence is shown for transcript claims only?", with the recommendation to leave ADR-122 alone because the
+  hook runs on every message whether or not a report is ever asked for, and a transcript is read only when the
+  owner names it for one run, the owner said: "Yes, start part 2". So a claim found through the hook is shown by its
+  kind alone, and the sentence is shown for a claim found in a transcript. ADR-159 has the entry.)
