@@ -377,6 +377,26 @@ pub struct Listing {
 }
 
 impl Listing {
+    /// Why a check that reads the app's files looked at it in part when it holds a symbolic link: no check follows
+    /// one, `sv`'s own or an outside tool's (backlog 0752), so what each points at was read by none. The first three
+    /// are named, so a person can tell links an environment made from links of the app's own (backlog 0595).
+    pub fn links_not_followed(&self) -> Option<String> {
+        if self.links.is_empty() {
+            return None;
+        }
+        let shown: Vec<String> = self
+            .links
+            .iter()
+            .take(3)
+            .map(|l| format!("`{l}`"))
+            .collect();
+        Some(format!(
+            "{} symbolic link(s) in the app were not followed, such as {}",
+            self.links.len(),
+            shown.join(", ")
+        ))
+    }
+
     pub fn of(root: &Path) -> Listing {
         let mut listing = Listing {
             root: root.to_path_buf(),
