@@ -19,12 +19,10 @@ pub fn current() -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
 
-/// `$XDG_CONFIG_HOME`, or `~/.config`, as the seal's key folder uses.
+/// `$XDG_CONFIG_HOME`, or `.config` in the home folder, by the same rule as the seal's key folder
+/// (`sv_frameworks::home`).
 fn config_root() -> Option<PathBuf> {
-    std::env::var_os("XDG_CONFIG_HOME")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
+    sv_frameworks::home::config()
 }
 
 #[cfg(test)]

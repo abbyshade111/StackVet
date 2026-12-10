@@ -29,6 +29,10 @@ stackvet --version
 one of its own commands (`Set-Variable`), so plain `sv` there does nothing visible. Scoop installs the program under
 both names; `sv.exe` works too, and in the older Command Prompt plain `sv` does. `scoop update sv` updates it.
 
+**Where StackVet keeps things on Windows.** The folders this guide names under `~` and `$HOME` are under your profile
+folder (`C:\Users\you`), which is what PowerShell's `$HOME` names. StackVet keeps its keys in `.config\stackvet`
+there, and its records and history under `.local`, unless a `HOME` setting names another folder.
+
 This install is tried automatically on a Windows computer at GitHub every week and on every change to the bucket
 ([github.com/abbyshade111/scoop-stack-vet](https://github.com/abbyshade111/scoop-stack-vet)): Scoop installs the
 latest release and it checks an example app. It has not yet been tried by hand on a person's own Windows computer.

@@ -505,8 +505,8 @@ fn review(
         .with_context(|| format!("reading {}", manifest_path.display()))?;
     let Some(folder) = key_folder else {
         bail!(
-            "`sv review` keeps this computer's signing key in your home folder, and neither HOME nor \
-             XDG_CONFIG_HOME says where that is."
+            "`sv review` keeps this computer's signing key in your home folder, and none of HOME, \
+             USERPROFILE, and XDG_CONFIG_HOME says where that is."
         );
     };
     // What is recorded is signed (ADR-043). The review key, if this computer has one, is only

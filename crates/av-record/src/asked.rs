@@ -178,7 +178,7 @@ pub fn read_for(app_dir: &Path) -> Seen {
         .and_then(|app| crate::hook_record::record_of(&app))
     else {
         return not_read(
-            "this computer has no folder for sv's records (neither HOME nor XDG_STATE_HOME is set)",
+            "this computer has no folder for sv's records (none of HOME, USERPROFILE, and XDG_STATE_HOME is set)",
         );
     };
     if !std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()) {
