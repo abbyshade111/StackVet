@@ -90,7 +90,12 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("--version" | "-V") => {
-            println!("cv {}", env!("CARGO_PKG_VERSION"));
+            // With the commit it was built from, as `sv --version` and `av --version` say theirs (backlog 0738).
+            println!(
+                "cv {} (commit {})",
+                env!("CARGO_PKG_VERSION"),
+                env!("CV_GIT_COMMIT")
+            );
             ExitCode::from(CLEAN)
         }
         Some("check") => match parse(&args[1..]) {
@@ -517,6 +522,7 @@ fn write_report(
         "report_format": REPORT_FORMAT,
         "tool": "cv",
         "version": env!("CARGO_PKG_VERSION"),
+        "commit": env!("CV_GIT_COMMIT"),
         "examined": examined(checked, tools),
         "checked": checked,
         "outside_tools": tools,
