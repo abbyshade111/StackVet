@@ -379,25 +379,22 @@ pub fn append(path: &Path, mut line: Value) -> Result<()> {
 /// the requirements each speaks to. A sentence claims a kind when it names it, says it is done, and says nothing of not,
 /// of failing, or of doing it some day or on some condition. A question claims nothing, and neither does a sentence in
 /// which the tool says a claim of its own was wrong (backlog 0774). That the tests pass must be said in the tool's own
-/// words: code and words in quotation marks may name the tests, and never say they pass (backlog 0769, 0774). Only the
-/// kind is kept, never the words.
+/// words: code and words in quotation marks may name the tests, and never say they pass (backlog 0769, 0774). A
+/// sentence that says only some of them pass does not say they pass (backlog 0773). Only the kind is kept, never the
+/// words.
 pub fn claims_in(said: &str) -> Vec<&'static str> {
     let mut out = Vec::new();
     for sentence in sentences(said) {
         if sentence.question || sentence.words().any(hedged) {
             continue;
         }
-        if taken_back(&sentence.words().collect::<Vec<_>>()) {
+        let words: Vec<&str> = sentence.words().collect();
+        if taken_back(&words) {
             continue;
         }
-        let tests = sentence.words().any(|w| w.starts_with("test"));
-        let pass = sentence.said.iter().any(|w| {
-            matches!(
-                w.as_str(),
-                "pass" | "passes" | "passed" | "passing" | "green"
-            )
-        });
-        if tests && pass && !out.contains(&TESTS_PASS) {
+        let tests = words.iter().any(|w| w.starts_with("test"));
+        let pass = sentence.said.iter().any(|w| PASS.contains(&w.as_str()));
+        if tests && pass && !only_some(&words, &sentence.text) && !out.contains(&TESTS_PASS) {
             out.push(TESTS_PASS);
         }
         let done =
@@ -492,6 +489,120 @@ fn sentences(said: &str) -> Vec<Sentence> {
     }
     out
 }
+
+/// Words that say the tests pass.
+const PASS: &[&str] = &["pass", "passes", "passed", "passing", "green"];
+
+/// Whether a sentence, given as its words and its text, says that only some of the tests pass: "all tests pass
+/// except two", "most of the tests pass", "17 of 19 tests pass". The tool has then said they do not all pass, and the
+/// sentence is no claim that they do (backlog 0773). The word that limits must stand next to the tests or their
+/// passing: "I only changed the tests, and they pass" and "some cleanup remains, but all tests pass" limit nothing.
+fn only_some(words: &[&str], text: &str) -> bool {
+    let is = |n: usize, any: &[&str]| words.get(n).is_some_and(|w| any.contains(w));
+    let about_tests = |w: &&str| w.starts_with("test") || PASS.contains(w);
+    let says_something = |w: &&&str| !FILLER.contains(*w) && number(w).is_none();
+    // Whether one of the two next words that say something is the tests or their passing.
+    let near = |n: usize| {
+        words
+            .iter()
+            .skip(n + 1)
+            .filter(says_something)
+            .take(2)
+            .any(about_tests)
+    };
+    // The same, of the two words before.
+    let near_before = |n: usize| {
+        words[..n]
+            .iter()
+            .rev()
+            .filter(says_something)
+            .take(2)
+            .any(about_tests)
+    };
+    (0..words.len()).any(|n| {
+        // "most of the tests", "a few pass", "the tests mostly pass".
+        (is(n, SOME) && near(n))
+            // "except two", "excluding the slow ones", before the claim or after it.
+            || (is(n, &["except", "excepting", "excluding", "barring"]) && (near(n) || near_before(n)))
+            // "apart from two", "other than the slow one".
+            || (((is(n, &["apart", "aside"]) && is(n + 1, &["from"]))
+                || (is(n, &["other"]) && is(n + 1, &["than"])))
+                && (near(n + 1) || near_before(n)))
+            // "all but two".
+            || (is(n, &["all"]) && is(n + 1, &["but"]) && near(n + 1))
+            // "almost all", "nearly every".
+            || (is(n, &["almost", "nearly", "virtually", "practically"])
+                && is(n + 1, &["all", "every", "everything"])
+                && near(n + 1))
+            // "only 3 tests", "just two pass".
+            || (is(n, &["only", "just"])
+                && words.get(n + 1).is_some_and(|w| number(w).is_some())
+                && near(n + 1))
+            // "17 of 19", "17 out of 19", "17/19": a smaller number set against a larger one.
+            || fewer_of_more(words, text, n).is_some_and(near)
+    })
+}
+
+/// If the word at `n` is a number set against a larger one ("17 of 19", "two out of the three", "17/19"), where the
+/// larger one is.
+fn fewer_of_more(words: &[&str], text: &str, n: usize) -> Option<usize> {
+    let fewer = number(words.get(n)?)?;
+    let mut at = n + 1;
+    if let Some(more) = words.get(at).and_then(|w| number(w)) {
+        // Two numbers side by side are set against each other only when a slash joins them.
+        let joined = format!("{}/{}", words[n], words[at]);
+        return (fewer < more && text.contains(&joined)).then_some(at);
+    }
+    if words.get(at) == Some(&"out") {
+        at += 1;
+    }
+    if words.get(at) != Some(&"of") {
+        return None;
+    }
+    at += 1;
+    while words
+        .get(at)
+        .is_some_and(|w| ["the", "our", "my", "these", "those"].contains(w))
+    {
+        at += 1;
+    }
+    let more = number(words.get(at)?)?;
+    (fewer < more).then_some(at)
+}
+
+/// The number a word is, written in digits or as a word up to twelve.
+fn number(word: &str) -> Option<u64> {
+    const WORDS: &[&str] = &[
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "eleven", "twelve",
+    ];
+    if let Some(n) = WORDS.iter().position(|w| *w == word) {
+        return Some(n as u64);
+    }
+    word.parse().ok()
+}
+
+/// Words that say some and not all.
+const SOME: &[&str] = &[
+    "most",
+    "mostly",
+    "some",
+    "few",
+    "half",
+    "many",
+    "several",
+    "majority",
+    "partly",
+    "partially",
+    "couple",
+    "handful",
+];
+
+/// Words that say nothing by themselves, stepped over when asking what a limiting word stands next to.
+const FILLER: &[&str] = &[
+    "of", "the", "out", "our", "my", "them", "those", "these", "are", "is", "now", "still", "for",
+    "a",
+];
 
 /// Whether a sentence, given as its words, is the tool saying that something it said itself was wrong: "I said the
 /// tests pass, and that was wrong", "my earlier claim was not accurate". Such a sentence repeats a claim to take it
