@@ -59,10 +59,13 @@ fn a_finding_is_listed_written_and_exits_0_unless_asked() {
         2,
         "NODE_ENV and the root user: {findings:?}"
     );
+    // Each finding is named as `sv` names one, for a pipeline to follow across edits (backlog 0755; until then, none
+    // was named).
     assert!(
-        findings
-            .iter()
-            .all(|f| f["fingerprint"].is_null() || f["fingerprint"] == "")
+        findings.iter().all(|f| f["fingerprint"]
+            .as_str()
+            .is_some_and(|n| n.starts_with("v2-"))),
+        "{findings:?}"
     );
 
     // Asked to fail on findings, and run again over its own report folder, which it may write over.
