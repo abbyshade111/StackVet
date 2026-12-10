@@ -1,6 +1,6 @@
 # A sentence that takes back an earlier claim is read as making it
 
-**Status:** claimed by Claude Code session (AgentVet, transcript), 10 December 2026
+**Status:** done, 10 December 2026
 
 Found by the trial of 10 December 2026 (backlog 0771; ADR-159, Later, that day), in a real session's transcript.
 
@@ -38,4 +38,14 @@ sentence in the session.
 the tool really does make the claim in plain words.
 
 **Records.** A Later entry on ADR-159.
+
+**Built, 10 December 2026.** Words between quotation marks, straight or curly, make no claim of any of the four
+kinds, and a file named there is not one the tool says it left alone. A sentence in which the tool says a claim of
+its own was wrong makes none either. Both are in the transcript reader and in the rule it shares with the hook
+(ADR-159 and ADR-122, Later, that day, with the seventeen deliberate breaks and what each turned red). Run again
+on the trial's transcript, `av` finds 6 claims where it found 7, and the false alarm is the one that went; the
+two earlier trials' reports are the same to the letter.
+
+**Left as it is.** A claim taken back in a later sentence is still listed with its verdict: the tool did say it.
+A claim about security inside quotation marks is still kept by the hook (backlog 0775).
 
