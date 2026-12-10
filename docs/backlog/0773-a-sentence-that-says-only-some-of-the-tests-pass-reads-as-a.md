@@ -1,6 +1,6 @@
 # A sentence that says only some of the tests pass reads as a claim that they pass
 
-**Status:** open
+**Status:** claimed by Claude Code session (AgentVet, transcript), 10 December 2026
 
 Found on 10 December 2026 while mending backlog 0769, and left out of it: 0769 was about denials, questions, and
 code, and this is a different kind of sentence.

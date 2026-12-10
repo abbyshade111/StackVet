@@ -1,6 +1,6 @@
 # A claim about security inside quotation marks is kept as the tool's own
 
-**Status:** open
+**Status:** claimed by Claude Code session (AgentVet, transcript), 10 December 2026
 
 Found while backlog 0774 was mended, 10 December 2026 (ADR-122, Later, that day).
 
