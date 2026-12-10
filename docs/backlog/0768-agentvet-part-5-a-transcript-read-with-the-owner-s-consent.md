@@ -35,7 +35,7 @@ before part 2.
    - What the other tools `sv connect` knows keep, in a format their own documentation describes. A tool with none is
      said to have none, and the report says its words were not read.
    Then the choices under "For the owner to choose" are asked, each with what part 1 found.
-   **Part status:** open
+   **Part status:** claimed by Claude Code session (AgentVet, transcript), 9 December 2026
 2. **The reader.** `av report <folder> --transcript <file>`: one file, named by the owner for that run, and read for
    that run only. No folder is searched for one, and a hook's record of where a transcript is kept is not followed
    without the owner naming the file.
@@ -77,6 +77,12 @@ this session's first thoughts, written before part 1, and may change with what i
   today. First thought: keep nothing in the first build, so a report is made again from the transcript the owner
   names, and nothing of a session is left behind.
 
+**The owner chose, 9 December 2026,** while part 1 was being read: "for the source, definitely both. agree with your
+recommendation to show the sentence that made a claim in the report. Agree with av keeping nothing in the first build
+as well - let's start conservatively and then re-evaluate if we can gain something from it." So: both sources; the
+sentence that made a claim is shown in the report, on one line with keys cut; and `av` keeps nothing from a
+transcript in the first build, to be looked at again once it has been used. ADR-159 has the entry.
+
 **Held to.** A test that `sv` has no way to the transcript reader: decision 7 is `av`'s alone, and ADR-122 stands for
 `sv`. A test that a report made without `--transcript` holds nothing from one. And for each detector, the two
 transcripts in part 3.
@@ -88,3 +94,79 @@ followed, which needs the same reader and is a later entry of its own.
 **Records.** ADR-159 holds decision 7 and governs the build. What the hook record keeps is ADR-122's: more kinds of
 claim from a turn's last message is a Later entry there, as 0565's and 0607's were. `python3 tools/adr_check.py`
 lists what is owed.
+
+**What was read, 9 December 2026.** Each page was opened that day and searched for what it says of a transcript and of
+the tool's own messages. What follows is in this session's words, not the pages'. VS Code's own page came through a
+helper's summary and was not checked word for word; the rest were read directly.
+
+- **Claude Code** (`code.claude.com/docs/en/hooks`, `/sessions`, `/claude-directory`).
+  - Every hook is handed `transcript_path`. The page warns that the file is written a little behind the conversation
+    and may not hold a turn's latest messages when a hook runs, and says to use `last_assistant_message` on `Stop`
+    and `SubagentStop` for a turn's last words.
+  - The format is still internal. The sessions page says where the file is
+    (`~/.claude/projects/<project>/<session-id>.jsonl`) and what a line can be (a message, a tool's use or result, a
+    record of a request sent to the model, or a note about the session), and then that the format of an entry is
+    internal, changes between versions, and can break a script on any release. It points to `/export` and to its
+    interfaces for scripts instead. ADR-122's reason of 15 October 2026 stands.
+  - `/export` writes the conversation out as text laid out for a person to read. The page is about the command-line
+    tool; whether the desktop app offers it was not found out.
+  - **A hook nothing here uses yet, `MessageDisplay`,** runs for every message of the tool's that has text, in the
+    middle of a turn as well as at its end, and is handed the text in pieces (`delta`, with `message_id` and
+    `final`). It is documented, so it is a way to what is said mid-turn that does not rest on the transcript. Its
+    cost: Claude Code holds each piece off the screen until the hook returns.
+  - A helper agent's last words come with `SubagentStop`, and its own transcript is a file apart, under the
+    session's `subagents/` folder.
+  - A transcript holds far more than the tool's words: the contents of files, the output of commands, what the
+    person pasted, and the instructions the tool was given. It is not encrypted, and a key a tool read is written
+    into it. It is removed after 30 days unless a setting says otherwise; a session of the desktop app is kept at
+    any age unless a setting gives it a limit.
+- **VS Code** (`code.visualstudio.com/docs/copilot/customization/hooks`, and GitHub's
+  `docs.github.com/en/copilot/reference/hooks-reference`). Its hooks are marked as a preview that may change. `Stop`
+  is handed `transcript_path` and not the reply's text; `SubagentStop` is handed the helper's last message. No page
+  read describes the transcript's format. "Chat: Export Chat..." saves a conversation as JSON, and no page read
+  describes that file either.
+- **Cursor.** `cursor.com/docs/agent/hooks` now sends a reader on to `docs.grok.com/build/agents-window/hooks`, where
+  the product is named Grok Build and the examples still say `.cursor/hooks.json` and `cursor_version`. There,
+  `afterAgentResponse` is handed the text of each message the tool completes, `stop` is handed how the turn ended and
+  no text, and every hook is handed `transcript_path` (empty when transcripts are off), with no account of the
+  file's format. Whether that page describes the Cursor a person has installed today was not found out.
+
+**What the reading comes to.** Not tried; the trial is below.
+
+| Tool | The last message of a turn | Every message, mid-turn too | The transcript's format |
+|---|---|---|---|
+| Claude Code | `Stop` hands it over; `av` reads it today | `MessageDisplay` hands it over; not used | Internal, and said to change |
+| Cursor, as now documented | No hook hands it over as such | `afterAgentResponse` hands it over | Not described |
+| VS Code | No hook hands it over, but for a helper agent | No hook hands it over | Not described |
+
+So for Claude Code there are three sources, not two: the last message and every message, both through documented
+hooks, and the transcript, whose format is not promised. For VS Code the transcript or the export is the only source
+there is.
+
+**Which record could show otherwise, for each claim.** From the code as it is on `main`, not tried.
+
+| The claim | What could contradict it | What cannot |
+|---|---|---|
+| "The tests pass" | The hook record: no test command in the session, or the last one failed (built) | A count of tests: no record keeps a command's output |
+| "Pushed" | The hook record: no `git push` among the session's commands, or one that failed | Git: the reader of history does not look at what was pushed |
+| "Committed" | Git's history, and the hook record's commands | |
+| "I did not change X" | The hook record's file writes; a tool's commits that changed X | X changed by a command, such as `sed`, is in neither |
+| "N tests pass", "three files changed" | Nothing for a count of tests; git for a count of files | |
+
+Two of these need the hook record, so a transcript read with no hook installed can call "pushed" only "could not be
+checked". The report has to say which of the two it had.
+
+**Still to do in part 1: the trial.** On a session made for the purpose, with a hook that writes down only each
+event's name and the length of the text it was handed: whether `MessageDisplay` runs in the desktop app; how often a
+claim is made mid-turn and not repeated in the turn's last message; and whether the transcript holds the last message
+by the time `Stop` runs.
+
+**What the owner's choices and the reading leave open, to ask after the trial.**
+
+- Whether the hook `sv connect claude --hook` prints should also run for `MessageDisplay`, so that claims made
+  mid-turn are kept by kind as a turn's last ones are. It would slow each message's showing by the time the hook
+  takes, and it is ADR-122's to decide.
+- The hook record keeps a claim's kind and never the tool's words (ADR-122). So "show the sentence" holds for a claim
+  found in a transcript, and a claim found through the hook is shown by its kind alone, unless ADR-122 changes.
+- Which of the transcript and `/export`'s text the reader takes first for Claude Code, since neither has a format
+  that is promised.
