@@ -186,6 +186,7 @@ fn layer_kind(layer: Layer) -> &'static str {
         // No tool `cv` runs reads either (backlog 0737).
         Layer::Nginx => "nginx",
         Layer::Caddyfile => "caddyfile",
+        Layer::Platform => "platform",
         // Never a file `cv check` reads, so no tool is handed one.
         Layer::CloudflareZone => "cloudflare_zone",
     }
