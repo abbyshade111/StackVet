@@ -25,18 +25,7 @@ pub fn render(report: &Report) -> String {
         .flat_map(|f| std::iter::once(f).chain(f.also_on_this_line.iter()))
         .chain(false_alarms.iter().map(|s| &s.finding))
         .collect();
-    let rules: Vec<Value> = {
-        let mut seen: Vec<&str> = every.iter().map(|f| f.rule_id.as_str()).collect();
-        seen.sort_unstable();
-        seen.dedup();
-        seen.into_iter()
-            .map(|id| {
-                let of_rule: Vec<&sv_check::Finding> =
-                    every.iter().copied().filter(|f| f.rule_id == id).collect();
-                rule_entry(id, &of_rule)
-            })
-            .collect()
-    };
+    let rules = rule_entries(&every);
 
     let results: Vec<Value> = every
         .iter()
@@ -49,57 +38,7 @@ pub fn render(report: &Report) -> String {
                     && s.finding.fingerprint == f.fingerprint
                     && s.finding.rule_id == f.rule_id
             });
-            let mut result = json!({
-                "ruleId": f.rule_id,
-                "level": match f.severity {
-                    sv_check::Severity::Critical | sv_check::Severity::High => "error",
-                    sv_check::Severity::Medium => "warning",
-                    _ => "note",
-                },
-                "message": { "text": format!("{} {}", f.title, f.description) },
-                "properties": {
-                    "certainty": f.certainty(),
-                    "inTestCode": f.in_test_code(),
-                    "alsoReportedBy": f.also_reported_by,
-                },
-                "locations": [location(&f.location, &report.manifest_file)],
-            });
-            if !f.location.is_file() {
-                result["properties"]["place"] = json!(f.location.file);
-            }
-            if let Some(library) = &f.bundled_library {
-                result["properties"]["inBundledLibrary"] = json!(library);
-            }
-            if f.worth_a_look() {
-                result["properties"]["worthALook"] = json!(true);
-            }
-            match &f.outranked {
-                Some(sv_check::finding::Outranked::CheckedWhileRunning { check }) => {
-                    result["properties"]["worthALook"] = json!(true);
-                    result["properties"]["outrankedBy"] = json!(check);
-                }
-                Some(sv_check::finding::Outranked::NotHeldTo) => {
-                    result["properties"]["notHeldTo"] = json!(true);
-                }
-                Some(sv_check::finding::Outranked::OtherFramework { framework }) => {
-                    result["properties"]["otherFramework"] = json!(framework);
-                }
-                Some(sv_check::finding::Outranked::OtherLanguage { languages }) => {
-                    result["properties"]["otherLanguage"] = json!(languages);
-                }
-                Some(sv_check::finding::Outranked::LogsOnlyIds { names }) => {
-                    result["properties"]["logsOnlyIds"] = json!(names);
-                }
-                // Listed apart and still counted (backlog 0658), so only worth a look.
-                Some(sv_check::finding::Outranked::ListensInContainer) => {
-                    result["properties"]["worthALook"] = json!(true);
-                    result["properties"]["listensInContainer"] = json!(true);
-                }
-                None => {}
-            }
-            if !f.fingerprint.is_empty() {
-                result["partialFingerprints"] = json!({ "svFingerprint/v1": f.fingerprint });
-            }
+            let mut result = base_result(f, &report.manifest_file);
             // SARIF's own word for what `--baseline` found (ADR-029, Later, 9 October 2026).
             if report.baseline.is_some() {
                 result["baselineState"] =
@@ -125,30 +64,149 @@ pub fn render(report: &Report) -> String {
         .gaps
         .iter()
         .map(|gap| {
-            json!({
-                "level": "note",
-                "message": { "text": format!("Not examined: {} — {}", gap.what, crate::fetched::gap_why(report, gap)) },
-                "descriptor": { "id": "sv.not-examined" }
-            })
+            not_examined(
+                "sv",
+                &format!("{} — {}", gap.what, crate::fetched::gap_why(report, gap)),
+            )
         })
         .collect();
 
-    let document = json!({
+    let driver = Driver {
+        name: "sv",
+        version: &report.sv.version,
+        commit: &report.sv.commit,
+    };
+    let document = document(&driver, rules, invocation(report, notifications), results);
+    serde_json::to_string_pretty(&document).expect("a JSON value serializes")
+}
+
+/// Who made a SARIF file: `sv`, or `cv` (backlog 0735), each with its version and commit.
+pub struct Driver<'a> {
+    pub name: &'a str,
+    pub version: &'a str,
+    pub commit: &'a str,
+}
+
+/// The findings of a run with no report of `sv`'s behind it, as SARIF 2.1.0: `cv check`'s (backlog 0735; ADR-157,
+/// Later, 10 December 2026). Each result is made as `sv`'s are, by the same function, and `not_examined` says what the
+/// run did not read, as a `note` each, so an empty `results` array is never read as a clean run. `anchor` is the file
+/// a finding with no file of its own is pointed at.
+pub fn findings(
+    driver: &Driver,
+    every: &[&sv_check::Finding],
+    not_examined_said: &[String],
+    anchor: &str,
+) -> String {
+    let results: Vec<Value> = every.iter().map(|f| base_result(f, anchor)).collect();
+    let notifications: Vec<Value> = not_examined_said
+        .iter()
+        .map(|what| not_examined(driver.name, what))
+        .collect();
+    let invocation = json!({
+        "executionSuccessful": true,
+        "toolExecutionNotifications": notifications,
+    });
+    let document = document(driver, rule_entries(every), invocation, results);
+    serde_json::to_string_pretty(&document).expect("a JSON value serializes")
+}
+
+/// Something a run did not examine, as SARIF's `note`.
+fn not_examined(tool: &str, what: &str) -> Value {
+    json!({
+        "level": "note",
+        "message": { "text": format!("Not examined: {what}") },
+        "descriptor": { "id": format!("{tool}.not-examined") }
+    })
+}
+
+/// The SARIF document of one run.
+fn document(driver: &Driver, rules: Vec<Value>, invocation: Value, results: Vec<Value>) -> Value {
+    json!({
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
         "runs": [{
             "tool": { "driver": {
-                "name": "sv",
-                "version": report.sv.version,
+                "name": driver.name,
+                "version": driver.version,
                 "informationUri": "https://github.com/abbyshade111/StackVet",
-                "properties": { "commit": report.sv.commit },
+                "properties": { "commit": driver.commit },
                 "rules": rules,
             }},
-            "invocations": [invocation(report, notifications)],
+            "invocations": [invocation],
             "results": results,
         }]
+    })
+}
+
+/// Each rule's entry, once, in the order of their ids.
+fn rule_entries(every: &[&sv_check::Finding]) -> Vec<Value> {
+    let mut seen: Vec<&str> = every.iter().map(|f| f.rule_id.as_str()).collect();
+    seen.sort_unstable();
+    seen.dedup();
+    seen.into_iter()
+        .map(|id| {
+            let of_rule: Vec<&sv_check::Finding> =
+                every.iter().copied().filter(|f| f.rule_id == id).collect();
+            rule_entry(id, &of_rule)
+        })
+        .collect()
+}
+
+/// One finding as a SARIF result, with everything the finding itself says, and nothing only `sv`'s report knows (a
+/// baseline, a setting aside), which `render` adds.
+fn base_result(f: &sv_check::Finding, anchor: &str) -> Value {
+    let mut result = json!({
+        "ruleId": f.rule_id,
+        "level": match f.severity {
+            sv_check::Severity::Critical | sv_check::Severity::High => "error",
+            sv_check::Severity::Medium => "warning",
+            _ => "note",
+        },
+        "message": { "text": format!("{} {}", f.title, f.description) },
+        "properties": {
+            "certainty": f.certainty(),
+            "inTestCode": f.in_test_code(),
+            "alsoReportedBy": f.also_reported_by,
+        },
+        "locations": [location(&f.location, anchor)],
     });
-    serde_json::to_string_pretty(&document).expect("a JSON value serializes")
+    if !f.location.is_file() {
+        result["properties"]["place"] = json!(f.location.file);
+    }
+    if let Some(library) = &f.bundled_library {
+        result["properties"]["inBundledLibrary"] = json!(library);
+    }
+    if f.worth_a_look() {
+        result["properties"]["worthALook"] = json!(true);
+    }
+    match &f.outranked {
+        Some(sv_check::finding::Outranked::CheckedWhileRunning { check }) => {
+            result["properties"]["worthALook"] = json!(true);
+            result["properties"]["outrankedBy"] = json!(check);
+        }
+        Some(sv_check::finding::Outranked::NotHeldTo) => {
+            result["properties"]["notHeldTo"] = json!(true);
+        }
+        Some(sv_check::finding::Outranked::OtherFramework { framework }) => {
+            result["properties"]["otherFramework"] = json!(framework);
+        }
+        Some(sv_check::finding::Outranked::OtherLanguage { languages }) => {
+            result["properties"]["otherLanguage"] = json!(languages);
+        }
+        Some(sv_check::finding::Outranked::LogsOnlyIds { names }) => {
+            result["properties"]["logsOnlyIds"] = json!(names);
+        }
+        // Listed apart and still counted (backlog 0658), so only worth a look.
+        Some(sv_check::finding::Outranked::ListensInContainer) => {
+            result["properties"]["worthALook"] = json!(true);
+            result["properties"]["listensInContainer"] = json!(true);
+        }
+        None => {}
+    }
+    if !f.fingerprint.is_empty() {
+        result["partialFingerprints"] = json!({ "svFingerprint/v1": f.fingerprint });
+    }
+    result
 }
 
 /// The run as SARIF says it: when it started and its id, when the report knows them (backlog 226,

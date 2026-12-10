@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
-# The `cv` binary (ADR-157, decision 1; backlog 0687). It depends on `sv-check` for the runner of `sv`'s outside tools (the owner's choice, 21 November 2026; backlog 0693), and on no crate of `sv`'s report.
+# The `cv` binary (ADR-157, decision 1; backlog 0687). It depends on `sv-check` for the runner of `sv`'s outside tools (the owner's choice, 21 November 2026; backlog 0693), and on `sv-report` for its SARIF writer only (backlog 0735).
 [[bin]]
 name = "cv"
 path = "src/main.rs"
@@ -26,3 +26,6 @@ sv-frameworks = { path = "../sv-frameworks" }
 # checks.
 sv-manifest = { path = "../sv-manifest" }
 sv-scan = { path = "../sv-scan" }
+# `sv`'s SARIF writer, used as it is, so a finding of `cv`'s reads in SARIF as one of `sv`'s (backlog 0735; ADR-157, Later,
+# 10 December 2026). It reads and writes nothing of its own; `av` uses it already.
+sv-report = { path = "../sv-report" }
