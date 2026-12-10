@@ -303,7 +303,7 @@ fn with_app_a_flexible_zone_under_django_s_hsts_is_joined_and_written() {
 }
 
 #[test]
-fn app_must_be_a_folder_and_is_for_cloudflare_only() {
+fn app_must_be_a_folder_and_is_taken_by_both_providers() {
     let dir = scratch("app-wrong");
     let token = user_token();
     let ran = cv(
@@ -331,8 +331,69 @@ fn app_must_be_a_folder_and_is_for_cloudflare_only() {
     );
     assert_eq!(ran.code, 3, "{}", ran.said);
     assert!(
-        ran.said.contains("--app is for cv live cloudflare"),
+        // Since backlog 0733's drift, `--app` is GitHub's too: it gets as far as asking for a token.
+        !ran.said.contains("does not know") && ran.said.contains("no token in GH_TOKEN"),
         "{}",
         ran.said
     );
+}
+
+#[test]
+fn with_app_a_plan_in_the_folder_is_compared_with_the_zone_and_adds_no_request() {
+    let dir = scratch("drift");
+    let app = dir.join("app");
+    std::fs::create_dir_all(app.join("infra")).unwrap();
+    let plan = serde_json::json!({
+        "format_version": "1.2",
+        "planned_values": {"root_module": {"resources": [
+            {"address": "cloudflare_zone_setting.ssl", "type": "cloudflare_zone_setting", "name": "ssl",
+             "values": {"zone_id": "z1", "setting_id": "ssl", "value": "strict"}},
+            {"address": "cloudflare_zone_setting.tls", "type": "cloudflare_zone_setting", "name": "tls",
+             "values": {"zone_id": "z1", "setting_id": "min_tls_version", "value": "1.2"}}
+        ]}},
+        "configuration": {"root_module": {"resources": []}}
+    });
+    std::fs::write(
+        app.join("infra/plan.json"),
+        serde_json::to_string_pretty(&plan).unwrap(),
+    )
+    .unwrap();
+    let token = user_token();
+    let app_arg = app.display().to_string();
+    let ran = cv(
+        &dir,
+        Some(&token),
+        &["live", "cloudflare", "stackvet.dev", "--app", &app_arg],
+        &answers("flexible"),
+    );
+    assert_eq!(ran.code, 0, "{}", ran.said);
+    assert_eq!(
+        ran.calls.len(),
+        11,
+        "the plan adds no request: {}",
+        ran.said
+    );
+    assert!(
+        ran.said
+            .contains("Drift against the folder's Terraform plans"),
+        "{}",
+        ran.said
+    );
+    assert!(ran.said.contains("cv.cloudflare-drift"), "{}", ran.said);
+    let drift = ran.report["live"]["drift"].as_array().unwrap();
+    let outcomes: Vec<(&str, &str)> = drift
+        .iter()
+        .map(|d| {
+            (
+                d["setting"].as_str().unwrap(),
+                d["outcome"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        outcomes,
+        [("ssl", "joined"), ("min_tls_version", "join-holds")]
+    );
+    let findings = ran.report["live"]["evidence"]["findings"].to_string();
+    assert!(findings.contains("cv.cloudflare-drift"), "{findings}");
 }

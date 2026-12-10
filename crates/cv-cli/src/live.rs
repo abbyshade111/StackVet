@@ -14,7 +14,7 @@ use cv_rules::outcome::{Evidence, Outcome};
 use std::path::{Path, PathBuf};
 
 pub const USAGE: &str = "\
-  cv live github <owner>/<repo> [--out <folder>] [--fail-on attention|not-assessed]
+  cv live github <owner>/<repo> [--app <folder>] [--out <folder>] [--fail-on attention|not-assessed]
   cv live cloudflare <zone> [--app <folder>] [--out <folder>] [--fail-on attention|not-assessed]
 
 cv live github reads one GitHub repository's settings with the token in GH_TOKEN (or GITHUB_TOKEN): the rules on its
@@ -35,6 +35,11 @@ With --app <folder>, cv live cloudflare also reads that folder's Django settings
 joins the two: a zone in Flexible mode, with a proxied record to a server, under Django's HSTS, is a finding. The folder
 is yours to name: nothing in either says which app a zone serves.
 
+With --app <folder>, both also compare the account with the folder's Terraform plans as JSON (terraform show -json):
+a setting the plan intends that the account does not hold is drift, a finding of its own. Only a plan certainly about
+this zone (its zone_id) or this repository (its name, with the provider's owner written in the plan) is compared, and
+only the settings the Terraform files set; anything else is not assessed.
+
 Each writes report.json into --out, by default ./cv-live-report.";
 
 /// Which account to read.
@@ -47,7 +52,8 @@ pub struct Options {
     pub target: Target,
     pub out: Option<PathBuf>,
     pub fail_on: super::FailOn,
-    /// `--app <folder>`: the app the zone serves, read offline for the joins (backlog 0733).
+    /// `--app <folder>`: the app's folder, read offline for the joins and for drift against its Terraform plans
+    /// (backlog 0733).
     pub app: Option<PathBuf>,
 }
 
@@ -73,12 +79,11 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--out" => out = Some(PathBuf::from(rest.next().ok_or("--out needs a folder")?)),
-            "--app" if provider == "cloudflare" => {
+            "--app" => {
                 app = Some(PathBuf::from(
                     rest.next().ok_or("--app needs the app's folder")?,
                 ))
             }
-            "--app" => return Err("--app is for cv live cloudflare".to_owned()),
             "--fail-on" => {
                 fail_on = match rest.next().map(String::as_str) {
                     Some("attention") => super::FailOn::Attention,
@@ -158,15 +163,35 @@ fn run_github(repo: &str, options: &Options) -> u8 {
             return super::FAILED;
         }
     };
+    if let Some(app) = &options.app
+        && !app.is_dir()
+    {
+        eprintln!("cv: --app {} is not a folder", app.display());
+        return super::FAILED;
+    }
     let reading = github::read(&repo, &token, &mut curl);
     drop(token);
-    let evidence = judge(&reading);
+    let mut evidence = judge(&reading);
+    let drift = options
+        .app
+        .as_ref()
+        .map(|app| cv_live::drift::github(&cv_rules::Folder::read(app).plans, &reading, &repo));
+    for one in drift.iter().flatten() {
+        evidence.add(&cv_live::drift::GITHUB_DRIFT, one);
+    }
     print!("{}", listing(&reading, &evidence));
+    print_drift(drift.as_deref());
     let out = options
         .out
         .clone()
         .unwrap_or_else(|| PathBuf::from("cv-live-report"));
-    match write_report(&out, &reading, &evidence) {
+    match write_report(
+        &out,
+        &reading,
+        &evidence,
+        options.app.as_deref(),
+        drift.as_deref(),
+    ) {
         Ok(path) => println!("\nWrote {}", path.display()),
         Err(why) => {
             eprintln!("cv: {why}");
@@ -218,6 +243,13 @@ fn run_cloudflare(zone: &str, options: &Options) -> u8 {
     if let Some(one) = &joined {
         evidence.add(&cv_rules::joins::FLEXIBLE_UNDER_HSTS, one);
     }
+    let drift = options
+        .app
+        .as_ref()
+        .map(|app| cv_live::drift::cloudflare(&cv_rules::Folder::read(app).plans, &reading));
+    for one in drift.iter().flatten() {
+        evidence.add(&cv_live::drift::CLOUDFLARE_DRIFT, one);
+    }
     let said = cv_live::cloudflare_judge::token_words(&reading);
     print!("{}", cloudflare_listing(&reading, &evidence, &said));
     if let (Some(app), Some(one)) = (&options.app, &joined) {
@@ -233,6 +265,7 @@ fn run_cloudflare(zone: &str, options: &Options) -> u8 {
             }
         );
     }
+    print_drift(drift.as_deref());
     let out = options
         .out
         .clone()
@@ -246,6 +279,7 @@ fn run_cloudflare(zone: &str, options: &Options) -> u8 {
             "evidence": &evidence,
             "app": options.app.as_ref().map(|a| a.display().to_string()),
             "joins": joined.as_slice(),
+            "drift": drift,
         },
     });
     match write_json(&out, &report) {
@@ -392,7 +426,13 @@ fn listing(reading: &Reading, evidence: &Evidence) -> String {
 }
 
 /// Writes GitHub's `report.json` into `out`.
-fn write_report(out: &Path, reading: &Reading, evidence: &Evidence) -> Result<PathBuf, String> {
+fn write_report(
+    out: &Path,
+    reading: &Reading,
+    evidence: &Evidence,
+    app: Option<&Path>,
+    drift: Option<&[cv_rules::outcome::Assessed]>,
+) -> Result<PathBuf, String> {
     let report = serde_json::json!({
         "tool": "cv",
         "version": env!("CARGO_PKG_VERSION"),
@@ -400,6 +440,8 @@ fn write_report(out: &Path, reading: &Reading, evidence: &Evidence) -> Result<Pa
             "reading": reading,
             "token_said": token_words(reading),
             "evidence": evidence,
+            "app": app.map(|a| a.display().to_string()),
+            "drift": drift,
         },
     });
     write_json(out, &report)
@@ -413,6 +455,21 @@ fn write_json(out: &Path, report: &serde_json::Value) -> Result<PathBuf, String>
         super::seal::Report::Live,
         &[("report.json", (text + "\n").into_bytes())],
     )
+}
+
+/// Each drift pair, one line apiece: the same, different, or not assessed and why (backlog 0733).
+fn print_drift(drift: Option<&[cv_rules::outcome::Assessed]>) {
+    let Some(drift) = drift else { return };
+    println!("\nDrift against the folder's Terraform plans:");
+    for one in drift {
+        let said = match &one.outcome {
+            Outcome::Joined { found, .. } => format!("differs: {found}"),
+            Outcome::JoinHolds { said, .. } => format!("same: {said}"),
+            Outcome::Unknown { why } => format!("not assessed: {why}"),
+            _ => String::new(),
+        };
+        println!("  {}, `{}`: {said}", one.unit, one.setting);
+    }
 }
 
 /// The app's folder read offline, as `cv check` reads it, and joined with the zone (backlog 0733, join 3).
