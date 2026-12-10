@@ -1,7 +1,7 @@
 //! A compose file (`compose.yaml`, `docker-compose.yml`, and their kin), read with `sv`'s YAML reader into one
 //! [`Unit`] per service: its `image`, `build`, `environment`, `env_file`, and `user`.
 
-use crate::unit::{Build, EnvVar, Layer, Unit, dir_of, join};
+use crate::unit::{Build, EnvVar, HostAddress, Layer, Published, Unit, dir_of, join};
 use sv_yaml::{Value, parse_marking_aliases};
 
 /// Whether a file's name says it is a compose file.
@@ -75,6 +75,13 @@ pub fn read(relative: &str, text: &str) -> Result<(Vec<Unit>, Vec<NotRead>), Str
             Value::Scalar(s, l) => Some((s.clone(), *l)),
             _ => None,
         });
+        if let Some(Value::Seq(ports)) = service.get("ports") {
+            unit.published = ports.iter().filter_map(published).collect();
+        }
+        unit.host_network = match service.get("network_mode") {
+            Some(Value::Scalar(mode, line)) if mode == "host" => Some(*line),
+            _ => None,
+        };
         out.push(unit);
     }
     Ok((out, not_read))
@@ -102,6 +109,7 @@ fn build(service: &Value, dir: &str) -> Option<Build> {
     let context = join(dir, context)?;
     Some(Build {
         dockerfile: join(&context, dockerfile)?,
+        context,
         line,
     })
 }
@@ -137,5 +145,63 @@ fn environment(value: Option<&Value>) -> Vec<EnvVar> {
             })
             .collect(),
         _ => Vec::new(),
+    }
+}
+
+/// One entry of `ports:`. The short form is `[HOST:]CONTAINER[/PROTOCOL]`, where HOST is `[IP:]PORT`, with an IPv6
+/// address in brackets; the long form is a map with `target`, `published`, and `host_ip`. Anything with a variable is
+/// left unread: compose fills it in from the shell, so the address could be any.
+fn published(entry: &Value) -> Option<Published> {
+    let line = entry.line().unwrap_or(1);
+    let (written, address) = match entry {
+        Value::Scalar(text, _) => (text.clone(), short_port_address(text)),
+        Value::Map(_) => {
+            let written = format!(
+                "target: {}",
+                entry.get("target").and_then(Value::text).unwrap_or("?")
+            );
+            let address = match entry.get("host_ip") {
+                None => HostAddress::All,
+                Some(Value::Scalar(ip, _)) => ip_address(ip),
+                Some(_) => HostAddress::Unread("host_ip".to_owned()),
+            };
+            (written, address)
+        }
+        _ => return None,
+    };
+    Some(Published {
+        written,
+        address,
+        line,
+    })
+}
+
+fn short_port_address(text: &str) -> HostAddress {
+    if text.contains('$') {
+        return HostAddress::Unread(text.to_owned());
+    }
+    let spec = text.split('/').next().unwrap_or(text);
+    if let Some(rest) = spec.strip_prefix('[') {
+        return match rest.split_once(']') {
+            Some((ip, _)) => ip_address(ip),
+            None => HostAddress::Unread(text.to_owned()),
+        };
+    }
+    match spec.split(':').collect::<Vec<_>>().as_slice() {
+        [_] | [_, _] => HostAddress::All,
+        [ip, _, _] => ip_address(ip),
+        _ => HostAddress::Unread(text.to_owned()),
+    }
+}
+
+fn ip_address(ip: &str) -> HostAddress {
+    if ip.contains('$') {
+        HostAddress::Unread(ip.to_owned())
+    } else if ip.is_empty() || ip == "0.0.0.0" || ip == "::" {
+        HostAddress::All
+    } else if ip.starts_with("127.") || ip == "::1" {
+        HostAddress::Loopback
+    } else {
+        HostAddress::Named(ip.to_owned())
     }
 }

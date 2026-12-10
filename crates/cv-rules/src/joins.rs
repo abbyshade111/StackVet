@@ -1,0 +1,301 @@
+//! The joins between layers (backlog 0733, ADR-157 part 5): findings that need two layers read together, each made only
+//! where both were read, and not assessed, never passed, where either is missing.
+//!
+//! What ties the layers is a compose service's `build:` context: the Django settings under it are the code that
+//! service runs. Nothing else ties a deployment file to the code with certainty (a Kubernetes image is named by
+//! whatever builds it, outside the files), so a Django app with no compose service that builds it is not assessed.
+//!
+//! - [`PROXY_HEADER_OPEN_PORT`]: Django trusts `X-Forwarded-Proto` (`SECURE_PROXY_SSL_HEADER`) while the service that
+//!   runs it publishes a port on the host's addresses, where a client goes around any proxy and sets the header itself.
+//! - [`SECRET_KEY_FALLBACK`]: `SECRET_KEY` falls back to a value written in the settings, and no layer that runs the app
+//!   sets the variable it reads.
+//!
+//! Read from Django's own documentation source on 9 December 2026 (`docs/ref/settings.txt`): `SECURE_PROXY_SSL_HEADER`
+//! is to be set "only ... if you control your proxy or have some other guarantee that it sets/strips this header", and
+//! a known `SECRET_KEY` "defeats many of Django's security protections".
+
+use crate::Folder;
+use crate::outcome::{Assessed, Outcome, Place, Rule};
+use crate::rules::assignments;
+use crate::unit::{HostAddress, Layer, Unit};
+use sv_core::Severity;
+
+pub const PROXY_HEADER_OPEN_PORT: Rule = Rule {
+    id: "cv.django-proxy-header-open-port",
+    setting: "SECURE_PROXY_SSL_HEADER",
+    // V4.1.3: a header set by an intermediary layer (it names X-Forwarded-*) cannot be overridden by the end user.
+    requirement_ids: &["V4.1.3"],
+    cwe: &["CWE-348"],
+    severity: Severity::Medium,
+    title: "Django trusts X-Forwarded-Proto while its port is open to anyone who can reach the host",
+    impact: "A client that reaches the published port goes around any proxy in front and can send \
+             `X-Forwarded-Proto: https` over plain HTTP. Django then takes the request for HTTPS, which its CSRF \
+             protection and the app's own checks rely on.",
+    fix: "Publish the app's port only on the host itself (`127.0.0.1:8000:8000`), or not at all, and let only the \
+          proxy reach it; or remove SECURE_PROXY_SSL_HEADER if nothing in front sets the header.",
+    scope: "Whether the header Django trusts can come only from its proxy, for",
+};
+
+pub const SECRET_KEY_FALLBACK: Rule = Rule {
+    id: "cv.django-secret-key-fallback",
+    setting: "SECRET_KEY",
+    // V13.3.1: secrets are kept in a secrets management solution, and "must not be included in application source
+    // code".
+    requirement_ids: &["V13.3.1"],
+    cwe: &["CWE-798"],
+    severity: Severity::High,
+    title: "Django runs with the SECRET_KEY written in its settings, because nothing sets the variable",
+    impact: "Anyone who can read the code knows the key that signs the app's sessions, password-reset links, and \
+             signed values, so they can forge them.",
+    fix: "Set the variable where the app runs (the compose service's `environment`, or a secret it reads), and \
+          remove the value written in the settings, so the app refuses to start without one.",
+    scope: "Where Django's SECRET_KEY comes from, for",
+};
+
+fn unknown(why: impl Into<String>) -> Outcome {
+    Outcome::Unknown { why: why.into() }
+}
+
+fn settings_place(file: &str, line: usize) -> Place {
+    Place {
+        file: file.to_owned(),
+        line,
+        layer: Layer::DjangoSettings,
+    }
+}
+
+fn compose_place(u: &Unit, line: usize) -> Place {
+    Place {
+        file: u.file.clone(),
+        line,
+        layer: Layer::Compose,
+    }
+}
+
+/// The compose services built from a context that holds this settings file: the services that run its code.
+fn running<'a>(folder: &'a Folder, settings_file: &str) -> Vec<&'a Unit> {
+    folder
+        .units
+        .iter()
+        .filter(|u| u.layer == Layer::Compose)
+        .filter(|u| {
+            u.build.as_ref().is_some_and(|b| {
+                b.context.is_empty() || settings_file.starts_with(&format!("{}/", b.context))
+            })
+        })
+        .collect()
+}
+
+/// The one assignment of `name` across the settings, or why there is not one to judge: none (`Ok(None)`), or several
+/// that differ, of which the one the app runs with is chosen by `DJANGO_SETTINGS_MODULE` when it starts.
+fn one_assignment<'a>(
+    folder: &'a Folder,
+    name: &str,
+) -> Result<Option<(&'a str, usize, String)>, String> {
+    let found = assignments(folder, name);
+    match found.as_slice() {
+        [] => Ok(None),
+        [(file, line, value), rest @ ..] if rest.iter().all(|(_, _, v)| v == value) => {
+            Ok(Some((file, *line, value.clone())))
+        }
+        _ => Err(format!(
+            "{name} is set {} times across the settings, to different values, and which of them the app runs with \
+             is chosen when it starts",
+            found.len()
+        )),
+    }
+}
+
+fn not_tied(rule: &'static Rule, file: &str, line: usize) -> Vec<Assessed> {
+    vec![Assessed {
+        rule_id: rule.id,
+        setting: rule.setting,
+        unit: format!("the Django settings in {file}"),
+        unit_at: settings_place(file, line),
+        outcome: unknown(
+            "no compose service read here is built from the folder that holds these settings, so how the app is \
+             run, and what is in front of it, was not read",
+        ),
+        reported_by: None,
+    }]
+}
+
+fn for_service(rule: &'static Rule, u: &Unit, outcome: Outcome) -> Assessed {
+    Assessed {
+        rule_id: rule.id,
+        setting: rule.setting,
+        unit: u.describe(),
+        unit_at: compose_place(u, u.line),
+        outcome,
+        reported_by: None,
+    }
+}
+
+/// Join 1. Nothing to join where Django trusts no header: `SECURE_PROXY_SSL_HEADER` unset, or `None`.
+pub fn proxy_header_open_port(folder: &Folder) -> Vec<Assessed> {
+    let rule = &PROXY_HEADER_OPEN_PORT;
+    let (file, line, value) = match one_assignment(folder, rule.setting) {
+        Ok(Some(found)) => found,
+        Ok(None) => return Vec::new(),
+        Err(why) => {
+            let (file, _) = &folder.django_settings[0];
+            return vec![Assessed {
+                rule_id: rule.id,
+                setting: rule.setting,
+                unit: format!("the Django settings in {file}"),
+                unit_at: settings_place(file, 1),
+                outcome: unknown(why),
+                reported_by: None,
+            }];
+        }
+    };
+    if value == "None" {
+        return Vec::new();
+    }
+    let services = running(folder, file);
+    if services.is_empty() {
+        return not_tied(rule, file, line);
+    }
+    let trusted = value.starts_with('(') || value.starts_with('[');
+    services
+        .into_iter()
+        .map(|u| {
+            let outcome = if !trusted {
+                unknown(format!(
+                    "SECURE_PROXY_SSL_HEADER is set in {file} line {line} to `{value}`, whose value is decided when \
+                     the app starts"
+                ))
+            } else if u.host_network.is_some() {
+                unknown(
+                    "it shares the host's network (`network_mode: host`), so whether its port is open to others \
+                     depends on the address the app listens on, which cv does not read",
+                )
+            } else if let Some(p) = u
+                .published
+                .iter()
+                .find(|p| matches!(p.address, HostAddress::All | HostAddress::Named(_)))
+            {
+                Outcome::Joined {
+                    found: format!(
+                        "SECURE_PROXY_SSL_HEADER set in {file} line {line}, and `ports: {}` published on {}",
+                        p.written,
+                        match &p.address {
+                            HostAddress::Named(ip) => format!("the host's address {ip}"),
+                            _ => "every address the host has".to_owned(),
+                        }
+                    ),
+                    at: compose_place(u, p.line),
+                }
+            } else if let Some(p) = u
+                .published
+                .iter()
+                .find(|p| matches!(p.address, HostAddress::Unread(_)))
+            {
+                unknown(format!(
+                    "its port `{}` is written with a variable, so the address it is published on is decided when \
+                     compose runs",
+                    p.written
+                ))
+            } else {
+                Outcome::JoinHolds {
+                    said: if u.published.is_empty() {
+                        "no port published on the host".to_owned()
+                    } else {
+                        "its ports published only on the host itself".to_owned()
+                    },
+                    at: compose_place(u, u.line),
+                }
+            };
+            for_service(rule, u, outcome)
+        })
+        .collect()
+}
+
+/// `os.environ.get("NAME", "fallback")` or `os.getenv("NAME", "fallback")`, with both written as plain string
+/// literals: the variable's name, and whether the fallback is a value (an empty one is not: Django refuses to start
+/// with an empty key). Any other form is not this join.
+pub fn fallback_read(value: &str) -> Option<String> {
+    let args = ["os.environ.get(", "environ.get(", "os.getenv(", "getenv("]
+        .iter()
+        .find_map(|p| value.strip_prefix(p))?;
+    let (name, rest) = string_literal(args.trim_start())?;
+    let rest = rest.trim_start().strip_prefix(',')?.trim_start();
+    let (fallback, rest) = string_literal(rest)?;
+    rest.trim_start().starts_with(')').then_some(())?;
+    (!fallback.is_empty() && !name.is_empty()).then_some(name)
+}
+
+fn string_literal(text: &str) -> Option<(String, &str)> {
+    let quote = text.chars().next().filter(|c| *c == '"' || *c == '\'')?;
+    let body = &text[1..];
+    let end = body.find(quote)?;
+    let inner = &body[..end];
+    (!inner.contains('\\')).then(|| (inner.to_owned(), &body[end + 1..]))
+}
+
+/// Join 2. Nothing to join where `SECRET_KEY` has no fallback written in the settings: the app then refuses to start
+/// without the variable, or the key is written there outright, which `sv`'s secret checks find.
+pub fn secret_key_fallback(folder: &Folder) -> Vec<Assessed> {
+    let rule = &SECRET_KEY_FALLBACK;
+    let Ok(Some((file, line, value))) = one_assignment(folder, rule.setting) else {
+        return Vec::new();
+    };
+    let Some(name) = fallback_read(&value) else {
+        return Vec::new();
+    };
+    let services = running(folder, file);
+    if services.is_empty() {
+        return not_tied(rule, file, line);
+    }
+    services
+        .into_iter()
+        .map(|u| {
+            let outcome = match u.env(&name) {
+                Some(var) => match &var.value {
+                    Some(v) if !v.contains('$') => Outcome::JoinHolds {
+                        said: format!("{name} set in the compose service"),
+                        at: compose_place(u, var.line),
+                    },
+                    Some(_) => unknown(format!(
+                        "{name} is set from a variable compose fills in from the shell, so whether it has a value \
+                         is decided when compose runs"
+                    )),
+                    None => unknown(format!(
+                        "{name} is passed through from the shell compose runs in, so whether it has a value is \
+                         decided there"
+                    )),
+                },
+                None => match (&u.env_elsewhere, u.build.as_ref()) {
+                    (Some(elsewhere), _) => unknown(format!(
+                        "{name} may come from {elsewhere}, which cv does not read"
+                    )),
+                    (None, Some(build)) => match folder.dockerfile(&build.dockerfile) {
+                        None => unknown(format!(
+                            "it is built from {}, which cv could not read, so whether it sets {name} is not known",
+                            build.dockerfile
+                        )),
+                        Some(d) => match crate::dockerfile::effective(&d.stages).env(&name) {
+                            Some((setting, _)) => Outcome::JoinHolds {
+                                said: format!("{name} set by `ENV` in {}", d.file),
+                                at: Place {
+                                    file: d.file.clone(),
+                                    line: setting.line,
+                                    layer: Layer::Dockerfile,
+                                },
+                            },
+                            None => Outcome::Joined {
+                                found: format!(
+                                    "{name} set by no layer that runs it, so the value written in {file} line \
+                                     {line} is used"
+                                ),
+                                at: settings_place(file, line),
+                            },
+                        },
+                    },
+                    (None, None) => unknown("it names no build"),
+                },
+            };
+            for_service(rule, u, outcome)
+        })
+        .collect()
+}

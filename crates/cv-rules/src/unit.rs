@@ -39,7 +39,30 @@ pub struct EnvVar {
 /// A compose service's `build`: the Dockerfile it is built from, relative to the folder `cv` was given.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Build {
+    /// The build context, relative to the folder: what the image is built from, so the code a service runs is the
+    /// code under it (backlog 0733).
+    pub context: String,
     pub dockerfile: String,
+    pub line: usize,
+}
+
+/// Where a compose service publishes one port on the host (Docker's `ports:`), as far as the file says it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HostAddress {
+    /// No address, `0.0.0.0`, or `::`: every address the host has.
+    All,
+    /// `127.0.0.1` (or another `127.` address) or `::1`: only the host itself.
+    Loopback,
+    /// Another address the file names: reachable by whatever can reach that address.
+    Named(String),
+    /// Written with a variable, or in a form cv does not read, so where it is published is decided elsewhere.
+    Unread(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Published {
+    pub written: String,
+    pub address: HostAddress,
     pub line: usize,
 }
 
@@ -61,6 +84,11 @@ pub struct Unit {
     pub user: Option<(String, usize)>,
     /// Kubernetes `runAsNonRoot`, with its line.
     pub run_as_non_root: Option<(String, usize)>,
+    /// Compose `ports:`, each port the service publishes on the host.
+    pub published: Vec<Published>,
+    /// Compose `network_mode: host`, with its line: the container shares the host's network, so every port it listens
+    /// on is the host's.
+    pub host_network: Option<usize>,
 }
 
 impl Unit {
@@ -76,6 +104,8 @@ impl Unit {
             env_elsewhere: None,
             user: None,
             run_as_non_root: None,
+            published: Vec::new(),
+            host_network: None,
         }
     }
 
