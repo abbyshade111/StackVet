@@ -1,6 +1,6 @@
 # The hook record's rule for "the tests pass" reads some sentences wrongly
 
-**Status:** open
+**Status:** claimed by Claude Code session (AgentVet, transcript), 10 December 2026
 
 Found on 9 December 2026 while building backlog 0768, part 3, by reading `claims_in` in
 `crates/av-record/src/hook_record.rs`. This is the rule the hook uses to tell whether the tool's message says the
