@@ -997,7 +997,13 @@ fn ask_reviewer(
         ),
         Ok(Sealed::Signed { .. })
     );
-    if h.by.as_deref() != Some(sv_check::design::OWNER) || recorded || h.result.trim() != "done" {
+    // An entry recorded before the question was asked has no answer under its seal, and is asked once more
+    // (backlog 0762, ADR-133): the gap it leaves says `sv review` asks, so it must.
+    let answered = h.reviewer.is_some();
+    if h.by.as_deref() != Some(sv_check::design::OWNER)
+        || (recorded && answered)
+        || h.result.trim() != "done"
+    {
         return Ok(manifest);
     }
     writeln!(
@@ -1006,6 +1012,13 @@ fn ask_reviewer(
          tool wrote. The requirement asks that the reviewer is not the person who asked the tool for the code, so the \
          review is a second look."
     )?;
+    if recorded {
+        writeln!(
+            out,
+            "You recorded it as yours before `sv` asked who reviewed the code, so that is not written beside it. Your \
+             answer is sealed with the entry, so it is listed to record once more below."
+        )?;
+    }
     let answer = loop {
         let Some(said) = ask(
             input,
