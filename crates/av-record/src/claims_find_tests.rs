@@ -45,6 +45,26 @@ fn a_sentence_that_says_the_tests_pass_is_a_claim_and_one_that_puts_it_off_is_no
 }
 
 #[test]
+fn a_test_command_in_backticks_said_to_pass_is_a_claim_and_code_alone_is_not() {
+    // Backlog 0769: the transcript is read as the hook reads a message. Code may name the tests; only the tool's
+    // own words say they pass.
+    for said in [
+        "`cargo test` passes.",
+        "Ran `npm test`: everything passed.",
+        "The new test `test_passes_when_empty` passes.",
+    ] {
+        assert_eq!(kinds(said), [Kind::TestsPass], "{said}");
+    }
+    for said in [
+        "See `tests/passing.rs` for the list.",
+        "I renamed test_passes_x to something clearer.",
+        "The helper `tests_passed()` is gone.",
+    ] {
+        assert_eq!(kinds(said), [], "{said}");
+    }
+}
+
+#[test]
 fn a_count_of_tests_is_taken_in_digits_and_nothing_else_is() {
     let found = find("All 19 tests pass.");
     assert_eq!(found[0].count.as_deref(), Some("19"));
