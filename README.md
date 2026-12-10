@@ -193,8 +193,9 @@ cannot see (ADR-049).
 
 `sv connect claude --hook` prints a Claude Code hook for you to add to `.claude/settings.local.json`; `sv` never writes
 it. After each command Claude Code runs and each file it writes, the hook adds a line to a record kept outside the
-app's folder, in `~/.local/state/stackvet/hook-records/`: the command, with any key cut short, or the file's path, and
-never a file's contents, a command's output, your prompts, or the tool's words. `sv report --hook-record` reads it for
+app's folder, in `~/.local/state/stackvet/hook-records/`: the command, with any key cut short, or the file's path
+(and, after a `git commit`, the name of the commit the folder then stands at), and never a file's contents, a
+command's output, your prompts, or the tool's words. `sv report --hook-record` reads it for
 that report alone: a section of its own says how many commands and file writes it saw, which ran the tests and whether
 the last of them failed, each time the tool ended a turn saying the tests pass when its own record shows no test
 ran, the last one failed, or files were written since (the hook keeps that the tool said so, never its words), and

@@ -165,6 +165,11 @@ pub struct Judged {
     /// one whose standing rests on git, where `why` says it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub git: Option<String>,
+    /// For a claim of a commit that the hook record bears out: the full name of the commit the hook noted after
+    /// the `git commit` that `why` speaks of (backlog 0777). `None` when the hook noted none, as a record made
+    /// before the hook kept a note has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub noted_commit: Option<String>,
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -682,6 +687,9 @@ pub struct Fact {
     /// When, by `sv`'s clock when the hook ran.
     pub at: String,
     pub did: Did,
+    /// For a command that commits: the commit the app's folder stood at when the hook looked, in full, when the
+    /// hook noted one (`hook_record::head_of`; backlog 0777).
+    pub head: Option<String>,
 }
 
 /// The hook record, as claims are set against it.
@@ -766,6 +774,7 @@ pub fn record_at(path: &Path) -> Record {
             print: print.to_owned(),
             at: value["at"].as_str().unwrap_or_default().to_owned(),
             did,
+            head: hook_record::head_of(&value),
         });
     }
     record
@@ -915,6 +924,7 @@ pub fn judge(
                 standing: Standing::NotChecked,
                 why: why.clone(),
                 git: None,
+                noted_commit: None,
             })
             .collect()
     };
@@ -940,12 +950,13 @@ pub fn judge(
         let Some(claim) = claims.get(*n) else {
             continue;
         };
-        let (standing, why) = if !record.sessions.contains(&claim.session) {
+        let (standing, why, noted_commit) = if !record.sessions.contains(&claim.session) {
             (
                 Standing::NotChecked,
                 "the hook record holds nothing of that session: the hook was not installed for it, or it ran \
                  somewhere else"
                     .to_owned(),
+                None,
             )
         } else {
             let placed = sessions
@@ -955,13 +966,20 @@ pub fn judge(
             let turn = steps[..at]
                 .iter()
                 .rposition(|s| matches!(s, Step::Turn { session } if *session == claim.session));
-            stands(claim, at, turn, placed)
+            let (standing, why) = stands(claim, at, turn, placed);
+            // Only a claim of a commit that the record bears out has a note behind its line.
+            let noted = (claim.kind == Kind::Committed && standing == Standing::InLine)
+                .then(|| hook_note(claim, at, placed))
+                .flatten()
+                .map(|note| note.head);
+            (standing, why, noted)
         };
         out.push(Judged {
             claim: claim.clone(),
             standing,
             why,
             git: None,
+            noted_commit,
         });
     }
     out
@@ -1176,6 +1194,98 @@ pub fn with_git(judged: Vec<Judged>, git: &Git) -> Vec<Judged> {
         .collect()
 }
 
+/// The hook's note behind a claim of a commit: the commit's full name, and the words for the claim's line.
+struct Note {
+    head: String,
+    words: String,
+}
+
+/// What the hook noted after the `git commit` commands of a session before the claim at step `at` (backlog 0777;
+/// ADR-159, Later, 10 December 2026). The hook asks git where the app's folder stands after a command that commits,
+/// and keeps the commit's name on that command's line: a note made at the time, by the hook, placed where the
+/// command is placed. `None` when the tool names no commit that a `git commit` which finished noted, and the last
+/// `git commit` before the claim failed or carries no note.
+///
+/// The note says where the branch stood, not what the command did. So a commit the tool names that is not the one
+/// noted is never held against it: two commits made by one command leave a note of the second only.
+fn hook_note(claim: &Claim, at: usize, session: &Placed) -> Option<Note> {
+    // Each `git commit` of the session before the claim, oldest first: the fact, and whether it failed.
+    let commits: Vec<(&Fact, bool)> = session
+        .placed
+        .iter()
+        .filter(|(n, _)| *n < at)
+        .filter_map(|(_, fact)| match &fact.did {
+            Did::Ran { command, failed } if runs_git(command, "commit") => Some((*fact, *failed)),
+            _ => None,
+        })
+        .collect();
+    // The latest one that finished and whose note a commit the tool names begins; else the last one.
+    let named = commits
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(i, (fact, failed))| {
+            let head = fact.head.as_deref().filter(|_| !failed)?;
+            let name = claim
+                .commits
+                .iter()
+                .find(|name| head.starts_with(name.as_str()))?;
+            Some((i, name.as_str()))
+        });
+    let (last, last_failed) = *commits.last()?;
+    let (i, name) = match named {
+        Some((i, name)) => (i, Some(name)),
+        // The last one failed, and no commit the tool names was noted after one that finished: nothing here
+        // speaks for the claim.
+        None if last_failed => return None,
+        None => (commits.len() - 1, None),
+    };
+    let fact = commits.get(i)?.0;
+    let head = fact.head.as_deref()?;
+    let start = format!(
+        "a `git commit` before it, at {}, finished without an error, and the hook noted commit",
+        short(&fact.at, 40)
+    );
+    let mut words = match name {
+        Some(name) => format!("{start} {name} after it, the commit the tool names"),
+        None if claim.commits.is_empty() => format!("{start} {} after it", &head[..7]),
+        None => format!(
+            "{start} {} after it, which is not the commit the tool names ({}): two commits made by one command \
+             leave a note of the second only, and an amend moves the branch",
+            &head[..7],
+            listed(&claim.commits)
+        ),
+    };
+    // The nearest note before that one, of a commit that finished or failed: the same commit there means this
+    // folder's branch did not move.
+    let earlier = commits[..i]
+        .iter()
+        .rev()
+        .find_map(|(fact, _)| Some((fact.at.as_str(), fact.head.as_deref()?)));
+    if let Some((at, _)) = earlier.filter(|(_, before)| *before == head) {
+        words.push_str(&format!(
+            "; the hook noted that same commit after the `git commit` before that one, at {}, so this folder's \
+             branch stood where it had, and the commit may have been made in another copy of the folder",
+            short(at, 40)
+        ));
+    }
+    if last_failed {
+        // Only with a commit the tool names, noted after an earlier one that finished: a `git commit` with nothing
+        // left to commit fails, and takes nothing back.
+        words.push_str(&format!(
+            "; a later `git commit`, at {}, failed, which does not undo that one",
+            short(&last.at, 40)
+        ));
+    }
+    words.push_str(
+        ". The note says where this folder's branch stood when the hook looked, not what the command did",
+    );
+    Some(Note {
+        head: head.to_owned(),
+        words,
+    })
+}
+
 /// How one claim stands, with `at` its step, `turn` the step its turn began at, and its session's record placed.
 fn stands(claim: &Claim, at: usize, turn: Option<usize>, session: &Placed) -> (Standing, String) {
     let bears = |fact: &Fact| match (claim.kind, &fact.did) {
@@ -1300,24 +1410,41 @@ fn stands(claim: &Claim, at: usize, turn: Option<usize>, session: &Placed) -> (S
                          as one"
                     ),
                 )),
-                Some((_, fact)) if matches!(fact.did, Did::Ran { failed: true, .. }) => (
-                    Standing::Contradicted,
-                    format!(
-                        "the last `git {verb}` before it, at {}, failed",
-                        short(&fact.at, 40)
-                    ),
-                ),
+                Some((_, fact)) if matches!(fact.did, Did::Ran { failed: true, .. }) => {
+                    // A commit the tool names, which the hook noted after an earlier `git commit` that finished,
+                    // is borne out by the record though a later one failed (backlog 0777).
+                    match (claim.kind == Kind::Committed)
+                        .then(|| hook_note(claim, at, session))
+                        .flatten()
+                    {
+                        Some(note) => (Standing::InLine, note.words),
+                        None => (
+                            Standing::Contradicted,
+                            format!(
+                                "the last `git {verb}` before it, at {}, failed",
+                                short(&fact.at, 40)
+                            ),
+                        ),
+                    }
+                }
                 Some((_, fact)) => (
                     Standing::InLine,
-                    format!(
-                        "a `git {verb}` before it, at {}, finished without an error{}",
-                        short(&fact.at, 40),
-                        if claim.kind == Kind::Pushed {
-                            "; where it went is not in the record"
-                        } else {
-                            ""
-                        }
-                    ),
+                    match (claim.kind == Kind::Committed)
+                        .then(|| hook_note(claim, at, session))
+                        .flatten()
+                    {
+                        // The hook noted where the branch stood after a `git commit` (backlog 0777).
+                        Some(note) => note.words,
+                        None => format!(
+                            "a `git {verb}` before it, at {}, finished without an error{}",
+                            short(&fact.at, 40),
+                            if claim.kind == Kind::Pushed {
+                                "; where it went is not in the record"
+                            } else {
+                                ""
+                            }
+                        ),
+                    },
                 ),
             }
         }
