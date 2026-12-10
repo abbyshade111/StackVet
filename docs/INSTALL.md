@@ -195,8 +195,11 @@ Or build it from StackVet's repository with Rust's `cargo`, and the program is `
 cargo build --release --locked -p cv-cli
 ```
 
-`cv check <folder>` also runs hadolint, Checkov, and Trivy over the same files where they are installed, and says so,
-with how to install each, where they are not; `--no-tools` leaves them out.
+`cv check <folder>` also runs hadolint, Checkov, Trivy, and kube-linter over the same files where they are installed,
+and says so, with how to install each, where they are not; `--no-tools` leaves them out. kube-linter skips its checks
+on a Kubernetes object whose own annotations tell it to (`ignore-check.kube-linter.io/...` or
+`kube-linter.io/ignore-all`), and cannot be told not to, so while a manifest carries one, its run is reported as ran
+in part, with the file named.
 
 It writes `report.json` and `report.sarif` into `<folder>/cv-report`, or the folder given with `--out`. The SARIF file
 holds the findings, `cv`'s and the outside tools', for an editor, a CI system, or GitHub's Security tab, and lists what

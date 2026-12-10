@@ -1,5 +1,5 @@
 {
-  "_comment": "The outside tools `cv` runs over the deployment files it read (backlog 0693; ADR-157, Later and As built, 21 November 2026). Read by the runner of `sv`'s own outside tools (`sv_check::adapters`, ADR-018), in the same shape as data/adapters.json, and kept apart from it so that `sv`'s list is unchanged. Each tool is handed the files `cv` read, by name, or the folder; is run so that it opens no network connection (measured in the sandbox, which reports each connection a program tries); and is given a settings file of `cv`'s own, so the app's cannot turn its rules off unseen. Rules are mapped one at a time after reading the requirement. Most container-hardening rules speak to no ASVS 5.0 requirement, as `cv.container-root` does not (the owner's choice, 20 November 2026): they are mapped for what they detect and cite nothing. A secret in a Dockerfile's ARG or ENV is evidence against V13.3.1 and never credits it, since finding none does not show that a vault is used. A rule not here is a finding carrying no requirement.",
+  "_comment": "The outside tools `cv` runs over the deployment files it read (backlog 0693 and, for kube-linter, 0734; ADR-157, Later and As built, 21 November 2026). Read by the runner of `sv`'s own outside tools (`sv_check::adapters`, ADR-018), in the same shape as data/adapters.json, and kept apart from it so that `sv`'s list is unchanged. Each tool is handed the files `cv` read, by name, or the folder; is run so that it opens no network connection (measured in the sandbox, which reports each connection a program tries); and is given a settings file of `cv`'s own, so the app's cannot turn its rules off unseen. Rules are mapped one at a time after reading the requirement. Most container-hardening rules speak to no ASVS 5.0 requirement, as `cv.container-root` does not (the owner's choice, 20 November 2026): they are mapped for what they detect and cite nothing. A secret in a Dockerfile's ARG or ENV is evidence against V13.3.1 and never credits it, since finding none does not show that a vault is used. A rule not here is a finding carrying no requirement.",
   "adapters": [
     {
       "id": "hadolint",
@@ -215,6 +215,115 @@
         },
         "KSV-0017": {
           "what": "a Kubernetes container is privileged",
+          "requirements": []
+        }
+      }
+    },
+    {
+      "id": "kube-linter",
+      "name": "kube-linter",
+      "measured_version": "0.8.3",
+      "language": "kubernetes",
+      "version": {
+        "command": "kube-linter",
+        "args": [
+          "version"
+        ]
+      },
+      "run": {
+        "command": "kube-linter",
+        "args": [
+          "lint",
+          "--config",
+          "{config}",
+          "--format",
+          "sarif",
+          "--output",
+          "{output}",
+          "--",
+          "{files}"
+        ]
+      },
+      "install": "brew install kube-linter",
+      "note": "Measured with kube-linter 0.8.3 on 10 December 2026. It opened no connection. Without a settings file of its own it reads the app's `.kube-linter.yaml` from where it runs, whose `exclude` list hid privileged-container and latest-tag: it is given `cv`'s settings file (`--config`, which it reads in place of the app's), and both came back. An annotation on an object's own metadata, `ignore-check.kube-linter.io/<check>` or `kube-linter.io/ignore-all`, hid that check or every check on the object, with nothing in its report, and it has no flag to disregard them; the same annotation on a pod template hid nothing. So while a manifest it is handed carries one, `cv` says it ran in part and names the file (`cv-cli`'s `tools::SKIPPED_BY_ANNOTATION`). It exits 1 when it finds something and 0 when it does not, and its report marks the run unsuccessful whenever it found something (`unsuccessful_when_found`). A file it cannot parse is passed over with exit 0: alone, with the warning `no valid objects found` (`unfinished_when`); beside other files, with no word at all, which is why it is handed only the manifests `cv` read, by name. env-var-secret fires only for a variable whose name contains `secret` with its value written in the manifest (not DB_PASSWORD or API_TOKEN), so it is evidence against V13.3.1 and never credits it.",
+      "working_directory": "{dir}",
+      "finished_exits": [
+        0,
+        1
+      ],
+      "unsuccessful_when_found": true,
+      "unfinished_when": [
+        {
+          "contains": "no valid objects found",
+          "means": "kube-linter found no Kubernetes object it could read in the files it was handed, so it checked none of them"
+        }
+      ],
+      "rules": {
+        "docker-sock": {
+          "what": "a container mounts the Docker socket, which gives it control of the computer's Docker",
+          "requirements": []
+        },
+        "drop-net-raw-capability": {
+          "what": "a container does not drop the NET_RAW capability",
+          "requirements": []
+        },
+        "env-var-secret": {
+          "what": "an environment variable whose name says it holds a secret is given its value in the manifest itself, not from a Kubernetes Secret",
+          "requirements": [],
+          "findings_against": [
+            "V13.3.1"
+          ]
+        },
+        "host-ipc": {
+          "what": "a pod shares the host's IPC namespace",
+          "requirements": []
+        },
+        "host-network": {
+          "what": "a pod shares the host's network namespace",
+          "requirements": []
+        },
+        "host-pid": {
+          "what": "a pod shares the host's process namespace",
+          "requirements": []
+        },
+        "latest-tag": {
+          "what": "a container's image has no tag, or the tag `latest`",
+          "requirements": []
+        },
+        "no-read-only-root-fs": {
+          "what": "a container's root file system is not read-only",
+          "requirements": []
+        },
+        "privilege-escalation-container": {
+          "what": "a container allows privilege escalation",
+          "requirements": []
+        },
+        "privileged-container": {
+          "what": "a container runs in privileged mode",
+          "requirements": []
+        },
+        "run-as-non-root": {
+          "what": "a container is not set to run as a user other than root (`runAsNonRoot`)",
+          "requirements": []
+        },
+        "sensitive-host-mounts": {
+          "what": "a container mounts a sensitive folder of the host",
+          "requirements": []
+        },
+        "ssh-port": {
+          "what": "a workload exposes port 22, the port for SSH",
+          "requirements": []
+        },
+        "unsafe-sysctls": {
+          "what": "a pod sets a kernel setting (sysctl) Kubernetes counts as unsafe",
+          "requirements": []
+        },
+        "unset-cpu-requirements": {
+          "what": "a container does not set both CPU requests and limits",
+          "requirements": []
+        },
+        "unset-memory-requirements": {
+          "what": "a container does not set both memory requests and limits",
           "requirements": []
         }
       }

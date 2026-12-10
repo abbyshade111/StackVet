@@ -139,6 +139,12 @@ pub struct Adapter {
     /// where every other tool's is before it is read, and read as theirs is, so a link in its place is still refused.
     #[serde(default)]
     pub report_in_database: Option<String>,
+    /// Set for a tool whose report marks its run unsuccessful whenever it found something, as its way of failing a
+    /// build: kube-linter 0.8.3 wrote `executionSuccessful` false with every finding and true with none (10 December
+    /// 2026, backlog 0734). For such a tool that mark is disregarded only in a report holding findings; an error it
+    /// names, and the mark on a report with none, still keep the run from counting as whole.
+    #[serde(default)]
+    pub unsuccessful_when_found: bool,
 }
 
 /// A line a tool writes when part of its run did not happen, and what it means.
@@ -1591,17 +1597,15 @@ fn run_one_recorded(
     std::fs::remove_file(&scanned_path).ok();
     match parse_sarif_relative_to(adapter, &text, app_dir) {
         Ok(findings) => Outcome::Ran {
-            findings: {
-                let mut findings = without_stored_hashes(findings, listing, rules);
-                for finding in &mut findings {
-                    redact_tool_text(rules, finding);
-                }
-                findings
-            },
-            loaded: loaded_rules(&text),
             looked_away: {
+                let found = !findings.is_empty();
                 let mut reasons = looked_away(adapter, &text, app_dir);
-                reasons.extend(did_not_finish(rules, &text, app_dir));
+                reasons.extend(finished_badly(
+                    rules,
+                    &text,
+                    app_dir,
+                    !(adapter.unsuccessful_when_found && found),
+                ));
                 reasons.extend(read_log(adapter, &output.stderr, listing));
                 reasons.extend(unfinished(adapter, &output.stderr));
                 if lists_scanned {
@@ -1611,6 +1615,14 @@ fn run_one_recorded(
                 }
                 reasons
             },
+            findings: {
+                let mut findings = without_stored_hashes(findings, listing, rules);
+                for finding in &mut findings {
+                    redact_tool_text(rules, finding);
+                }
+                findings
+            },
+            loaded: loaded_rules(&text),
             stood_in,
             handed: files,
         },
@@ -2081,6 +2093,16 @@ pub fn code_files_for(listing: &sv_scan::files::Listing, language: &str) -> Vec<
 /// as any line a tool writes is (`said`), every credential redacted, since a tool's message may quote
 /// the line it could not read (item 24 of the review of 1 to 4 October).
 pub fn did_not_finish(rules: &SecretRules, sarif: &str, app_dir: &Path) -> Vec<String> {
+    finished_badly(rules, sarif, app_dir, true)
+}
+
+/// [`did_not_finish`], with whether a run marked unsuccessful counts (`Adapter::unsuccessful_when_found`).
+fn finished_badly(
+    rules: &SecretRules,
+    sarif: &str,
+    app_dir: &Path,
+    mark_counts: bool,
+) -> Vec<String> {
     let Ok(document) = serde_json::from_str::<serde_json::Value>(sarif) else {
         return Vec::new();
     };
@@ -2092,7 +2114,7 @@ pub fn did_not_finish(rules: &SecretRules, sarif: &str, app_dir: &Path) -> Vec<S
         .flatten()
         .flat_map(|run| run["invocations"].as_array().into_iter().flatten())
     {
-        if invocation["executionSuccessful"] == serde_json::Value::Bool(false) {
+        if mark_counts && invocation["executionSuccessful"] == serde_json::Value::Bool(false) {
             unsuccessful = true;
         }
         for kind in [

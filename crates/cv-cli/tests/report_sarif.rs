@@ -88,7 +88,7 @@ fn each_finding_is_a_result_under_cv_with_the_fingerprint_report_json_gives_it()
         .iter()
         .map(|n| n["message"]["text"].as_str().unwrap())
         .collect();
-    for id in ["hadolint", "checkov", "trivy"] {
+    for id in ["hadolint", "checkov", "trivy", "kube-linter"] {
         assert!(
             notes
                 .iter()

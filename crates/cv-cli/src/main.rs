@@ -1,6 +1,6 @@
 //! `cv`, ConfigVet's command (ADR-157; backlogs 0687 and 0693). One command, `cv check <folder>`, which reads the
 //! folder's deployment files, prints what each rule settled, runs the outside tools over the same files (hadolint,
-//! Checkov, and Trivy, `tools`), and writes `report.json`. Neither it nor the tools as it runs them open a network
+//! Checkov, Trivy, and kube-linter, `tools`), and writes `report.json`. Neither it nor the tools as it runs them open a network
 //! connection.
 //!
 //! Exit codes follow `sv`'s (ADR-029): 0 when the run finished; 1 only with `--fail-on attention` and a finding; 2 when
@@ -36,7 +36,7 @@ Usage:
 
 cv check reads the folder's Dockerfiles, compose files, Kubernetes manifests, and Terraform plans (as JSON), with the
 app's package.json and Django settings, and says for each setting whether it is set safely, set unsafely, missing with
-a safe or an unsafe default, or not assessed. It then runs hadolint, Checkov, and Trivy over the same files, where
+a safe or an unsafe default, or not assessed. It then runs hadolint, Checkov, Trivy, and kube-linter over the same files, where
 they are installed, unless --no-tools is given; a tool that is not installed is said so, never counted as a pass. It
 writes report.json and report.sarif (the findings, for editors, CI, and GitHub's Security tab) into --out, by default
 <folder>/cv-report, seals the folder as sv seals its reports, and opens no network connection. cv verify <report folder>
@@ -276,7 +276,7 @@ fn tool_listing(tools: Option<&tools::Tools>) -> String {
             .as_deref()
             .map(|v| format!(" ({v})"))
             .unwrap_or_default();
-        out.push_str(&format!("  {:<10} {}{version}", line.name, line.status));
+        out.push_str(&format!("  {:<11} {}{version}", line.name, line.status));
         if line.status != "not run" {
             out.push_str(&format!(
                 ": {} findings, {} of them also cv's own",
@@ -286,10 +286,10 @@ fn tool_listing(tools: Option<&tools::Tools>) -> String {
         out.push('\n');
         // Said only when it differs, or cannot be told: the measured version is the ordinary case (backlog 0746).
         if let Some(m) = line.measured.as_ref().filter(|m| m.same != Some(true)) {
-            out.push_str(&format!("  {:<10} {}\n", "", m.said));
+            out.push_str(&format!("  {:<11} {}\n", "", m.said));
         }
         for said in &line.said {
-            out.push_str(&format!("  {:<10} {said}\n", ""));
+            out.push_str(&format!("  {:<11} {said}\n", ""));
         }
     }
     // The app's own first; those in the folders `stackvet.toml` names as not the app after them, apart (backlog 0756).
@@ -374,7 +374,7 @@ fn examined(checked: &Checked, tools: Option<&tools::Tools>) -> Vec<Examined> {
     let mut out = vec![own];
     match tools {
         None => {
-            for id in ["hadolint", "checkov", "trivy"] {
+            for id in ["hadolint", "checkov", "trivy", "kube-linter"] {
                 out.push(Examined {
                     rules: format!("{id}."),
                     state: "not-run",

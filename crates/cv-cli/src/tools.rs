@@ -1,5 +1,5 @@
-//! The outside tools `cv` runs over the deployment files it read: hadolint, Checkov, and Trivy (backlog 0693; ADR-157,
-//! part 3). They are described in `data/cv-adapters.json` and run by `sv`'s own runner (`sv_check::adapters`, ADR-018),
+//! The outside tools `cv` runs over the deployment files it read: hadolint, Checkov, Trivy, and kube-linter (backlog
+//! 0693 and 0734; ADR-157, part 3). They are described in `data/cv-adapters.json` and run by `sv`'s own runner (`sv_check::adapters`, ADR-018),
 //! so a tool is found, timed, judged by its exit code, read as SARIF, and redacted exactly as `sv`'s are. A tool that is
 //! not installed, or did not finish, is said so, and is never a clean pass. A tool's finding that one of `cv`'s own
 //! rules also made is one finding, `cv`'s, naming the tool's rule (`also_reported_by`; the owner's choice, 21 November
@@ -13,8 +13,9 @@ use sv_check::secrets::SecretRules;
 use sv_core::Finding;
 
 /// The tools' rules that report what `cv`'s own rule does, by `cv`'s rule: each read against what it detects
-/// (hadolint 2.15.1, Checkov 3.4.6, Trivy 0.74.0, 21 November 2026). One of these on the same file as `cv`'s finding
-/// is folded into it.
+/// (hadolint 2.15.1, Checkov 3.4.6, Trivy 0.74.0, 21 November 2026; kube-linter 0.8.3, whose run-as-non-root asks
+/// `runAsNonRoot` as Trivy's KSV-0012 does, 10 December 2026). One of these on the same file as `cv`'s finding is folded
+/// into it.
 pub const AGREES: &[(&str, &[&str])] = &[(
     cv_rules::rules::CONTAINER_ROOT.id,
     &[
@@ -23,8 +24,43 @@ pub const AGREES: &[(&str, &[&str])] = &[(
         "checkov.CKV_K8S_23",
         "trivy.DS-0002",
         "trivy.KSV-0012",
+        "kube-linter.run-as-non-root",
     ],
 )];
+
+/// Text in a manifest that tells a tool to skip its checks on an object with nothing in its report, and that the tool
+/// has no flag to disregard, by tool (backlog 0734). kube-linter 0.8.3, 10 December 2026: `ignore-check.kube-linter.io/`
+/// followed by a check's name hid that check, and `kube-linter.io/ignore-all` hid every one, on the object whose own
+/// metadata carried it. A tool handed a file holding one ran only in part, and says which.
+pub const SKIPPED_BY_ANNOTATION: &[(&str, &[&str])] = &[(
+    "kube-linter",
+    &["ignore-check.kube-linter.io/", "kube-linter.io/ignore-all"],
+)];
+
+/// The files handed to a tool that hold text telling it to skip checks, each with the first such text in it, as
+/// "file (text)". A file that cannot be read now is named too: what it holds is not known, so it is not vouched for.
+/// Looked for anywhere in the file, not only in an object's own metadata, so a mention elsewhere (a pod template, a
+/// comment) is named as well: the run is then called partial when it may have been whole, never the other way.
+pub fn annotated(adapter: &Adapter, folder: &Path, files: &[String]) -> Vec<String> {
+    let Some((_, marks)) = SKIPPED_BY_ANNOTATION
+        .iter()
+        .find(|(tool, _)| *tool == adapter.id)
+    else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for file in files {
+        match std::fs::read_to_string(folder.join(file)) {
+            Ok(text) => {
+                if let Some(mark) = marks.iter().find(|m| text.contains(**m)) {
+                    out.push(format!("{file} ({}...)", mark.trim_end_matches('/')));
+                }
+            }
+            Err(e) => out.push(format!("{file} (cv could not read it again: {e})")),
+        }
+    }
+    out
+}
 
 /// One tool's part in a run, as `report.json` and the terminal say it.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -198,10 +234,19 @@ pub fn run(
             }
             Outcome::Ran {
                 findings,
-                looked_away,
+                mut looked_away,
                 handed,
                 ..
             } => {
+                let skipping = annotated(adapter, folder, &files);
+                if !skipping.is_empty() {
+                    looked_away.push(format!(
+                        "the app's own annotations can tell {} to skip its checks on an object, with nothing in its \
+                         report, and these files carry one: {}",
+                        adapter.name,
+                        skipping.join(", ")
+                    ));
+                }
                 let made = findings.len();
                 let mut agreed = 0;
                 for mut finding in findings {
@@ -248,7 +293,11 @@ pub fn tidy(adapter: &Adapter, finding: &mut Finding) {
         .strip_prefix(&format!("{}.", adapter.id))
         .unwrap_or(&finding.rule_id)
         .to_owned();
-    if finding.title == format!("{} reported {id}", adapter.name) {
+    if TITLED_BY_THE_MAP.contains(&adapter.id.as_str())
+        && let Some(rule) = adapter.rules.get(&id)
+    {
+        finding.title = capitalized(&rule.what);
+    } else if finding.title == format!("{} reported {id}", adapter.name) {
         let said = finding.description.lines().next().unwrap_or("").trim();
         if let Some(rule) = adapter.rules.get(&id) {
             finding.title = capitalized(&rule.what);
@@ -257,6 +306,10 @@ pub fn tidy(adapter: &Adapter, finding: &mut Finding) {
         }
     }
 }
+
+/// Tools whose findings take the map's words as their title wherever the map has the rule: kube-linter 0.8.3 describes
+/// each check as "Indicates when containers ...", which says what the check is for, not what was found (backlog 0734).
+pub const TITLED_BY_THE_MAP: &[&str] = &["kube-linter"];
 
 fn capitalized(text: &str) -> String {
     let mut chars = text.chars();
@@ -301,14 +354,32 @@ pub const SHARED: &[&[&str]] = &[
     &["checkov.CKV_K8S_12", "trivy.KSV-0016"],
     // "Memory limits should be set" / "Memory not limited"
     &["checkov.CKV_K8S_13", "trivy.KSV-0018"],
-    // "Container should not be privileged" / "Privileged"
-    &["checkov.CKV_K8S_16", "trivy.KSV-0017"],
-    // "Containers should not run with allowPrivilegeEscalation" / "Can elevate its own privileges"
-    &["checkov.CKV_K8S_20", "trivy.KSV-0001"],
+    // "Container should not be privileged" / "Privileged" / kube-linter 0.8.3's "Indicates when deployments have
+    // containers running in privileged mode" (10 December 2026, as are the two below)
+    &[
+        "checkov.CKV_K8S_16",
+        "trivy.KSV-0017",
+        "kube-linter.privileged-container",
+    ],
+    // "Containers should not run with allowPrivilegeEscalation" / "Can elevate its own privileges" / "Alert on containers
+    // of allowing privilege escalation that could gain more privileges than its parent process"
+    &[
+        "checkov.CKV_K8S_20",
+        "trivy.KSV-0001",
+        "kube-linter.privilege-escalation-container",
+    ],
+    // "Image Tag should be fixed - not latest or blank" / kube-linter 0.8.3's latest-tag, whose block list is a tag of
+    // `latest`, no tag, or none after the last slash (10 December 2026). Trivy's KSV-0013, ":latest" used, asks less.
+    &["checkov.CKV_K8S_14", "kube-linter.latest-tag"],
     // "The default namespace should not be used" / "Workloads in the default namespace"
     &["checkov.CKV_K8S_21", "trivy.KSV-0110"],
-    // "Use read-only filesystem for containers where possible" / "Root file system is not read-only"
-    &["checkov.CKV_K8S_22", "trivy.KSV-0014"],
+    // "Use read-only filesystem for containers where possible" / "Root file system is not read-only" / "Indicates when
+    // containers are running without a read-only root filesystem"
+    &[
+        "checkov.CKV_K8S_22",
+        "trivy.KSV-0014",
+        "kube-linter.no-read-only-root-fs",
+    ],
     // "Ensure that the seccomp profile is set to docker/default or runtime/default" / "Runtime/Default Seccomp profile
     // not set"
     &["checkov.CKV_K8S_31", "trivy.KSV-0030"],
