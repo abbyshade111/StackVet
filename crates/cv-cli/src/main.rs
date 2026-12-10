@@ -176,6 +176,20 @@ fn run(options: &Options) -> u8 {
         .out
         .clone()
         .unwrap_or_else(|| options.folder.join("cv-report"));
+    // Each finding named as `sv` names one for a review, so a pipeline can follow it across edits that move its line
+    // (backlog 0755): one function makes both.
+    for f in checked.evidence.findings.iter_mut() {
+        if f.fingerprint.is_empty() {
+            f.fingerprint = sv_check::review::fingerprint(&options.folder, f);
+        }
+    }
+    if let Some(tools) = tools.as_mut() {
+        for f in tools.findings.iter_mut() {
+            if f.fingerprint.is_empty() {
+                f.fingerprint = sv_check::review::fingerprint(&options.folder, f);
+            }
+        }
+    }
     match write_report(&out, &checked, tools.as_ref(), &not_the_app) {
         Ok(path) => println!("\nWrote {}", path.display()),
         Err(why) => {
@@ -265,6 +279,82 @@ fn also(f: &sv_core::Finding) -> String {
     } else {
         format!(", also {}", f.also_reported_by.join(", "))
     }
+}
+
+/// The shape of `cv check`'s `report.json`, for a reader to refuse a shape it was not written for (backlog 0755). Raised
+/// when a name is removed or changes meaning; adding one does not raise it.
+const REPORT_FORMAT: u64 = 1;
+
+/// Whether one family of findings was looked for, in `sv`'s shape (`examined` in `sv`'s `report.json`): `cv.` for `cv`'s
+/// own rules, and each tool's prefix. A finding no entry's `rules` starts it was not looked for; one that stops
+/// appearing under a family that `ran` was looked for and not found (backlog 0755).
+#[derive(Debug, serde::Serialize)]
+struct Examined {
+    rules: String,
+    /// `ran`, `partly`, `not-run`, or `nothing-to-examine`, as `sv` says them.
+    state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    why: Option<String>,
+}
+
+fn examined(checked: &Checked, tools: Option<&tools::Tools>) -> Vec<Examined> {
+    let own = if checked.read.is_empty() {
+        Examined {
+            rules: "cv.".to_owned(),
+            state: "nothing-to-examine",
+            why: Some(
+                "no Dockerfile, compose file, Kubernetes manifest, or Terraform plan was found"
+                    .to_owned(),
+            ),
+        }
+    } else if !checked.unread.is_empty() {
+        Examined {
+            rules: "cv.".to_owned(),
+            state: "partly",
+            why: Some("a deployment file, or part of one, could not be read".to_owned()),
+        }
+    } else {
+        Examined {
+            rules: "cv.".to_owned(),
+            state: "ran",
+            why: None,
+        }
+    };
+    let mut out = vec![own];
+    match tools {
+        None => {
+            for id in ["hadolint", "checkov", "trivy"] {
+                out.push(Examined {
+                    rules: format!("{id}."),
+                    state: "not-run",
+                    why: Some("--no-tools".to_owned()),
+                });
+            }
+        }
+        Some(tools) => {
+            for line in &tools.tools {
+                let why = (!line.said.is_empty()).then(|| line.said.join("; "));
+                let state = match line.status {
+                    "ran" => "ran",
+                    "ran in part" => "partly",
+                    _ if line
+                        .said
+                        .iter()
+                        .any(|s| s.contains("has none of the files")) =>
+                    {
+                        "nothing-to-examine"
+                    }
+                    _ => "not-run",
+                };
+                out.push(Examined {
+                    rules: format!("{}.", line.id),
+                    state,
+                    why,
+                });
+            }
+        }
+    }
+    out
 }
 
 /// `stackvet.toml`'s `[repository] not-the-app`, read and guarded as `sv` reads it (backlog 0756): the folders used, the
@@ -424,8 +514,10 @@ fn write_report(
             .map_err(|e| format!("{} could not be made: {e}", out.display()))?;
     }
     let report = serde_json::json!({
+        "report_format": REPORT_FORMAT,
         "tool": "cv",
         "version": env!("CARGO_PKG_VERSION"),
+        "examined": examined(checked, tools),
         "checked": checked,
         "outside_tools": tools,
         "not_the_app": not_the_app,
