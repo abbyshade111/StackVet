@@ -2,7 +2,7 @@
 //! service that needs an alias is named as not read, and the run no longer exits 2 for it unless asked to with
 //! `--fail-on not-assessed`, as for any other setting `cv` cannot settle.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const COMPOSE: &str = "x-env: &env\n  NODE_ENV: production\nservices:\n  api:\n    image: node:24-alpine\n    environment:\n      <<: *env\n  web:\n    image: node:24-alpine\n    user: node\n";
@@ -15,7 +15,7 @@ fn folder() -> PathBuf {
     root
 }
 
-fn cv(root: &PathBuf, out: &str, more: &[&str]) -> (i32, String, serde_json::Value) {
+fn cv(root: &Path, out: &str, more: &[&str]) -> (i32, String, serde_json::Value) {
     let out_dir = root.join(out);
     let ran = Command::new(env!("CARGO_BIN_EXE_cv"))
         .arg("check")
