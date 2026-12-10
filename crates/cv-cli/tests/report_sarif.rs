@@ -215,3 +215,118 @@ fn an_outside_tool_s_finding_is_a_result_too() {
     assert!(notes.contains("checkov.* rules, not-run"), "{notes}");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+// ---- The seal (backlog 0735, part 2) ------------------------------------------------------------------------------
+
+/// Runs `cv verify <folder>`, with HOME set so the report key is the test's own.
+fn verify(folder: &Path, home: &Path) -> (i32, String) {
+    let ran = Command::new(env!("CARGO_BIN_EXE_cv"))
+        .arg("verify")
+        .arg(folder)
+        .env("HOME", home)
+        .env_remove("XDG_CONFIG_HOME")
+        .output()
+        .unwrap();
+    (
+        ran.status.code().unwrap(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&ran.stdout),
+            String::from_utf8_lossy(&ran.stderr)
+        ),
+    )
+}
+
+#[test]
+fn cv_check_seals_its_report_and_cv_verify_says_whether_it_still_holds() {
+    let root = scratch("seal");
+    let home = root.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(root.join("app/Dockerfile"), "FROM node:24-alpine\n").unwrap();
+    let out = root.join("out");
+    let ran = Command::new(env!("CARGO_BIN_EXE_cv"))
+        .arg("check")
+        .arg(root.join("app"))
+        .arg("--out")
+        .arg(&out)
+        .arg("--no-tools")
+        .env("HOME", &home)
+        .env_remove("XDG_CONFIG_HOME")
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&ran.stdout);
+    assert!(
+        out.join(".configvet-report").is_file(),
+        "the report was not sealed: {said}{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    assert!(said.contains("Made this computer's report key"), "{said}");
+
+    let (code, words) = verify(&out, &home);
+    assert_eq!(code, 0, "{words}");
+    assert!(
+        words.contains("cv check wrote this report on this computer, in this folder"),
+        "{words}"
+    );
+
+    // A second run seals again, over its own files.
+    let again = Command::new(env!("CARGO_BIN_EXE_cv"))
+        .arg("check")
+        .arg(root.join("app"))
+        .arg("--out")
+        .arg(&out)
+        .arg("--no-tools")
+        .env("HOME", &home)
+        .env_remove("XDG_CONFIG_HOME")
+        .output()
+        .unwrap();
+    assert_ne!(
+        again.status.code(),
+        Some(3),
+        "{}",
+        String::from_utf8_lossy(&again.stderr)
+    );
+    assert_eq!(verify(&out, &home).0, 0);
+
+    // A changed SARIF file no longer holds.
+    let sarif = std::fs::read_to_string(out.join("report.sarif")).unwrap();
+    std::fs::write(
+        out.join("report.sarif"),
+        sarif.replacen("\"cv\"", "\"cv \"", 1),
+    )
+    .unwrap();
+    let (code, words) = verify(&out, &home);
+    assert_eq!(code, 1, "{words}");
+    assert!(
+        words.starts_with("cv cannot show it wrote this report:"),
+        "{words}"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn sv_s_marker_is_never_written_into_cv_s_report() {
+    let root = scratch("not-sv");
+    let home = root.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(root.join("app/Dockerfile"), "FROM node:24-alpine\n").unwrap();
+    let out = root.join("out");
+    Command::new(env!("CARGO_BIN_EXE_cv"))
+        .arg("check")
+        .arg(root.join("app"))
+        .arg("--out")
+        .arg(&out)
+        .arg("--no-tools")
+        .env("HOME", &home)
+        .env_remove("XDG_CONFIG_HOME")
+        .output()
+        .unwrap();
+    let mut names: Vec<String> = std::fs::read_dir(&out)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names, [".configvet-report", "report.json", "report.sarif"]);
+    let _ = std::fs::remove_dir_all(&root);
+}

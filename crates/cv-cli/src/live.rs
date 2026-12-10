@@ -407,26 +407,12 @@ fn write_report(out: &Path, reading: &Reading, evidence: &Evidence) -> Result<Pa
 
 /// Writes `report` as `report.json` into `out`, refusing a folder that holds anything else, as `cv check` does.
 fn write_json(out: &Path, report: &serde_json::Value) -> Result<PathBuf, String> {
-    if out.exists() {
-        let entries = std::fs::read_dir(out)
-            .map_err(|e| format!("{} could not be opened: {e}", out.display()))?;
-        for entry in entries.flatten() {
-            if entry.file_name() != "report.json" {
-                return Err(format!(
-                    "{} holds files cv did not write, so cv will not write its report there; give --out a new folder",
-                    out.display()
-                ));
-            }
-        }
-    } else {
-        std::fs::create_dir_all(out)
-            .map_err(|e| format!("{} could not be made: {e}", out.display()))?;
-    }
-    let path = out.join("report.json");
     let text = serde_json::to_string_pretty(report).map_err(|e| e.to_string())?;
-    std::fs::write(&path, text + "\n")
-        .map_err(|e| format!("{} could not be written: {e}", path.display()))?;
-    Ok(path)
+    super::write_sealed(
+        out,
+        super::seal::Report::Live,
+        &[("report.json", (text + "\n").into_bytes())],
+    )
 }
 
 /// The app's folder read offline, as `cv check` reads it, and joined with the zone (backlog 0733, join 3).

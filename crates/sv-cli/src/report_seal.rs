@@ -22,25 +22,27 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use sv_check::seal::{Key, REPORT_KEY_FILE};
+use sv_check::report_seal::{self as shared, Kind};
+use sv_check::seal::REPORT_KEY_FILE;
 
 /// The files a seal covers, in the order they are sealed: every report file `sv` writes, from the
 /// one list of them.
 pub const SEALED: [&str; crate::report_files::NAMES.len()] = crate::report_files::NAMES;
 
+/// `sv`'s reports, as the shared seal knows them (backlog 0735: the seal's one home is `sv_check::report_seal`). The
+/// label is the one `sv` has always sealed first, so every report sealed before the move still holds.
+const SV: Kind = Kind {
+    tool: "sv",
+    a_tool: "an sv",
+    label: "report-folder",
+    files: &SEALED,
+};
+
 /// How the seal's line in the marker starts.
 pub(crate) const SEAL_LINE: &str = av_record::plain::REPORT_SEAL_LINE;
 
-/// How the marker's line naming the folder the report was sealed in starts: the id `seal::App` gives
-/// that folder, sealed with the files, so a report copied or moved to another folder is refused
-/// (backlog 0286; the review seal was bound to its app for the same reason, ADR-026 item 11).
-const FOLDER_LINE: &str = "sealed-in: ";
-
-/// The largest file sealed or checked. A report of a very large app is a few megabytes.
-const MAX_BYTES: u64 = 16 * 1024 * 1024;
-
 /// The largest marker read: a sentence and a seal.
-const MAX_MARKER_BYTES: u64 = 4096;
+const MAX_MARKER_BYTES: u64 = shared::MAX_MARKER_BYTES;
 
 /// The SHA-256 of each sealed file, by name.
 type Digests = BTreeMap<&'static str, String>;
@@ -48,60 +50,28 @@ type Digests = BTreeMap<&'static str, String>;
 /// What the marker says once the folder is sealed: the sentence it always said, the folder it was
 /// sealed in, then the seal.
 pub fn marker_text(sentence: &str, folder: &str, seal: &str) -> String {
-    format!("{sentence}{FOLDER_LINE}{folder}\n{SEAL_LINE}{seal}\n")
+    shared::marker_text(sentence, folder, seal)
 }
 
-/// The id of the folder `dir` is, as the seal names it: the same folder reached by another path is
-/// the same folder.
+#[cfg(test)]
 fn folder_id(dir: &Path) -> Result<String, String> {
-    Ok(sv_check::seal::App::of(dir)?.id().to_owned())
+    shared::folder_id(dir)
 }
 
+#[cfg(test)]
 fn fields(folder: &str, digests: &BTreeMap<&'static str, String>) -> Vec<String> {
-    let mut fields = vec!["report-folder".to_owned(), folder.to_owned()];
-    for name in SEALED {
-        fields.push(name.to_owned());
-        fields.push(digests.get(name).cloned().unwrap_or_default());
-    }
-    fields
+    shared::fields(&SV, folder, digests)
 }
 
-/// The SHA-256 of every sealed file in `dir`, each a plain file no larger than any report.
 /// The digest of each sealed file from the bytes `sv` wrote to it, every one of them required.
+#[cfg(test)]
 fn digests_of(written: &[(&str, &[u8])]) -> Result<BTreeMap<&'static str, String>, String> {
-    let mut found = BTreeMap::new();
-    for name in SEALED {
-        let (_, bytes) = written
-            .iter()
-            .find(|(n, _)| *n == name)
-            .ok_or_else(|| format!("{name} was not written"))?;
-        found.insert(name, crate::bundle::sha256(bytes));
-    }
-    Ok(found)
+    shared::digests_of(&SV, written)
 }
 
-/// The SHA-256 of each sealed file in `dir`, with the bytes of `report.json` as they were read for its
-/// digest, so a caller can use the very bytes the seal was checked against rather than read the file
-/// again (backlog 0454).
+#[cfg(test)]
 fn digests_keeping_report(dir: &Path) -> Result<(Digests, Vec<u8>), String> {
-    let mut found = BTreeMap::new();
-    let mut report = Vec::new();
-    for name in SEALED {
-        let path = dir.join(name);
-        let meta = std::fs::symlink_metadata(&path).map_err(|_| missing(name))?;
-        if !meta.is_file() {
-            return Err(format!("{name} is a link or a folder, not a report file"));
-        }
-        if meta.len() > MAX_BYTES {
-            return Err(format!("{name} is larger than any report sv writes"));
-        }
-        let bytes = std::fs::read(&path).map_err(|_| format!("{name} cannot be read"))?;
-        found.insert(name, crate::bundle::sha256(&bytes));
-        if name == "report.json" {
-            report = bytes;
-        }
-    }
-    Ok((found, report))
+    shared::digests_keeping_report(&SV, dir, &missing)
 }
 
 /// Why a sealed file is not there. `seen.json` joined the report files with ADR-082, so a report
@@ -129,10 +99,7 @@ fn missing(name: &str) -> String {
 
 /// Where this computer's report key is, or why there is nowhere for it.
 fn key_folder() -> Result<PathBuf, String> {
-    Key::folder().ok_or_else(|| {
-        "this computer has no folder for sv's keys (neither HOME nor XDG_CONFIG_HOME is set)"
-            .to_owned()
-    })
+    shared::key_folder(&SV)
 }
 
 /// What sealing a report folder came to.
@@ -158,17 +125,9 @@ fn seal_in(
     sentence: &str,
     written: &[(&str, &[u8])],
 ) -> Result<Sealed, String> {
-    let (key, made) = Key::load_or_make_named(folder, REPORT_KEY_FILE)?;
-    let digests = digests_of(written)?;
-    let here = folder_id(dir)?;
-    let fields = fields(&here, &digests);
-    let seal = key.report_seal(&fields.iter().map(String::as_str).collect::<Vec<_>>());
-    crate::write_without_following(
-        dir,
-        sv_scan::ecosystems::REPORT_MARKER,
-        marker_text(sentence, &here, &seal).as_bytes(),
-    )
-    .map_err(|e| format!("{e:#}"))?;
+    let (marker, made) = shared::marker_for(&SV, folder, dir, sentence, written)?;
+    crate::write_without_following(dir, sv_scan::ecosystems::REPORT_MARKER, marker.as_bytes())
+        .map_err(|e| format!("{e:#}"))?;
     // A marker under the old name (ADR-062) is `sv`'s own file, replaced by the one just written.
     let old = dir.join(sv_frameworks::names::OLD_REPORT_MARKER);
     if std::fs::symlink_metadata(&old).is_ok_and(|m| m.is_file()) {
@@ -209,14 +168,7 @@ pub fn proven_report_wherever(dir: &Path) -> Result<(Vec<u8>, Place), String> {
 }
 
 /// Where a report whose seal holds was sealed, as against where its folder is now.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Place {
-    /// In the folder it is in.
-    Here,
-    /// In another folder, and copied or moved here since: still `sv`'s report and unchanged, but of
-    /// the folder it was written in, at the time its run record says.
-    Elsewhere,
-}
+pub use sv_check::report_seal::Place;
 
 /// `proven`, for a report the person names by its place (`sv explain --report`, `sv compare`): a
 /// report kept somewhere on purpose was sealed where it was written, and is still `sv`'s and
@@ -270,58 +222,29 @@ fn check(dir: &Path) -> Result<(BTreeMap<&'static str, String>, Place), String> 
 fn check_keeping_report(dir: &Path) -> Result<(Digests, Place, Vec<u8>), String> {
     let marker = sv_scan::ecosystems::report_marker_in(dir)
         .ok_or_else(|| "the folder holds no marker of sv's".to_owned())?;
-    let meta = std::fs::symlink_metadata(&marker)
-        .map_err(|_| "the folder holds no marker of sv's".to_owned())?;
-    if !meta.is_file() || meta.len() > MAX_MARKER_BYTES {
-        return Err("its marker is not one sv writes".to_owned());
-    }
-    let text = std::fs::read_to_string(&marker)
-        .map_err(|_| "its marker is not one sv writes".to_owned())?;
-    let seal = text
-        .lines()
-        .find_map(|line| line.strip_prefix(SEAL_LINE))
-        .ok_or_else(|| {
-            "its marker holds no seal, so it was written by something other than sv, or by an sv \
-             from before reports were sealed"
-                .to_owned()
-        })?;
-    let key = match Key::load_named(&key_folder()?, REPORT_KEY_FILE)? {
-        Some(key) => key,
-        None => {
-            return Err(
-                "this computer has no report key to check its seal with, so it was written on \
-                 another computer, or not by sv"
-                    .to_owned(),
-            );
-        }
-    };
-    // The folder it was sealed in, said in the marker and sealed with the files: a report copied
-    // from another app, or put back from somewhere it was kept, was sealed for another folder.
-    let sealed_in = text
-        .lines()
-        .find_map(|line| line.strip_prefix(FOLDER_LINE))
-        .ok_or_else(|| {
-            "its seal does not say which folder it was written in, as a report written by an sv \
-             from before reports were sealed to their folder; write the report again"
-                .to_owned()
-        })?;
-    // The seal is checked against the folder the marker names first, so a seal made with another
-    // key, or files changed since, are said as such; then a seal that holds, for another folder.
-    let sealed_in = sealed_in.trim();
-    let (digests, report) = digests_keeping_report(dir)?;
-    let fields = fields(sealed_in, &digests);
-    key.report_seal_holds(seal, &fields.iter().map(String::as_str).collect::<Vec<_>>())?;
-    let place = if sealed_in == folder_id(dir)? {
-        Place::Here
-    } else {
-        Place::Elsewhere
-    };
-    Ok((digests, place, report))
+    shared::check(&SV, &key_folder()?, dir, &marker, &missing)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sv_check::seal::Key;
+
+    #[test]
+    fn the_shared_seal_writes_the_line_the_build_loop_record_looks_for() {
+        // `av_record` finds a sealed report by this line, and the shared seal writes it (backlog 0735).
+        assert_eq!(SEAL_LINE, sv_check::report_seal::SEAL_LINE);
+    }
+
+    #[test]
+    fn the_shared_digest_is_the_one_the_bundle_gives() {
+        for bytes in [&b""[..], b"abc", b"sv wrote this"] {
+            assert_eq!(
+                sv_check::report_seal::sha256(bytes),
+                crate::bundle::sha256(bytes)
+            );
+        }
+    }
 
     #[test]
     fn a_seal_is_made_from_the_bytes_written_not_from_the_files_read_back() {

@@ -60,6 +60,7 @@ pub mod probes;
 pub mod production;
 pub mod prompts;
 pub mod public_keys;
+pub mod report_seal;
 pub mod review;
 pub mod rich_text;
 pub mod route_guards;
