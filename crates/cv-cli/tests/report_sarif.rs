@@ -277,6 +277,7 @@ fn cv_check_seals_its_report_and_cv_verify_says_whether_it_still_holds() {
         .arg(&out)
         .arg("--no-tools")
         .env("HOME", &home)
+        .env_remove("XDG_CONFIG_HOME")
         .output()
         .unwrap();
     assert_ne!(
@@ -317,6 +318,7 @@ fn sv_s_marker_is_never_written_into_cv_s_report() {
         .arg(&out)
         .arg("--no-tools")
         .env("HOME", &home)
+        .env_remove("XDG_CONFIG_HOME")
         .output()
         .unwrap();
     let mut names: Vec<String> = std::fs::read_dir(&out)
