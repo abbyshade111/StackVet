@@ -78,15 +78,23 @@ fn full_encrypts_without_checking_the_certificate() {
 #[test]
 fn a_mode_finding_says_it_needs_a_server_behind_cloudflare() {
     // stackvet.dev is served by a Worker alone, where the mode guards nothing: each mode finding says what it depends on.
+    // Here the DNS records were refused, so the finding says they were not read (backlog 0739).
     for mode in [r#""flexible""#, r#""full""#] {
-        let (e, _) = judged(with("ssl", mode));
+        let (e, _) = judged(|fake: Fake| {
+            with("ssl", mode)(fake).answer(
+                "/zones/z1/dns_records?proxied=true&per_page=5000",
+                403,
+                r#"{"success":false,"errors":[{"code":10000,"message":"Authentication error"}]}"#,
+            )
+        });
         let f = e
             .findings
             .iter()
             .find(|f| f.rule_id == ORIGIN_UNENCRYPTED.id || f.rule_id == ORIGIN_UNCHECKED.id)
             .expect("the setup: a mode finding");
         assert!(
-            f.description.contains("does not read the DNS records"),
+            f.description
+                .contains("the zone's DNS records were not read"),
             "{mode}: {}",
             f.description
         );

@@ -20,9 +20,9 @@ running app. ConfigVet reads the layer between them: the files that say how the 
 that matters, it says whether the setting is safe, unsafe, or something it could not establish, and it never counts
 what it could not establish as a pass.
 
-**This is a preview.** ConfigVet has four rules of its own for deployment files, reads one GitHub repository's or
-one Cloudflare zone's settings only when you ask it to, and writes its results as one `report.json`, without the
-report pages StackVet has.
+**This is a preview.** ConfigVet has four rules of its own for deployment files, and two more that read two layers
+together. It reads one GitHub repository's or one Cloudflare zone's settings only when you ask it to, and writes its
+results as one `report.json`, without the report pages StackVet has.
 
 ```
 cv check <folder> [--out <folder>] [--fail-on attention|not-assessed] [--no-tools]
@@ -32,7 +32,10 @@ cv live cloudflare <zone> [--out <folder>] [--fail-on attention|not-assessed]
 
 - ADR-157, decisions 1 and 7, and "As built" parts 1 to 4 (backlogs 0686, 0687, 0693, 0717, and 0732, 20 to 22
   November 2026). The command lines are the usage text in `crates/cv-cli/src/main.rs`. "Four rules of its own" are
-  `cv.express-node-env`, `cv.django-session-cookie-secure`, `cv.django-csrf-cookie-secure`, and `cv.container-root`.
+  `cv.express-node-env`, `cv.django-session-cookie-secure`, `cv.django-csrf-cookie-secure`, and `cv.container-root`,
+  counted by `tools/website.py` from `crates/cv-rules/src/rules.rs`. "Two more that read two layers together" are
+  `cv.django-proxy-header-open-port` and `cv.django-secret-key-fallback`, in `crates/cv-rules/src/joins.rs` (ADR-157,
+  Later, 9 December 2026; backlog 0733), which that count does not read.
   "Report pages, SARIF, the seal, and the OSCAL export" wait for a later part (part 2's owner's choice).
 
 ## What it reads
@@ -43,7 +46,8 @@ cv live cloudflare <zone> [--out <folder>] [--fail-on attention|not-assessed]
 the app's `package.json` and Django settings. It turns each layer into the units that are deployed:
 
 - **Dockerfiles:** each stage's `ENV` and `USER`, following the chain of `FROM` that a stage's name makes.
-- **Compose files:** each service's `image`, `build`, `environment` (in both forms), `env_file`, and `user`.
+- **Compose files:** each service's `image`, `build`, `environment` (in both forms), `env_file`, `user`, the ports
+  it publishes on the host, and `network_mode: host`.
 - **Kubernetes manifests:** each workload's containers, their `env` and `envFrom`, and `runAsUser` and
   `runAsNonRoot`, a container's own setting outranking its pod's.
 - **Terraform plans:** ECS container definitions' `environment`, `secrets`, `environmentFiles`, and `user`. ConfigVet
@@ -54,13 +58,29 @@ the app's `package.json` and Django settings. It turns each layer into the units
 Its first rules: Express running in development mode, with stack traces in its error answers; Django's session and
 CSRF cookies without the `Secure` flag; and a container that runs as root.
 
+Two more read two layers together, each only where a compose service is built from the folder that holds the Django
+settings, which is how ConfigVet knows the two are the same app:
+
+- **A header anyone can fake:** Django trusts the proxy's `X-Forwarded-Proto` header, but the service publishes the
+  app's port to the network, so a visitor can go around the proxy and send the header themselves.
+- **A secret key from the code:** Django's `SECRET_KEY` falls back to a value written in the settings, and nothing that
+  runs the app sets the variable, so anyone with the code knows the key. The report names the variable, never the
+  value.
+
+Where a layer can't be read in full, for example a port written with a variable or an `env_file`, the join is not
+assessed. Where both layers are read and nothing is wrong, that is not counted as a pass either: one way in being
+closed is not the same as the requirement being met.
+
 - ADR-157, "As built", part 2: the four readers, and why a plan is read. "For which major version of Express" is
   `crates/cv-rules/src/rules.rs`, which reads every `package.json` that depends on Express and leaves the setting not
   assessed when they do not agree on one major version.
 - The rules' citations: `cv.express-node-env` V13.4.2 and V16.5.1; the two Django rules V3.3.1, as a credit in part,
   since they do not read the cookie-name prefix the requirement also asks for; `cv.container-root` cites no
-  requirement, since none in ASVS 5.0 asks it of a container (the owner's choice). Each written after reading the
+  requirement, since none in ASVS 5.0 asks it of a container (the owner's choice); the proxy-header join V4.1.3 and
+  the secret-key join V13.3.1, each only ever as a finding, never a credit. Each written after reading the
   requirement's text.
+- The joins: ADR-157, Later, 9 December 2026, and backlog 0733's record, read from Django's own documentation source
+  and Cloudflare's pages. A third, Cloudflare's Flexible mode under the app's HSTS, waits for backlog 0739.
 
 ## The five outcomes
 

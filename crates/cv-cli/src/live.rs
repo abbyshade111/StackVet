@@ -28,7 +28,8 @@ lowest TLS version, TLS 1.3, Always Use HTTPS, HSTS, Automatic HTTPS Rewrites, a
 GET to api.cloudflare.com, and each is listed in the report. A Global API Key and Wrangler's own sign-in token are
 refused before anything is sent. Cloudflare does not show a token its own permissions unless it may read every API
 token, which cv does not ask for, so cv cannot confirm the token is read-only: make it with Zone Read, Zone Settings
-Read, and Cache Rules Read for the one zone, and nothing else.
+Read, Cache Rules Read, and DNS Read for the one zone, and nothing else. DNS Read tells cv whether the SSL/TLS mode
+guards a connection to a server at all; the report keeps only how many records there are, never their addresses.
 
 Each writes report.json into --out, by default ./cv-live-report.";
 
@@ -176,7 +177,7 @@ fn run_cloudflare(zone: &str, options: &Options) -> u8 {
     else {
         eprintln!(
             "cv: no token in {}, so nothing was read. Make a Cloudflare API token with Zone Read, Zone Settings Read, \
-             and Cache Rules Read for {} only, and put it in {}.",
+             Cache Rules Read, and DNS Read for {} only, and put it in {}.",
             cloudflare::TOKEN_ENV,
             zone.0,
             cloudflare::TOKEN_ENV

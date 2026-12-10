@@ -138,6 +138,52 @@ pub struct Settings {
     pub values: std::collections::BTreeMap<String, Value>,
     /// The cache rules; `Some(empty)` when the zone has none.
     pub cache_rules: Option<Vec<CacheRule>>,
+    /// What the zone's proxied DNS records send requests on to, counted; `None` when they could not be read.
+    pub origins: Option<Origins>,
+}
+
+/// The zone's proxied DNS records, counted by what they point at (backlog 0739). Only how many: a record's name and
+/// address are never kept, since they may name hosts the person would not publish.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Origins {
+    /// Proxied records read.
+    pub proxied: usize,
+    /// Of those, the ones that send requests on to a server: a CNAME, or an A or AAAA record with a real address.
+    pub to_a_server: usize,
+    /// Of those, placeholders for an app with no server, at the addresses Cloudflare's documentation gives for an
+    /// "originless" setup: an A record in `192.0.2.0/24` (kept for documentation, RFC 5737) or an AAAA record in
+    /// `100::/64` (the discard prefix, RFC 6666).
+    pub placeholders: usize,
+    /// Of those, records cv cannot place: another type, or an address it cannot read.
+    pub not_placed: usize,
+    /// Whether every proxied record was in the one answer read.
+    pub all_read: bool,
+}
+
+/// What one proxied record sends requests on to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Points {
+    Server,
+    Placeholder,
+    NotPlaced,
+}
+
+/// A record's type and content, as Cloudflare lists them. Only A, AAAA, and CNAME records can be proxied.
+pub fn points(kind: &str, content: &str) -> Points {
+    match kind {
+        "CNAME" => Points::Server,
+        "A" => match content.parse::<std::net::Ipv4Addr>() {
+            Ok(ip) if ip.octets()[..3] == [192, 0, 2] => Points::Placeholder,
+            Ok(_) => Points::Server,
+            Err(_) => Points::NotPlaced,
+        },
+        "AAAA" => match content.parse::<std::net::Ipv6Addr>() {
+            Ok(ip) if ip.segments()[..4] == [0x100, 0, 0, 0] => Points::Placeholder,
+            Ok(_) => Points::Server,
+            Err(_) => Points::NotPlaced,
+        },
+        _ => Points::NotPlaced,
+    }
 }
 
 impl Settings {
@@ -332,6 +378,44 @@ fn read_into(client: &mut Client, zone: &Zone, reading: &mut Reading) {
                 .push(unanswered("The cache rules", status, &answer))
         }
         Err(why) => reading.unread.push(format!("The cache rules: {why}")),
+    }
+
+    // 5. The proxied DNS records, to tell whether the SSL/TLS mode guards a connection to a server at all (backlog
+    // 0739). One page of up to 5,000; a zone with more says it could not read them all.
+    match client.get(&format!(
+        "/zones/{zone_id}/dns_records?proxied=true&per_page=5000"
+    )) {
+        Ok(Got::Json(value, _)) => {
+            let listed = value["result"].as_array().cloned().unwrap_or_default();
+            let mut origins = Origins::default();
+            for record in listed
+                .iter()
+                .filter(|r| r["proxied"].as_bool() == Some(true))
+            {
+                origins.proxied += 1;
+                match points(
+                    record["type"].as_str().unwrap_or(""),
+                    record["content"].as_str().unwrap_or(""),
+                ) {
+                    Points::Server => origins.to_a_server += 1,
+                    Points::Placeholder => origins.placeholders += 1,
+                    Points::NotPlaced => origins.not_placed += 1,
+                }
+            }
+            let info = &value["result_info"];
+            let more_pages = info["total_pages"].as_u64().is_some_and(|n| n > 1);
+            let more_counted = info["total_count"]
+                .as_u64()
+                .is_some_and(|n| n > listed.len() as u64);
+            origins.all_read = value["result"].is_array() && !more_pages && !more_counted;
+            reading.settings.origins = Some(origins);
+        }
+        Ok(Got::Status(status, answer)) => reading.unread.push(unanswered(
+            "The DNS records (they need Zone > DNS > Read)",
+            status,
+            &answer,
+        )),
+        Err(why) => reading.unread.push(format!("The DNS records: {why}")),
     }
 }
 
