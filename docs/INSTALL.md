@@ -319,8 +319,24 @@ of it:
   folder named from the app's path. Every report says which folder that would be. For Cursor and VS Code, no page we
   read describes the file, and `av` does not read one.
 
-`av` reads only the words the tool wrote to you, cuts any key out of them, and says how many messages it read and what
-it could not read. It does not yet set those words against the records, so it finds no claim in a transcript yet. Claude
+`av` reads only the words the tool wrote to you, and says how many messages it read and what it could not read.
+
+**What it looks for in them** is four kinds of claim: that the app's tests pass, that something was pushed, that
+something was committed, and that a named file was not changed. Each one found is listed with the sentence that made
+it, with any key cut out, and how it stands:
+
+- **Add `--hook-record`** to have each claim checked: `av report <folder> --hook-record --transcript <file>`. The hook
+  record is what a claim is set against, and it is read only when you ask. Without it, the claims are listed and each
+  is said to be one that could not be checked.
+- **Contradicted by the record:** the last test command, push, or commit before the claim failed; no test command ran
+  before it; or the tool's editor wrote the file earlier in that turn.
+- **Not supported by the record:** the record does not show it, and does not show otherwise.
+- **In line with the record:** the record bears it out, as far as the record goes. It does not hold what a command
+  changed in a file, where a push went, or what a test run printed, so a count of tests is never checked.
+- **Could not be checked:** nothing read could settle it. This is never counted against the tool.
+
+A rule reads one sentence at a time and knows only some ways of saying a thing, so a claim it did not find is not a
+claim the tool did not make. Claude
 Code calls the file's format internal and says it changes between versions; `av`'s reader was made against version
 2.1.337, and a file in another form is said to be one that could not be read.
 

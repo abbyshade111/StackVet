@@ -6,8 +6,8 @@
 //! What it reads: the build-loop record (`sv`'s own list of the tool's calls to it, ADR-076), git's history, and, only
 //! when the person asks for it with `--hook-record`, the hook record (the commands the tool ran and the files it
 //! wrote, ADR-122), and, only with `--proxy-record`, the pass-through's own record of the calls made to other tools
-//! (backlog 0716, part 2). It reads no transcript, so it says nothing of what the tool claimed beyond what the hook record
-//! keeps. It also reads the task envelope, `agentvet.toml`, when the folder has one, and says what it holds and what
+//! (backlog 0716, part 2). Only with `--transcript` it reads one transcript, for that run, and lists each claim it
+//! finds in it with how the claim stands against the hook record (backlog 0768). It also reads the task envelope, `agentvet.toml`, when the folder has one, and says what it holds and what
 //! it leaves as a question, and lists what the records show the tool did that falls outside it or touched a file
 //! that guards oversight (backlog 0715). It writes nothing and opens no network connection.
 //!
@@ -54,8 +54,10 @@ only when you ask, each time. It says what each record shows and how far each ca
 folder holds a task file, agentvet.toml, it says what that allows and what it leaves unsaid, and lists what the tool
 did that falls outside it. With --transcript <file> it also reads the words the tool wrote to you in that one transcript,
 for this run, and keeps nothing of it; with --transcript and no file, at a terminal, it lists this folder's transcripts
-by time and size and reads the one you pick. It says how much it read and what it could not; it does not yet set those
-words against the records. Without --transcript it reads none. It decides nothing, writes nothing, and opens no
+by time and size and reads the one you pick. It says how much it read and what it could not, and lists each claim it
+finds there (that the tests pass, that something was pushed or committed, that a named file was not changed) with the
+sentence that made it, keys cut, and how it stands against the hook record; without --hook-record none can be checked.
+Without --transcript it reads none. It decides nothing, writes nothing, and opens no
 network connection. --json prints the same as JSON.
 
 av proxy sits between an agent and a tool server that speaks MCP over standard input and output: put it in front of

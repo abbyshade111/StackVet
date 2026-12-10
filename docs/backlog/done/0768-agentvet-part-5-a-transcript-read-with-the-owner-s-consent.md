@@ -1,6 +1,6 @@
 # AgentVet part 5: a transcript read with the owner's consent for one session, for what the tool said against the record
 
-**Status:** claimed by Claude Code session (AgentVet, transcript), 9 December 2026
+**Status:** done, 9 December 2026
 
 Filed 9 December 2026, at the owner's word ("Yes, file it"), asked whether the transcript reader should be the next
 part of AgentVet. It is ADR-159's decision 7, the fourth of the collectors in the design entry "AgentVet, a companion
@@ -65,14 +65,22 @@ before part 2.
    a tier, and a transcript is the lowest one: the report says each time that the tool could have rewritten it.
    Each kind has a made-up transcript that trips it and one that does not, and a test that fails with the detector
    taken out. Test data that must look like a key is built from pieces at run time.
-   **Part status:** claimed by Claude Code session (AgentVet, transcript), 9 December 2026
+   **Built, 9 December 2026.** Four kinds: the tests pass, pushed, committed, and a named file not changed, each set
+   against the hook record, with a fourth outcome, "in line with the record", beside decision 4's three. A command
+   is placed before or after a claim by the transcript's order and the fingerprint the hook keeps, never by a
+   clock. Thirty-eight guards were each broken on purpose and each turned a test red; ADR-159's entry lists them,
+   what changed from the plan, and what was not tried. Left for later: backlog 0769, 0770, and 0771.
+   **Part status:** done, 9 December 2026
 4. **The documents.** ADR-159 gains the part under "As built", with what the build changed from this plan, and its
    Governs list gains the new files. The fence page (`docs/ARCHITECTURE.md`, "The fence") says `av` reads one file
    the owner names outside the app's folder. The page about the preview drops "No transcript is read" for what is
    true then. `docs/INSTALL.md` says how to find a session's transcript, if part 1 found a documented way.
    **Done with part 2, 9 December 2026:** ADR-159's entry and Governs list, the fence page, the page about the
-   preview, and `docs/INSTALL.md` say what is true once the reader reads. What part 3 changes is still to write.
-   **Part status:** open
+   preview, and `docs/INSTALL.md` say what is true once the reader reads.
+   **Done with part 3, 9 December 2026:** ADR-159's entry "as built, the claims found in a transcript" and its
+   Governs list, the page about the preview ("four kinds of claim"), `docs/INSTALL.md` (how each claim stands, and
+   that `--hook-record` is what checks one), the crate rows in `docs/ARCHITECTURE.md`, and `av`'s own usage text.
+   **Part status:** done, 9 December 2026
 
 5. **The hook is also handed each message.** Added 9 December 2026, at the owner's word ("Yes, add it"), after the
    trial below; ADR-122 has the decision. The hook `sv connect claude --hook` prints also runs for `MessageDisplay`,
