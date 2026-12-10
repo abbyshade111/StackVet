@@ -1,6 +1,6 @@
 # cv --version names the commit it was built from, as sv and av do
 
-**Status:** claimed by Claude Code session (packaging and ConfigVet), 9 December 2026
+**Status:** partly done: the tap's Formula/cv.rb sets SV_GIT_COMMIT, with a test, at the first release that holds cv's build script
 
 Filed 22 November 2026, at the owner's word. Found while building backlog 0730: `sv --version` and `av --version` name
 their commit (`crates/sv-cli/build.rs`, `crates/av-cli/build.rs`, which read `SV_GIT_COMMIT` where there is no `.git`),
