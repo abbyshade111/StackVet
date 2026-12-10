@@ -16,6 +16,8 @@ pub enum Layer {
     Nginx,
     /// A Caddyfile (backlog 0737).
     Caddyfile,
+    /// A hosting platform's own file: `vercel.json`, `netlify.toml`, `fly.toml`, or `render.yaml` (backlog 0776).
+    Platform,
     /// A Cloudflare zone, as `cv live cloudflare` read it (a join's other side, backlog 0733).
     CloudflareZone,
 }
@@ -30,6 +32,7 @@ impl Layer {
             Layer::DjangoSettings => "Django settings",
             Layer::Nginx => "nginx configuration",
             Layer::Caddyfile => "Caddyfile",
+            Layer::Platform => "hosting platform file",
             Layer::CloudflareZone => "Cloudflare zone",
         }
     }

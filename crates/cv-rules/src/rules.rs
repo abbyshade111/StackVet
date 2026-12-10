@@ -110,6 +110,26 @@ pub fn run(folder: &Folder, table: &Table) -> Vec<(&'static Rule, Vec<Assessed>)
             &crate::proxies::CADDY_TLS_PROTOCOLS,
             crate::proxies::caddy_tls_protocols(folder, table),
         ),
+        (
+            &crate::platforms::FLY_HTTPS_NOT_FORCED,
+            crate::platforms::fly_https_not_forced(folder),
+        ),
+        (
+            &crate::platforms::FLY_OLD_TLS,
+            crate::platforms::fly_old_tls(folder),
+        ),
+        (
+            &crate::platforms::RENDER_DATASTORE_OPEN,
+            crate::platforms::render_datastore_open(folder, table),
+        ),
+        (
+            &crate::platforms::VERCEL_SVG_IMAGES,
+            crate::platforms::vercel_svg_images(folder, table),
+        ),
+        (
+            &crate::platforms::PLATFORM_HSTS_WEAK,
+            crate::platforms::platform_hsts_weak(folder, table),
+        ),
     ]
 }
 

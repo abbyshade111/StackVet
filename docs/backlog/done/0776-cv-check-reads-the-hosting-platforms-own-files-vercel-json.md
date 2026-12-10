@@ -1,6 +1,6 @@
 # cv check reads the hosting platforms' own files: vercel.json, netlify.toml, fly.toml, and render.yaml
 
-**Status:** claimed by a Claude Code session on the owner's Mac (ConfigVet group 3), 10 December 2026
+**Status:** done, 10 December 2026
 
 Filed 10 December 2026, from backlog 0737. The owner chose nginx and Caddy first and the platform files in a later
 item (ADR-157, Later, 10 December 2026); this is that item.

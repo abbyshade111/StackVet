@@ -241,6 +241,60 @@
           "read": "2026-12-10"
         }
       ]
+    },
+    {
+      "id": "vercel.strict-transport-security",
+      "subject": "Vercel",
+      "setting": "Strict-Transport-Security",
+      "versions": {
+        "any": true
+      },
+      "default": "max-age=63072000 (two years)",
+      "safe": true,
+      "why": "With no Strict-Transport-Security header written in vercel.json, Vercel sends its own, asking browsers to use HTTPS for two years.",
+      "sources": [
+        {
+          "url": "https://vercel.com/docs/headers/response-headers",
+          "says": "strict-transport-security: The default value is strict-transport-security: max-age=63072000 (2 years)",
+          "read": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "vercel.images.dangerouslyAllowSVG",
+      "subject": "Vercel",
+      "setting": "images.dangerouslyAllowSVG",
+      "versions": {
+        "any": true
+      },
+      "default": "false",
+      "safe": true,
+      "why": "With dangerouslyAllowSVG left out, Vercel's image optimizer does not serve SVG.",
+      "sources": [
+        {
+          "url": "https://vercel.com/docs/project-configuration/vercel-json",
+          "says": "dangerouslyAllowSVG: Allow SVG input image URLs. This is disabled by default for security purposes.",
+          "read": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "render.database.ipAllowList",
+      "subject": "Render",
+      "setting": "databases[].ipAllowList",
+      "versions": {
+        "any": true
+      },
+      "default": "allows every address",
+      "safe": false,
+      "why": "With ipAllowList left out of a database in render.yaml, Render accepts connections to it from any address on the internet.",
+      "sources": [
+        {
+          "url": "https://render.com/docs/blueprint-spec",
+          "says": "ipAllowList: # Optional (defaults to allow all); and, for a database's fields, ipAllowList: # Default: allows all connections",
+          "read": "2026-12-10"
+        }
+      ]
     }
   ]
 }
