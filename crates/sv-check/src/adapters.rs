@@ -66,6 +66,10 @@ pub struct Adapter {
     pub install_on: BTreeMap<String, String>,
     #[serde(default)]
     pub note: String,
+    /// The version its flags were measured at, offline and against an app's own settings, when the entry says
+    /// (ConfigVet's tools, backlog 0746): a report names the version that ran beside it, and says when they differ.
+    #[serde(default)]
+    pub measured_version: Option<String>,
     /// Run from inside this directory rather than passing it as an argument.
     #[serde(default)]
     pub working_directory: Option<String>,

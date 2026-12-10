@@ -217,6 +217,10 @@ fn tool_listing(tools: Option<&tools::Tools>) -> String {
             ));
         }
         out.push('\n');
+        // Said only when it differs, or cannot be told: the measured version is the ordinary case (backlog 0746).
+        if let Some(m) = line.measured.as_ref().filter(|m| m.same != Some(true)) {
+            out.push_str(&format!("  {:<10} {}\n", "", m.said));
+        }
         for said in &line.said {
             out.push_str(&format!("  {:<10} {said}\n", ""));
         }
