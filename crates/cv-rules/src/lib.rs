@@ -79,6 +79,8 @@ pub struct Folder {
     pub nginx: Vec<(String, Vec<Directive>)>,
     /// Caddyfiles, read (backlog 0737).
     pub caddyfiles: Vec<(String, Vec<Directive>)>,
+    /// Terraform plans as JSON, with their text, for drift against a live account (backlog 0733).
+    pub plans: Vec<(String, String)>,
     /// The hosting platforms' own files, read (backlog 0776).
     pub platforms: Vec<platforms::PlatformFile>,
     /// The deployment files read, by layer.
@@ -219,11 +221,11 @@ impl Folder {
         } else if lower == "package.json" {
             self.package_jsons.push((relative.to_owned(), text));
         } else if lower.ends_with(".json") && terraform::looks_like(&text) {
-            self.layer(
-                unit::Layer::TerraformPlan,
-                relative,
-                terraform::read(relative, &text),
-            );
+            let read = terraform::read(relative, &text);
+            if read.is_ok() {
+                self.plans.push((relative.to_owned(), text.clone()));
+            }
+            self.layer(unit::Layer::TerraformPlan, relative, read);
         } else if is_python_deps(name) {
             self.python_deps.push((relative.to_owned(), text));
         } else if is_django_settings(relative) {

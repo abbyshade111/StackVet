@@ -28,7 +28,7 @@ cv: ConfigVet reviews the files that say how an app is deployed.
 
 Usage:
   cv check <folder> [--out <folder>] [--fail-on attention|not-assessed] [--no-tools]
-  cv live github <owner>/<repo> [--out <folder>] [--fail-on attention|not-assessed]
+  cv live github <owner>/<repo> [--app <folder>] [--out <folder>] [--fail-on attention|not-assessed]
   cv live cloudflare <zone> [--app <folder>] [--out <folder>] [--fail-on attention|not-assessed]
   cv verify <report folder>
   cv export --oscal <report folder> [--out <file>]
