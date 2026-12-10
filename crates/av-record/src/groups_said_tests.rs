@@ -15,6 +15,7 @@ fn read<'r>(build_loop: &'r BuildLoop, behavior: &'r ToolBehavior, hook: &'r Hoo
         noted: &crate::outside_note::Standing::None,
         proxy: None,
         asked: None,
+        said: None,
     }
 }
 

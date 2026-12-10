@@ -33,6 +33,7 @@
 pub mod asked;
 pub mod build_loop;
 pub mod checkpoint;
+pub mod claims;
 pub mod envelope;
 pub mod groups;
 pub mod held;

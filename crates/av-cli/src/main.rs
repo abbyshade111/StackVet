@@ -501,10 +501,27 @@ fn read(
         .filter_map(|(kind, standing)| Some((*kind, standing.clone()?)))
         .collect();
     let noted = av_record::outside_note::standing(&real);
+    // The claims found in the transcript, each set against the hook record: read for this only when the person
+    // asked for the hook record, as everything else of it is (ADR-122).
+    let mut transcript = transcript;
+    let said = match &mut transcript {
+        transcript::Transcript::Read { seen, claims, .. } if seen.not_read.is_none() => {
+            let record = with_hook.then(|| av_record::claims::record_for(&real));
+            *claims = av_record::claims::judge(
+                &seen.steps,
+                &seen.claims,
+                seen.order_kept,
+                record.as_ref(),
+            );
+            Some(claims.clone())
+        }
+        _ => None,
+    };
     let gathered = groups::gather(&groups::Read {
         noted: &noted,
         proxy: proxy.as_ref(),
         asked: asked.as_ref(),
+        said: said.as_deref(),
         checkpoints: &read_standings,
         build_loop: &loop_seen,
         hook: hook.as_ref(),
@@ -1193,6 +1210,8 @@ fn run(options: &Options) -> u8 {
             match picked {
                 Ok((file, picked)) => transcript::Transcript::Read {
                     seen: Box::new(av_record::transcript::read(&file, &real, rules)),
+                    // Set against the hook record where every record is read, below.
+                    claims: Vec::new(),
                     file,
                     picked,
                 },
