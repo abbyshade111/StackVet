@@ -155,6 +155,9 @@ pub struct Settings {
     /// Classic branch protection: `Some(true)` when it asks for pull request reviews, `Some(false)` when the branch
     /// has none or it asks for none.
     pub classic_reviews: Option<bool>,
+    /// Whether classic branch protection binds administrators too (`enforce_admins`), when it was read: without it, an
+    /// administrator, or an agent acting as one, may push past it (backlog 0745).
+    pub classic_binds_admins: Option<bool>,
     pub actions_enabled: Option<bool>,
     pub allowed_actions: Option<String>,
     pub sha_pinning_required: Option<bool>,
@@ -384,7 +387,8 @@ fn read_into(client: &mut Client, base: &str, reading: &mut Reading) {
             match client.get(&format!("{base}/branches/{}/protection", segment(&branch))) {
                 Ok(Got::Json(protection, _)) => {
                     s.classic_reviews =
-                        Some(protection["required_pull_request_reviews"].is_object())
+                        Some(protection["required_pull_request_reviews"].is_object());
+                    s.classic_binds_admins = protection["enforce_admins"]["enabled"].as_bool();
                 }
                 Ok(Got::Status(404, answer))
                     if String::from_utf8_lossy(&answer.body).contains("Branch not protected") =>

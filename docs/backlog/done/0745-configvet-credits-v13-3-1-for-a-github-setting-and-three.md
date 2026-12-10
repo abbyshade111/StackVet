@@ -1,6 +1,6 @@
 # ConfigVet credits V13.3.1 for a GitHub setting, and three more citations to read again
 
-**Status:** claimed by Claude Code session (packaging and ConfigVet), 9 December 2026
+**Status:** done, 9 December 2026
 
 Found by the ninth weekly review of the decision records (0742, 23 November 2026), reading ADR-157's citations
 against the requirement texts in `data/frameworks`. A citation is a claim (CLAUDE.md), so each of these wants reading
