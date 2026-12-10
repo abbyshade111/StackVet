@@ -13,3 +13,5 @@ plans; `crates/cv-rules` reads only the last four today.
 - **Check:** each new reader has its parser tests, and a setting left out is a finding only where the default is known
   and unsafe; otherwise not assessed.
 - **Records:** ADR-157, a Later entry, and `data/config-defaults.json` with each default's source.
+
+The hosting platforms' files moved to backlog 0776, at the owner's choice of nginx and Caddy first (10 December 2026).
