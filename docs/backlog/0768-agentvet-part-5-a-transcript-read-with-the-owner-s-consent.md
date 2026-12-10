@@ -75,8 +75,9 @@ before part 2.
    hook adds to a message is measured and written down. It comes before part 2: it needs no transcript.
    **Built 9 December 2026** (ADR-122, Later, the same day, "As built"). Eleven breaks made on purpose each turned
    between 1 and 8 tests red. The delay: a median of about 9 milliseconds for a message, 16 for one of about 40,000
-   characters, with a debug build; Claude Code's own time to start a hook was not timed. Not yet tried in a real
-   session with the `sv` built here; a hook added before this must be printed again to be handed messages. A turn's
+   characters, with a debug build; Claude Code's own time to start a hook was not timed. Tried once in a real
+   session in the desktop app the same day, in a scratch project (ADR-122 has what it showed and what it did not);
+   a hook added before this must be printed again to be handed messages. A turn's
    last message handed over in pieces, with no piece holding the claim's words, can leave one earlier claim
    uncounted; nothing is counted twice.
    **Part status:** done, 9 December 2026
