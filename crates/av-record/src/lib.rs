@@ -20,6 +20,8 @@
 //!   November 2026 (backlog 0716).
 //! - `outside_note` (ADR-159, decision 12): where the build-loop record's chain had got to, noted outside the app's
 //!   folder each time a line is written. New on 22 November 2026 (backlog 0716).
+//! - `transcript` (ADR-159, decision 7): the words the tool wrote to the person, read from a transcript the owner
+//!   names for one run. `av`'s alone: `sv` reads none (ADR-122). New on 9 December 2026 (backlog 0768, part 2).
 //! - `tool_behavior` (ADR-131): what the tool did that is worth a look, read from git, the hook record, and the last
 //!   report.
 //!
@@ -40,6 +42,7 @@ pub mod passthrough;
 pub mod plain;
 pub mod proxy_seen;
 pub mod tool_behavior;
+pub mod transcript;
 
 #[cfg(test)]
 mod tool_behavior_installs_tests;

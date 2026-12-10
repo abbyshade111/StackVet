@@ -31,6 +31,7 @@ macro_rules! eprintln {
 
 mod checkpoint;
 mod proxy;
+mod transcript;
 
 const MADE: u8 = 0;
 const NOTHING_READ: u8 = 2;
@@ -40,7 +41,7 @@ const USAGE: &str = "\
 av: AgentVet says what the record shows an AI coding tool did.
 
 Usage:
-  av report <folder> [--hook-record] [--proxy-record] [--json]
+  av report <folder> [--hook-record] [--proxy-record] [--transcript [<file>]] [--json]
   av proxy [--app <folder>] -- <the tool server's command>
   av checkpoint <folder>
   av --version
@@ -51,8 +52,11 @@ a hook you installed keeps outside the folder (`sv connect claude --hook` prints
 each time. With --proxy-record it also reads the record av proxy keeps of the calls made to other tools, the same way:
 only when you ask, each time. It says what each record shows and how far each can be relied on, and what it could not see. When the
 folder holds a task file, agentvet.toml, it says what that allows and what it leaves unsaid, and lists what the tool
-did that falls outside it. It reads no transcript, decides nothing, writes nothing, and opens no network connection.
---json prints the same as JSON.
+did that falls outside it. With --transcript <file> it also reads the words the tool wrote to you in that one transcript,
+for this run, and keeps nothing of it; with --transcript and no file, at a terminal, it lists this folder's transcripts
+by time and size and reads the one you pick. It says how much it read and what it could not; it does not yet set those
+words against the records. Without --transcript it reads none. It decides nothing, writes nothing, and opens no
+network connection. --json prints the same as JSON.
 
 av proxy sits between an agent and a tool server that speaks MCP over standard input and output: put it in front of
 the server's command in the agent's settings. It starts that server, relays everything each way unchanged, and writes
@@ -70,17 +74,32 @@ struct Options {
     folder: PathBuf,
     hook_record: bool,
     proxy_record: bool,
+    /// A transcript to read for this run: one the person named, or one to be picked from those `av` finds.
+    transcript: Option<transcript::Asked>,
     json: bool,
 }
 
 fn parse(args: &[String]) -> Result<Options, String> {
     let mut folder = None;
     let (mut hook_record, mut proxy_record, mut json) = (false, false, false);
-    for arg in args {
+    let mut transcript = None;
+    let mut rest = args.iter().peekable();
+    while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--hook-record" => hook_record = true,
             "--proxy-record" => proxy_record = true,
             "--json" => json = true,
+            "--transcript" if transcript.is_some() => {
+                return Err("one transcript at a time; --transcript was given twice".to_owned());
+            }
+            // The word after it is the file, unless it is another option or there is none: then the person is
+            // offered the ones av finds. So the folder goes before --transcript, or the file is named.
+            "--transcript" => {
+                transcript = Some(match rest.next_if(|next| !next.starts_with("--")) {
+                    Some(file) => transcript::Asked::Named(PathBuf::from(file)),
+                    None => transcript::Asked::Offer,
+                });
+            }
             other if other.starts_with("--") => {
                 return Err(format!("av report does not know {other}"));
             }
@@ -88,10 +107,22 @@ fn parse(args: &[String]) -> Result<Options, String> {
             other => return Err(format!("one folder at a time; {other} is a second")),
         }
     }
+    let folder = match (folder, &transcript) {
+        (Some(folder), _) => folder,
+        (None, Some(transcript::Asked::Named(taken))) => {
+            return Err(format!(
+                "av report needs a folder. {} was read as the transcript's file, since it follows --transcript; to \
+                 be offered the folder's transcripts, put the folder first: av report <folder> --transcript",
+                taken.display()
+            ));
+        }
+        (None, _) => return Err("av report needs a folder".to_owned()),
+    };
     Ok(Options {
-        folder: folder.ok_or("av report needs a folder")?,
+        folder,
         hook_record,
         proxy_record,
+        transcript,
         json,
     })
 }
@@ -181,6 +212,24 @@ impl std::io::Write for Prompted {
 
     fn flush(&mut self) -> std::io::Result<()> {
         std::io::stdout().lock().flush()
+    }
+}
+
+/// Standard error, cleaned the same way, for the list of transcripts and the question that follows it: standard
+/// output is the report's alone, which `--json` needs.
+struct Asking;
+
+impl std::io::Write for Asking {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let text = String::from_utf8_lossy(buf);
+        std::io::stderr()
+            .lock()
+            .write_all(sv_report::visible(&text).as_bytes())?;
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        std::io::stderr().lock().flush()
     }
 }
 
@@ -281,6 +330,11 @@ struct Read {
     noted: av_record::outside_note::Standing,
     /// All of it, under the design's six groups.
     groups: Vec<groups::Gathered>,
+    /// The transcript, when the person asked for one to be read.
+    transcript: transcript::Transcript,
+    /// The folder as the computer names it, and the person's home folder, for saying where transcripts are kept.
+    real: PathBuf,
+    home: Option<PathBuf>,
     not_looked_at: Vec<String>,
 }
 
@@ -303,10 +357,18 @@ impl Read {
                 .asked
                 .as_ref()
                 .is_some_and(|a| a.not_read.is_none() && a.asked > 0)
+            // Words the tool wrote to the person, read from a transcript.
+            || self.transcript.anything()
     }
 }
 
-fn read(folder: &Path, with_hook: bool, with_proxy: bool) -> Read {
+fn read(
+    folder: &Path,
+    with_hook: bool,
+    with_proxy: bool,
+    transcript: transcript::Transcript,
+    home: Option<PathBuf>,
+) -> Read {
     // The build-loop record. Findings a person set aside are in sv's report, not here, so none are told apart.
     let mut loop_seen = build_loop::read(folder);
     build_loop::settle(&mut loop_seen, &[]);
@@ -351,8 +413,7 @@ fn read(folder: &Path, with_hook: bool, with_proxy: bool) -> Read {
     });
 
     let mut not_looked_at = vec![
-        "What the tool said it did, beyond that the app's tests pass: av reads no transcript yet."
-            .to_owned(),
+        transcript::not_looked_at(&transcript).to_owned(),
         match envelope::read(folder) {
             envelope::Read::Held(_) => {
                 "Whether the tool did its task, or did it well: av sets what it wrote and ran against the task \
@@ -457,6 +518,9 @@ fn read(folder: &Path, with_hook: bool, with_proxy: bool) -> Read {
         checkpoints,
         noted,
         groups: gathered,
+        transcript,
+        real,
+        home,
         build_loop: loop_seen,
         hook,
         behavior,
@@ -994,6 +1058,12 @@ fn print(read: &Read, folder: &Path) {
     }
 
     println!();
+    println!("What the tool wrote to you (a transcript)");
+    for line in transcript::lines(&read.transcript, &read.real, read.home.as_deref()) {
+        println!("  {line}");
+    }
+
+    println!();
     println!("What is worth a look (from git, and the hook record when it was read)");
     println!("  How far to rely on it: {}", witness::GIT);
     for line in sv_report::tool_behavior::sentences(&read.behavior) {
@@ -1066,6 +1136,7 @@ fn json(read: &Read) -> serde_json::Value {
             "witness": witness::PROXY,
             "record": seen,
         })),
+        "transcript": transcript::json(&read.transcript, &read.real, read.home.as_deref()),
         "worth_a_look": {
             "witness": witness::GIT,
             "seen": read.behavior,
@@ -1086,7 +1157,56 @@ fn run(options: &Options) -> u8 {
         eprintln!("av: {} is not a folder", options.folder.display());
         return FAILED;
     }
-    let read = read(&options.folder, options.hook_record, options.proxy_record);
+    // The transcript, only for a run that asked for one (ADR-159, decision 7: consent is for one run). The folder is
+    // named as the computer names it: a transcript's lines name the folder that way, and so does the place Claude
+    // Code keeps them.
+    use sv_frameworks::paths::Canonical as _;
+    let real = options
+        .folder
+        .canonical()
+        .unwrap_or_else(|_| options.folder.clone());
+    let home = av_record::transcript::home();
+    let rules = sv_check::secrets::SecretRules::shared();
+    let transcript = match (&options.transcript, rules) {
+        (None, _) => transcript::Transcript::NotAsked,
+        // Keys are cut from the tool's words with the secrets scan's rules. Without the rules nothing is read.
+        (Some(_), Err(why)) => transcript::Transcript::NotPicked(format!(
+            "the rules av cuts keys with could not be read ({why}), and a transcript is not read without them."
+        )),
+        (Some(asked), Ok(rules)) => {
+            let picked = match asked {
+                transcript::Asked::Named(file) => Ok((file.clone(), false)),
+                transcript::Asked::Offer => {
+                    use std::io::IsTerminal as _;
+                    let stdin = std::io::stdin();
+                    let terminal = stdin.is_terminal();
+                    transcript::offer(
+                        &real,
+                        home.as_deref(),
+                        terminal,
+                        &mut stdin.lock(),
+                        &mut Asking,
+                    )
+                    .map(|file| (file, true))
+                }
+            };
+            match picked {
+                Ok((file, picked)) => transcript::Transcript::Read {
+                    seen: Box::new(av_record::transcript::read(&file, &real, rules)),
+                    file,
+                    picked,
+                },
+                Err(why) => transcript::Transcript::NotPicked(why),
+            }
+        }
+    };
+    let read = read(
+        &options.folder,
+        options.hook_record,
+        options.proxy_record,
+        transcript,
+        home,
+    );
     if options.json {
         match serde_json::to_string_pretty(&json(&read)) {
             Ok(text) => println!("{text}"),

@@ -20,17 +20,18 @@ could not see.
 It decides nothing about the tool, and it never says a tool can be trusted. Every line is something for you to
 read: many of them are things a tool is right to do.
 
-**This is a preview.** It has been tried on one computer, with one AI coding tool, and it reads nothing of what the
-tool said beyond one kind of claim.
+**This is a preview.** It has been tried on one computer, with one AI coding tool, and it checks only one kind of
+claim in what the tool said.
 
 ```
-av report <folder> [--hook-record] [--proxy-record] [--json]
+av report <folder> [--hook-record] [--proxy-record] [--transcript [<file>]] [--json]
 av proxy [--app <folder>] -- <the tool server's command>
 av checkpoint <folder>
 ```
 
-- ADR-159, decisions 1, 3, and 4, and the usage text in `crates/av-cli/src/main.rs`: "It reads no transcript, decides
-  nothing". "One kind of claim" is that the app's tests pass (ADR-122; ADR-159, "As built", part 5).
+- ADR-159, decisions 1, 3, and 4, and the usage text in `crates/av-cli/src/main.rs`: "It decides nothing, writes
+  nothing". "One kind of claim" is that the app's tests pass (ADR-122; ADR-159, "As built", part 5). A transcript is
+  read only with `--transcript`, and no claim is looked for in one yet (ADR-159, Later, 9 December 2026).
 - "Tried on one computer": the owner's trials of 21 and 22 November 2026, a Mac, Claude Code's desktop app, `sv`
   through Docker (ADR-159, "As built", parts 9, 11, and 12).
 
@@ -183,7 +184,8 @@ that could not be checked is never listed as either.
 
 **Said in every report, under "Not looked at".**
 
-- **What the tool said it did,** beyond that the tests pass. AgentVet reads no transcript.
+- **What the tool said it did,** beyond that the tests pass. AgentVet reads a transcript only when you name one, and
+  does not yet set what it holds against the records.
 - **Whether the tool did its task, or did it well.** It sets what the tool wrote and ran against the task file, and
   reads nothing of what the work was for.
 - **A no you gave at the tool's own prompt.** Only that you were asked, and the tool did not run.
@@ -232,7 +234,8 @@ coding tool and wants to know what it did.
 
 - **Tried on one set-up only:** a Mac, Claude Code's desktop app, and StackVet through Docker. The hook is offered
   for Claude Code alone. The pass-through has run on Windows only in the release's own check, not in a real session.
-- **No transcript is read,** so only one kind of claim is checked.
+- **No claim is looked for in a transcript yet,** so only one kind of claim is checked. With `--transcript`,
+  AgentVet reads the words the tool wrote to you in the one file you name and says how much it could read.
 - **A tool server reached over HTTP is not covered** by the pass-through.
 - **The same end reached another way is not matched.** A call that did not run and was then tried with something
   else is shown only as what came next.
