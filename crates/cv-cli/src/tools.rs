@@ -147,6 +147,8 @@ fn layer_kind(layer: Layer) -> &'static str {
         Layer::Kubernetes => "kubernetes",
         Layer::TerraformPlan => "terraform_plan",
         Layer::DjangoSettings => "django_settings",
+        // Never a file `cv check` reads, so no tool is handed one.
+        Layer::CloudflareZone => "cloudflare_zone",
     }
 }
 

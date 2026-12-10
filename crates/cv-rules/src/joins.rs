@@ -52,6 +52,190 @@ pub const SECRET_KEY_FALLBACK: Rule = Rule {
     scope: "Where Django's SECRET_KEY comes from, for",
 };
 
+pub const FLEXIBLE_UNDER_HSTS: Rule = Rule {
+    id: "cv.cloudflare-flexible-under-django-hsts",
+    setting: "SECURE_HSTS_SECONDS",
+    // No requirement of its own: the plain-HTTP connection is cv.cloudflare-origin-unencrypted's finding, against V12.3.1,
+    // on the same zone. This join says what it means for the app: the browser is promised what the last leg does not
+    // keep. Citing V12.3.1 again would count one connection twice.
+    requirement_ids: &[],
+    cwe: &["CWE-319"],
+    severity: Severity::Medium,
+    title: "Django promises browsers HTTPS all the way, while Cloudflare reaches it over plain HTTP",
+    impact: "Django sends HSTS because it takes Cloudflare's `X-Forwarded-Proto: https` for an encrypted request, so \
+             browsers are told the site is encrypted end to end. Under Flexible, the leg from Cloudflare to the app is \
+             plain HTTP, and the session cookies and everything else cross it readable.",
+    fix: "Give the app's server a certificate (Cloudflare's free Origin CA certificate will do) and set the zone's \
+          SSL/TLS mode to Full (strict).",
+    scope: "Whether the HSTS Django sends is kept to the app, for",
+};
+
+/// What a Cloudflare zone sends requests on to, as `cv live cloudflare` read it, in words this crate can hold without
+/// knowing Cloudflare's types.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Behind {
+    /// This many proxied records send requests on to a server.
+    Servers(usize),
+    /// None does: the mode guards no connection.
+    Nothing,
+    /// Not known, and why.
+    NotKnown(String),
+}
+
+/// Join 3 (backlog 0733): the zone's SSL/TLS mode is Flexible, a proxied record sends requests on to a server, and the
+/// Django settings in the folder the owner names with `--app` send HSTS through it, which they do only when
+/// `SECURE_PROXY_SSL_HEADER` takes Cloudflare's `X-Forwarded-Proto: https` for HTTPS. The owner's `--app` is the tie:
+/// nothing in either layer says which app a zone serves. Any one side read and safe settles it (no finding); any side
+/// not read leaves it not assessed.
+pub fn flexible_under_hsts(
+    folder: &Folder,
+    zone: &str,
+    mode: Option<&str>,
+    behind: &Behind,
+) -> Assessed {
+    let rule = &FLEXIBLE_UNDER_HSTS;
+    let first = folder
+        .django_settings
+        .first()
+        .map(|(f, _)| f.clone())
+        .unwrap_or_default();
+    let mut assessed = Assessed {
+        rule_id: rule.id,
+        setting: rule.setting,
+        unit: if first.is_empty() {
+            format!("the app given with --app, behind {zone}")
+        } else {
+            format!("the Django settings in {first}, behind {zone}")
+        },
+        unit_at: settings_place(&first, 1),
+        outcome: unknown(""),
+        reported_by: None,
+    };
+    if first.is_empty() {
+        assessed.outcome = unknown(
+            "no Django settings module (`settings.py`, or a `settings` folder) was found in the folder given with \
+             --app, so whether the app sends HSTS was not read",
+        );
+        return assessed;
+    }
+    let mut holds: Option<(String, Place)> = None;
+    let mut not_known: Vec<String> = Vec::new();
+    let zone_at = Place {
+        file: zone.to_owned(),
+        line: 1,
+        layer: Layer::CloudflareZone,
+    };
+
+    match mode {
+        Some("flexible") => {}
+        Some(other) => {
+            holds.get_or_insert((
+                format!("{zone}'s SSL/TLS mode is `{other}`, not Flexible"),
+                zone_at.clone(),
+            ));
+        }
+        None => not_known.push(format!("{zone}'s SSL/TLS mode was not read")),
+    }
+    match behind {
+        Behind::Servers(_) => {}
+        Behind::Nothing => {
+            holds.get_or_insert((
+                format!("no proxied DNS record of {zone} sends requests on to a server, so there is no plain leg"),
+                zone_at.clone(),
+            ));
+        }
+        Behind::NotKnown(why) => not_known.push(format!(
+            "whether {zone} sends requests on to a server: {why}"
+        )),
+    }
+    let hsts = match one_assignment(folder, "SECURE_HSTS_SECONDS") {
+        Err(why) => {
+            not_known.push(why);
+            None
+        }
+        Ok(None) => {
+            holds.get_or_insert((
+                "SECURE_HSTS_SECONDS is not set, so Django sends no HSTS".to_owned(),
+                settings_place(&first, 1),
+            ));
+            None
+        }
+        Ok(Some((file, line, value))) => {
+            match value.replace('_', "").parse::<u64>() {
+                Ok(0) => {
+                    holds.get_or_insert((
+                    format!("SECURE_HSTS_SECONDS is 0 in {file} line {line}, so Django sends no HSTS"),
+                    settings_place(file, line),
+                ));
+                    None
+                }
+                Ok(_) => Some((file, line, value)),
+                Err(_) => {
+                    not_known.push(format!(
+                    "SECURE_HSTS_SECONDS is set in {file} line {line} to `{value}`, whose value is decided when the \
+                     app starts"
+                ));
+                    None
+                }
+            }
+        }
+    };
+    let proxy = match one_assignment(folder, "SECURE_PROXY_SSL_HEADER") {
+        Err(why) => {
+            not_known.push(why);
+            None
+        }
+        Ok(None) => {
+            holds.get_or_insert((
+                "SECURE_PROXY_SSL_HEADER is not set, so Django sees Flexible's plain HTTP as plain and sends no HSTS"
+                    .to_owned(),
+                settings_place(&first, 1),
+            ));
+            None
+        }
+        Ok(Some((file, line, value))) if value == "None" => {
+            holds.get_or_insert((
+                format!(
+                    "SECURE_PROXY_SSL_HEADER is None in {file} line {line}, so Django sees Flexible's plain HTTP as \
+                     plain and sends no HSTS"
+                ),
+                settings_place(file, line),
+            ));
+            None
+        }
+        Ok(Some((file, line, value))) if value.starts_with('(') || value.starts_with('[') => {
+            Some((file, line))
+        }
+        Ok(Some((file, line, value))) => {
+            not_known.push(format!(
+                "SECURE_PROXY_SSL_HEADER is set in {file} line {line} to `{value}`, whose value is decided when the \
+                 app starts"
+            ));
+            None
+        }
+    };
+    assessed.outcome = if let Some((said, at)) = holds {
+        Outcome::JoinHolds { said, at }
+    } else if !not_known.is_empty() {
+        unknown(not_known.join("; "))
+    } else if let (Some((hfile, hline, hvalue)), Some((pfile, pline)), Behind::Servers(n)) =
+        (hsts, proxy, behind)
+    {
+        Outcome::Joined {
+            found: format!(
+                "{zone}'s SSL/TLS mode is Flexible, with {n} proxied DNS record{} to a server, and Django sends HSTS \
+                 (SECURE_HSTS_SECONDS = {hvalue}, {hfile} line {hline}) because SECURE_PROXY_SSL_HEADER ({pfile} line \
+                 {pline}) takes Cloudflare's `X-Forwarded-Proto: https` for an encrypted request",
+                if *n == 1 { "" } else { "s" }
+            ),
+            at: settings_place(hfile, hline),
+        }
+    } else {
+        unknown("the join's sides were not all read")
+    };
+    assessed
+}
+
 fn unknown(why: impl Into<String>) -> Outcome {
     Outcome::Unknown { why: why.into() }
 }

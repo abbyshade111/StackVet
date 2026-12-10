@@ -12,6 +12,8 @@ pub enum Layer {
     Kubernetes,
     TerraformPlan,
     DjangoSettings,
+    /// A Cloudflare zone, as `cv live cloudflare` read it (a join's other side, backlog 0733).
+    CloudflareZone,
 }
 
 impl Layer {
@@ -22,6 +24,7 @@ impl Layer {
             Layer::Kubernetes => "Kubernetes manifest",
             Layer::TerraformPlan => "Terraform plan",
             Layer::DjangoSettings => "Django settings",
+            Layer::CloudflareZone => "Cloudflare zone",
         }
     }
 }
