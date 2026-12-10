@@ -41,8 +41,21 @@ fn fresh(name: &str) -> std::path::PathBuf {
     dir
 }
 
-/// A checkout on `main` with one commit, pushed to a remote kept beside it. Returns the checkout and the commit.
+/// Whether a commit's seven-character short name holds a letter. A commit's name follows its time, and about four
+/// in a hundred start with seven digits: such a name reads the same in capitals, so a test that expects the
+/// capitals to be turned away failed now and then (seen on a pull request's checks, 10 December 2026).
+fn short_name_holds_a_letter(commit: &str) -> bool {
+    commit[..7].bytes().any(|b| b.is_ascii_lowercase())
+}
+
+/// A checkout on `main` with one commit, pushed to a remote kept beside it. Returns the checkout and the commit,
+/// whose short name holds a letter: the message is changed until it does, before anything is pushed.
 fn pushed(name: &str) -> (std::path::PathBuf, String) {
+    pushed_with(name, short_name_holds_a_letter)
+}
+
+/// As `pushed`, with the commit's name of the kind `wanted`.
+fn pushed_with(name: &str, wanted: fn(&str) -> bool) -> (std::path::PathBuf, String) {
     let top = fresh(name);
     let (work, remote) = (top.join("work"), top.join("remote.git"));
     std::fs::create_dir_all(&work).unwrap();
@@ -51,6 +64,15 @@ fn pushed(name: &str) -> (std::path::PathBuf, String) {
     std::fs::write(work.join("app.py"), "one\n").unwrap();
     run(&work, &["add", "app.py"]);
     run(&work, &["commit", "-qm", "one"]);
+    let mut tries = 0;
+    while !wanted(&run(&work, &["rev-parse", "HEAD"])) {
+        tries += 1;
+        assert!(tries < 5000, "no commit with a name of the kind wanted");
+        run(
+            &work,
+            &["commit", "-q", "--amend", "-m", &format!("one {tries}")],
+        );
+    }
     run(
         &work,
         &["remote", "add", "origin", remote.to_str().unwrap()],
@@ -164,6 +186,8 @@ fn only_a_commit_s_name_is_ever_handed_to_git() {
         return;
     }
     let (work, commit) = pushed("names");
+    // The setup: in capitals the short name is another string, so turning it away is a real test.
+    assert_ne!(commit[..7].to_uppercase(), commit[..7], "{commit}");
     // Each of these is something git would answer for, and none is a commit's name.
     for name in [
         "HEAD",
@@ -236,6 +260,30 @@ fn a_program_the_repository_names_as_its_file_monitor_is_not_run() {
     assert!(
         mark.exists(),
         "plain git did not run the planted program, so this proves nothing"
+    );
+    std::fs::remove_dir_all(work.parent().unwrap()).ok();
+}
+
+#[test]
+fn a_commit_whose_short_name_is_digits_alone_is_a_commit_s_name_and_is_found() {
+    // About four commits in a hundred. Here a name of digits alone is a name like any other: it is `av`'s reader
+    // of sentences, not this lookup, that leaves a bare number out. In capitals it reads the same, and is found.
+    if no_git() {
+        return;
+    }
+    let (work, commit) = pushed_with("digits", |commit| {
+        commit[..7].bytes().all(|b| b.is_ascii_digit())
+    });
+    let short = &commit[..7];
+    assert!(!short_name_holds_a_letter(&commit), "the setup: {commit}");
+    assert_eq!(short.to_uppercase(), short);
+    assert!(is_commit_name(short));
+    assert_eq!(
+        named_commit(&work, short),
+        Some(NamedCommit::Held {
+            branches: vec!["main".to_owned()],
+            remote_notes: vec!["origin/main".to_owned()],
+        })
     );
     std::fs::remove_dir_all(work.parent().unwrap()).ok();
 }
