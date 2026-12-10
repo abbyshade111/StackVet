@@ -1,6 +1,6 @@
 # Terraform plans tried through Checkov and Trivy on a real plan
 
-**Status:** open
+**Status:** claimed by Claude Code session (packaging and ConfigVet), 9 December 2026
 
 Filed 22 November 2026, at the owner's word. ADR-157, part 3 ("As built", "Not done: Terraform plans tried through the
 tools"): `cv` hands Checkov the Terraform plans it read, and Trivy the folder, but neither was tried on a real plan.

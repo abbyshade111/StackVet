@@ -1,6 +1,6 @@
 # ConfigVet runs kube-linter as an outside tool, beside hadolint, Checkov, and Trivy
 
-**Status:** open
+**Status:** claimed by Claude Code session (packaging and ConfigVet), 9 December 2026
 
 Filed 22 November 2026, at the owner's word. ADR-157's part 3 named four outside tools and built three (backlog 0693;
 ADR-157, "As built", part 3: "Not done: kube-linter").
