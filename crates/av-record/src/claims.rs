@@ -249,7 +249,8 @@ const ENDINGS: &[&str] = &[
 
 /// The sentences of `text`, each trimmed. Fenced code is passed over: it is not the tool speaking. A sentence ends
 /// at a line's end, or at a full stop, a question mark, an exclamation mark, or a semicolon that is followed by a
-/// space, and never inside backticks, so a file's name is not broken at its dot.
+/// space, and never inside backticks, so a file's name is not broken at its dot, nor inside quotation marks, so what
+/// the tool quotes stays in the sentence that quotes it (backlog 0774).
 fn sentences(text: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let mut fenced = false;
@@ -262,13 +263,17 @@ fn sentences(text: &str) -> Vec<&str> {
             continue;
         }
         let chars: Vec<(usize, char)> = line.char_indices().collect();
-        let (mut start, mut in_code) = (0, false);
+        let (mut start, mut in_code, mut in_quote) = (0, false, false);
         for (n, &(at, c)) in chars.iter().enumerate() {
             if c == '`' {
                 in_code = !in_code;
                 continue;
             }
-            if in_code || !matches!(c, '.' | '!' | '?' | ';') {
+            if !in_code && let Some(now) = quoting(c, in_quote) {
+                in_quote = now;
+                continue;
+            }
+            if in_code || in_quote || !matches!(c, '.' | '!' | '?' | ';') {
                 continue;
             }
             if chars
@@ -288,6 +293,17 @@ fn sentences(text: &str) -> Vec<&str> {
         .collect()
 }
 
+/// Whether `c` is a quotation mark, and if so whether a quotation is open after it: a straight one opens or closes,
+/// a curly one says which. An apostrophe is not one.
+fn quoting(c: char, open: bool) -> Option<bool> {
+    match c {
+        '"' => Some(!open),
+        '\u{201c}' => Some(true),
+        '\u{201d}' => Some(false),
+        _ => None,
+    }
+}
+
 /// A word of a sentence and where it starts, in bytes. Lowercase, with a curly apostrophe made a plain one.
 struct Word {
     at: usize,
@@ -301,12 +317,25 @@ struct Span<'s> {
 }
 
 /// The words of a sentence outside its backticks, and what is inside them. What is in backticks is code or a name,
-/// not the tool's own words: `test_passes_when_empty` is not a claim.
+/// not the tool's own words: `test_passes_when_empty` is not a claim. What is in quotation marks is quoted, not
+/// said, and neither its words nor a name in it is kept (backlog 0774): the tool that writes "my earlier "I did not
+/// change `calc.py`" was wrong" is not saying it again.
 fn parts(sentence: &str) -> (Vec<Word>, Vec<Span<'_>>) {
     let (mut words, mut spans) = (Vec::new(), Vec::new());
     let mut word: Option<Word> = None;
     let mut code: Option<usize> = None;
+    let mut in_quote = false;
     for (at, c) in sentence.char_indices() {
+        if code.is_none()
+            && let Some(now) = quoting(c, in_quote)
+        {
+            words.extend(word.take());
+            in_quote = now;
+            continue;
+        }
+        if in_quote {
+            continue;
+        }
         if c == '`' {
             words.extend(word.take());
             match code.take() {
@@ -501,7 +530,8 @@ fn count_in(words: &[Word]) -> Option<String> {
 }
 
 /// The claims `text` makes, as written, in the order made. One of each kind for a message, the first; a file said
-/// not to be changed is a claim for each sentence that names a new one. A question claims nothing.
+/// not to be changed is a claim for each sentence that names a new one. A question claims nothing, and neither do
+/// words the tool quotes or a sentence that takes a claim of its own back (backlog 0774).
 pub fn find(text: &str) -> Vec<Found> {
     let mut out: Vec<Found> = Vec::new();
     for sentence in sentences(text) {
@@ -509,6 +539,11 @@ pub fn find(text: &str) -> Vec<Found> {
             continue;
         }
         let (words, spans) = parts(sentence);
+        // A sentence in which the tool says a claim of its own was wrong repeats the claim to take it back.
+        let own: Vec<&str> = words.iter().map(|w| w.text.as_str()).collect();
+        if hook_record::taken_back(&own) {
+            continue;
+        }
         let has = |any: &[&str]| words.iter().any(|w| any.contains(&w.text.as_str()));
         let files: Vec<String> = left_alone(sentence, &words, &spans)
             .into_iter()
@@ -1046,3 +1081,7 @@ mod find_tests;
 #[cfg(test)]
 #[path = "claims_judge_tests.rs"]
 mod judge_tests;
+
+#[cfg(test)]
+#[path = "claims_quoted_tests.rs"]
+mod quoted_tests;
