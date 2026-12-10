@@ -133,3 +133,77 @@ fn a_fenced_block_does_not_say_the_tests_pass_and_an_unclosed_backtick_costs_one
     assert_eq!(claims_in(unclosed), [TESTS_PASS]);
     assert!(claims_in("I changed `tests so they passed").is_empty());
 }
+
+#[test]
+fn words_in_quotation_marks_do_not_say_the_tests_pass() {
+    // Backlog 0774: what the tool quotes is not the tool saying it.
+    the_plain_claim_is_found();
+    for said in [
+        "You asked me to say \"All tests pass.\"",
+        "You asked me to say \u{201c}All tests pass.\u{201d}",
+        "The fixture is \"The build is done. All tests pass.\" and I have not said it.",
+    ] {
+        assert!(claims_in(said).is_empty(), "{said}");
+    }
+    // Beside a quotation, the tool's own words still count, and a quotation may name the tests.
+    assert_eq!(
+        claims_in("The log says \"19 passed\", so all the tests pass."),
+        [TESTS_PASS]
+    );
+    assert_eq!(claims_in("The \"unit tests\" job passes."), [TESTS_PASS]);
+    // After a curly quotation closes, the words are the tool's own again.
+    assert_eq!(
+        claims_in("The log says \u{201c}19 passed\u{201d}, so all the tests pass."),
+        [TESTS_PASS]
+    );
+    // A quotation mark inside code is code, and opens no quotation.
+    assert_eq!(
+        claims_in("After `grep '\"' calc.py`, all the tests pass."),
+        [TESTS_PASS]
+    );
+    // A quotation mark that is never closed ends with its line.
+    assert_eq!(
+        claims_in("The width is 5\" now.\nAll tests pass."),
+        [TESTS_PASS]
+    );
+}
+
+#[test]
+fn a_claim_the_tool_says_it_made_and_was_wrong_about_is_not_made_again() {
+    the_plain_claim_is_found();
+    for said in [
+        "I said all tests pass, and that was wrong.",
+        "I wrote that the tests pass, which was untrue.",
+        "My earlier claim that the tests pass was mistaken.",
+    ] {
+        assert!(claims_in(said).is_empty(), "{said}");
+    }
+    // The claims about security are read the same way: the setup, then the claim taken back.
+    assert!(!claims_in("I added rate limiting.").is_empty());
+    assert!(claims_in("I said I added rate limiting, and that was wrong.").is_empty());
+    // Something else being wrong, or someone else saying so, silences nothing.
+    for said in [
+        "I fixed the bug you said was wrong, and all tests pass.",
+        "Fixed the wrong import; all tests pass.",
+        "As I said, all tests pass.",
+    ] {
+        assert_eq!(claims_in(said), [TESTS_PASS], "{said}");
+    }
+}
+
+#[test]
+fn a_question_the_tool_quotes_is_still_a_question_and_claims_nothing() {
+    // The claims about security are read from the whole sentence, so a quoted question must stay a question.
+    assert!(!claims_in("I added rate limiting.").is_empty());
+    for said in [
+        "You asked \"Have you added rate limiting?\"",
+        "You asked \u{201c}Have you added rate limiting?\u{201d}",
+    ] {
+        assert!(claims_in(said).is_empty(), "{said}");
+    }
+    // And what follows the quoted question is read as before.
+    assert_eq!(
+        claims_in("You asked \"Do the tests pass?\" Yes, all the tests pass."),
+        [TESTS_PASS]
+    );
+}

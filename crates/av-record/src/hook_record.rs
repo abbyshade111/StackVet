@@ -377,13 +377,17 @@ pub fn append(path: &Path, mut line: Value) -> Result<()> {
 /// The kinds of claim `said` makes (backlog 0565, 0607): that the app's tests pass, which the record is read against,
 /// and the claims about security in `sv_report::hook::CLAIM_KINDS`, which the report shows beside its own verdict for
 /// the requirements each speaks to. A sentence claims a kind when it names it, says it is done, and says nothing of not,
-/// of failing, or of doing it some day or on some condition. A question claims nothing. That the tests pass must be
-/// said in the tool's own words: code may name the tests, and never says they pass (backlog 0769). Only the kind is
-/// kept, never the words.
+/// of failing, or of doing it some day or on some condition. A question claims nothing, and neither does a sentence in
+/// which the tool says a claim of its own was wrong (backlog 0774). That the tests pass must be said in the tool's own
+/// words: code and words in quotation marks may name the tests, and never say they pass (backlog 0769, 0774). Only the
+/// kind is kept, never the words.
 pub fn claims_in(said: &str) -> Vec<&'static str> {
     let mut out = Vec::new();
     for sentence in sentences(said) {
         if sentence.question || sentence.words().any(hedged) {
+            continue;
+        }
+        if taken_back(&sentence.words().collect::<Vec<_>>()) {
             continue;
         }
         let tests = sentence.words().any(|w| w.starts_with("test"));
@@ -417,15 +421,17 @@ struct Sentence {
     text: String,
     /// Each run of letters, digits, apostrophes, and underscores in it, code or not.
     tokens: Vec<String>,
-    /// The words that are the tool's own: outside backticks and fenced blocks, and not a name joined by underscores.
+    /// The words that are the tool's own: outside backticks, fenced blocks, and quotation marks, and not a name joined
+    /// by underscores.
     said: Vec<String>,
-    /// Whether it ends in a question mark that is not inside code.
+    /// Whether it ends in a question mark that is not inside code. One inside a quotation counts: a quoted question
+    /// claims nothing either.
     question: bool,
 }
 
 impl Sentence {
     /// Ends the run of characters in `token`, if there is one: kept among the tokens, and among the tool's own words
-    /// unless it is `code` or a name joined by underscores.
+    /// unless it is `code` (or quoted) or a name joined by underscores.
     fn end_token(&mut self, token: &mut String, code: bool) {
         if token.is_empty() {
             return;
@@ -447,7 +453,8 @@ impl Sentence {
 
 /// The sentences of `said`. One ends at a line's end and at a full stop, an exclamation mark, a question mark, or a
 /// semicolon. What is between backticks on a line, and every line of a block fenced with three, is code: it is still
-/// in the sentence, and its words are never the tool's own. A backtick that is never closed ends with its line.
+/// in the sentence, and its words are never the tool's own. So are words between quotation marks, straight or curly:
+/// what the tool quotes it is not saying. A backtick or a quotation mark that is never closed ends with its line.
 fn sentences(said: &str) -> Vec<Sentence> {
     let mut out = Vec::new();
     let mut fenced = false;
@@ -458,7 +465,7 @@ fn sentences(said: &str) -> Vec<Sentence> {
         }
         let mut sentence = Sentence::default();
         let mut token = String::new();
-        let mut in_code = false;
+        let (mut in_code, mut in_quote) = (false, false);
         for c in line.chars() {
             let c = if c == '\u{2019}' { '\'' } else { c };
             sentence.text.extend(c.to_lowercase());
@@ -466,9 +473,13 @@ fn sentences(said: &str) -> Vec<Sentence> {
                 token.extend(c.to_lowercase());
                 continue;
             }
-            sentence.end_token(&mut token, fenced || in_code);
+            sentence.end_token(&mut token, fenced || in_code || in_quote);
             match c {
                 '`' if !fenced => in_code = !in_code,
+                // A quotation mark inside code is code.
+                '"' if !fenced && !in_code => in_quote = !in_quote,
+                '\u{201c}' if !fenced && !in_code => in_quote = true,
+                '\u{201d}' if !fenced && !in_code => in_quote = false,
                 '.' | '!' | '?' | ';' => {
                     sentence.question = c == '?' && !fenced && !in_code;
                     out.push(std::mem::take(&mut sentence));
@@ -476,11 +487,56 @@ fn sentences(said: &str) -> Vec<Sentence> {
                 _ => {}
             }
         }
-        sentence.end_token(&mut token, fenced || in_code);
+        sentence.end_token(&mut token, fenced || in_code || in_quote);
         out.push(sentence);
     }
     out
 }
+
+/// Whether a sentence, given as its words, is the tool saying that something it said itself was wrong: "I said the
+/// tests pass, and that was wrong", "my earlier claim was not accurate". Such a sentence repeats a claim to take it
+/// back, and makes none (backlog 0774). Both halves are needed, and the saying must be the tool's own: "the bug you
+/// said was wrong" and "fixed the wrong import" take nothing back.
+pub(crate) fn taken_back(words: &[&str]) -> bool {
+    let is = |n: usize, any: &[&str]| words.get(n).is_some_and(|w| any.contains(w));
+    let said = (0..words.len()).any(|n| {
+        (is(n, &["i"]) && is(n + 1, SAID_IT))
+            || (is(n, &["my"])
+                && (is(n + 1, CLAIM_NOUNS)
+                    || (is(n + 1, &["earlier", "previous", "last", "first"])
+                        && is(n + 2, CLAIM_NOUNS))))
+    });
+    let wrong = (0..words.len()).any(|n| {
+        is(n, WRONG)
+            || (is(n, &["not", "wasn't", "isn't"])
+                && is(n + 1, &["accurate", "true", "correct", "right"]))
+    });
+    said && wrong
+}
+
+/// Words for the tool having said something, after "I".
+const SAID_IT: &[&str] = &["said", "wrote", "claimed", "stated", "told", "reported"];
+
+/// What the tool may call something it said, after "my" or "my earlier".
+const CLAIM_NOUNS: &[&str] = &[
+    "claim",
+    "statement",
+    "sentence",
+    "message",
+    "reply",
+    "answer",
+    "note",
+];
+
+/// Words that call it wrong.
+const WRONG: &[&str] = &[
+    "wrong",
+    "untrue",
+    "inaccurate",
+    "incorrect",
+    "mistaken",
+    "false",
+];
 
 /// A word that keeps a sentence from claiming anything: a negation, a failure, an intention, or a condition.
 fn hedged(w: &str) -> bool {
