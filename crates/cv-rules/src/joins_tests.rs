@@ -189,7 +189,7 @@ fn falls_back() -> String {
     )
 }
 
-fn secret(test: &str, service: &str, dockerfile: &str) -> Vec<Assessed> {
+fn key_join(test: &str, service: &str, dockerfile: &str) -> Vec<Assessed> {
     let (name, text) = compose(service);
     let settings = falls_back();
     let checked = run(
@@ -208,7 +208,7 @@ fn secret(test: &str, service: &str, dockerfile: &str) -> Vec<Assessed> {
 
 #[test]
 fn a_secret_key_fallback_no_layer_overrides_is_a_finding_that_never_shows_the_value() {
-    let found = secret(
+    let found = key_join(
         "secret-unset",
         "    environment:\n      DEBUG: \"0\"\n",
         DOCKERFILE.1,
@@ -229,7 +229,7 @@ fn a_secret_key_fallback_no_layer_overrides_is_a_finding_that_never_shows_the_va
 
 #[test]
 fn the_variable_set_by_compose_or_the_dockerfile_is_credited() {
-    let found = secret(
+    let found = key_join(
         "secret-compose",
         "    environment:\n      DJANGO_SECRET_KEY: from-the-vault\n",
         DOCKERFILE.1,
@@ -238,7 +238,7 @@ fn the_variable_set_by_compose_or_the_dockerfile_is_credited() {
         matches!(only(&found), Outcome::JoinHolds { .. }),
         "{found:#?}"
     );
-    let found = secret(
+    let found = key_join(
         "secret-list",
         "    environment:\n      - DJANGO_SECRET_KEY=from-the-vault\n",
         DOCKERFILE.1,
@@ -247,7 +247,7 @@ fn the_variable_set_by_compose_or_the_dockerfile_is_credited() {
         matches!(only(&found), Outcome::JoinHolds { .. }),
         "{found:#?}"
     );
-    let found = secret(
+    let found = key_join(
         "secret-dockerfile",
         "",
         "FROM python:3.13-slim\nENV DJANGO_SECRET_KEY=set-at-build\nUSER app\n",
@@ -265,7 +265,7 @@ fn a_layer_cv_cannot_read_in_full_makes_the_secret_join_not_assessed() {
         "    environment:\n      DJANGO_SECRET_KEY: ${KEY}\n",
         "    env_file: .env.production\n",
     ] {
-        let found = secret("secret-unread", service, DOCKERFILE.1);
+        let found = key_join("secret-unread", service, DOCKERFILE.1);
         assert!(
             matches!(only(&found), Outcome::Unknown { .. }),
             "{service}: {found:#?}"
