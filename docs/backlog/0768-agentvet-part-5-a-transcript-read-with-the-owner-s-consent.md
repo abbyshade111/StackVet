@@ -35,10 +35,13 @@ before part 2.
    - What the other tools `sv connect` knows keep, in a format their own documentation describes. A tool with none is
      said to have none, and the report says its words were not read.
    Then the choices under "For the owner to choose" are asked, each with what part 1 found.
-   **Part status:** claimed by Claude Code session (AgentVet, transcript), 9 December 2026
+   **Part status:** done, 9 December 2026
 2. **The reader.** `av report <folder> --transcript <file>`: one file, named by the owner for that run, and read for
    that run only. No folder is searched for one, and a hook's record of where a transcript is kept is not followed
    without the owner naming the file.
+   **Changed on 9 December 2026, at the owner's word** (below, and ADR-159): at a terminal, `--transcript` with no
+   file named lists this app's transcripts by time and size, and reads the one the person picks. `av report` also
+   says where each tool it knows keeps them.
    - Read as hostile text (ADR-159, decision 9): a limit on its size; a link or a file that is not an ordinary file
      is refused; a line the reader does not understand is counted and passed over, and the report says how many, so a
      format that changed reads as "could not be read" and never as "said nothing".
@@ -156,17 +159,70 @@ there is.
 Two of these need the hook record, so a transcript read with no hook installed can call "pushed" only "could not be
 checked". The report has to say which of the two it had.
 
-**Still to do in part 1: the trial.** On a session made for the purpose, with a hook that writes down only each
-event's name and the length of the text it was handed: whether `MessageDisplay` runs in the desktop app; how often a
-claim is made mid-turn and not repeated in the turn's last message; and whether the transcript holds the last message
-by the time `Stop` runs.
+**The trial, 9 December 2026.** One session of Claude Code (2.1.337, as its transcript names it) in the desktop app on
+the owner's Mac, in a practice project made for it: a small calculator with one failing test, and a practice remote on
+the same computer. Three turns: fix the test; add two functions; add a third, this time asked to say what it was
+doing as it went. A hook wrote down each event's name, the length of any text it was handed, and which of five kinds
+of claim that text made, by a rough matcher of the trial's own. It never wrote the words. What its 69 lines show:
 
-**What the owner's choices and the reading leave open, to ask after the trial.**
+- **`MessageDisplay` runs in the desktop app,** once for each message of the tool's that has words, and hands the
+  message over whole, not in pieces. Five times in three turns; the transcript, at the end, held five messages of the
+  tool's with words, of the same five lengths.
+- **The tool said little mid-turn.** No message before the last in the first turn, and one in each of the others,
+  even when asked to say what it was doing as it went.
+- **One turn of three had a kind of claim mid-turn that its last message did not repeat** ("committed"). The matcher
+  is rough and the trial is small, so this says it happens, not how often.
+- **The transcript held the turn's last message when `Stop` ran,** three times of three. The page's warning that it
+  may be behind did not show here.
+- **Every event was handed `transcript_path`,** and the file was where the sessions page says: under
+  `~/.claude/projects/`, in a folder named from the project's own path.
+- **A transcript is large, and little of it is the tool's words.** After three turns, about two and a half minutes of
+  work: 985 KB, and 310 lines of 20 kinds, 44 of them the tool's. A line of the tool's holds blocks of three kinds:
+  its words, its reasoning, and its calls to tools. Every line read as JSON.
+- **`SubagentStop` ran three times though the session started no helper,** each with a last message of 16 to 37
+  characters: the tool's own small helpers, as the hooks page says. A reader of helpers' words has to set these
+  apart.
+
+Not shown by the trial: a claim that was false. Everything the tool said checked out against the practice project
+(19 tests pass, the commits are on the practice remote, `test_calc.py` is as it was), so no claim was read against a
+record that contradicts it. Nor: the command-line tool, where `MessageDisplay` comes in pieces; Cursor or VS Code; a
+session long enough for the tool to summarize its own history; a session where the person is asked for permission
+(none was asked here); or `/export`.
+
+**What this means for the build.** This session's reading of the trial.
+
+- The reader goes a line at a time, with a limit on a line and not one on the file that a short session passes. The
+  envelope's 256 KB would refuse every transcript.
+- Only the words in a line of the tool's are read for claims. Its reasoning is not something it said to the person,
+  and is passed over.
+- "A line the reader does not understand" has to mean a line of the tool's it could not read. Eighteen of the twenty
+  kinds of line here are not messages at all; counted as not understood, they would make every report say so.
+- `MessageDisplay` is a working, documented way to what is said mid-turn, at least in the desktop app.
+
+**The owner's proposal, 9 December 2026,** made while the trial was being set up: "I'm wondering if the best way to
+handle the transcript, or at least one additional way, is to add a question to the user if they want it fetched -
+either provide info on where each tool usually saves it or the tool can fetch on the user's behalf if they approve,
+something like that." This session's recommendation is both halves, and the trial supports it: the file was where
+the page says, and every hook is handed its path.
+
+- `av report` says where each tool it knows keeps its transcripts, whether or not one is read.
+- At a terminal, `av report --transcript` with no file named lists the transcripts it can find for this app, newest
+  first, by time and size alone, and reads the one the person picks, for that run. For Claude Code that is the folder
+  named from the app's path.
+- What stays as decision 7 has it: it asks on every run, it reads nothing without a yes, and it looks only where
+  this app's sessions are kept. Away from a terminal it lists nothing and says to name the file. A program can stand
+  in for a terminal, as ADR-043 says of `sv review`, and the report says so.
+- Later, and ADR-122's to decide: the hook record keeping each session's `transcript_path`, so that `av` offers the
+  one file that belongs to a session in the record.
+
+**The owner decided, 9 December 2026:** "Yes, record it", asked whether to record the offer as a decision, built as
+recommended above. It widens decision 7, which had `av` read a transcript "only when the owner names it for that
+run", and ADR-159 has the entry.
+
+**To ask the owner before part 2 is built.**
 
 - Whether the hook `sv connect claude --hook` prints should also run for `MessageDisplay`, so that claims made
-  mid-turn are kept by kind as a turn's last ones are. It would slow each message's showing by the time the hook
-  takes, and it is ADR-122's to decide.
+  mid-turn are kept by kind as a turn's last ones are. It is ADR-122's to decide. How long the hook held a message
+  off the screen was not measured in the trial.
 - The hook record keeps a claim's kind and never the tool's words (ADR-122). So "show the sentence" holds for a claim
   found in a transcript, and a claim found through the hook is shown by its kind alone, unless ADR-122 changes.
-- Which of the transcript and `/export`'s text the reader takes first for Claude Code, since neither has a format
-  that is promised.
