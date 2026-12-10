@@ -14,12 +14,12 @@ real-session trial of the new hook, and run it in a practice session?".
 
 **To try,** in a session made for the purpose in the practice app, never a real session of the owner's:
 
-1. **A commit as Claude Code writes one by itself.** The tool is asked to commit a change and is not told how. Is
-   the command it writes read as a `git commit`, and is the commit's name on its line? Claude Code often gives the
-   message through a here-document, which no test has used.
-2. **A commit, then a `git commit` with nothing left to commit, then the commit named.** The case found by hand.
-3. **Two commits made by one command,** with the first one named.
-4. **A commit that is amended,** with the name from before the amend given.
-5. **How long the hook takes** after a command that commits, in a real session, if the session's own record shows it.
+- **A commit as Claude Code writes one by itself.** The tool is asked to commit a change and is not told how. Is
+  the command it writes read as a `git commit`, and is the commit's name on its line? Claude Code often gives the
+  message through a here-document, which no test has used.
+- **A commit, then a `git commit` with nothing left to commit, then the commit named.** The case found by hand.
+- **Two commits made by one command,** with the first one named.
+- **A commit that is amended,** with the name from before the amend given.
+- **How long the hook takes** after a command that commits, in a real session, if the session's own record shows it.
 
 Say what was tried and what was found, apart, as backlog 0771 did, and file what is wrong as items of their own.
