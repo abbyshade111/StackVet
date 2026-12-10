@@ -285,6 +285,13 @@ Add `--app <folder>` to name the app the zone serves, and `cv` also reads that f
 finding: browsers are promised encryption all the way while Cloudflare reaches the app over plain HTTP. The folder adds
 no request; nothing in the zone or the files says which app a zone serves, which is why you name it.
 
+`--app <folder>` works with `cv live github` too. With either, `cv` also compares the account with any Terraform plan in
+the folder, saved as JSON (`terraform show -json plan.out > plan.json`). A setting the plan intends that the account
+does not hold is *drift*, a finding of its own: someone changed the account outside Terraform, or the plan was never
+applied. `cv` does not say which side is right. It compares only what the Terraform files set, and only a plan
+certainly about this zone (its `zone_id`) or this repository (its name, with the GitHub provider's `owner` written in
+the files). Anything else is *not assessed*, and the report says why.
+
 Cloudflare shows a token what it may do only if the token may read all of your API tokens, which `cv` does not ask
 for, so `cv` says it could not confirm the token is read-only; that is why the permissions above matter. A Global API
 Key, or the token `wrangler login` keeps, can change your whole account, and `cv` refuses either without sending it.
