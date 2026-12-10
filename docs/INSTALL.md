@@ -198,6 +198,11 @@ cargo build --release --locked -p cv-cli
 `cv check <folder>` also runs hadolint, Checkov, and Trivy over the same files where they are installed, and says so,
 with how to install each, where they are not; `--no-tools` leaves them out.
 
+It writes `report.json` and `report.sarif` into `<folder>/cv-report`, or the folder given with `--out`. The SARIF file
+holds the findings, `cv`'s and the outside tools', for an editor, a CI system, or GitHub's Security tab, and lists what
+was not examined as notes. SARIF has no way to say "not examined", so an empty list of findings in it is never, on its
+own, a clean result.
+
 ### Reading a GitHub repository's settings
 
 `cv live github <owner>/<repo>` reads one repository's settings from GitHub: the rules on its default branch, whether

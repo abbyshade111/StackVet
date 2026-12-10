@@ -14,6 +14,7 @@ use cv_rules::outcome::Outcome;
 use cv_rules::{Checked, check, defaults::Table};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use sv_core::Finding;
 
 const CLEAN: u8 = 0;
 const ATTENTION: u8 = 1;
@@ -33,7 +34,8 @@ cv check reads the folder's Dockerfiles, compose files, Kubernetes manifests, an
 app's package.json and Django settings, and says for each setting whether it is set safely, set unsafely, missing with
 a safe or an unsafe default, or not assessed. It then runs hadolint, Checkov, and Trivy over the same files, where
 they are installed, unless --no-tools is given; a tool that is not installed is said so, never counted as a pass. It
-writes report.json into --out, by default <folder>/cv-report, and opens no network connection.
+writes report.json and report.sarif (the findings, for editors, CI, and GitHub's Security tab) into --out, by default
+<folder>/cv-report, and opens no network connection.
 
 cv live github and cv live cloudflare, only when asked for by name, read one GitHub repository's settings with the
 token in GH_TOKEN, or one Cloudflare zone's with the token in CLOUDFLARE_API_TOKEN: every request a GET to
@@ -510,8 +512,38 @@ fn listing(folder: &Path, checked: &Checked) -> String {
     out
 }
 
-/// Writes `report.json` into `out`, refusing a folder that holds anything else, so `cv` never writes over a person's
-/// own files.
+/// The files `cv check` writes into its report folder, and the only ones it will find there before writing.
+const REPORT_FILES: [&str; 2] = ["report.json", "report.sarif"];
+
+/// What the run did not examine, each said once, for SARIF's notes: a family of rules not run or run in part, a file
+/// not read, and a part of one not read. SARIF has no word for "not examined", so this is what keeps an empty list of
+/// results from reading as a clean run (backlog 0735).
+fn not_examined(checked: &Checked, tools: Option<&tools::Tools>) -> Vec<String> {
+    let mut out: Vec<String> = examined(checked, tools)
+        .into_iter()
+        .filter(|e| e.state != "ran")
+        .map(|e| match e.why {
+            Some(why) => format!("the {}* rules, {}: {why}", e.rules, e.state),
+            None => format!("the {}* rules, {}", e.rules, e.state),
+        })
+        .collect();
+    out.extend(
+        checked
+            .unread
+            .iter()
+            .map(|u| format!("{}: {}", u.file, u.why)),
+    );
+    out.extend(
+        checked
+            .in_part
+            .iter()
+            .map(|p| format!("{} line {}, {}: {}", p.file, p.line, p.part, p.why)),
+    );
+    out
+}
+
+/// Writes `report.json` and `report.sarif` into `out`, refusing a folder that holds anything else, so `cv` never
+/// writes over a person's own files.
 fn write_report(
     out: &Path,
     checked: &Checked,
@@ -522,7 +554,7 @@ fn write_report(
         let entries = std::fs::read_dir(out)
             .map_err(|e| format!("{} could not be opened: {e}", out.display()))?;
         for entry in entries.flatten() {
-            if entry.file_name() != "report.json" {
+            if !REPORT_FILES.iter().any(|f| entry.file_name() == *f) {
                 return Err(format!(
                     "{} holds files cv did not write, so cv will not write its report there; give --out a new folder",
                     out.display()
@@ -547,6 +579,24 @@ fn write_report(
     let text = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
     std::fs::write(&path, text + "\n")
         .map_err(|e| format!("{} could not be written: {e}", path.display()))?;
+    // The same findings as SARIF, made by `sv`'s own writer (backlog 0735; ADR-157, Later, 10 December 2026): `cv`'s
+    // and the outside tools', each once. Every finding of `cv check` is in a file, so the anchor for one with no file
+    // is never used.
+    let every: Vec<&Finding> = checked
+        .evidence
+        .findings
+        .iter()
+        .chain(tools.iter().flat_map(|t| t.findings.iter()))
+        .collect();
+    let driver = sv_report::sarif::Driver {
+        name: "cv",
+        version: env!("CARGO_PKG_VERSION"),
+        commit: env!("CV_GIT_COMMIT"),
+    };
+    let sarif = sv_report::sarif::findings(&driver, &every, &not_examined(checked, tools), ".");
+    let sarif_path = out.join("report.sarif");
+    std::fs::write(&sarif_path, sarif + "\n")
+        .map_err(|e| format!("{} could not be written: {e}", sarif_path.display()))?;
     Ok(path)
 }
 
