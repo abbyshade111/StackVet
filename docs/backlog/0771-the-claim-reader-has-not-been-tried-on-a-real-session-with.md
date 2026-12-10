@@ -1,6 +1,6 @@
 # The claim reader has not been tried on a real session with file edits
 
-**Status:** claimed by Claude Code session (AgentVet, transcript), 10 December 2026
+**Status:** partly done: part 2's two cases that need a person at the keyboard, and part 4 (the command-line tool, PowerShell)
 
 Left by backlog 0768, part 3 (ADR-159, Later, 9 December 2026, "as built, the claims found in a transcript",
 "Tried, and not tried"). The reader places each recorded command and file write before or after a claim by a
@@ -13,14 +13,35 @@ That has matched on a real session only for commands, in one trial, on Claude Co
    fingerprints of Edit and Write in the transcript match the hook record's? If Claude Code hands the hook something
    other than what the transcript holds for an edit, every such claim is "could not be checked", which is honest and
    useless.
-   **Part status:** claimed by Claude Code session (AgentVet, transcript), 10 December 2026
+   **Tried, 10 December 2026.** Two edits of one file and one new file, in a session made for the purpose. For all
+   three, the fingerprint the hook kept is the one the reader takes from the transcript, so each write was placed.
+   "I did not change `calc.py`", said after editing it in that turn, came out contradicted by the record; the same
+   said of a file written a turn earlier came out not supported; and of a file never touched, in line.
+   **Part status:** done, 10 December 2026
 2. **A command the person interrupts, and one the person refuses.** The build takes a call with no line in the
    record, after the record's first line, for one that did not finish. See what each really leaves in the two files.
-   **Part status:** claimed by Claude Code session (AgentVet, transcript), 10 December 2026
+   **Tried in part, 10 December 2026.** A command refused by a hook before it ran, and two the tool's own Bash tool
+   turned away (one given a field it does not take, one a foreground `sleep`): each is in the transcript with an
+   error, and none has a line in the hook record, as the build takes it. For the two the Bash tool turned away, no
+   hook was run at all, not even the one before a call. **Not tried:** a command a person interrupts, and one a
+   person refuses at the prompt. The Bash tool refuses a long foreground wait, and the trial's session declined two
+   other long commands as ways around that, which was its call to make. Both need a person at the keyboard: ask for
+   a long run of the tests and press Stop, and refuse a command when asked.
+   **Part status:** partly done: a command a person interrupts, and one a person refuses at the prompt, each tried by hand
 3. **A long command.** The hook cuts a command short at 300 characters for what it keeps; the fingerprint is of the
    whole. Confirm on a real one.
-   **Part status:** claimed by Claude Code session (AgentVet, transcript), 10 December 2026
+   **Tried, 10 December 2026.** A command of 345 characters: the record keeps 322 characters of it, the
+   fingerprint is of the whole, and it matched the transcript's.
+   **Part status:** done, 10 December 2026
 4. **Another version of Claude Code, and the command-line tool.** The transcript's format is internal and changes.
+   **Seen in passing, 10 December 2026:** the trial's session was written by version 2.1.341, not the 2.1.337 the
+   reader was made against, in the desktop app. Every line was read, and the report said which version it was made
+   against. **Not tried:** the command-line tool, and PowerShell.
    **Part status:** open
 
 Say what was tried and what was found, apart, as backlog 0718 did, and file what is wrong as items of their own.
+
+**The trial, 10 December 2026.** ADR-159 has the entry, with what was tried and what was found, apart. One thing
+was found wrong and is an item of its own: a sentence that takes back an earlier claim is read as making it
+(backlog 0774).
+
