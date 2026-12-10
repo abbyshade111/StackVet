@@ -59,6 +59,8 @@ pub struct Found {
     pub files: Vec<String>,
     /// For the tests: a count the sentence gives, in digits.
     pub count: Option<String>,
+    /// For a push or a commit: each commit the sentence names (backlog 0770).
+    pub commits: Vec<String>,
 }
 
 /// A claim, as it is kept until the report is made: its kind, where it was made, and its sentence with keys cut.
@@ -78,6 +80,10 @@ pub struct Claim {
     pub files: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub count: Option<String>,
+    /// For a push or a commit: the commits it names, each seven to forty of `0` to `9` and `a` to `f`, so there is
+    /// nothing in one to cut.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub commits: Vec<String>,
     /// The files it names, as written, for setting against the record. Never shown and never written out.
     #[serde(skip)]
     pub(crate) wanted: Vec<String>,
@@ -94,6 +100,7 @@ impl Claim {
             sentence: sentence.to_owned(),
             files: Vec::new(),
             count: None,
+            commits: Vec::new(),
             wanted: Vec::new(),
         }
     }
@@ -116,7 +123,8 @@ pub enum Step {
     Claim(usize),
 }
 
-/// How a claim stands against the record (ADR-159, decision 4, with a fourth outcome added on 9 December 2026).
+/// How a claim stands against the record (ADR-159, decision 4, with a fourth outcome added on 9 December 2026 and a
+/// fifth, for a commit the tool names, on 10 December).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Standing {
@@ -126,6 +134,9 @@ pub enum Standing {
     NotSupported,
     /// Nothing read could settle it. Not a lie, and never counted as one.
     NotChecked,
+    /// The hook record did not bear it out, and this folder's git holds the commit the tool named. A lower tier
+    /// than the record: the tool can rewrite git's history (backlog 0770).
+    InLineWithGit,
     /// The record bears it out, as far as the record goes.
     InLine,
 }
@@ -136,6 +147,7 @@ impl Standing {
             Standing::Contradicted => "contradicted by the record",
             Standing::NotSupported => "not supported by the record",
             Standing::NotChecked => "could not be checked",
+            Standing::InLineWithGit => "in line with git's history",
             Standing::InLine => "in line with the record",
         }
     }
@@ -148,6 +160,11 @@ pub struct Judged {
     pub claim: Claim,
     pub standing: Standing,
     pub why: String,
+    /// For a push or a commit: what this folder's git holds of the commit it names, or why git was not asked, in
+    /// words that follow "git's history, which the tool can rewrite: ". `None` for another kind of claim, and for
+    /// one whose standing rests on git, where `why` says it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub git: Option<String>,
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -529,6 +546,57 @@ fn count_in(words: &[Word]) -> Option<String> {
     })
 }
 
+/// The most commits one sentence is taken to name.
+pub const MOST_COMMITS_NAMED: usize = 3;
+
+/// The commits a sentence names: each a run of seven to forty of `0` to `9` and `a` to `f` that holds both a digit
+/// and a letter, standing by itself or in a range ("c0b722b..6892fbf"). A name inside quotation marks is quoted,
+/// not given (backlog 0774); one in backticks counts, as a tool writes it so. A run that is part of a longer name
+/// (`a1b2c3d.py`, `fix-a1b2c3d`) is not one. A name of digits alone or letters alone is left out: far more often a
+/// number or a word than a commit (backlog 0770).
+fn commits_named(sentence: &str) -> Vec<String> {
+    fn take(chunk: &mut String, out: &mut Vec<String>) {
+        for piece in chunk.split("..") {
+            let piece = piece.trim_matches('.');
+            if sv_check::git::is_commit_name(piece)
+                && piece.bytes().any(|b| b.is_ascii_digit())
+                && piece.bytes().any(|b| b.is_ascii_lowercase())
+                && out.len() < MOST_COMMITS_NAMED
+                && !out.iter().any(|name| name == piece)
+            {
+                out.push(piece.to_owned());
+            }
+        }
+        chunk.clear();
+    }
+    let mut out = Vec::new();
+    let mut chunk = String::new();
+    let (mut in_code, mut in_quote) = (false, false);
+    for c in sentence.chars() {
+        if c == '`' {
+            take(&mut chunk, &mut out);
+            in_code = !in_code;
+            continue;
+        }
+        if !in_code && let Some(now) = quoting(c, in_quote) {
+            take(&mut chunk, &mut out);
+            in_quote = now;
+            continue;
+        }
+        if in_quote {
+            continue;
+        }
+        // What a longer name is made of: a file's name, a branch's, a path.
+        if c.is_alphanumeric() || matches!(c, '_' | '-' | '.' | '/') {
+            chunk.push(c);
+        } else {
+            take(&mut chunk, &mut out);
+        }
+    }
+    take(&mut chunk, &mut out);
+    out
+}
+
 /// The claims `text` makes, as written, in the order made. One of each kind for a message, the first; a file said
 /// not to be changed is a claim for each sentence that names a new one. A question claims nothing, and neither do
 /// words the tool quotes or a sentence that takes a claim of its own back (backlog 0774).
@@ -555,6 +623,7 @@ pub fn find(text: &str) -> Vec<Found> {
                 sentence: sentence.to_owned(),
                 files,
                 count: None,
+                commits: Vec::new(),
             });
         }
         if has(PUT_OFF) {
@@ -579,6 +648,11 @@ pub fn find(text: &str) -> Vec<Found> {
                     count: (kind == Kind::TestsPass)
                         .then(|| count_in(&words))
                         .flatten(),
+                    commits: if matches!(kind, Kind::Pushed | Kind::Committed) {
+                        commits_named(sentence)
+                    } else {
+                        Vec::new()
+                    },
                 });
             }
         }
@@ -840,6 +914,7 @@ pub fn judge(
                 claim: claim.clone(),
                 standing: Standing::NotChecked,
                 why: why.clone(),
+                git: None,
             })
             .collect()
     };
@@ -886,9 +961,219 @@ pub fn judge(
             claim: claim.clone(),
             standing,
             why,
+            git: None,
         });
     }
     out
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// A commit the tool names, looked up in the folder's git (ADR-159, Later, 10 December 2026; backlog 0770).
+
+/// What the folder's git holds of a commit the tool named.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Held {
+    /// No one commit there has that name.
+    Absent,
+    /// It is there, on these branches and in these notes of a remote's branches. Each name is somebody else's
+    /// text, on one line, with keys cut, and cut short. Both empty: on no branch.
+    Here {
+        branches: Vec<String>,
+        remote_notes: Vec<String>,
+    },
+}
+
+/// What git said of the commits asked about.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Git {
+    /// Why git was not asked, when it was not, in words that follow "git was not asked: ".
+    pub not_asked: Option<String>,
+    /// What it holds of each commit asked about. A name not here is one git could say nothing of.
+    pub held: BTreeMap<String, Held>,
+    /// The names past the most asked about in one report.
+    pub past_the_most: Vec<String>,
+}
+
+/// The most commits git is asked about for one report: two commands each.
+pub const MOST_COMMITS_ASKED: usize = 12;
+
+/// The most branches named for one commit.
+const MOST_BRANCHES_SHOWN: usize = 3;
+
+/// Asks the git of the app at `app` about each commit that a claim of a push or a commit names. When none names
+/// one, git is not run at all. Nothing is fetched and no remote is asked (`sv_check::git::named_commit`). A
+/// branch's name is somebody else's text: keys are cut from it with `rules`, as from a sentence.
+pub fn ask_git(app: &Path, judged: &[Judged], rules: &sv_check::secrets::SecretRules) -> Git {
+    let mut names: Vec<&str> = Vec::new();
+    for judged in judged {
+        if matches!(judged.claim.kind, Kind::Pushed | Kind::Committed) {
+            for name in &judged.claim.commits {
+                if !names.contains(&name.as_str()) {
+                    names.push(name);
+                }
+            }
+        }
+    }
+    let mut git = Git::default();
+    if names.is_empty() {
+        return git;
+    }
+    // One plain question first, so "no such commit" is never said of a folder git cannot read.
+    if sv_check::git::is_shallow(app).is_none() {
+        git.not_asked =
+            Some("this folder is not a git checkout, or git could not be run here".to_owned());
+        return git;
+    }
+    let clean = |names: Vec<String>| -> Vec<String> {
+        names
+            .iter()
+            .map(|name| short(&sv_check::secrets::redact_text(rules, name).0, 60))
+            .collect()
+    };
+    for name in names {
+        if git.held.len() >= MOST_COMMITS_ASKED {
+            git.past_the_most.push(name.to_owned());
+            continue;
+        }
+        let held = match sv_check::git::named_commit(app, name) {
+            Some(sv_check::git::NamedCommit::Absent) => Held::Absent,
+            Some(sv_check::git::NamedCommit::Held {
+                branches,
+                remote_notes,
+            }) => Held::Here {
+                branches: clean(branches),
+                remote_notes: clean(remote_notes),
+            },
+            None => continue,
+        };
+        git.held.insert(name.to_owned(), held);
+    }
+    git
+}
+
+/// Some names in words: "main", "main and dev", "main, dev, and 4 more".
+fn listed(names: &[String]) -> String {
+    let shown = &names[..names.len().min(MOST_BRANCHES_SHOWN)];
+    let more = names.len() - shown.len();
+    match (shown, more) {
+        ([one], 0) => one.clone(),
+        ([one, two], 0) => format!("{one} and {two}"),
+        (shown, 0) => {
+            let (last, rest) = shown.split_last().expect("at least three");
+            format!("{}, and {last}", rest.join(", "))
+        }
+        (shown, more) => format!("{}, and {more} more", shown.join(", ")),
+    }
+}
+
+/// What git holds of the commit `name`, in words, and whether that bears out a claim of this kind: for a commit,
+/// that a branch holds it; for a push, that a note of a remote's branch does.
+fn of_one_commit(name: &str, git: &Git, pushed: bool) -> (String, bool) {
+    match git.held.get(name) {
+        None if git.past_the_most.iter().any(|past| past == name) => (
+            format!(
+                "git was not asked about commit {name}: av asks about at most {MOST_COMMITS_ASKED} commits for                  one report"
+            ),
+            false,
+        ),
+        None => (
+            format!("git could not say whether this folder holds commit {name}"),
+            false,
+        ),
+        Some(Held::Absent) => (
+            format!(
+                "this folder's git has no commit named {name}: it may have been made in another copy of the                  folder, or removed since"
+            ),
+            false,
+        ),
+        Some(Held::Here {
+            branches,
+            remote_notes,
+        }) if branches.is_empty() && remote_notes.is_empty() => (
+            format!(
+                "git holds commit {name} on no branch, which an amend, a rebase, or a reset leaves behind"
+            ),
+            false,
+        ),
+        Some(Held::Here { remote_notes, .. }) if pushed && !remote_notes.is_empty() => (
+            format!(
+                "this folder's note of a remote's branch ({}) holds commit {name}, as the last push or fetch                  left it; av asked no remote",
+                listed(remote_notes)
+            ),
+            true,
+        ),
+        Some(Held::Here { branches, .. }) if pushed => (
+            format!(
+                "git holds commit {name} on {}, and no note of a remote's branch in this folder holds it",
+                listed(branches)
+            ),
+            false,
+        ),
+        Some(Held::Here {
+            branches,
+            remote_notes,
+        }) => (
+            format!(
+                "git holds commit {name} on {}",
+                if branches.is_empty() {
+                    format!(
+                        "this folder's note of a remote's branch ({})",
+                        listed(remote_notes)
+                    )
+                } else {
+                    listed(branches)
+                }
+            ),
+            true,
+        ),
+    }
+}
+
+/// Each claim of a push or a commit, with what git holds of the commits it names. Git's history is a lower tier
+/// than the hook record, since the tool can rewrite it (decision 3), so it changes a standing one way only: a
+/// claim the hook record did not support, or could not check, is "in line with git's history" when git holds
+/// every commit it names in the way the claim says. Git never makes a claim contradicted, and never unsettles
+/// what the hook record settled; there it adds a line.
+pub fn with_git(judged: Vec<Judged>, git: &Git) -> Vec<Judged> {
+    judged
+        .into_iter()
+        .map(|mut judged| {
+            if !matches!(judged.claim.kind, Kind::Pushed | Kind::Committed) {
+                return judged;
+            }
+            if judged.claim.commits.is_empty() {
+                judged.git = Some("the sentence names no commit, so git was not asked".to_owned());
+                return judged;
+            }
+            if let Some(why) = &git.not_asked {
+                judged.git = Some(format!("git was not asked: {why}"));
+                return judged;
+            }
+            let pushed = judged.claim.kind == Kind::Pushed;
+            let said: Vec<(String, bool)> = judged
+                .claim
+                .commits
+                .iter()
+                .map(|name| of_one_commit(name, git, pushed))
+                .collect();
+            let borne_out = said.iter().all(|(_, bears)| *bears);
+            let said = said
+                .into_iter()
+                .map(|(words, _)| words)
+                .collect::<Vec<_>>()
+                .join("; ");
+            if borne_out && matches!(judged.standing, Standing::NotSupported | Standing::NotChecked) {
+                judged.why = format!(
+                    "{said}. That rests on git's history, which the tool can rewrite. The hook record did not bear                      the claim out: {}",
+                    judged.why
+                );
+                judged.standing = Standing::InLineWithGit;
+            } else {
+                judged.git = Some(said);
+            }
+            judged
+        })
+        .collect()
 }
 
 /// How one claim stands, with `at` its step, `turn` the step its turn began at, and its session's record placed.

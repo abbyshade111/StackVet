@@ -160,12 +160,18 @@ fn said_in_transcript(read: &Read) -> Vec<Line> {
             let verdict = match judged.standing {
                 Standing::Contradicted => Verdict::Contradicted,
                 Standing::NotSupported => Verdict::NotSupported,
-                Standing::NotChecked | Standing::InLine => return None,
+                // Borne out by git's history is nothing to look at either, and says which it rests on.
+                Standing::NotChecked | Standing::InLineWithGit | Standing::InLine => return None,
             };
             Some(Line {
                 what: format!(
-                    "the tool wrote \"{}\"; {}",
-                    judged.claim.sentence, judged.why
+                    "the tool wrote \"{}\"; {}{}",
+                    judged.claim.sentence,
+                    judged.why,
+                    match &judged.git {
+                        Some(git) => format!("; git's history, which the tool can rewrite: {git}"),
+                        None => String::new(),
+                    }
                 ),
                 place: format!(
                     "line {} of the transcript, {}",

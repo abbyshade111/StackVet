@@ -488,6 +488,7 @@ fn take(
             );
             claim.files = found.files.iter().map(|file| cut(file, 200)).collect();
             claim.count = found.count;
+            claim.commits = found.commits;
             claim.wanted = found.files;
             let step = Step::Claim(seen.claims.len());
             seen.claims.push(claim);

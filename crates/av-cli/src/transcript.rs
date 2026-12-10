@@ -375,6 +375,7 @@ fn by_standing(claims: &[&Judged]) -> String {
         Standing::Contradicted,
         Standing::NotSupported,
         Standing::NotChecked,
+        Standing::InLineWithGit,
         Standing::InLine,
     ]
     .into_iter()
@@ -416,6 +417,15 @@ fn claim_lines(seen: &Seen, claims: &[Judged]) -> Vec<String> {
          which the tool could have rewritten. No two clocks are compared."
             .to_owned(),
     );
+    if claims.iter().any(|j| !j.claim.commits.is_empty()) {
+        out.push(
+            "A commit the tool names in a claim of a push or a commit is also looked up in this folder's git, by \
+             its name. That is a lower tier than the hook record, since the tool can rewrite git's history, and a \
+             commit is never placed by its time, which can be set by hand. Git is run to read only: nothing is \
+             fetched, and no remote is asked."
+                .to_owned(),
+        );
+    }
     let mut ordered: Vec<&Judged> = claims.iter().collect();
     ordered.sort_by_key(|j| (j.standing, j.claim.line));
     // When nothing could be checked, and for one reason, the reason is said once.
@@ -445,6 +455,11 @@ fn claim_lines(seen: &Seen, claims: &[Judged]) -> Vec<String> {
                 first.unwrap_or_default(),
                 label.as_str(),
                 judged.why
+            ));
+        }
+        if let Some(git) = &judged.git {
+            line.push_str(&format!(
+                " Git's history, which the tool can rewrite: {git}."
             ));
         }
         if let Some(count) = &claim.count {

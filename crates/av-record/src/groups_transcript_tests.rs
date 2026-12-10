@@ -11,6 +11,7 @@ fn judged(line: usize, sentence: &str, standing: Standing, why: &str) -> Judged 
         claim: Claim::new(Kind::TestsPass, line, "T", "session-one", sentence),
         standing,
         why: why.to_owned(),
+        git: None,
     }
 }
 
