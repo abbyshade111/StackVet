@@ -302,7 +302,7 @@ its command line; nothing shows more of it than `Secret::redact` does. A classic
 fine-grained one cannot say its permissions, so the report says it could not be confirmed read-only (ADR-157, Later,
 21 November 2026; backlog 0717). `cv live cloudflare` is held to the same limits, through the same client, with a fixed
 list of `GET` requests to `api.cloudflare.com` only, under `/client/v4`: the zone, the token's verify, seven settings,
-and the cache rules. Its token comes from `CLOUDFLARE_API_TOKEN` alone; a Global API Key (`cfk_`) and Wrangler's own
+the cache rules, and the proxied DNS records, of which only counts are kept (backlog 0739). Its token comes from `CLOUDFLARE_API_TOKEN` alone; a Global API Key (`cfk_`) and Wrangler's own
 sign-in token (`cfoat_`) are refused before anything is sent, and a Global API Key's headers are never sent at all.
 Cloudflare shows a token its permissions only if it may read every API token, which `cv` does not ask for, so the report
 says it could not be confirmed read-only (ADR-157, Later, 22 November 2026; backlog 0732). Both live in `cv-live`, which `sv` never reaches: `crates/sv-cli/tests/cv_live_fence.rs`

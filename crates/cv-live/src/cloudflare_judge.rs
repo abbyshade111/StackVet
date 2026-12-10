@@ -11,11 +11,58 @@ use sv_core::{Confidence, Finding, Location, Severity, Verified};
 /// HSTS's shortest max-age V3.4.1 accepts: one year, in seconds.
 pub const ONE_YEAR: u64 = 31_536_000;
 
-/// What the SSL/TLS mode's finding depends on, said with each one (the try on stackvet.dev, 22 November 2026, a zone
-/// served by a Worker alone, where the mode guards no connection at all).
-pub const ORIGIN_CAVEAT: &str = " The mode guards only the connection to a server of the app that a proxied DNS record \
-     sends requests on to; cv does not read the DNS records, so a zone served by Cloudflare Workers alone, which has no \
-     such server, is reported the same.";
+/// What the SSL/TLS mode guards, from the zone's proxied DNS records (backlog 0739). The mode guards only the
+/// connection from Cloudflare to a server of the app that a proxied record sends requests on to; a zone served by
+/// Cloudflare Workers alone has none (the try on stackvet.dev, 22 November 2026).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Guards {
+    /// This many proxied records send requests on to a server.
+    Servers(usize),
+    /// Every proxied record was read, and none sends requests on to a server: the mode guards no connection.
+    Nothing { placeholders: usize },
+    /// Some proxied records could not be placed, or not all were read, and none read is a server.
+    Undecided(String),
+    /// The records were not read.
+    Unread,
+}
+
+pub fn guards(s: &crate::cloudflare::Settings) -> Guards {
+    match &s.origins {
+        None => Guards::Unread,
+        Some(o) if o.to_a_server > 0 => Guards::Servers(o.to_a_server),
+        Some(o) if o.not_placed > 0 => Guards::Undecided(format!(
+            "{} proxied DNS record{} point{} at something cv cannot place",
+            o.not_placed,
+            if o.not_placed == 1 { "" } else { "s" },
+            if o.not_placed == 1 { "s" } else { "" }
+        )),
+        Some(o) if !o.all_read => Guards::Undecided(
+            "the zone has more proxied DNS records than one answer held".to_owned(),
+        ),
+        Some(o) => Guards::Nothing {
+            placeholders: o.placeholders,
+        },
+    }
+}
+
+/// What a mode's finding says of what the mode guards.
+fn origin_words(g: &Guards) -> String {
+    match g {
+        Guards::Servers(n) => format!(
+            " {n} proxied DNS record{} send{} requests on to a server of the app.",
+            if *n == 1 { "" } else { "s" },
+            if *n == 1 { "s" } else { "" }
+        ),
+        Guards::Undecided(why) => format!(
+            " The mode guards only the connection to a server of the app that a proxied DNS record sends requests on \
+             to, and whether there is one is not known: {why}."
+        ),
+        Guards::Unread | Guards::Nothing { .. } => " The mode guards only the connection to a server of the app that \
+             a proxied DNS record sends requests on to; the zone's DNS records were not read, so a zone served by \
+             Cloudflare Workers alone, which has no such server, is reported the same."
+            .to_owned(),
+    }
+}
 
 pub const ORIGIN_UNENCRYPTED: Rule = Rule {
     id: "cv.cloudflare-origin-unencrypted",
@@ -212,54 +259,76 @@ pub fn judge(reading: &Reading) -> Evidence {
             "; SSL/TLS is set to `{other}`, not `custom`, so Cloudflare may raise this mode by itself"
         ),
     };
-    match s.text("ssl") {
-        Some(mode @ ("off" | "flexible")) => {
-            out.findings.push(found(
+    let g = guards(s);
+    let origin = origin_words(&g);
+    if let (Guards::Nothing { placeholders }, Some(mode)) = (&g, s.text("ssl")) {
+        // Nothing for the mode to guard: neither a finding nor a credit, said once for each of its two rules.
+        let why = format!(
+            "the SSL/TLS mode is `{mode}`, but no proxied DNS record of {zone} sends requests on to a server{}, so the \
+             mode guards no connection",
+            if *placeholders > 0 {
+                format!(
+                    " ({placeholders} point at placeholder addresses for an app with no server)"
+                )
+            } else {
+                String::new()
+            }
+        );
+        for rule in [&ORIGIN_UNENCRYPTED, &ORIGIN_UNCHECKED] {
+            out.not_assessed.push(unknown(rule, zone, &why));
+        }
+    } else {
+        match s.text("ssl") {
+            Some(mode @ ("off" | "flexible")) => {
+                out.findings.push(found(
                 &ORIGIN_UNENCRYPTED,
                 place(reading, "SSL/TLS"),
                 format!(
-                    "The SSL/TLS mode of {zone} is {}, so Cloudflare connects to the app's server over plain HTTP{automatic}.{ORIGIN_CAVEAT}",
+                    "The SSL/TLS mode of {zone} is {}, so Cloudflare connects to the app's server over plain HTTP{automatic}.{origin}",
                     if mode == "off" { "Off" } else { "Flexible" }
                 ),
             ));
-        }
-        Some("full") => {
-            out.verified.push(credit(
-                &ORIGIN_UNENCRYPTED,
-                said(
+            }
+            Some("full") => {
+                out.verified.push(credit(
                     &ORIGIN_UNENCRYPTED,
-                    &format!("the mode is Full, so the connection is encrypted{automatic}"),
-                ),
-            ));
-            out.findings.push(found(
+                    said(
+                        &ORIGIN_UNENCRYPTED,
+                        &format!("the mode is Full, so the connection is encrypted{automatic}"),
+                    ),
+                ));
+                out.findings.push(found(
                 &ORIGIN_UNCHECKED,
                 place(reading, "SSL/TLS"),
                 format!(
                     "The SSL/TLS mode of {zone} is Full: Cloudflare encrypts its connection to the app's server but \
-                     does not check its certificate{automatic}.{ORIGIN_CAVEAT}"
+                     does not check its certificate{automatic}.{origin}"
                 ),
             ));
-        }
-        Some("strict") => {
-            for rule in [&ORIGIN_UNENCRYPTED, &ORIGIN_UNCHECKED] {
-                out.verified.push(credit(
-                    rule,
-                    said(rule, &format!("the mode is Full (strict){automatic}")),
-                ));
             }
-        }
-        Some(other) => {
-            for rule in [&ORIGIN_UNENCRYPTED, &ORIGIN_UNCHECKED] {
-                out.not_assessed.push(unknown(
-                    rule,
-                    zone,
-                    &format!("the SSL/TLS mode is `{other}`, which cv does not know how to read"),
-                ));
+            Some("strict") => {
+                for rule in [&ORIGIN_UNENCRYPTED, &ORIGIN_UNCHECKED] {
+                    out.verified.push(credit(
+                        rule,
+                        said(rule, &format!("the mode is Full (strict){automatic}")),
+                    ));
+                }
             }
-        }
-        None => {
-            for rule in [&ORIGIN_UNENCRYPTED, &ORIGIN_UNCHECKED] {
-                out.not_assessed.push(unknown(rule, zone, &not_read(rule)));
+            Some(other) => {
+                for rule in [&ORIGIN_UNENCRYPTED, &ORIGIN_UNCHECKED] {
+                    out.not_assessed.push(unknown(
+                        rule,
+                        zone,
+                        &format!(
+                            "the SSL/TLS mode is `{other}`, which cv does not know how to read"
+                        ),
+                    ));
+                }
+            }
+            None => {
+                for rule in [&ORIGIN_UNENCRYPTED, &ORIGIN_UNCHECKED] {
+                    out.not_assessed.push(unknown(rule, zone, &not_read(rule)));
+                }
             }
         }
     }
@@ -427,7 +496,7 @@ pub fn token_words(reading: &Reading) -> String {
         Standing::Refused { why } => format!("cv refused the token and sent nothing: {why}."),
         Standing::ActiveCouldNotConfirm => "Cloudflare says the token is active. cv could not confirm it is read-only: \
             Cloudflare shows a token's permissions only to a token that may read every API token, which cv does not \
-            ask for. Use a token with Zone Read, Zone Settings Read, and Cache Rules Read for this zone only."
+            ask for. Use a token with Zone Read, Zone Settings Read, Cache Rules Read, and DNS Read for this zone only."
             .to_owned(),
         Standing::NotActive { why } => format!("{why}, so cv read nothing more."),
         Standing::NotChecked => "Cloudflare was not asked about the token.".to_owned(),
@@ -445,3 +514,7 @@ pub fn shown(value: &Value) -> String {
 #[cfg(test)]
 #[path = "cloudflare_judge_tests.rs"]
 mod cloudflare_judge_tests;
+
+#[cfg(test)]
+#[path = "cloudflare_dns_tests.rs"]
+mod cloudflare_dns_tests;

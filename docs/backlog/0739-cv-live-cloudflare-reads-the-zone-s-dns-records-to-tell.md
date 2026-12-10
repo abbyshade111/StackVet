@@ -1,6 +1,6 @@
 # cv live cloudflare reads the zone's DNS records, to tell whether the SSL/TLS mode guards a connection
 
-**Status:** claimed by Claude Code session (packaging and ConfigVet), 9 December 2026
+**Status:** partly done: a real cv live cloudflare stackvet.dev once its token has Zone > DNS > Read, to see how the Worker's own record reads
 
 Filed 22 November 2026, from the first try of `cv live cloudflare` on stackvet.dev (backlog 0732; ADR-157, "As built,
 part 4, Cloudflare"). The SSL/TLS mode guards only the connection from Cloudflare to a server of the app, which a proxied
