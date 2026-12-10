@@ -1,6 +1,6 @@
 # cv check reads nginx, Caddy, and the hosting platforms' own files
 
-**Status:** claimed by Claude Code session (packaging and ConfigVet), 9 December 2026
+**Status:** done, 10 December 2026
 
 Filed 22 November 2026, at the owner's word. The design entry (`docs/design/0396-configvet-a-companion-for-an-app-s-deployment-configuration.md`, the table of what is shared and what is ConfigVet's)
 lists parsers for nginx, Caddy, and the hosting platforms' files beside Dockerfile, compose, Kubernetes, and Terraform
@@ -13,3 +13,5 @@ plans; `crates/cv-rules` reads only the last four today.
 - **Check:** each new reader has its parser tests, and a setting left out is a finding only where the default is known
   and unsafe; otherwise not assessed.
 - **Records:** ADR-157, a Later entry, and `data/config-defaults.json` with each default's source.
+
+The hosting platforms' files moved to backlog 0776, at the owner's choice of nginx and Caddy first (10 December 2026).

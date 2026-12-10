@@ -10,12 +10,15 @@
 //! value `sv` reports (a Dockerfile's final stage setting `NODE_ENV=development`, `sv`'s
 //! `config.development-server-started`), it lists the value and leaves the finding to `sv`.
 
+pub mod caddy;
 pub mod compose;
 pub mod defaults;
 pub mod dockerfile;
 pub mod joins;
 pub mod kubernetes;
+pub mod nginx;
 pub mod outcome;
+pub mod proxies;
 pub mod rules;
 pub mod terraform;
 pub mod unit;
@@ -24,6 +27,16 @@ use serde::Serialize;
 use std::path::Path;
 use sv_scan::files::{Entry, Listing};
 use unit::Unit;
+
+/// One directive of a proxy's configuration (nginx's or a Caddyfile's, backlog 0737): its name, its words, the line it
+/// starts on, and the directives of its block, when it has one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Directive {
+    pub name: String,
+    pub args: Vec<String>,
+    pub line: usize,
+    pub block: Option<Vec<Directive>>,
+}
 
 /// A Dockerfile, read.
 #[derive(Debug, Clone)]
@@ -61,6 +74,10 @@ pub struct Folder {
     pub python_deps: Vec<(String, String)>,
     /// Django settings modules (`settings.py`, or a `.py` file in a `settings` folder), with their text.
     pub django_settings: Vec<(String, String)>,
+    /// nginx's configuration files, read (backlog 0737).
+    pub nginx: Vec<(String, Vec<Directive>)>,
+    /// Caddyfiles, read (backlog 0737).
+    pub caddyfiles: Vec<(String, Vec<Directive>)>,
     /// The deployment files read, by layer.
     pub read: Vec<(unit::Layer, String)>,
     pub unread: Vec<Unread>,
@@ -112,7 +129,9 @@ impl Folder {
             || yaml
             || lower.ends_with(".json")
             || is_python_deps(name)
-            || is_django_settings(relative);
+            || is_django_settings(relative)
+            || nginx::is_nginx(relative)
+            || caddy::is_caddyfile(name);
         if !wanted || relative.starts_with(".github/") {
             return;
         }
@@ -120,7 +139,12 @@ impl Folder {
             Ok(text) => text,
             Err(why) => {
                 // Only a file whose name alone says the rules need it is worth naming as unread.
-                if is_dockerfile(name) || compose::is_compose(name) || lower == "package.json" {
+                if is_dockerfile(name)
+                    || compose::is_compose(name)
+                    || lower == "package.json"
+                    || nginx::named_nginx(relative)
+                    || caddy::is_caddyfile(name)
+                {
                     self.unread.push(Unread {
                         file: relative.to_owned(),
                         why: why.explain().to_owned(),
@@ -129,7 +153,26 @@ impl Folder {
                 return;
             }
         };
-        if is_dockerfile(name) {
+        if nginx::is_nginx(relative) {
+            match nginx::parse(&text) {
+                Ok(directives) => {
+                    self.read.push((unit::Layer::Nginx, relative.to_owned()));
+                    self.nginx.push((relative.to_owned(), directives));
+                }
+                // A `.conf` file in `conf.d/` may be another program's: only a file named as nginx's is said unread.
+                Err(why) if nginx::named_nginx(relative) => self.unread(relative, why),
+                Err(_) => {}
+            }
+        } else if caddy::is_caddyfile(name) {
+            match caddy::parse(&text) {
+                Ok(directives) => {
+                    self.read
+                        .push((unit::Layer::Caddyfile, relative.to_owned()));
+                    self.caddyfiles.push((relative.to_owned(), directives));
+                }
+                Err(why) => self.unread(relative, why),
+            }
+        } else if is_dockerfile(name) {
             match dockerfile::parse(&text) {
                 Ok(stages) => {
                     self.read
@@ -252,3 +295,11 @@ mod compose_anchor_tests;
 #[cfg(test)]
 #[path = "joins_tests.rs"]
 mod joins_tests;
+
+#[cfg(test)]
+#[path = "proxies_parsers_tests.rs"]
+mod proxies_parsers_tests;
+
+#[cfg(test)]
+#[path = "proxies_tests.rs"]
+mod proxies_tests;
