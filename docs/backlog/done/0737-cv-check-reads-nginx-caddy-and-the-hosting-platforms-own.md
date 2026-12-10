@@ -1,6 +1,6 @@
 # cv check reads nginx, Caddy, and the hosting platforms' own files
 
-**Status:** claimed by Claude Code session (packaging and ConfigVet), 9 December 2026
+**Status:** done, 10 December 2026
 
 Filed 22 November 2026, at the owner's word. The design entry (`docs/design/0396-configvet-a-companion-for-an-app-s-deployment-configuration.md`, the table of what is shared and what is ConfigVet's)
 lists parsers for nginx, Caddy, and the hosting platforms' files beside Dockerfile, compose, Kubernetes, and Terraform

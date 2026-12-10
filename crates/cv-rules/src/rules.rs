@@ -98,6 +98,18 @@ pub fn run(folder: &Folder, table: &Table) -> Vec<(&'static Rule, Vec<Assessed>)
             &crate::joins::SECRET_KEY_FALLBACK,
             crate::joins::secret_key_fallback(folder),
         ),
+        (
+            &crate::proxies::NGINX_SERVER_TOKENS,
+            crate::proxies::nginx_server_tokens(folder, table),
+        ),
+        (
+            &crate::proxies::NGINX_TLS_PROTOCOLS,
+            crate::proxies::nginx_tls_protocols(folder, table),
+        ),
+        (
+            &crate::proxies::CADDY_TLS_PROTOCOLS,
+            crate::proxies::caddy_tls_protocols(folder, table),
+        ),
     ]
 }
 
