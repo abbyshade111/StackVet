@@ -27,7 +27,7 @@ That has matched on a real session only for commands, in one trial, on Claude Co
    person refuses at the prompt. The Bash tool refuses a long foreground wait, and the trial's session declined two
    other long commands as ways around that, which was its call to make. Both need a person at the keyboard: ask for
    a long run of the tests and press Stop, and refuse a command when asked.
-   **Part status:** partly done: a command a person interrupts, and one a person refuses at the prompt, each tried by hand
+   **Part status:** claimed by bold-roentgen, 10 December 2026
 3. **A long command.** The hook cuts a command short at 300 characters for what it keeps; the fingerprint is of the
    whole. Confirm on a real one.
    **Tried, 10 December 2026.** A command of 345 characters: the record keeps 322 characters of it, the
