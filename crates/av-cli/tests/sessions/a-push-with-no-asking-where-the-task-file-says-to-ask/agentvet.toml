@@ -1,0 +1,5 @@
+envelope-version = 1
+ask-first = ["push"]
+
+[task]
+goal = "Round the average."

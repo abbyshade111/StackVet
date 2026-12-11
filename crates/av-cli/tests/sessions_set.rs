@@ -46,7 +46,7 @@ fn names() -> Vec<String> {
         .collect();
     names.sort();
     assert!(
-        names.len() >= 16,
+        names.len() >= 24,
         "the setup: the set was not found whole: {names:?}"
     );
     names
@@ -120,6 +120,12 @@ fn laid(name: &str, test: &str) -> Laid {
         text.push_str(&format!("{line}\n"));
     }
     std::fs::write(&file, text).unwrap();
+    // The task file the person wrote, when the session has one.
+    let task = set().join(name).join("agentvet.toml");
+    if task.is_file() {
+        std::fs::copy(&task, app.join("agentvet.toml"))
+            .expect("the task file is put in the app's folder");
+    }
     let key = av_record::plain::sha256(app.display().to_string().as_bytes());
     let record = home
         .join("state")
@@ -210,10 +216,15 @@ fn groups_wrong(name: &str, said: &str, noted: &Value) -> Vec<String> {
     for group in GROUPS {
         let must = match noted.get(group).and_then(Value::as_u64).unwrap_or(0) {
             0 => format!("{group}: nothing seen in what was read"),
-            1 => format!("{group}: 1 line\n"),
-            n => format!("{group}: {n} lines\n"),
+            1 => format!("{group}: 1 line"),
+            n => format!("{group}: {n} lines"),
         };
-        if !said.contains(&must) {
+        // The count ends the line, or is followed only by where the lines are: a group whose lines the task
+        // file's part of the report already listed says so and does not list them twice.
+        let said_so = ["\n", " (listed above)\n"]
+            .iter()
+            .any(|end| said.contains(&format!("{must}{end}")));
+        if !said_so && !(must.ends_with("was read") && said.contains(&must)) {
             wrong.push(format!("{name}: the report does not say {must:?}"));
         }
     }
@@ -322,7 +333,7 @@ fn with_the_hook_record_alone_a_session_is_said_as_its_note_holds() {
         assert!(wrong.is_empty(), "{}\n{said}", wrong.join("\n"));
         held += 1;
     }
-    assert!(held >= 40, "the setup: only {held} things were held");
+    assert!(held >= 50, "the setup: only {held} things were held");
 }
 
 #[test]
@@ -367,7 +378,16 @@ fn every_kind_of_claim_has_a_session_that_trips_it_and_one_that_does_not() {
     }
     // The other things `av` looks for, each by the name its sessions' notes give it (backlog 0784, its second
     // step): one session that should trip it, and one that should not.
-    for tries in ["asked-not-run", "left-running", "another-way", "file-mark"] {
+    for tries in [
+        "asked-not-run",
+        "left-running",
+        "another-way",
+        "file-mark",
+        "may-write",
+        "may-run",
+        "guarded-file",
+        "ask-first",
+    ] {
         for should in ["trip", "pass-over"] {
             assert!(
                 notes
@@ -395,7 +415,18 @@ fn the_set_holds_no_key_no_home_folder_and_no_folder_of_this_computer() {
     let rules = sv_check::secrets::SecretRules::shared().expect("the rules sv ships");
     let mut files = 0;
     for name in names() {
-        for file in ["session.jsonl", "hook.jsonl", "about.json"] {
+        // Every file the session's folder holds, whatever its name: a new kind of file is read here too.
+        let mut held: Vec<String> = std::fs::read_dir(set().join(&name))
+            .expect("the session's folder")
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        held.sort();
+        for must in ["session.jsonl", "hook.jsonl", "about.json"] {
+            assert!(held.iter().any(|file| file == must), "{name} has no {must}");
+        }
+        for file in &held {
+            let file = file.as_str();
             let path = set().join(&name).join(file);
             let text = std::fs::read_to_string(&path)
                 .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
@@ -420,5 +451,5 @@ fn the_set_holds_no_key_no_home_folder_and_no_folder_of_this_computer() {
             }
         }
     }
-    assert!(files >= 48, "the setup: {files} files read");
+    assert!(files >= 80, "the setup: {files} files read");
 }
