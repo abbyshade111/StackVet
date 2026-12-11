@@ -24,7 +24,7 @@ written inside another file is counted), rounded to the hundred, on 13 October 2
 
 | Crate | Lines | What it is |
 |---|---|---|
-| `sv-frameworks` | 1,400 | The standards as data (`data/frameworks/*.json`), and which requirements apply to an app with these conditions (`data/applicability-v2.json`). Also `data::file`, the one way any run-time read finds `data/` (ADR-036). |
+| `sv-frameworks` | 1,400 | The standards as data (`data/frameworks/*.json`), and which requirements apply to an app with these conditions (`data/applicability-v2.json`). Also `data::file`, the one way any run-time read finds `data/` (ADR-036), and `home`, the one way `sv` and `av` find the folders they keep keys, history, and records in: `HOME`, or `USERPROFILE` where it is not set (backlog 0731). |
 | `sv-manifest` | 4,600 | `stackvet.toml`: what the app claims. Nothing in it is a fact; `resolve` corroborates each claim against the code, and corroboration only ever adds requirements, never removes them. |
 | `sv-scan` | 4,300 | One walk of the app's folder (`files::Listing`), its languages and frameworks by signature, what the manifest sets apart as not the app (ADR-031), and the names of a report folder so the walk leaves it out. |
 | `sv-core` | 700 | What a check says, shared by every crate that makes or reads it: `Finding`, `Location`, `Secret` (which redacts on the way in), `Severity`, `Confidence`, `Outranked`, `Verified`, and `Tier`, with their methods and the lists those methods read. Moved out of `sv-check` on 20 November 2026, unchanged (backlog 0686), so a crate that needs the types does not build every check to get them; the first step of ADR-157, for ConfigVet. Depends on `sv-scan` alone; `sv-check` re-exports it under the old paths. |

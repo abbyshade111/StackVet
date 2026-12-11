@@ -182,7 +182,7 @@ fn run_checkpoint(args: &[String]) -> u8 {
     }
     let Some(keys) = sv_check::seal::Key::folder() else {
         eprintln!(
-            "av: this computer has no folder for sv's keys (neither HOME nor XDG_CONFIG_HOME is set)"
+            "av: this computer has no folder for sv's keys (none of HOME, USERPROFILE, and XDG_CONFIG_HOME is set)"
         );
         return FAILED;
     };

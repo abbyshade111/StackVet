@@ -3,6 +3,7 @@
 pub mod applicability;
 pub mod condition;
 pub mod data;
+pub mod home;
 pub mod load;
 pub mod names;
 pub mod paths;

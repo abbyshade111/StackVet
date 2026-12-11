@@ -392,9 +392,7 @@ impl Server {
             .canonical()
             .with_context(|| format!("the folder {} cannot be opened", root.display()))?;
         anyhow::ensure!(root.is_dir(), "{} is not a folder", root.display());
-        let home = std::env::var_os("HOME")
-            .or_else(|| std::env::var_os("USERPROFILE"))
-            .and_then(|h| PathBuf::from(h).canonical().ok());
+        let home = sv_frameworks::home::folder().and_then(|h| h.canonical().ok());
         if let Some(why) = too_wide(&root, home.as_deref()) {
             anyhow::bail!(
                 "sv mcp will not serve {}: {why}. Start it for the folder that holds your apps, \
