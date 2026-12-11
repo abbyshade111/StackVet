@@ -1,6 +1,6 @@
 # The amd64 image a computer pulls has no attestation of its own: its tag is an index, and the index is what is signed
 
-**Status:** claimed by kind-mestorf, 10 December 2026
+**Status:** done, 10 December 2026
 
 Filed 23 November 2026 by the cato-pipeline session, at the owner's word. That session keeps `sv` pinned by digest in
 a continuous-authorization pipeline, and checks the image's build provenance with `cosign` before copying it into a
@@ -39,3 +39,13 @@ oci://…:latest --owner abbyshade111`) checks the index, so it passes either wa
 - Hold it: after `publish`, a step reads the combined index and fails when a platform's image it names has no
   attestation. Break it on purpose (sign the tag's digest again) and watch that step go red.
 - Correct the comment, and README's lines on checking the image if they promise more than is true for amd64.
+
+**Done, 10 December 2026.** The first course, since why the amd64 push makes an index was not found: `publish` now
+signs each platform's image as the combined image names it, read with `docker buildx imagetools inspect --raw`, and
+still signs the amd64 tag's own digest when it differs. A new step, after the signing and before `latest` moves, asks
+`gh attestation verify` for the combined image and every platform image it names, and fails the publish when one has
+no attestation. The step was run against the image published on 10 December 2026, in bash, with the registry's API in
+place of `docker buildx`: it failed on the amd64 image `sha256:1c41003c…` alone, and passed with that image left out,
+which is the break this item asked for, made by the fault itself. It runs only on a push to `main`, so its first run in
+CI is the publish after this merges. The comment above the signing steps is corrected, and README says each
+platform's image is signed and that older amd64 images were not. ADR-080, Later, 10 December 2026.
