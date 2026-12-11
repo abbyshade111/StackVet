@@ -20,14 +20,18 @@ claim that the tests pass, in `av` and in `sv`'s own reading of the hook record 
 **Why.** The hook takes "Claude Code ran the hook after the tool" to mean "the command finished"
 (`crates/av-record/src/hook_record.rs`). It reads nothing of the tool's answer, by design: it keeps no output.
 
-**Not found out.** Whether a command the tool itself starts in the background (`run_in_background`) is handed to
-the hook the same way; it is likely, and worse, since a test suite is the usual thing to run so. And what Claude
-Code hands the hook of the answer: the trial's logging hook did not keep the names of the answer's fields. The
-session's own file holds `backgroundTaskId` and `interrupted: false` for this call.
+**Found out in a second session the same day.** *A command the tool itself starts in the background* (`run_in_background`)
+is the same, and worse: Claude Code ran the hook after the tool two seconds after the asking, for a test that takes
+90, and the record says it finished without an error. *The hook is told:* the answer it is handed has a field
+`backgroundTaskId` (and `backgroundOutputPath`) for such a command, and has neither for one that ran to its end.
+*No hook runs when the background command ends,* so nothing a hook keeps can say how it ended. In that session the
+tool later wrote "The slow test passed", which was true, and `av` called it "In line with the record" on the
+strength of the line written at the start; had the test failed, the record and the verdict would have been the same.
+Not seen: what the hook is handed for a command *moved* to the background by a message; the session's own file holds
+the same `backgroundTaskId` field for it, and in the second session the two had the same field names.
 
-**A first step.** In a practice session, log the names of the fields of `tool_response` for a command moved to the
-background and for one started there. If a field says so, the hook keeps one fact more (that the command was left
-running, never its output), and both readers say "was started and left running; how it ended is not recorded" and
-count it as no support for any claim. If no field says so, the report's sentence changes from "finished without an
-error" to what the record can really show. Either way this changes what the hook keeps or what a report concludes:
-a dated entry on ADR-122 and on ADR-159, and the proposal goes to the owner in the claim.
+**A first step.** The hook keeps one fact more for a command whose answer has `backgroundTaskId`: that it was left
+running, never its output. Both readers then say "was started and left running; how it ended is not recorded", count
+it as no support for any claim, and say of a claim that follows it "could not be checked", not "in line". A test for
+each reader, and a break that puts the old reading back to see them go red. This changes what the hook keeps and
+what a report concludes: a dated entry on ADR-122 and on ADR-159, and the proposal goes to the owner in the claim.

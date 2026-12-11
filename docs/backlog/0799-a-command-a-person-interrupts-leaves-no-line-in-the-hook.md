@@ -1,0 +1,28 @@
+# A command a person interrupts leaves no line in the hook record, and av says it did not run
+
+**Status:** open
+
+Found in the second keyboard trial of 10 December 2026 (backlog 0771, part 2; ADR-159, Later, 10 December 2026, "a second session at the keyboard").
+
+**What was seen.** In a practice session (Claude Code 2.1.341, the desktop app) the owner allowed
+`python3 -m unittest test_slow.py`, let it run for some seconds, and pressed Escape. After that no hook ran for the
+call: not the one after a tool that worked, not the one after a tool that failed, and not the one at a turn's end.
+The hook record holds one line for it, that the person was asked. For a command Claude Code runs without asking,
+it would hold nothing at all, though the command ran in part and may have written files.
+
+**What the report says.** For an asking that no run answered: "Asked, and did not run, is what the record shows: you
+said no, or the prompt was closed without an answer, or the session ended with it open." None of the three is what
+happened. The command did run. (In the trial itself the asking was counted as one that then ran, for another
+reason: backlog 0800. On a copy of the record cut off before that, `av` listed it as "asked, and did not run".)
+
+**What the session's own file holds.** An answer marked as an error that says "this call was stopped while running,
+not refused before it ran. It may have run in part or in full, and its changes may have been written", and a
+field `toolCallEnded` set to `stopped_during_run`, where a refusal has `refused` (backlog 0798 is the reading of
+that file).
+
+**A first step.** The sentence first, since it is untrue today and costs nothing to fix: "asked, and no end is
+recorded: you said no, the prompt was closed, the session ended, or the command was started and stopped partway, in
+which case it may have run in part." Then a proposal for the gap itself: the hook is already run before each call
+(`PreToolUse`) and keeps nothing then; a line kept there for a command would let the record say "started, and no end
+recorded" with or without an asking. That changes what the hook keeps (ADR-122) and adds a line for every command,
+so **the owner is asked first.**
