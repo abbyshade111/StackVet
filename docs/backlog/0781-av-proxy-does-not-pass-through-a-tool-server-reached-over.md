@@ -21,3 +21,10 @@ server, and whether it can be pointed at a local address instead, before proposi
 **The proposal, 11 December 2026.** Read and written, and waiting for the owner: ADR-159, "Later, 11 December
 2026, proposed: a pass-through for a tool server reached over HTTP on this computer". It has five choices that are
 the owner's. No code is written until the owner has read it.
+
+**The owner's answers, 11 December 2026.** The owner read the proposal and made its five choices, each the one
+recommended: Rust's standard library and no new dependency; the `Host` header set to the server's and a request
+with a wrong `Host` or `Origin` refused; the person starts it at a terminal and `av` edits no settings; a browser
+sign-in left out and said so; the oldest way of speaking relayed and not matched. The questions and answers are in
+ADR-159, "Later, 11 December 2026: the owner's answers to the pass-through proposal". The build comes after 0803,
+0805, and 0808, at the owner's word, in a pull request of its own; the claim stays with this session for it.
