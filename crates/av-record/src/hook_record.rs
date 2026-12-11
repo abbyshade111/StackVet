@@ -1205,14 +1205,19 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
                     } else {
                         Ended::WithoutAnError
                     };
-                    sessions.insert(
-                        session,
-                        Session {
-                            last_test: Some((at.clone().unwrap_or_default(), ended)),
-                            written_after: 0,
-                            by_helper: helper.is_some(),
-                        },
-                    );
+                    // Each runner's last test command since the last file write is kept, so two that ended
+                    // differently can be told (ADR-122, Later, 11 December 2026, "runs that disagree").
+                    let when = at.clone().unwrap_or_default();
+                    let state = sessions.entry(session).or_default();
+                    state.since_write.retain(|run| run.runner != helper);
+                    state.since_write.push(Run {
+                        runner: helper.clone(),
+                        at: when.clone(),
+                        ended,
+                    });
+                    state.last_test = Some((when, ended));
+                    state.written_after = 0;
+                    state.by_helper = helper.is_some();
                     seen.last_test_by_helper = helper.is_some();
                     seen.last_test = Some((at.unwrap_or_default(), command.to_owned()));
                     seen.last_test_failed = ended == Ended::Failed;
@@ -1229,6 +1234,8 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
                 seen.written_after_last_test += 1;
                 if let Some(s) = sessions.get_mut(&session) {
                     s.written_after += 1;
+                    // A file written since: whatever ran before it is no longer the app as it stands.
+                    s.since_write.clear();
                 }
             }
             _ => {}
@@ -1273,6 +1280,33 @@ struct Session {
     written_after: usize,
     /// The last test command was a helper's, as the hook was told (backlog 0785).
     by_helper: bool,
+    /// Each runner's last test command since the last file was written in this session, oldest first.
+    since_write: Vec<Run>,
+}
+
+/// One runner's last test command since the last file write: who ran it (a helper, by Claude Code's id for it, or
+/// the session itself), when, and how it ended.
+struct Run {
+    runner: Option<String>,
+    at: String,
+    ended: Ended,
+}
+
+/// Two test commands since the last file write that ended differently, each run by a different one of the session
+/// and its helpers: when the one that failed was, and when the one that finished without an error was. Helpers can
+/// work at the same time, so which of the two came last says nothing of which the tool meant (ADR-122, Later, 11
+/// December 2026, "runs that disagree"). One runner's own runs are in order, so its last one stands for it. A record
+/// that marks no helper has one runner, and never shows this.
+fn runs_disagree(session: &Session) -> Option<(String, String)> {
+    let last = |wanted: Ended| {
+        session
+            .since_write
+            .iter()
+            .rev()
+            .find(|run| run.ended == wanted)
+    };
+    let (failed, passed) = (last(Ended::Failed)?, last(Ended::WithoutAnError)?);
+    Some((failed.at.clone(), passed.at.clone()))
 }
 
 /// Whether the test command a claim made now is set against was a helper's.
@@ -1297,6 +1331,18 @@ fn mismatch_of(session: Option<&Session>) -> Option<sv_report::hook::Mismatch> {
         | Some(Session {
             last_test: None, ..
         }) => Some(Mismatch::NoTestRan),
+        // Two runners' test commands ended differently, with no file written since: neither "failed" nor "passed"
+        // is the record's to say, whichever came last (the owner's word, 11 December 2026).
+        Some(session)
+            if !matches!(session.last_test, Some((_, Ended::NotRecorded)))
+                && runs_disagree(session).is_some() =>
+        {
+            let (failed_at, passed_at) = runs_disagree(session)?;
+            Some(Mismatch::RunsDisagree {
+                failed_at,
+                passed_at,
+            })
+        }
         Some(Session {
             last_test: Some((when, Ended::Failed)),
             ..

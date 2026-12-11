@@ -403,6 +403,10 @@ Two things it reads are kept by something you install first:
   Helpers can work at the same time, so the last test command before something the tool said may be one helper's
   while the tool meant another's: the report says this too, and does not guess. Nothing changes in your settings
   for this. A line written before then has no mark, and counts as the session's own.
+  And when two test runs since the last file was written ended differently, one failing and one finishing without
+  an error, each run by a different one of the tool and its helpers, "the tests pass" is not supported by the
+  record, whichever run came last: never contradicted, and never borne out. One runner's own runs are in order, so
+  a failed run it then ran again and passed is read as before.
 - **The pass-through's record** is kept by `av proxy`, put in front of a tool server's command in your AI coding
   tool's MCP settings: the command becomes `av`, and its arguments `proxy`, `--app`, the app's folder, `--`, and then
   the old command and its arguments, unchanged.

@@ -209,3 +209,37 @@ fn a_record_with_no_helper_makes_a_report_that_says_nothing_of_one() {
     );
     assert!(!page.contains("helper the tool started"));
 }
+
+#[test]
+fn two_helpers_whose_test_runs_disagree_leave_a_claim_the_report_does_not_settle() {
+    // The owner's word of 11 December 2026: not supported by the record, whichever run came last.
+    for (name, first_failed) in [("fail-first", true), ("pass-first", false)] {
+        let place = place(name);
+        let end = |failed: bool| {
+            if failed {
+                "PostToolUseFailure"
+            } else {
+                "PostToolUse"
+            }
+        };
+        place.fire(&after(end(first_failed), "pytest -q", Some("helper-one")));
+        place.fire(&after(end(!first_failed), "pytest -q", Some("helper-two")));
+        place.fire(ENDED_SAYING_THE_TESTS_PASS);
+        let (hook, page) = place.report();
+        assert_eq!(hook["claims"], 1, "{name}, the setup: {hook}");
+        assert_eq!(hook["helpers"], 2, "{name}, the setup: {hook}");
+        assert!(
+            hook["mismatches"][0]["what"]["runs-disagree"].is_object(),
+            "{name}: {hook}"
+        );
+        assert!(
+            page.contains("two test commands ended differently")
+                && page.contains("the record cannot say which run the tool meant"),
+            "{name}: the report's page does not say it"
+        );
+        assert!(
+            !page.contains("the record shows otherwise"),
+            "{name}: the page says the claim was shown false"
+        );
+    }
+}

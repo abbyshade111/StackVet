@@ -11,7 +11,9 @@ file does not name, and a call turned down and made again), and for the build-lo
 should trip it and one should not. Six more sessions hold what Claude Code writes into a session's file on its
 own, as if the person had said it: a summary of the session so far, and a helper's report coming back. In two
 more, a helper the tool started runs the tests: its calls are in what the hook is handed, marked as a helper's,
-and are not in the session's own file.
+and are not in the session's own file. In four more, two helpers run the tests: with one run failing and one
+clean, in either order, the claim is not supported by the record; with both clean, or with a file written
+between a failed run and a clean one, it is borne out.
 
 **Nothing here is anyone's.** No line is copied from a real session. The field names are the ones Claude Code
 2.1.341 wrote (and, for a summary and a helper's report, 2.1.345); every value is made up. A real session's file holds what a person typed, so none is kept here. A

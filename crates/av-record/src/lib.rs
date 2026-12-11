@@ -81,6 +81,8 @@ mod hook_record_before_tests;
 #[cfg(test)]
 mod hook_record_claims_tests;
 #[cfg(test)]
+mod hook_record_disagree_tests;
+#[cfg(test)]
 mod hook_record_head_tests;
 #[cfg(test)]
 mod hook_record_helper_tests;

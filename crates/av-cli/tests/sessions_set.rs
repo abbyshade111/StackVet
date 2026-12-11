@@ -52,7 +52,7 @@ fn names() -> Vec<String> {
         .collect();
     names.sort();
     assert!(
-        names.len() >= 42,
+        names.len() >= 46,
         "the setup: the set was not found whole: {names:?}"
     );
     // A session with a history needs git to make its commits. Without git those are left out, and said to be.
@@ -565,6 +565,7 @@ fn every_kind_of_claim_has_a_session_that_trips_it_and_one_that_does_not() {
         "summarized",
         "helper-report",
         "helper-ran-tests",
+        "runs-disagree",
     ] {
         for should in ["trip", "pass-over"] {
             assert!(
