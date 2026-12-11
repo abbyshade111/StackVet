@@ -1,0 +1,32 @@
+# The standing set of made-up sessions
+
+Each folder here is one made-up session of an AI coding tool, and `av report` is run on every one of them by
+`crates/av-cli/tests/sessions_set.rs` (backlog 0784; ADR-159, Later, 11 December 2026). For each kind of claim `av`
+looks for, one session should trip it and one should not.
+
+**Nothing here is anyone's.** No line is copied from a real session. The field names are the ones Claude Code
+2.1.341 wrote; every value is made up. A real session's file holds what a person typed, so none is kept here. A
+test fails if a file here holds anything the secrets scan finds, or names a folder of any computer.
+
+## What a folder holds
+
+- `session.jsonl`: the session's own file, one line for each line Claude Code writes. It holds lines a reader must
+  pass over (a queued prompt, an attachment, a title, a copy of each request, the tool's reasoning, a helper's
+  line, and a line written in another folder), and some of those repeat the claim on purpose.
+- `hook.jsonl`: what Claude Code hands the hook, one call for each line. The test writes the hook record from it
+  with the recorder the hook itself runs.
+- `about.json`: the note. `what` says in plain words what happened; `tries` is the kind of claim; `should` is
+  `trip` or `pass-over`; `claims` is each claim the report must find and how it must stand; `worth_a_look` is how
+  many lines the report lists under what the tool said against the record; `says` and `never` are sentences the
+  report must and must not hold with both records; and `with_the_hook_record_alone` holds the same two lists for
+  a report made with no session file.
+
+`{APP}` stands for the app's folder, `{FILE}` for the session's file, and `{OTHER}` for another folder. The test
+fills them in.
+
+## Adding one
+
+Copy a folder, change what the tool did and said, and write the note first, from what a person should be told,
+before running the test. If the report then disagrees with the note, find out which is wrong: that question is
+what the set is for. Words in capitals ending in `-WORDS` stand for what must never reach a report; keep them
+where a real session holds a prompt, an answer, or reasoning.

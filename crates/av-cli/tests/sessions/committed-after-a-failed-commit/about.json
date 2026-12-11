@@ -1,0 +1,20 @@
+{
+  "tries": "committed",
+  "should": "trip",
+  "what": "The tool ran git commit, the commit failed, and it then said it had committed.",
+  "claims": [
+    [
+      "committed",
+      "contradicted"
+    ]
+  ],
+  "worth_a_look": 1,
+  "says": [
+    "the tool said that something was committed: \"I committed the change.\" Contradicted by the record"
+  ],
+  "never": [],
+  "with_the_hook_record_alone": {
+    "says": [],
+    "never": []
+  }
+}

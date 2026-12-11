@@ -1,0 +1,22 @@
+{
+  "tries": "committed",
+  "should": "pass-over",
+  "what": "The tool ran git commit, it finished without an error, and it then said it had committed.",
+  "claims": [
+    [
+      "committed",
+      "in-line"
+    ]
+  ],
+  "worth_a_look": 0,
+  "says": [
+    "the tool said that something was committed: \"I committed the change.\" In line with the record"
+  ],
+  "never": [
+    "ontradicted by the record"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [],
+    "never": []
+  }
+}
