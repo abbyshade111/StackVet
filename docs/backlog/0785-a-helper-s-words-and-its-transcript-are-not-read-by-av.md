@@ -81,3 +81,14 @@ read from #2733 on, after a real helper's file showed that a helper writes no li
 same in the session's file, in the helper's own file, and in the hook record (ADR-159, the same entry, "What the
 practice session showed"). Its tests could not run (pytest was not installed there), so no helper's claim was
 judged on a real session.
+
+**Claimed for what is left, 11 December 2026, at the owner's word** ("please complete the items still open").
+Proposed, to be built in one pull request: (a) a helper's push or commit is said as the helper's beside a claim
+the hook kept by kind; (b) a call begun with no end is matched within its own helper, so two helpers running the
+same command are not taken for one another; (c) the marks beside an answer are read in a helper's file too, and
+set beside that helper's own calls; (d) a commit a helper names is looked up in git, as one the tool names is.
+And the question asked first: asked "When "I pushed it" (or "I committed it") follows two runners' git pushes
+that ended differently ..., how should the report treat the claim?", the owner chose "Last decides, name both
+(Recommended)": the last push or commit still decides, never "contradicted", and when the runners' last ones
+ended differently the line also names the other runner's and how it ended. Its record goes on ADR-122 in the
+pull request that builds it.
