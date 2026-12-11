@@ -1,6 +1,6 @@
 # Whether Cursor and VS Code have a hook or a session file av could read was not found out
 
-**Status:** open
+**Status:** on hold: the owner's word on which of Cursor and VS Code to try a hook in first, if either, and a session in that tool on the owner's computer; what each tool's own pages say is in ADR-159, Later, 11 December 2026
 
 Filed by the stock-take of 10 December 2026, at the owner's word ("go ahead with stock-take first"): each note in ADR-159 and in the design entry (`docs/design/0397-agentvet-a-companion-that-vets-the-agent-what-it-did-what-it.md`) that names something not built was checked against `main`, and what is still true is an item of its own.
 
