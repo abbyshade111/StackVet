@@ -25,6 +25,7 @@ macro_rules! eprintln {
 }
 
 pub mod assemble;
+pub mod audit_out;
 // One copy, in the library: the report's stages catch a panic through it, and the binary's hook records into it (0234).
 pub mod board_link;
 pub mod bundle;

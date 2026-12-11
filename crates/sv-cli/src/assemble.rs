@@ -549,59 +549,39 @@ fn timings(
 /// time frames in stackvet.toml exactly as `sv audit` holds them. Without a database this says
 /// so: a report silent about known vulnerabilities reads as a report that found none.
 fn advisories(scene: &Scene, examined: &mut Vec<sv_report::Examined>) -> Result<Advisories> {
-    let Scene {
-        app_dir,
-        options,
-        loaded,
-        manifest,
-        manifest_file,
-        static_scan,
-        ctx,
-        resolved,
-        buckets,
-        seals,
-    } = *scene;
-    let static_scan::StaticScan {
-        crashed: _,
-        listing,
-        scan_report,
-        bill_of_materials,
-        inventory: _,
-        secrets,
-        config,
-        code,
-    } = static_scan;
-    let Loaded {
-        frameworks,
-        config_rules,
-        threat_rules,
-        secret_rules,
-        adapters,
-        ..
-    } = loaded;
-    let _ = (
-        app_dir,
-        options,
-        loaded,
-        manifest,
-        manifest_file,
-        ctx,
-        resolved,
-        buckets,
-        seals,
-        listing,
-        scan_report,
-        bill_of_materials,
-        secrets,
-        config,
-        code,
-        frameworks,
-        config_rules,
-        threat_rules,
-        secret_rules,
-        adapters,
-    );
+    let part = advisory_part(
+        scene.options.advisories.as_deref(),
+        &scene.static_scan.bill_of_materials,
+        scene.manifest.policy.fix_within_days.as_ref(),
+        &scene.options.why_no_advisories,
+    )?;
+    examined.push(part.examined);
+    Ok(Advisories {
+        findings: part.findings,
+        verified: part.verified,
+        gaps: part.gaps,
+    })
+}
 
+/// The comparison with an advisory database, as a report holds it: the `advisory.` entry in `examined`, the findings,
+/// what is credited, and the gaps. The one function both `sv report` and `sv audit --out` take it from (ADR-160), so
+/// `report.json` and `audit.json` cannot come to say different things about the same comparison.
+pub struct AdvisoryPart {
+    pub examined: sv_report::Examined,
+    pub findings: Vec<sv_check::Finding>,
+    pub verified: Vec<sv_check::Verified>,
+    pub gaps: Vec<sv_report::Gap>,
+}
+
+/// Compares `bill_of_materials` with the database in `database_dir`, held to `time_frames`. No database is said as
+/// not run, with `why_no_advisories` before how to get one; a database with nothing `sv` can read, likewise.
+pub fn advisory_part(
+    database_dir: Option<&Path>,
+    bill_of_materials: &sv_check::sbom::Sbom,
+    time_frames: Option<&sv_manifest::FixWithinDays>,
+    why_no_advisories: &str,
+) -> Result<AdvisoryPart> {
+    let mut examined = Vec::new();
     let mut findings_from_advisories = Vec::new();
 
     // Known vulnerabilities, when the owner has pointed at a local advisory database, held to the
@@ -609,7 +589,7 @@ fn advisories(scene: &Scene, examined: &mut Vec<sv_report::Examined>) -> Result<
     // so: a report silent about known vulnerabilities reads as a report that found none.
     let mut advisory_verified = Vec::new();
     let mut advisory_gaps = Vec::new();
-    match &options.advisories {
+    match database_dir {
         None => {
             examined.push(sv_report::Examined::not_run(
                 "advisory.",
@@ -621,7 +601,7 @@ fn advisories(scene: &Scene, examined: &mut Vec<sv_report::Examined>) -> Result<
                     "{} `sv` does not fetch anything, because the list of packages an app depends \
                      on is yours: download an OSV export for this app's ecosystems, unpack it, and \
                      pass its folder with --advisories.{}",
-                    options.why_no_advisories,
+                    why_no_advisories,
                     {
                         let mut names: Vec<&str> = bill_of_materials
                             .components
@@ -671,7 +651,7 @@ fn advisories(scene: &Scene, examined: &mut Vec<sv_report::Examined>) -> Result<
                 let mut result = advisories::audit_against(
                     bill_of_materials,
                     &database,
-                    manifest.policy.fix_within_days.as_ref(),
+                    time_frames,
                     advisories::Day::today(),
                 );
                 // Whole only as `sv audit` counts it: every ecosystem covered, every version
@@ -820,7 +800,10 @@ fn advisories(scene: &Scene, examined: &mut Vec<sv_report::Examined>) -> Result<
             }
         }
     }
-    Ok(Advisories {
+    Ok(AdvisoryPart {
+        examined: examined
+            .pop()
+            .expect("each way through the comparison says what was examined"),
         findings: findings_from_advisories,
         verified: advisory_verified,
         gaps: advisory_gaps,
