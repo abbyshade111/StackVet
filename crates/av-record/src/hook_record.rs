@@ -67,20 +67,11 @@ pub(crate) const GENESIS: &str = "sv hook record, before its first line";
 
 /// Where the records are kept: `$XDG_STATE_HOME/stackvet/hook-records`, or `~/.local/state/stackvet/hook-records`.
 pub fn folder() -> Option<PathBuf> {
-    std::env::var_os("XDG_STATE_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| {
-            std::env::var_os("HOME")
-                .map(PathBuf::from)
-                .filter(|p| p.is_absolute())
-                .map(|home| home.join(".local/state"))
-        })
-        .map(|state| {
-            state
-                .join(sv_frameworks::names::CONFIG_DIR)
-                .join("hook-records")
-        })
+    sv_frameworks::home::state().map(|state| {
+        state
+            .join(sv_frameworks::names::CONFIG_DIR)
+            .join("hook-records")
+    })
 }
 
 /// The record of the app at `app` (a full path): one file per app, named by a hash of its path, so the name tells
@@ -339,7 +330,7 @@ pub fn command(args: &[String]) -> Result<()> {
     // those commands only.
     note_head(&mut line, &app);
     let path = record_of(&app).context(
-        "this computer has no folder for sv's records (neither HOME nor XDG_STATE_HOME is set)",
+        "this computer has no folder for sv's records (none of HOME, USERPROFILE, and XDG_STATE_HOME is set)",
     )?;
     if line["event"] == RAN {
         // A tool with no line of its own is written down only as the answer to an asking: the record does not
@@ -1144,7 +1135,7 @@ pub fn read_for(
         Some(path) => read(&path, earlier),
         None => sv_report::hook::HookSeen {
             not_read: Some(
-                "this computer has no folder for sv's records (neither HOME nor XDG_STATE_HOME is set)".to_owned(),
+                "this computer has no folder for sv's records (none of HOME, USERPROFILE, and XDG_STATE_HOME is set)".to_owned(),
             ),
             ..Default::default()
         },

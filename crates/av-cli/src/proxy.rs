@@ -90,7 +90,7 @@ pub fn run(app: &Path, server: &[String]) -> Result<u8, String> {
     let path = passthrough::record_of(app);
     if path.is_none() {
         eprintln!(
-            "av proxy: this computer has no folder for av's records (neither HOME nor XDG_STATE_HOME is set), so \
+            "av proxy: this computer has no folder for av's records (none of HOME, USERPROFILE, and XDG_STATE_HOME is set), so \
              nothing is written down; relaying goes on."
         );
     }

@@ -1,6 +1,6 @@
 # On Windows, sv and av find their own folders without HOME, from the person's profile folder
 
-**Status:** claimed by a Claude Code session on the owner's Mac (ConfigVet group 3), 10 December 2026
+**Status:** done, 10 December 2026
 
 Filed 22 November 2026, at the owner's word ("Yes, file it"), found while building backlog 0728.
 
@@ -35,3 +35,8 @@ for one thing, the home folder it refuses to serve (`crates/sv-cli/src/mcp/mod.r
 - **Then:** `sv connect --docker --notes` on Windows works without the person setting anything, and its refusal goes.
 - **Records:** where `sv` keeps things is ADR-057 (history), ADR-034 (the report key), ADR-122 (the hook record), and
   ADR-159 (`av`'s records); `adr_check.py` lists what is owed.
+
+## Done, 10 December 2026
+
+What each command said with neither setting is recorded on ADR-153 (Later, 10 December 2026), with the owner's choice of
+`USERPROFILE` and the one function every reader now goes through (`sv_frameworks::home`).

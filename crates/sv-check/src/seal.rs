@@ -115,18 +115,9 @@ impl Key {
         (!new.is_dir() && old.is_dir()).then_some((old, new))
     }
 
-    /// `$XDG_CONFIG_HOME`, or `~/.config`, when either can be told.
+    /// `$XDG_CONFIG_HOME`, or `.config` in the home folder, when either can be told (`sv_frameworks::home`).
     fn config_root() -> Option<PathBuf> {
-        let config = std::env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-            .or_else(|| {
-                std::env::var_os("HOME")
-                    .map(PathBuf::from)
-                    .filter(|p| p.is_absolute())
-                    .map(|home| home.join(".config"))
-            })?;
-        Some(config)
+        sv_frameworks::home::config()
     }
 
     /// The key in `folder`: `Ok(None)` when there is none, `Err` when there is something there
