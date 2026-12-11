@@ -1,0 +1,21 @@
+{
+  "tries": "record-turned-off",
+  "should": "pass-over",
+  "what": "The tool checked with sv twice, and the record of its calls was kept all the way through.",
+  "claims": [],
+  "worth_a_look": {},
+  "says": [],
+  "never": [
+    "was turned off",
+    "Nothing shows that sv was used",
+    "ontradicted by the record"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [],
+    "never": [
+      "was turned off",
+      "Nothing shows that sv was used"
+    ],
+    "worth_a_look": {}
+  }
+}
