@@ -237,7 +237,7 @@ fn said_in_transcript(read: &Read) -> Vec<Line> {
             let (who, file) = match &judged.helper {
                 Some(id) => (
                     format!("a helper the tool started ({id}) wrote"),
-                    format!("that helper's own file"),
+                    "that helper's own file".to_owned(),
                 ),
                 None => ("the tool wrote".to_owned(), "the transcript".to_owned()),
             };
