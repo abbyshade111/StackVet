@@ -1,6 +1,6 @@
 # The OSCAL export names the findings behind a requirement by their count alone, so a pipeline cannot join them to report.json
 
-**Status:** claimed by a Claude Code session on the owner's Mac (ConfigVet group 3), 10 December 2026
+**Status:** done, 10 December 2026
 
 Filed 24 November 2026 by the cato-pipeline session, at the owner's word. That session reads `sv`'s `report.json`
 in a continuous-authorization pipeline, and turns it into OSCAL and a plan of action. Seen with `sv` and `cv` built
@@ -22,7 +22,7 @@ finding named against the requirement, holding its rule id and its fingerprint; 
 (ADR-156), and these two are already the report's names for a finding. ADR-156 is the record. The schema test stays
 as it is; a new one checks every `not-satisfied` finding names at least one.
 
-## Proposed record, 11 December 2026 (Status: proposed; to be accepted on ADR-156, Later)
+## Record, 10 December 2026 (Status: accepted on ADR-156, Later, 10 December 2026)
 
 Each observation the export writes for a requirement with findings against it names each finding with two properties
 in `sv`'s namespace, `finding-rule` and `finding-fingerprint`. Both carry the same `group` (`finding-1`,

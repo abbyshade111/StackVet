@@ -15,6 +15,7 @@ fn row(id: &str, status: Status) -> RequirementLine {
         status,
         findings: Vec::new(),
         information: Vec::new(),
+        finding_fingerprints: Vec::new(),
         checked_by: Vec::new(),
         tested_by: Vec::new(),
         supported_by: Vec::new(),

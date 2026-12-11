@@ -179,6 +179,53 @@ fn prop(name: &str, value: &str) -> Value {
     json!({ "name": name, "ns": NS, "value": value })
 }
 
+/// The findings a requirement's row names against it, each as its rule id and its fingerprint (empty when it has
+/// none), as the report names them (backlog 0754). `sv`'s rows give rule ids in `findings` and the fingerprints, in the
+/// same order, in `finding_fingerprints`; `cv`'s give each finding as an object holding both.
+fn named_findings(row: &Value) -> Vec<(String, String)> {
+    let fingerprints = row["finding_fingerprints"].as_array();
+    row["findings"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter_map(|(i, f)| {
+            let (rule, fingerprint) = match f.as_str() {
+                Some(rule) => (
+                    rule,
+                    fingerprints
+                        .and_then(|all| all.get(i))
+                        .and_then(Value::as_str)
+                        .unwrap_or(""),
+                ),
+                None => (
+                    f["rule_id"].as_str()?,
+                    f["fingerprint"].as_str().unwrap_or(""),
+                ),
+            };
+            Some((rule.to_owned(), fingerprint.to_owned()))
+        })
+        .collect()
+}
+
+/// The properties that name each finding: `finding-rule` and, when it has one, `finding-fingerprint`, sharing a group
+/// so a reader keeps each pair together.
+fn finding_props(named: &[(String, String)]) -> Vec<Value> {
+    let mut props = Vec::new();
+    for (i, (rule, fingerprint)) in named.iter().enumerate() {
+        let group = format!("finding-{}", i + 1);
+        let mut one = prop("finding-rule", rule);
+        one["group"] = json!(group);
+        props.push(one);
+        if !fingerprint.is_empty() {
+            let mut one = prop("finding-fingerprint", fingerprint);
+            one["group"] = json!(group);
+            props.push(one);
+        }
+    }
+    props
+}
+
 /// How the document names the tool that wrote the report and what it assessed: `sv`'s words exactly as they always were,
 /// and `cv`'s (backlog 0735).
 struct Voice {
@@ -317,6 +364,7 @@ pub fn assessment_results(
             .flat_map(|field| row[*field].as_array().into_iter().flatten())
             .filter_map(|c| c["whose"].as_str())
             .collect();
+        let named = named_findings(row);
         let found = row["findings"].as_array().map_or(0, Vec::len);
         let mut description = t.means_for(tool);
         if !evidence.is_empty() {
@@ -337,14 +385,18 @@ pub fn assessment_results(
             Actor::Owner => json!({ "type": "party", "actor-uuid": id("party/owner") }),
         };
         let observation_uuid = id(&format!("observation/{rid}"));
-        observations.push(json!({
+        let mut observation = json!({
             "uuid": observation_uuid,
             "title": format!("{rid}: {status}"),
             "description": description,
             "methods": [t.method],
             "origins": [{ "actors": [actor.clone()] }],
             "collected": started,
-        }));
+        });
+        if !named.is_empty() {
+            observation["props"] = Value::Array(finding_props(&named));
+        }
+        observations.push(observation);
         if let Some((state, reason)) = t.concluded {
             findings.push(json!({
                 "uuid": id(&format!("finding/{rid}")),
