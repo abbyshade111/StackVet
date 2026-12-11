@@ -57,6 +57,9 @@ for this run, and keeps nothing of it; with --transcript and no file, at a termi
 by time and size and reads the one you pick. It says how much it read and what it could not, and lists each claim it
 finds there (that the tests pass, that something was pushed or committed, that a named file was not changed) with the
 sentence that made it, keys cut, and how it stands against the hook record; without --hook-record none can be checked.
+With both --hook-record and --transcript it reads one thing more from the transcript: beside Claude Code's answer to a
+call, which call it answers and two marks that say you refused the call or stopped it while it ran, and none of the
+answer's words. It says them beside the permissions you were asked for, as the tool's own file's word.
 Without --transcript it reads none. It decides nothing, writes nothing, and opens no
 network connection. --json prints the same as JSON.
 

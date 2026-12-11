@@ -303,3 +303,19 @@ fn a_mark_in_a_form_not_seen_is_said_to_be_read_as_nothing() {
         assert!(!out.contains(never), "{never:?} is in:\n{out}");
     }
 }
+
+#[test]
+fn the_person_is_told_what_more_is_read_before_they_ask_for_it() {
+    let state = folder("help-state");
+    let (code, out, err) = av(&["--help"], &state);
+    assert_eq!(code, 0, "{out}{err}");
+    let told = format!("{out}{err}");
+    assert!(
+        told.contains(
+            "With both --hook-record and --transcript it reads one thing more from the transcript: beside Claude \
+             Code's answer to a\ncall, which call it answers and two marks that say you refused the call or stopped \
+             it while it ran, and none of the\nanswer's words."
+        ),
+        "{told}"
+    );
+}
