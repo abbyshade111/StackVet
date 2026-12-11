@@ -1,6 +1,6 @@
 # AgentVet shows one session at a time and no trend across sessions
 
-**Status:** open
+**Status:** on hold: many sessions to count, at the owner's word, 10 December 2026: until then av keeps nothing after a report
 
 Filed by the stock-take of 10 December 2026, at the owner's word ("go ahead with stock-take first"): each note in ADR-159 and in the design entry (`docs/design/0397-agentvet-a-companion-that-vets-the-agent-what-it-did-what-it.md`) that names something not built was checked against `main`, and what is still true is an item of its own.
 

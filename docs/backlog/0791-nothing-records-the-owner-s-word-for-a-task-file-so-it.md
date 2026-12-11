@@ -15,3 +15,5 @@ an answer in `stackvet.toml` (ADR-022, ADR-026).
 **A first step.** `av checkpoint`, or a command beside it, signs the task file's fingerprint as it signs a record's
 end, and the report then says "your word, recorded on such a date" for a file that still matches, and that it
 changed since when it does not. A proposal in the claim: it is a new use of the owner's key.
+
+**The owner's word, 10 December 2026** (asked in the backlog review of that day, with a recommendation): yes: `av checkpoint`, or a command beside it, may sign a task file's fingerprint with the owner's key (ADR-159, Later, 10 December 2026).

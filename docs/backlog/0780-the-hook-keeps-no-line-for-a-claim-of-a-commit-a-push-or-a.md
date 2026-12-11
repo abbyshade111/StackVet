@@ -17,3 +17,5 @@ would be gone, with nothing in the hook record to show it was ever made.
 **A first step.** Have the hook keep the kind for those three as it does for the tests, never the words, and have
 the report say when the hook record holds a claim the transcript does not. **This changes what the hook keeps
 (ADR-122), so ask the owner before building,** with the proposal in the claim.
+
+**The owner's word, 10 December 2026** (asked in the backlog review of that day, with a recommendation): yes: the hook keeps the kind of claim for a commit, a push, and a file left alone, as it does for the tests, never the words (ADR-122, Later, 10 December 2026). A session may build it, with the as-built entry on ADR-122.

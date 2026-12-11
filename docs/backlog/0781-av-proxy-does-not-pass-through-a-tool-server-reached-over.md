@@ -15,3 +15,5 @@ only that a tool called some other way than through `av proxy` is not seen.
 the server the tool names, which decision 10 and "The fence" in `docs/ARCHITECTURE.md` do not allow today. So the
 claim carries a proposal, and **the owner is asked first.** Read how each AI coding tool is pointed at an HTTP tool
 server, and whether it can be pointed at a local address instead, before proposing.
+
+**The owner's word, 10 December 2026** (asked in the backlog review of that day, with a recommendation): yes, to local addresses only (localhost) for now: a session reads how each AI coding tool is pointed at an HTTP tool server and whether it can be pointed at a local one, and brings back the proposal, with the change to "The fence", before any code (ADR-159, Later, 10 December 2026).
