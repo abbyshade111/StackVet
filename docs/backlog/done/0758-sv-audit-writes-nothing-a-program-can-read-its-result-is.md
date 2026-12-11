@@ -1,6 +1,6 @@
 # sv audit writes nothing a program can read: its result is words on the terminal and an exit status
 
-**Status:** claimed by kind-mestorf, 10 December 2026
+**Status:** done, 10 December 2026
 
 Filed 24 November 2026 by the cato-pipeline session, at the owner's word. That session reads `sv`'s `report.json`
 in a continuous-authorization pipeline, and turns it into OSCAL and a plan of action. Seen with `sv` and `cv` built
@@ -25,3 +25,5 @@ cannot differ. Its words on the terminal and its status stay as they are. Relate
 repository has to do this at all.
 
 **Proposed record:** ADR-160 (`docs/adr/ADR-160.md`), `Status: proposed`: `sv audit --out DIR` writes `DIR/audit.json` in `report.json`'s own shape (`report_format`, `findings` with `fingerprint` and `earlier_fingerprints`, the `advisory.` entry in `examined` with the database's folder, count, and newest record, and the `gaps`), from one function shared with `sv report`, unsealed, and the terminal's words and the exit status unchanged.
+
+**Done, 10 December 2026.** `sv audit --out DIR` writes `DIR/audit.json` (ADR-160, accepted): `kind` (`audit`), `report_format`, `sv`, the comparison's `findings` with `fingerprint` and `earlier_fingerprints`, the `advisory.` entry in `examined` with the database's folder, record count, and newest record, and the `gaps`. Both it and `sv report` take the comparison from one function, `assemble::advisory_part`, and the fingerprints from `fill_fingerprints`. `crates/sv-cli/tests/audit_out.rs` holds the two files to the same findings and entry for the same app, holds what is printed and the exit status unchanged, and holds that no database is said as not run; with the fingerprints left out, or an entry of its own, those tests fail. `docs/KNOWN-VULNERABILITIES.md` says how to use it.

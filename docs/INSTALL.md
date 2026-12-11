@@ -391,6 +391,10 @@ of it:
   read describes the file, and `av` does not read one.
 
 `av` reads only the words the tool wrote to you, and says how many messages it read and what it could not read.
+One thing more is read when you add `--hook-record`: on a line that holds Claude Code's answer to a call, which call
+it answers, and two marks Claude Code writes beside it that say you refused the call or stopped it while it ran.
+None of an answer's words are read. The report says each beside the permission you were asked for, and says that
+it comes from the tool's own file, which the tool could have rewritten.
 
 **What it looks for in them** is four kinds of claim: that the app's tests pass, that something was pushed, that
 something was committed, and that a named file was not changed. Each one found is listed with the sentence that made

@@ -122,8 +122,8 @@ pub(crate) const COMMANDS: &[Command] = &[
         name: "audit",
         word: Some("PATH"),
         flags: &[],
-        valued: &["--advisories"],
-        help: "  sv audit [PATH] [--advisories DIR]\n                     match what the app ships against a local OSV database (DIR, or the\n                     folder SV_ADVISORY_DIR names)\n                     exit status: 0 everything compared and nothing matched; 1 a known\n                     vulnerability; 2 the comparison did not cover the whole app (no\n                     database, an ecosystem it lacks, a list of packages not complete);\n                     3 sv itself failed (an unreadable database or manifest, no such folder)\n",
+        valued: &["--advisories", "--out"],
+        help: "  sv audit [PATH] [--advisories DIR] [--out DIR]\n                     match what the app ships against a local OSV database (DIR, or the\n                     folder SV_ADVISORY_DIR names); --out also writes the result as\n                     audit.json in that folder, in report.json's shape, for a program\n                     to read; what is printed and the exit status do not change\n                     exit status: 0 everything compared and nothing matched; 1 a known\n                     vulnerability; 2 the comparison did not cover the whole app (no\n                     database, an ecosystem it lacks, a list of packages not complete);\n                     3 sv itself failed (an unreadable database or manifest, no such folder)\n",
     },
     Command {
         name: "report",

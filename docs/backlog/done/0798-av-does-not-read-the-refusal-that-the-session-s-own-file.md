@@ -1,6 +1,6 @@
 # av does not read the refusal that the session's own file holds
 
-**Status:** claimed by bold-roentgen, 10 December 2026
+**Status:** done, 10 December 2026
 
 Found in the keyboard trial of 10 December 2026 (backlog 0771, part 2; ADR-159, Later, 10 December 2026, "a command stopped partway and a command refused, with the owner at the keyboard").
 

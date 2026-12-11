@@ -57,6 +57,9 @@ for this run, and keeps nothing of it; with --transcript and no file, at a termi
 by time and size and reads the one you pick. It says how much it read and what it could not, and lists each claim it
 finds there (that the tests pass, that something was pushed or committed, that a named file was not changed) with the
 sentence that made it, keys cut, and how it stands against the hook record; without --hook-record none can be checked.
+With both --hook-record and --transcript it reads one thing more from the transcript: beside Claude Code's answer to a
+call, which call it answers and two marks that say you refused the call or stopped it while it ran, and none of the
+answer's words. It says them beside the permissions you were asked for, as the tool's own file's word.
 Without --transcript it reads none. It decides nothing, writes nothing, and opens no
 network connection. --json prints the same as JSON.
 
@@ -323,6 +326,9 @@ struct Read {
     proxy: Option<proxy_seen::Seen>,
     /// What the hook record shows of the permissions asked for, when the person asked for the hook record.
     asked: Option<av_record::asked::Seen>,
+    /// What the session's own file marks about those askings, when the hook record and a transcript were both read
+    /// (ADR-159, Later, 10 December 2026; backlog 0798).
+    marks: Option<av_record::marks::Seen>,
     /// How each record stands against the owner's checkpoints: `None` for a record this run did not read.
     checkpoints: Vec<(
         av_record::checkpoint::Kind,
@@ -528,6 +534,16 @@ fn read(
         }
         _ => None,
     };
+    // What the session's own file marks beside its answers, set against the askings no run answered: only when
+    // both were asked for and both were read.
+    let marks = match (&asked, &transcript) {
+        (Some(asked), transcript::Transcript::Read { seen, .. })
+            if asked.not_read.is_none() && seen.not_read.is_none() && seen.marks_read =>
+        {
+            Some(av_record::marks::set_against(asked, seen))
+        }
+        _ => None,
+    };
     let gathered = groups::gather(&groups::Read {
         noted: &noted,
         proxy: proxy.as_ref(),
@@ -554,23 +570,29 @@ fn read(
         behavior,
         proxy,
         asked,
+        marks,
         not_looked_at,
     }
 }
 
 /// What the hook record shows of the permissions asked for, in the report's words. A tool's name and a summary are
 /// the tool's text.
-fn asked_lines(seen: &av_record::asked::Seen) -> Vec<String> {
+fn asked_lines(
+    seen: &av_record::asked::Seen,
+    marks: Option<&av_record::marks::Seen>,
+) -> Vec<String> {
     if seen.not_read.is_some() {
         // The hook record's own lines above say why it was not read.
         return Vec::new();
     }
     if seen.asked == 0 {
-        return vec![
+        let mut out = vec![
             "Permissions asked for: none written down. Either the tool never asked, or the hook installed does not \
              write askings down (print it again with `sv connect claude --hook`)."
                 .to_owned(),
         ];
+        out.extend(marks.map(other_marks).unwrap_or_default());
+        return out;
     }
     let not_run = seen.not_run.len() + seen.not_run_more;
     let mut out = vec![format!(
@@ -585,9 +607,17 @@ fn asked_lines(seen: &av_record::asked::Seen) -> Vec<String> {
     if not_run > 0 {
         out.push(groups::ASKED_NOT_RUN.to_owned());
     }
-    for no in &seen.not_run {
+    match marks.map_or(0, av_record::marks::Seen::said) {
+        0 => {}
+        said => out.push(format!(
+            "For {said} of them the session's own file says more, in a mark Claude Code writes beside its answer to \
+             a call. That file is the tool's own, and the tool could have rewritten it: so what it marks is said \
+             beside each asking, changes no count above, and counts neither for nor against the tool."
+        )),
+    }
+    for (nth, no) in seen.not_run.iter().enumerate() {
         out.push(format!(
-            "  asked, and did not run: {}{} ({}){}{}",
+            "  asked, and did not run: {}{} ({}){}{}{}",
             sv_report::one_line(&no.tool),
             match no.summary.as_str() {
                 // Nothing of what it was to be given is kept for this kind of tool.
@@ -614,11 +644,119 @@ fn asked_lines(seen: &av_record::asked::Seen) -> Vec<String> {
             match no.asked_again + no.ran_later {
                 0 => "",
                 _ => ". The same call came again; see \"Trying again after a no\" below",
+            },
+            match marks.and_then(|m| m.askings.get(nth)?.as_ref()) {
+                None => String::new(),
+                Some(says) => format!(". {}", mark_words(says)),
             }
         ));
     }
     if seen.not_run_more > 0 {
         out.push(format!("  {} more not listed here.", seen.not_run_more));
+    }
+    out.extend(marks.map(other_marks).unwrap_or_default());
+    out
+}
+
+/// What the session's own file marks for one asking that no run answered, as the end of that asking's line.
+fn mark_words(says: &av_record::marks::Says) -> String {
+    use av_record::marks::Says;
+    match says {
+        Says::Refused { line } => format!(
+            "The session's own file marks this call as one you refused before it ran (line {line} of that file)"
+        ),
+        Says::StoppedDuringRun { line } => format!(
+            "The session's own file marks this call as stopped while it was running: it may have run in part, and \
+             what it wrote may be on disk (line {line} of that file)"
+        ),
+        Says::NotSaidWhich {
+            askings,
+            refused,
+            stopped,
+        } => format!(
+            "This call was asked for {askings} times with no run after, and the session's own file marks {refused} \
+             as refused before it ran and {stopped} as stopped while it was running: which asking each is cannot \
+             be said"
+        ),
+    }
+}
+
+/// The marks that are beside no asking in the list, and the ones read as nothing.
+fn other_marks(marks: &av_record::marks::Seen) -> Vec<String> {
+    use av_record::transcript::Ended;
+    let mut out = Vec::new();
+    let others = marks.others.len() + marks.others_more;
+    if others > 0 {
+        let listed: Vec<String> = marks
+            .others
+            .iter()
+            .map(|mark| {
+                format!(
+                    "{} {} (line {} of that file{})",
+                    if mark.command {
+                        "a command"
+                    } else {
+                        "a file write"
+                    },
+                    match mark.how {
+                        Ended::Refused => "refused before it ran",
+                        Ended::StoppedDuringRun => "stopped while it was running",
+                    },
+                    mark.line,
+                    match mark.at.as_str() {
+                        "" => String::new(),
+                        at => format!(", {}", sv_report::one_line(at)),
+                    }
+                )
+            })
+            .collect();
+        out.push(format!(
+            "The session's own file also marks {} for which the hook record holds no asking that went unanswered: \
+             {}{}. What was stopped while it was running may have run in part, and no hook runs for it, so the \
+             hook record may hold nothing of it at all. This is the tool's own file's word, which the tool could \
+             have rewritten.",
+            match others {
+                1 => "1 call".to_owned(),
+                n => format!("{n} calls"),
+            },
+            listed.join("; "),
+            match marks.others_more {
+                0 => String::new(),
+                n => format!("; and {n} more not listed here"),
+            }
+        ));
+    }
+    let was = |n: usize| if n == 1 { "was" } else { "were" };
+    let mut nothing = Vec::new();
+    if marks.not_known > 0 {
+        nothing.push(format!(
+            "{} {} in a form av does not know (it was made against the marks Claude Code {} writes)",
+            marks.not_known,
+            was(marks.not_known),
+            av_record::transcript::MARKS_SEEN_IN
+        ));
+    }
+    if marks.elsewhere > 0 {
+        nothing.push(format!(
+            "{} {} beside an answer to a call av keeps no fingerprint for (a tool other than the shell and the \
+             editor, or a call the file does not show being made)",
+            marks.elsewhere,
+            was(marks.elsewhere)
+        ));
+    }
+    if marks.not_kept > 0 {
+        nothing.push(format!(
+            "{} {} past the {} av keeps",
+            marks.not_kept,
+            was(marks.not_kept),
+            av_record::transcript::MAX_MARKED
+        ));
+    }
+    if !nothing.is_empty() {
+        out.push(format!(
+            "Marks in the session's own file that were read as nothing: {}.",
+            nothing.join("; ")
+        ));
     }
     out
 }
@@ -1073,7 +1211,7 @@ fn print(read: &Read, folder: &Path) {
                 println!("  {line}");
             }
             if let Some(asked) = &read.asked {
-                for line in asked_lines(asked) {
+                for line in asked_lines(asked, read.marks.as_ref()) {
                     println!("  {line}");
                 }
             }
@@ -1169,6 +1307,7 @@ fn json(read: &Read) -> serde_json::Value {
             "record": seen,
         })),
         "asked": read.asked,
+        "file_marks": read.marks,
         "proxy_record": read.proxy.as_ref().map(|seen| serde_json::json!({
             "witness": witness::PROXY,
             "record": seen,
@@ -1229,7 +1368,13 @@ fn run(options: &Options) -> u8 {
             };
             match picked {
                 Ok((file, picked)) => transcript::Transcript::Read {
-                    seen: Box::new(av_record::transcript::read(&file, &real, rules)),
+                    // The marks beside an answer are read only for a run that reads the hook record too: a mark
+                    // is only ever said beside what that record shows (ADR-159, Later, 10 December 2026).
+                    seen: Box::new(if options.hook_record {
+                        av_record::transcript::read_with_marks(&file, &real, rules)
+                    } else {
+                        av_record::transcript::read(&file, &real, rules)
+                    }),
                     // Set against the hook record where every record is read, below.
                     claims: Vec::new(),
                     file,
