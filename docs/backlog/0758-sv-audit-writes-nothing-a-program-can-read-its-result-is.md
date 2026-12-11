@@ -1,6 +1,6 @@
 # sv audit writes nothing a program can read: its result is words on the terminal and an exit status
 
-**Status:** open
+**Status:** claimed by kind-mestorf, 10 December 2026
 
 Filed 24 November 2026 by the cato-pipeline session, at the owner's word. That session reads `sv`'s `report.json`
 in a continuous-authorization pipeline, and turns it into OSCAL and a plan of action. Seen with `sv` and `cv` built
@@ -23,3 +23,5 @@ about a missing `SECURITY.md`, which is about a folder holding one file.
 database's folder, its newest record, and its count, as `sv report` writes them. One function for both, so they
 cannot differ. Its words on the terminal and its status stay as they are. Related: backlog 0759, which is why a
 repository has to do this at all.
+
+**Proposed record:** ADR-160 (`docs/adr/ADR-160.md`), `Status: proposed`: `sv audit --out DIR` writes `DIR/audit.json` in `report.json`'s own shape (`report_format`, `findings` with `fingerprint` and `earlier_fingerprints`, the `advisory.` entry in `examined` with the database's folder, count, and newest record, and the `gaps`), from one function shared with `sv report`, unsealed, and the terminal's words and the exit status unchanged.
