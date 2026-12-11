@@ -727,6 +727,10 @@ pub fn record_for(app: &Path) -> Record {
     }
 }
 
+/// A call as the hook record's lines name it: its session, its helper when one made it, its tool, and the fingerprint
+/// of what it was given.
+type CallKey = (String, Option<String>, String, String);
+
 /// The hook record at `path`.
 pub fn record_at(path: &Path) -> Record {
     let mut record = Record::default();
@@ -754,8 +758,7 @@ pub fn record_at(path: &Path) -> Record {
     let mut placed: Vec<(usize, Fact)> = Vec::new();
     // The test commands the tool went to run, not yet ended, by session, helper, tool, and fingerprint, oldest
     // first: a line after a call ends the newest one open, as `hook_before` reads them.
-    let mut open: BTreeMap<(String, Option<String>, String, String), Vec<(usize, Fact)>> =
-        BTreeMap::new();
+    let mut open: BTreeMap<CallKey, Vec<(usize, Fact)>> = BTreeMap::new();
     for (number, value) in String::from_utf8_lossy(&bytes)
         .lines()
         .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
