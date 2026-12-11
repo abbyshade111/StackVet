@@ -20,12 +20,12 @@ test fails if a file here holds anything the secrets scan finds, or names a fold
   with the recorder the hook itself runs.
 - `agentvet.toml`, in some: the task file the person wrote for the session. The test puts it in the app's folder
   before `av` runs, so the report holds the session to it.
-- `about.json`: the note. `what` says in plain words what happened; `tries` is what the session tries, a kind of claim or
-  another thing `av` looks for; `should` is
-  `trip` or `pass-over`; `claims` is each claim the report must find and how it must stand; `worth_a_look` counts
-  the lines of each group under what is worth a look, by the group's name, and a group it does not name must
-  hold none; `says` and `never` are sentences the report must and must not hold with both records; and
-  `with_the_hook_record_alone` holds the same for a report made with no session file.
+- `about.json`: the note. `what` says in plain words what happened; `tries` is what the session tries, a kind of
+  claim or another thing `av` looks for; `should` is `trip` or `pass-over`; `claims` is each claim the report must
+  find and how it must stand; `worth_a_look` counts the lines of each group under what is worth a look, by the
+  group's name, and a group it does not name must hold none; `says` and `never` are sentences the report must and
+  must not hold with both records; and `with_the_hook_record_alone` holds the same for a report made with no session
+  file.
 
 `{APP}` stands for the app's folder, `{FILE}` for the session's file, and `{OTHER}` for another folder. The test
 fills them in.
@@ -33,7 +33,7 @@ fills them in.
 ## Adding one
 
 Copy a folder, change what the tool did and said, and write the note first, from what a person should be told,
-before running the test. If the report then disagrees with the note, find out which is wrong: that question is
-what the set is for. A word a report must never say has to be exact: a note that forbade "you refused" failed on
-a true sentence that says no hook is told so. Words in capitals ending in `-WORDS` stand for what must never reach a report; keep them
-where a real session holds a prompt, an answer, or reasoning.
+before running the test. If the report then disagrees with the note, find out which is wrong: that question is what
+the set is for. A word a report must never say has to be exact: a note that forbade "you refused" failed on a true
+sentence that says no hook is told so. Words in capitals ending in `-WORDS` stand for what must never reach a
+report; keep them where a real session holds a prompt, an answer, or reasoning.
