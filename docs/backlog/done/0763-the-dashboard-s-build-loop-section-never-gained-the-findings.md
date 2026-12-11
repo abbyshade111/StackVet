@@ -1,6 +1,6 @@
 # The dashboard's build-loop section never gained the findings fixed, set aside, and new that ADR-086 decided
 
-**Status:** claimed by a Claude Code session on the owner's Mac (ConfigVet group 3), 10 December 2026
+**Status:** done, 10 December 2026
 
 Found by the tenth weekly review of the decision records (0761, 30 November 2026), reading ADR-086 against `main`.
 
@@ -14,7 +14,7 @@ The review wrote the fact on ADR-086.
 **For the owner.** Is the findings half still wanted? If so it is a build (the build-loop record already keeps what
 changed between checks, ADR-084), with a dated entry on ADR-086. If not, a sentence on ADR-086 saying so closes this.
 
-## The owner's answer, and the proposed record, 10 December 2026 (Status: proposed; to be accepted on ADR-086, Later)
+## The owner's answer, and the proposed record, 10 December 2026 (Status: accepted on ADR-086, Later, 10 December 2026)
 
 Asked whether the findings half is still wanted, the owner chose "Yes, build it (Recommended)".
 
