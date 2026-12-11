@@ -31,3 +31,20 @@ matches four sentences with patterns, and holds every item open when a sentence 
 
 Say them in `docs/ARCHITECTURE.md` where `report.json` is described. A test that fails when a new place writes
 `GapReason::LeftOut` with no kind.
+
+## Proposed record, 10 December 2026 (Status: proposed; to be accepted on ADR-099, Later)
+
+Each gap in `report.json` whose `reason` is `left-out` gains two fields. Both are left out of the file when empty, and
+`report_format` stays 1, since a field added does not raise it:
+
+- **`kind`** names which of the six it is:
+  - `left-out-folder`: a `[[left-out]]` entry;
+  - `not-the-app`: the folders named as not the app;
+  - `link`: symbolic links not followed;
+  - `installed-code`: folders skipped as installed or built code;
+  - `tool-left-out`: an outside tool left out;
+  - `loosened-setting`: a setting the copy `sv` ran had loosened.
+- **`paths`** lists every path the gap is about, not only the first five its sentence names.
+
+`docs/ARCHITECTURE.md` says both where it describes `report.json`. A test reads the source and fails when a gap built
+with `GapReason::LeftOut` names no kind.
