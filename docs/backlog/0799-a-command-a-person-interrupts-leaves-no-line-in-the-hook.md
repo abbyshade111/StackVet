@@ -1,6 +1,6 @@
 # A command a person interrupts leaves no line in the hook record, and av says it did not run
 
-**Status:** partly done: the gap in the hook record itself: no line is kept for a command stopped partway (a line kept at PreToolUse; ADR-122, the owner's word first)
+**Status:** claimed by bold-roentgen, 10 December 2026
 
 Found in the second keyboard trial of 10 December 2026 (backlog 0771, part 2; ADR-159, Later, 10 December 2026, "a second session at the keyboard").
 
