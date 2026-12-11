@@ -102,6 +102,12 @@ pub struct NoEnd {
     /// no more.
     #[serde(skip)]
     pub what: String,
+    /// The session and the fingerprint of what the call was given, as the record keeps them: for `av` to tie a
+    /// mark in the session's own file to this call (backlog 0804). Never written into a report.
+    #[serde(skip)]
+    pub session: String,
+    #[serde(skip)]
+    pub print: String,
 }
 
 /// A turn the tool ended saying the app's tests pass, where its own session's record shows otherwise.

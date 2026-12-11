@@ -34,6 +34,7 @@ struct Open {
     at: String,
     session: String,
     tool: String,
+    print: String,
     what: String,
 }
 
@@ -75,6 +76,7 @@ impl Calls {
                     at: text("at"),
                     session,
                     tool: tool.to_owned(),
+                    print: print.to_owned(),
                     what: what.to_owned(),
                 });
             }
@@ -114,6 +116,8 @@ impl Calls {
                     at: call.at,
                     tool: call.tool,
                     what: call.what,
+                    session: call.session,
+                    print: call.print,
                 });
             } else {
                 seen.no_end_more += 1;

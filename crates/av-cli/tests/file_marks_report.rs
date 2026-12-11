@@ -159,8 +159,9 @@ fn a_refusal_and_a_stop_are_said_beside_their_askings_with_where_they_came_from(
         "The session's own file marks this call as one you refused before it ran (line 2 of that file)",
         "The session's own file marks this call as stopped while it was running: it may have run in part, and what \
          it wrote may be on disk (line 4 of that file)",
-        "The session's own file also marks 1 call for which the hook record holds no asking that went unanswered: \
-         a command stopped while it was running (line 7 of that file, 2026-12-10T20:00:05.000Z).",
+        "The session's own file also marks 1 call for which the hook record lists no asking that went unanswered \
+         and no call begun with no end recorded: a command stopped while it was running (line 7 of that file, \
+         2026-12-10T20:00:05.000Z).",
         "which call the answer is for, and two marks Claude Code writes beside it",
         "None of an answer's words are read. Calls marked so: 3.",
     ] {

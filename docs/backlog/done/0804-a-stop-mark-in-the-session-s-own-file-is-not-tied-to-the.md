@@ -1,6 +1,6 @@
 # A stop mark in the session's own file is not tied to the line the hook keeps before a call
 
-**Status:** claimed by bold-roentgen, 11 December 2026
+**Status:** done, 11 December 2026
 
 Found in the build of backlog 0799, 10 December 2026.
 
