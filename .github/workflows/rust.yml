@@ -702,15 +702,28 @@ jobs:
             docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | jq -r .digest
           }
           echo "digest=$(digest_of "$IMAGE:$sha")" >> "$GITHUB_OUTPUT"
-          echo "amd64=$(digest_of "$IMAGE:$sha-amd64")" >> "$GITHUB_OUTPUT"
-          echo "arm64=$(digest_of "$IMAGE:$sha-arm64")" >> "$GITHUB_OUTPUT"
+          # Each platform's image as the one image names it, which is what `docker pull` fetches on that machine.
+          # Not the digest of its tag: the amd64 tag is an index of its own, around the image and a build record, so
+          # signing the tag's digest left the amd64 image itself with no attestation (backlog 0748). The tag's own
+          # digest is signed too, below, for anyone who pinned it.
+          platform_of() {
+            docker buildx imagetools inspect "$IMAGE:$sha" --raw \
+              | jq -r --arg arch "$1" '.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest'
+          }
+          for arch in amd64 arm64; do
+            image=$(platform_of "$arch")
+            test -n "$image" || { echo "the published image names no $arch image"; exit 1; }
+            echo "$arch=$image" >> "$GITHUB_OUTPUT"
+          done
+          echo "amd64_tag=$(digest_of "$IMAGE:$sha-amd64")" >> "$GITHUB_OUTPUT"
           # The one image names both platforms, and nothing else.
           platforms=$(docker buildx imagetools inspect "$IMAGE:$sha" --format '{{json .Manifest}}' \
             | jq -r '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort | join(",")')
           test "$platforms" = "amd64,arm64" || { echo "the published image names $platforms"; exit 1; }
 
       # Each signed (backlog 0539): the image both platforms share, which `gh attestation verify` checks for a tag,
-      # and each platform's own, which is what `docker pull` fetches on that machine.
+      # and each platform's own as that image names it, which is what `docker pull` fetches on that machine (backlog
+      # 0748: until 10 December 2026 the amd64 tag's digest was signed, which is an index around the image, not it).
       - name: Sign what it was built from, and push that beside it
         # Still logged in: the signed statement is pushed to the registry with the same login.
         # No storage record: GitHub keeps those only for a repository an organization owns.
@@ -736,6 +749,45 @@ jobs:
           subject-digest: ${{ steps.publish.outputs.arm64 }}
           push-to-registry: true
           create-storage-record: false
+
+      - name: Sign the amd64 tag, an index around the amd64 image
+        # As it was signed before backlog 0748, so a digest someone pinned from the amd64 tag still checks.
+        if: steps.publish.outputs.amd64_tag != steps.publish.outputs.amd64
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.publish.outputs.amd64_tag }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Check that the image and each platform's image it names are signed
+        # Backlog 0748: the amd64 image went unsigned for weeks and nothing said so, since the check README gives
+        # names a tag, which is the index. This asks GitHub's attestations, as anybody checking would, for every
+        # digest a computer can end up with, and fails the publish before `latest` moves when one has none. A new
+        # attestation can take a moment to be found, so each is asked three times.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          sha="${{ github.sha }}"
+          digests="${{ steps.publish.outputs.digest }} $(docker buildx imagetools inspect "$IMAGE:$sha" --raw \
+            | jq -r '.manifests[] | select(.platform.os == "linux") | .digest')"
+          missing=""
+          for digest in $digests; do
+            signed=false
+            for try in 1 2 3; do
+              if gh attestation verify "oci://$IMAGE@$digest" --owner abbyshade111 \
+                  --source-ref refs/heads/main > /dev/null; then
+                signed=true
+                break
+              fi
+              sleep 10
+            done
+            [ "$signed" = true ] && echo "signed: $digest" || missing="$missing $digest"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::no attestation from this workflow on main for:$missing"
+            exit 1
+          fi
 
       - name: Point latest at the newest image published from main
         # Backlog 0721, part 4: `latest` is the newest commit on main whose image is published, read from the
