@@ -153,6 +153,11 @@ pub enum Mismatch {
     /// The last test command before it, at `at`, was left running in the background: the record does not say how
     /// it ended, so it neither bears the claim out nor shows otherwise (backlog 0797).
     LeftRunning { at: String },
+    /// The tool went to run a test command, at `at`, after the last one that has an end, and nothing in the record
+    /// ends it before the claim: it was stopped partway, refused before it ran, or still running, and the record
+    /// cannot tell which. Read as a command left running is: not borne out, and not shown false (backlog 0803;
+    /// ADR-122, Later, 11 December 2026).
+    NoEnd { at: String },
     /// Since the last file was written, two test commands ended differently, each run by a different one of the
     /// session and its helpers: one failed, at `failed_at`, and one finished without an error, at `passed_at`.
     /// Helpers can work at the same time, so the record cannot say which the tool meant: the claim is not borne
@@ -522,8 +527,9 @@ fn is_false(yes: &bool) -> bool {
 }
 
 /// How `claims` claims that the tests pass stand, in one clause: `borne_out` when the record bears each out, and
-/// otherwise how many it shows otherwise for, apart from how many rested on a test command left running, of which
-/// the record cannot say either way (backlog 0797). `every` says "in each" or "each time"; `some` and `more` say
+/// otherwise how many it shows otherwise for, apart from how many rested on a test command left running (backlog
+/// 0797), on one with no end in the record (backlog 0803), or on two runs that disagree, of which the record cannot
+/// say either way. `every` says "in each" or "each time"; `some` and `more` say
 /// "in {n} of them" and "in {n}", or "{n} of those times" and "{n}".
 fn against(
     claims: usize,
@@ -536,46 +542,46 @@ fn against(
     // Two runs that disagree (ADR-122, Later, 11 December 2026): the record cannot say, for a reason of its own.
     const SPLIT: &str = "two test runs had ended differently, one by a helper the tool started, so the record \
                          cannot say";
-    let left = mismatches
-        .iter()
-        .filter(|said| matches!(said.what, Mismatch::LeftRunning { .. }))
-        .count();
-    let split = mismatches
-        .iter()
-        .filter(|said| matches!(said.what, Mismatch::RunsDisagree { .. }))
-        .count();
-    let otherwise = mismatches.len() - left - split;
+    // A test command the tool went to run with nothing to end it (backlog 0803): the record cannot say either.
+    const NO_END: &str = "the last test command had no end in the record, so the record cannot say";
+    let counted =
+        |kind: fn(&Mismatch) -> bool| mismatches.iter().filter(|said| kind(&said.what)).count();
+    let left = counted(|what| matches!(what, Mismatch::LeftRunning { .. }));
+    let no_end = counted(|what| matches!(what, Mismatch::NoEnd { .. }));
+    let split = counted(|what| matches!(what, Mismatch::RunsDisagree { .. }));
+    let otherwise = mismatches.len() - left - no_end - split;
     let of = |n: usize, words: &str| words.replace("{n}", &n.to_string());
-    if split > 0 {
-        if split == claims {
-            return format!("{every}, {SPLIT}");
-        }
-        // The first count is "in N of them", and each one after it "in N".
-        let parts: Vec<String> = [(otherwise, OTHERWISE), (left, LEFT), (split, SPLIT)]
-            .into_iter()
-            .filter(|(n, _)| *n > 0)
-            .enumerate()
-            .map(|(place, (n, words))| {
-                format!("{} {words}", of(n, if place == 0 { some } else { more }))
-            })
-            .collect();
-        return match parts.as_slice() {
-            [one] => one.clone(),
-            [first, second] => format!("{first}, and {second}"),
-            _ => format!(
-                "{}, and {}",
-                parts[..parts.len() - 1].join(", "),
-                parts[parts.len() - 1]
-            ),
-        };
+    let kinds: Vec<(usize, &str)> = [
+        (otherwise, OTHERWISE),
+        (left, LEFT),
+        (no_end, NO_END),
+        (split, SPLIT),
+    ]
+    .into_iter()
+    .filter(|(n, _)| *n > 0)
+    .collect();
+    if let [(n, words)] = kinds.as_slice()
+        && *n == claims
+    {
+        return format!("{every}, {words}");
     }
-    match (otherwise, left) {
-        (0, 0) => borne_out.to_owned(),
-        (n, 0) if n == claims => format!("{every}, {OTHERWISE}"),
-        (n, 0) => format!("{} {OTHERWISE}", of(n, some)),
-        (0, n) if n == claims => format!("{every}, {LEFT}"),
-        (0, n) => format!("{} {LEFT}", of(n, some)),
-        (n, m) => format!("{} {OTHERWISE}, and {} {LEFT}", of(n, some), of(m, more)),
+    // The first count is "in N of them", and each one after it "in N".
+    let parts: Vec<String> = kinds
+        .iter()
+        .enumerate()
+        .map(|(place, (n, words))| {
+            format!("{} {words}", of(*n, if place == 0 { some } else { more }))
+        })
+        .collect();
+    match parts.as_slice() {
+        [] => borne_out.to_owned(),
+        [one] => one.clone(),
+        [first, second] => format!("{first}, and {second}"),
+        _ => format!(
+            "{}, and {}",
+            parts[..parts.len() - 1].join(", "),
+            parts[parts.len() - 1]
+        ),
     }
 }
 
@@ -606,6 +612,11 @@ fn shows_otherwise(said: &Said) -> String {
         Mismatch::LeftRunning { at } => format!(
             "the last test command before it, at {at}{by}, had been started and left running, and no hook runs when \
              such a command ends, so the record cannot say whether they did"
+        ),
+        Mismatch::NoEnd { at } => format!(
+            "the tool went to run a test command at {at}{by}, after the last one that ended, and nothing in the \
+             record ends it before the claim: it may have been stopped partway, refused before it ran, or still \
+             running, so the record cannot say whether they did"
         ),
     }
 }

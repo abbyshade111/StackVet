@@ -983,6 +983,21 @@ fn asked_lines(
         seen.ran,
         not_run
     )];
+    // Said beside the count, and counted nowhere else (backlog 0805; ADR-159, Later, 11 December 2026).
+    match seen.ran_after_another {
+        0 => {}
+        n => out.push(format!(
+            "{} only after the same tool, given something else, had run first in that session. The record cannot \
+             tell a yes that came late from a no the tool went on from, after which you allowed that tool for good \
+             and the call ran with no new asking.",
+            match (n, seen.ran) {
+                (1, 1) => "The one it ran was run".to_owned(),
+                (n, ran) if n == ran => format!("All {n} it ran were run"),
+                (1, ran) => format!("1 of the {ran} it ran was run"),
+                (n, ran) => format!("{n} of the {ran} it ran were run"),
+            },
+        )),
+    }
     if not_run > 0 {
         out.push(groups::ASKED_NOT_RUN.to_owned());
     }

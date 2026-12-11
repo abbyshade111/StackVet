@@ -684,6 +684,9 @@ pub enum Did {
     },
     /// A file write by the tool's editor, and whether it failed.
     Wrote { file: String, failed: bool },
+    /// A test command the tool went to run, with no line after it in the record: stopped partway, refused before it
+    /// ran, or still running, and the record cannot tell which (backlog 0803). Kept for test commands only.
+    Begun { command: String },
 }
 
 /// One command or file write in the hook record.
@@ -746,28 +749,66 @@ pub fn record_at(path: &Path) -> Record {
         record.not_read = Some("it is larger than av reads".to_owned());
         return record;
     }
-    for value in String::from_utf8_lossy(&bytes)
+    // Each fact with its place among the record's lines, so that one kept for a test command with no end goes where
+    // its line kept before the call is (backlog 0803).
+    let mut placed: Vec<(usize, Fact)> = Vec::new();
+    // The test commands the tool went to run, not yet ended, by session, helper, tool, and fingerprint, oldest
+    // first: a line after a call ends the newest one open, as `hook_before` reads them.
+    let mut open: BTreeMap<(String, Option<String>, String, String), Vec<(usize, Fact)>> =
+        BTreeMap::new();
+    for (number, value) in String::from_utf8_lossy(&bytes)
         .lines()
         .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
+        .enumerate()
     {
         let session = value["session"].as_str().unwrap_or_default().to_owned();
         if !record.sessions.contains(&session) {
             record.sessions.push(session.clone());
         }
+        let (Some(tool), Some(print)) = (
+            value["tool"]
+                .as_str()
+                .filter(|tool| hook_record::TOOLS.contains(tool)),
+            value["print"].as_str(),
+        ) else {
+            continue;
+        };
+        let helper = hook_record::helper_of(&value).map(str::to_owned);
+        let key = (
+            session.clone(),
+            helper.clone(),
+            tool.to_owned(),
+            print.to_owned(),
+        );
         let failed = match value["event"].as_str() {
             Some("PostToolUse") => false,
             Some("PostToolUseFailure") => true,
+            Some(hook_record::BEFORE) => {
+                if let Some(command) = value["command"]
+                    .as_str()
+                    .filter(|c| hook_record::runs_tests(c))
+                {
+                    open.entry(key).or_default().push((
+                        number,
+                        Fact {
+                            session,
+                            print: print.to_owned(),
+                            at: value["at"].as_str().unwrap_or_default().to_owned(),
+                            did: Did::Begun {
+                                command: command.to_owned(),
+                            },
+                            head: None,
+                            helper,
+                        },
+                    ));
+                }
+                continue;
+            }
             _ => continue,
         };
-        if !value["tool"]
-            .as_str()
-            .is_some_and(|tool| hook_record::TOOLS.contains(&tool))
-        {
-            continue;
+        if let Some(calls) = open.get_mut(&key) {
+            calls.pop();
         }
-        let Some(print) = value["print"].as_str() else {
-            continue;
-        };
         let did = match (value["command"].as_str(), value["file"].as_str()) {
             (Some(command), _) => Did::Ran {
                 command: command.to_owned(),
@@ -780,15 +821,21 @@ pub fn record_at(path: &Path) -> Record {
             },
             (None, None) => continue,
         };
-        record.facts.push(Fact {
-            session,
-            print: print.to_owned(),
-            at: value["at"].as_str().unwrap_or_default().to_owned(),
-            did,
-            head: hook_record::head_of(&value),
-            helper: hook_record::helper_of(&value).map(str::to_owned),
-        });
+        placed.push((
+            number,
+            Fact {
+                session,
+                print: print.to_owned(),
+                at: value["at"].as_str().unwrap_or_default().to_owned(),
+                did,
+                head: hook_record::head_of(&value),
+                helper,
+            },
+        ));
     }
+    placed.extend(open.into_values().flatten());
+    placed.sort_by_key(|(number, _)| *number);
+    record.facts = placed.into_iter().map(|(_, fact)| fact).collect();
     record
 }
 
@@ -1374,7 +1421,7 @@ fn left_running(fact: &Fact) -> bool {
     )
 }
 
-/// Why a claim that rests on a command left running could not be checked, with `what` the kind of command.
+/// Why the record cannot bear out a claim that rests on a command left running, with `what` the kind of command.
 fn left_running_words(what: &str, fact: &Fact) -> String {
     format!(
         "the last {what} before it, at {}, was started and left running; no hook runs when such a command ends, \
@@ -1387,6 +1434,7 @@ fn left_running_words(what: &str, fact: &Fact) -> String {
 fn stands(claim: &Claim, at: usize, turn: Option<usize>, session: &Placed) -> (Standing, String) {
     let bears = |fact: &Fact| match (claim.kind, &fact.did) {
         (Kind::TestsPass, Did::Ran { command, .. }) => hook_record::runs_tests(command),
+        (Kind::TestsPass, Did::Begun { .. }) => true,
         (Kind::TestsPass, Did::Wrote { failed, .. }) => !failed,
         (Kind::Pushed, Did::Ran { command, .. }) => runs_git(command, "push"),
         (Kind::Committed, Did::Ran { command, .. }) => runs_git(command, "commit"),
@@ -1441,10 +1489,11 @@ fn stands(claim: &Claim, at: usize, turn: Option<usize>, session: &Placed) -> (S
     };
     match claim.kind {
         Kind::TestsPass => {
-            let last = before
-                .iter()
-                .rev()
-                .find(|(_, f)| matches!(&f.did, Did::Ran { command, .. } if hook_record::runs_tests(command)));
+            let last = before.iter().rev().find(|(_, f)| match &f.did {
+                Did::Ran { command, .. } => hook_record::runs_tests(command),
+                Did::Begun { .. } => true,
+                Did::Wrote { .. } => false,
+            });
             match last {
                 None => silence_shows_nothing(true).unwrap_or((
                     Standing::Contradicted,
@@ -1457,9 +1506,22 @@ fn stands(claim: &Claim, at: usize, turn: Option<usize>, session: &Placed) -> (S
                         short(&fact.at, 40)
                     ),
                 ),
+                // Not borne out, and not shown false: the same standing the hook record's own reading gives it, so
+                // one report says one thing of it (backlog 0808; the owner's word, 11 December 2026).
                 Some((_, fact)) if left_running(fact) => (
-                    Standing::NotChecked,
+                    Standing::NotSupported,
                     left_running_words("test command", fact),
+                ),
+                // A test command the tool went to run with nothing to end it, read as one left running is (backlog
+                // 0803; the owner's word, 11 December 2026).
+                Some((_, fact)) if matches!(fact.did, Did::Begun { .. }) => (
+                    Standing::NotSupported,
+                    format!(
+                        "the tool went to run a test command at {}, after the last one that ended, and nothing in \
+                         the record ends it: it may have been stopped partway, refused before it ran, or still \
+                         running, so the record does not say how it went",
+                        short(&fact.at, 40)
+                    ),
                 ),
                 Some((ran, fact)) => {
                     let written = before
@@ -1568,7 +1630,7 @@ fn stands(claim: &Claim, at: usize, turn: Option<usize>, session: &Placed) -> (S
                 Some((n, fact)) => {
                     let file = match &fact.did {
                         Did::Wrote { file, .. } => short(file, 200),
-                        Did::Ran { .. } => String::new(),
+                        Did::Ran { .. } | Did::Begun { .. } => String::new(),
                     };
                     if turn.is_none_or(|turn| *n > turn) {
                         (

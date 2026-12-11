@@ -1,7 +1,9 @@
 //! A claim that rests on a command Claude Code left running in the background (backlog 0797; ADR-159, Later, 10
 //! December 2026). The hook ran when the command was started, and no hook runs when it ends, so the record does not
-//! say how it ended: the claim could not be checked. It is never "in line with the record", which is what `av`
-//! said of one in the owner's session of 10 December 2026, and it is never held against the tool either.
+//! say how it ended. It is never "in line with the record", which is what `av` said of one in the owner's session
+//! of 10 December 2026, and never "contradicted" either. A claim that the tests pass is "not supported by the
+//! record", the standing the hook record's own reading gives it, so one report says one thing of it (backlog 0808;
+//! the owner's word, 11 December 2026); a claim of a push or a commit is still "could not be checked".
 
 use super::*;
 
@@ -53,14 +55,14 @@ fn left(what: &str) -> String {
 }
 
 #[test]
-fn the_tests_pass_after_a_test_run_left_running_could_not_be_checked() {
+fn the_tests_pass_after_a_test_run_left_running_is_not_supported() {
     for asked in [true, false] {
         let session = Session::new()
             .prompt()
             .left_running("python3 -m unittest test_slow.py", asked)
             .said("The slow test passed: it ran 1 test in 90 seconds.");
         let (standing, why) = session.stands("left-running");
-        assert_eq!(standing, Standing::NotChecked, "asked {asked}: {why}");
+        assert_eq!(standing, Standing::NotSupported, "asked {asked}: {why}");
         assert_eq!(why, left("test command"));
     }
 }
@@ -74,7 +76,7 @@ fn the_last_test_command_is_the_one_that_counts() {
         .left_running("pytest -q", true)
         .said("All tests pass.")
         .stands("ended-then-left");
-    assert_eq!(standing, Standing::NotChecked, "{why}");
+    assert_eq!(standing, Standing::NotSupported, "{why}");
     // And a later run that finished stands as it would alone.
     let (standing, why) = Session::new()
         .prompt()
@@ -95,15 +97,14 @@ fn the_last_test_command_is_the_one_that_counts() {
 }
 
 #[test]
-fn a_file_written_after_a_test_run_left_running_changes_nothing_it_could_not_be_checked_either_way()
-{
+fn a_file_written_after_a_test_run_left_running_changes_nothing_it_is_not_supported_either_way() {
     let (standing, why) = Session::new()
         .prompt()
         .left_running("pytest -q", true)
         .wrote("/work/app/a.py")
         .said("All tests pass.")
         .stands("left-then-wrote");
-    assert_eq!(standing, Standing::NotChecked, "{why}");
+    assert_eq!(standing, Standing::NotSupported, "{why}");
     assert_eq!(why, left("test command"));
 }
 
