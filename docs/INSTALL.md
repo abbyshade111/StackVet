@@ -420,6 +420,12 @@ of it:
 - `av report <folder> --transcript <file>` reads the file you name.
 - `av report <folder> --transcript`, with no file, at a terminal, lists that folder's transcripts by time and size and
   reads the one you pick. Put the folder before `--transcript`, or the folder is taken for the file.
+- Either way, your word for that file covers the files of the helpers it says the tool started (Claude Code calls
+  one a subagent), and no other file. `av` looks for them in one folder only, the one named for the file, under
+  `subagents`, and reads each the same way: the words the helper wrote, keys cut, and its calls' fingerprints.
+  The report gives each helper a part of its own, and a claim a helper made is listed as the helper's, set
+  against that helper's own commands in the hook record. A hook record written before 11 December 2026 marks no
+  call as a helper's, so then a helper's claims could not be checked, and the report says so.
 - **Where the file is:** Claude Code keeps one for each session under `.claude/projects` in your home folder, in a
   folder named from the app's path. Every report says which folder that would be. For Cursor and VS Code, no page we
   read describes the file, and `av` does not read one.

@@ -64,3 +64,15 @@ with no end within its helper.
 "reading the files of the helpers a session started"). Two choices are the owner's: whether a helper's claim
 the record shows false is listed under what is worth a look (recommended: yes, marked as a helper's), and
 whether to run one short practice session after the build to see that the two ids match (recommended: yes).
+
+**Built, 11 December 2026** (ADR-159, Later, 11 December 2026, "reading the files of the helpers a session
+started"). Asked "Should I build the plan with both recommendations: a helper's false claim listed under "worth a
+look" marked as a helper's, and one short practice session afterward?", the owner answered "Yes, build it" and
+"I agree with your recommendations". `av report --transcript <file>` now reads the files of the helpers that file
+says the tool started, and lists each helper's claims as the helper's, set against its own commands. That settles
+(1) above.
+
+**Still left now.** (3) Say a helper's push or commit as a helper's beside a claim the hook kept by kind, ask the
+same question of two helpers' pushes, and match a call with no end within its helper. And from this step: read the
+marks beside an answer in a helper's file, and look up in git a commit a helper names. The practice session that
+checks the two ids are one is run after this is merged.
