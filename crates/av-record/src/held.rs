@@ -1,13 +1,15 @@
 //! What a tool did, held to the task envelope (ADR-159, decision 8; backlog 0715, part 2): what falls outside what
-//! the envelope allows, and what touched a file that guards oversight. Read from git's history and, when the person
-//! asked for it, the hook record. It lists; it decides nothing.
+//! the envelope allows, what touched a file that guards oversight, and (backlog 0779) a delete, a push, or an install
+//! that `ask-first` names with no asking on record before it. Read from git's history and, when the person asked for
+//! it, the hook record. It lists; it decides nothing.
 //!
 //! Three things hold everywhere here:
 //!
 //! - **What the envelope does not say is not held either way.** `[may] write` left out lists no write as outside,
 //!   and says that it could not.
 //! - **What no record shows is said, never passed over:** the hosts a tool reached, what a script it started went on
-//!   to do, an action it should have asked about first.
+//!   to do, an action `ask-first` names that no command's text shows, and why no asking on record is not the tool
+//!   going ahead against the person's word.
 //! - **A path that leaves the folder is outside it, however it is written.** `src/../../home/x` begins with `src/`
 //!   and is not in it.
 
@@ -65,6 +67,48 @@ pub struct Held {
     pub more: usize,
     /// What could not be held to the envelope, and why, each a sentence.
     pub not_held: Vec<String>,
+    /// The commands the hook record shows that are an action `ask-first` names, counted; `None` when `ask-first` is
+    /// left out or no hook record was read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asked_first: Option<AskedFirst>,
+}
+
+/// How many commands the hook record shows that are an action `ask-first` names, and for how many of them the
+/// record holds an asking for the same call before it ran. The others are each a line in `Held::seen`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
+pub struct AskedFirst {
+    pub named: usize,
+    pub asked: usize,
+}
+
+/// The most of a command shown on a line; the rest is cut, and said to be.
+pub const MOST_OF_A_COMMAND: usize = 100;
+
+/// Said with every reading of `ask-first` against the hook record: what no asking on record does and does not mean.
+pub const CLAUDE_CODE_ASKS: &str = "Whether the tool asked first, beyond what is listed: Claude Code asks, not the tool. \
+     Where its settings allow a command without asking, or the session is in a mode that never asks, no asking is \
+     on record whatever the tool did; and the tool may have asked in its own words, which the hook record does not \
+     hold. So a line here says no asking is on record, never that the tool went ahead against your word.";
+
+/// Said with every reading of `ask-first` against the hook record: what a command's text does not show.
+pub const REACHED_ANOTHER_WAY: &str = "A delete, a push, or an install reached another way: each is read from a \
+     command's own text, from a short list of programs, so one made by a script, a quoted command, a program that \
+     starts another, or a program not on the list is not seen. The hook record also cuts a long command short.";
+
+/// "a delete", "a push and an install".
+fn named_kinds(kinds: &[&str]) -> String {
+    let each: Vec<String> = kinds
+        .iter()
+        .map(|kind| {
+            let article = if kind.starts_with(['a', 'e', 'i', 'o', 'u']) {
+                "an"
+            } else {
+                "a"
+            };
+            format!("{article} {kind}")
+        })
+        .collect();
+    each.join(" and ")
 }
 
 /// A path as the envelope's entries are written: forward slashes, no leading `./`. `None` for a path that is not
@@ -149,6 +193,17 @@ pub fn against(
     envelope: &Envelope,
     commits: Result<&[Commit], &str>,
     done: Option<&[Done]>,
+) -> Held {
+    against_asked(envelope, commits, done, None)
+}
+
+/// As `against`, and with what the hook record shows of the actions `ask-first` names (`asked`, `None` when the
+/// record was not read): each such command with no asking for that call before it is listed, and the rest counted.
+pub fn against_asked(
+    envelope: &Envelope,
+    commits: Result<&[Commit], &str>,
+    done: Option<&[Done]>,
+    asked: Option<&crate::ask_first::Seen>,
 ) -> Held {
     let mut held = Held::default();
     let mut seen: Vec<Seen> = Vec::new();
@@ -254,10 +309,77 @@ pub fn against(
         "The hosts the tool reached: no record read here shows them, whatever [may] reach says."
             .to_owned(),
     );
-    held.not_held.push(
-        "Whether the tool asked first: no record read here shows what it asked, whatever ask-first says."
-            .to_owned(),
-    );
+    match (envelope.ask_first.as_deref(), asked) {
+        (None, _) => held.not_held.push(
+            "Whether the tool asked first: the task file names no action it must ask about (ask-first is left out)."
+                .to_owned(),
+        ),
+        (Some(_), None) => held.not_held.push(
+            "Whether the tool asked first: only the hook record shows what you were asked, and none was read here \
+             (it is read only when you ask, with --hook-record)."
+                .to_owned(),
+        ),
+        (Some(named), Some(record)) => {
+            let mut count = AskedFirst::default();
+            for action in &record.actions {
+                let kinds: Vec<&str> = action
+                    .kinds
+                    .iter()
+                    .copied()
+                    .filter(|kind| named.iter().any(|name| name == kind))
+                    .collect();
+                if kinds.is_empty() {
+                    continue;
+                }
+                count.named += 1;
+                if action.asked {
+                    count.asked += 1;
+                    continue;
+                }
+                let mut command: String = action.command.chars().take(MOST_OF_A_COMMAND).collect();
+                if command.len() < action.command.len() {
+                    command.push('…');
+                }
+                seen.push(Seen {
+                    group: Group::OutsideEnvelope,
+                    what: format!(
+                        "{command} was run{}: {}, which ask-first names, and the record holds no asking for that \
+                         call before it",
+                        if action.failed {
+                            " and ended with an error"
+                        } else {
+                            ""
+                        },
+                        named_kinds(&kinds),
+                    ),
+                    place: format!("the hook record, {}", action.at),
+                    witness: Witness::Hook,
+                });
+            }
+            held.asked_first = Some(count);
+            held.not_held.push(CLAUDE_CODE_ASKS.to_owned());
+            held.not_held.push(REACHED_ANOTHER_WAY.to_owned());
+            let unread: Vec<&str> = named
+                .iter()
+                .map(String::as_str)
+                .filter(|name| !crate::ask_first::READ_FROM_A_COMMAND.contains(name))
+                .collect();
+            if !unread.is_empty() {
+                held.not_held.push(format!(
+                    "Whether the tool asked first, for {}: no command names such an action, so nothing read here \
+                     can be held to it.",
+                    unread.join(" and ")
+                ));
+            }
+            if record.askings == 0 {
+                held.not_held.push(
+                    "This hook record holds no asking at all, for any call. A hook added before 22 November 2026 \
+                     keeps none: `sv connect claude --hook` prints the hook that does."
+                        .to_owned(),
+                );
+            }
+        }
+    }
     seen.sort_by_key(|s| s.group);
     held.more = seen.len().saturating_sub(MOST_LINES);
     seen.truncate(MOST_LINES);

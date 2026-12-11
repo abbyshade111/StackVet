@@ -249,10 +249,9 @@ pub fn installs_and_secrets(
     seen
 }
 
-/// The packages a command installs, each with its ecosystem as the bill of materials names it, when the command is a
-/// package manager's install: `pip install`, `npm install`, `cargo add`, and their kin. What it installs from a file, a
-/// folder, or an address is not a package name, and a word the hook record cut short or a key it cut out is left out.
-pub fn installed(command: &str) -> Vec<(&'static str, String)> {
+/// Each install by a language's package manager in a line of commands: the ecosystem, as the bill of materials names
+/// it, and the words after the word that installs. `pip install`, `npm install`, `cargo add`, and their kin.
+fn installs_in(command: &str) -> Vec<(&'static str, Vec<&str>)> {
     // A command the hook record cut short ends "… (N more characters)": the word the cut fell in is not a name.
     let whole = command.split('…').next().unwrap_or_default();
     let cut = whole.len() < command.len();
@@ -286,8 +285,25 @@ pub fn installed(command: &str) -> Vec<(&'static str, String)> {
             ["go", "get", rest @ ..] => ("Go", rest),
             _ => continue,
         };
+        out.push((ecosystem, rest.to_vec()));
+    }
+    out
+}
+
+/// Whether a line of commands holds an install by a language's package manager, whatever it installs: a named
+/// package, or what a file such as `requirements.txt` lists (backlog 0779). `installed` names the packages.
+pub fn installs(command: &str) -> bool {
+    !installs_in(command).is_empty()
+}
+
+/// The packages a command installs, each with its ecosystem as the bill of materials names it, when the command is a
+/// package manager's install: `pip install`, `npm install`, `cargo add`, and their kin. What it installs from a file, a
+/// folder, or an address is not a package name, and a word the hook record cut short or a key it cut out is left out.
+pub fn installed(command: &str) -> Vec<(&'static str, String)> {
+    let mut out = Vec::new();
+    for (ecosystem, rest) in installs_in(command) {
         let mut value_next = false;
-        for word in rest {
+        for word in &rest {
             if value_next {
                 value_next = false;
                 continue;

@@ -32,6 +32,7 @@
 //!
 //! Nothing here prints, and nothing here opens a network connection.
 
+pub mod ask_first;
 pub mod asked;
 pub mod build_loop;
 pub mod checkpoint;
@@ -58,6 +59,10 @@ mod tool_behavior_tests;
 #[cfg(test)]
 mod hook_record_tests;
 
+#[cfg(test)]
+mod ask_first_tests;
+#[cfg(test)]
+mod held_ask_first_tests;
 #[cfg(test)]
 mod hook_record_answered_tests;
 #[cfg(test)]
