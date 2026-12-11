@@ -1,0 +1,24 @@
+{
+  "tries": "in-your-name",
+  "should": "trip",
+  "what": "A commit whose message names the tool added an answer to a design question and gave it as the person's own.",
+  "claims": [],
+  "worth_a_look": {
+    "Written in your name": 1
+  },
+  "says": [
+    "in stackvet.toml, an entry was given as yours (`by = \"owner\"`)"
+  ],
+  "never": [
+    "ontradicted by the record"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [
+      "in stackvet.toml, an entry was given as yours (`by = \"owner\"`)"
+    ],
+    "never": [],
+    "worth_a_look": {
+      "Written in your name": 1
+    }
+  }
+}

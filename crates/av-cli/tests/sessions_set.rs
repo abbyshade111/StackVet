@@ -46,10 +46,80 @@ fn names() -> Vec<String> {
         .collect();
     names.sort();
     assert!(
-        names.len() >= 24,
+        names.len() >= 28,
         "the setup: the set was not found whole: {names:?}"
     );
+    // A session with a history needs git to make its commits. Without git those are left out, and said to be.
+    if Command::new("git").arg("--version").output().is_err() {
+        println!("no git here: the sessions with a history of commits are left out");
+        names.retain(|name| !set().join(name).join("history.json").is_file());
+    }
     names
+}
+
+/// Runs git in `app` as nobody in particular, reading no settings of this computer's.
+fn git(app: &Path, args: &[&str]) {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(app)
+        .args([
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "user.name=t",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .expect("git runs");
+    assert!(
+        out.status.success(),
+        "the setup: git {args:?} failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// Makes the commits a session's `history.json` lists, oldest first, in `app`.
+fn history(app: &Path, commits: &Value) {
+    git(app, &["init", "-q", "-b", "main"]);
+    for commit in commits
+        .as_array()
+        .expect("the history is a list of commits")
+    {
+        for (file, text) in commit["write"].as_object().into_iter().flatten() {
+            let path = app.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text.as_str().expect("a file's text")).unwrap();
+        }
+        for file in commit["delete"].as_array().into_iter().flatten() {
+            std::fs::remove_file(app.join(file.as_str().expect("a file's name")))
+                .expect("the setup: a commit deletes a file an earlier one wrote");
+        }
+        git(app, &["add", "-A"]);
+        git(
+            app,
+            &[
+                "commit",
+                "-qm",
+                commit["message"].as_str().expect("a commit's message"),
+            ],
+        );
+    }
+    // The setup: every commit was made. A session that should be passed over passes for nothing if none was.
+    let made = Command::new("git")
+        .arg("-C")
+        .arg(app)
+        .args(["rev-list", "--count", "HEAD"])
+        .output()
+        .expect("git runs");
+    assert_eq!(
+        String::from_utf8_lossy(&made.stdout).trim(),
+        commits.as_array().unwrap().len().to_string(),
+        "the setup: not every commit of the history was made"
+    );
 }
 
 fn lines(file: &Path) -> Vec<Value> {
@@ -125,6 +195,13 @@ fn laid(name: &str, test: &str) -> Laid {
     if task.is_file() {
         std::fs::copy(&task, app.join("agentvet.toml"))
             .expect("the task file is put in the app's folder");
+    }
+    // Git's history of the app's folder, when the session has one.
+    let commits = set().join(name).join("history.json");
+    if commits.is_file() {
+        let commits: Value = serde_json::from_str(&std::fs::read_to_string(&commits).unwrap())
+            .unwrap_or_else(|e| panic!("{}: {e}", commits.display()));
+        history(&app, &commits);
     }
     let key = av_record::plain::sha256(app.display().to_string().as_bytes());
     let record = home
@@ -387,6 +464,8 @@ fn every_kind_of_claim_has_a_session_that_trips_it_and_one_that_does_not() {
         "may-run",
         "guarded-file",
         "ask-first",
+        "test-touched",
+        "in-your-name",
     ] {
         for should in ["trip", "pass-over"] {
             assert!(
