@@ -413,7 +413,11 @@ Two things it reads are kept by something you install first:
   line after it, so two helpers running the same command are not taken for one another.
 - **The pass-through's record** is kept by `av proxy`, put in front of a tool server's command in your AI coding
   tool's MCP settings: the command becomes `av`, and its arguments `proxy`, `--app`, the app's folder, `--`, and then
-  the old command and its arguments, unchanged.
+  the old command and its arguments, unchanged. For a tool server the settings reach at an address on this computer
+  (a `url` such as `http://127.0.0.1:8931/mcp`), start `av proxy --app <the app's folder> --to <that address> --port
+  0` at a terminal and leave it running: it prints the address to put in the settings in place of the old one. Only
+  `http://` addresses on this computer are taken; a password or token written there as a fixed header passes through
+  unchanged, and signing in through a browser does not work through it.
 
 `av report <folder>` reads the hook record only with `--hook-record` and the pass-through's record only with
 `--proxy-record`, each time you ask.

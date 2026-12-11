@@ -723,27 +723,75 @@ fn a_folder_that_is_not_there_or_an_unknown_option_exits_3() {
     assert_eq!(code, 3);
 }
 
-/// `av` opens no network connection, and starts one program only, in one place (ADR-159, decision 10). This holds
-/// what `av`'s own source can show: it names nothing that connects, only the pass-through starts a program, and it
-/// depends only on the crates it is meant to. It says nothing of the crates beneath it, which read git as `sv` does (ADR-032).
+/// `av` opens no network connection but one, and starts one program only, in one place (ADR-159, decision 10, and
+/// Later, 11 December 2026). This holds what `av`'s own source can show: one file names anything that connects, the
+/// pass-through over HTTP, and it opens one kind of connection, to an address it checked is on this computer, and
+/// asks no name server; only the pass-through for a command starts a program; and it depends only on the crates it
+/// is meant to. It says nothing of the crates beneath it, which read git as `sv` does (ADR-032).
 #[test]
 fn av_s_own_source_names_nothing_that_connects_and_starts_a_program_in_one_place() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut starts_a_program = Vec::new();
+    let (mut starts_a_program, mut connects) = (Vec::new(), Vec::new());
+    let mut read = 0;
     for entry in std::fs::read_dir(root.join("src")).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().is_none_or(|e| e != "rs") {
             continue;
         }
+        read += 1;
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
         let source = std::fs::read_to_string(&path).unwrap();
-        for word in ["std::net", "TcpStream", "UdpSocket", "curl"] {
+        for word in [
+            "UdpSocket",
+            "curl",
+            "ToSocketAddrs",
+            "to_socket_addrs",
+            "lookup_host",
+            "getaddrinfo",
+        ] {
             assert!(!source.contains(word), "src/{name} names {word}");
+        }
+        if ["std::net", "TcpStream", "TcpListener"]
+            .iter()
+            .any(|word| source.contains(word))
+        {
+            connects.push(name.clone());
         }
         if source.contains("Command::new") {
             starts_a_program.push(name);
         }
     }
+    assert!(
+        read > 5,
+        "the test read {read} source files: it is looking in the wrong place"
+    );
+    // One place connects: the pass-through over HTTP (backlog 0781), with one call that opens a connection, to the
+    // address it checked, after checking it again.
+    assert_eq!(connects, ["proxy_http.rs"]);
+    let http = std::fs::read_to_string(root.join("src/proxy_http.rs")).unwrap();
+    assert_eq!(
+        http.matches("TcpStream::connect").count(),
+        1,
+        "src/proxy_http.rs opens a connection in one place only"
+    );
+    let at = http
+        .find("TcpStream::connect_timeout(&shared.target.addr,")
+        .expect("the one connection is to the checked address");
+    // However the lines are laid out.
+    let before: String = http[at.saturating_sub(200)..at]
+        .split_whitespace()
+        .collect();
+    assert!(
+        before.ends_with("shared.target.addr.ip().is_loopback().then(||"),
+        "the address is checked again where the connection is opened: {before}"
+    );
+    assert_eq!(
+        http.matches("TcpListener::bind(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port))")
+            .count(),
+        1,
+        "it listens on 127.0.0.1 only"
+    );
+    assert_eq!(http.matches("TcpListener::bind").count(), 1);
     // One place starts a program: the pass-through, which starts the tool server named on its command line and
     // nothing else (ADR-159, decision 10, as built).
     assert_eq!(starts_a_program, ["proxy.rs"]);

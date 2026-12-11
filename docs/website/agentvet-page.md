@@ -26,6 +26,7 @@ claim in what the tool said.
 ```
 av report <folder> [--hook-record] [--proxy-record] [--transcript [<file>]] [--timeline] [--json]
 av proxy [--app <folder>] -- <the tool server's command>
+av proxy [--app <folder>] --to <the tool server's address on this computer> --port <port>
 av checkpoint <folder>
 av checkpoint <folder> --task-file
 ```
@@ -173,15 +174,22 @@ call: the tool's name, how it was answered, and a short summary of what it was g
 `av report --proxy-record` then says which tools were called and how often, by session, which calls the server turned
 down, and a call that was turned down and then made again with the same thing.
 
-It adds no connection of its own, and if it cannot write its record it says so and keeps passing calls along, so a
-full disk does not stop the tool's work.
+For a tool server reached at an address on your own computer, start `av proxy --to <its address> --port <a port>`
+at a terminal and leave it running. It prints an address to write in the tool's settings in place of the server's
+own, and writes down the same things. It talks to your computer only, and turns away a request from a web page that
+is not on it. A password or token written in the settings passes through unchanged and is never written down.
+Signing in through a browser does not work through it.
+
+It adds no connection that leaves your computer, and if it cannot write its record it says so and keeps passing
+calls along, so a full disk does not stop the tool's work.
 
 - ADR-159, decision 10, and "As built", parts 6, 9, and 11. "By session": `av proxy` writes a line when it starts
   (part 11, after the owner's second trial paired a call across two sessions).
 - "Turned down" is a server's error and a tool's own failure together, since a server may say no either way (part 9,
   from the first trial); the report says it does not tell them apart.
-- It speaks MCP over standard input and output only; a server reached over HTTP is not covered, and the page's "Not
-  there yet" says so.
+- Over standard input and output, and over HTTP to an address on this computer only (ADR-159, Later, 11 December
+  2026, and the owner's five answers that day; backlog 0781). The HTTP form has been tried only by its own tests,
+  against a stand-in server, and the page's "Not there yet" says so.
 
 ## What you were asked, and whether it ran
 
@@ -311,8 +319,9 @@ ones StackVet already keeps, and StackVet's own report still reads them as it di
 unchanged: something not looked at is never a pass and never a failure, and a key is shown by its first four
 characters and its length, never whole.
 
-- **It opens no network connection.** `av report` reads files on your computer and writes nothing. `av proxy` starts
-  one program, the tool server you name, and what that server connects to is the server's own.
+- **It opens no network connection that leaves your computer.** `av report` reads files on your computer and writes
+  nothing. `av proxy` starts one program, the tool server you name, and what that server connects to is the server's
+  own. `av proxy --to` connects only to the address on your computer that you name.
 - **It runs on your computer, not in StackVet's container.** It starts the tool server, reads records in your own
   folders, and takes your key's passphrase at your terminal.
 - **It never makes a key.** A checkpoint is signed with the key StackVet's `sv review` uses.
@@ -337,7 +346,9 @@ coding tool and wants to know what it did.
   only some ways of saying a thing. Each claim is set against the hook record; a claimed push or commit that names
   a commit is also looked up in the folder's git by that name, which says only what the folder holds, never that a
   push arrived. A count ("19 tests pass") is never checked: no record keeps what a command printed.
-- **A tool server reached over HTTP is not covered** by the pass-through.
+- **A tool server reached over HTTP is covered only on your own computer,** and that has not yet been tried with an
+  AI coding tool in a real session. A server elsewhere, one that speaks `https`, and signing in through a browser
+  are not covered.
 - **The same end reached another way is matched in five narrow cases only,** each by a command's own text. Another
   program, a script, a flag that takes a value, a long command the record cut short, or a file under another name
   is not matched, and is shown only as what came next.
