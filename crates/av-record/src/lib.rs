@@ -83,6 +83,8 @@ mod hook_record_claims_tests;
 #[cfg(test)]
 mod hook_record_head_tests;
 #[cfg(test)]
+mod hook_record_helper_tests;
+#[cfg(test)]
 mod hook_record_kinds_tests;
 #[cfg(test)]
 mod hook_record_left_running_tests;

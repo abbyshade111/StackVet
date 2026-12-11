@@ -535,6 +535,7 @@ fn timeless(what: sv_report::hook::Mismatch) -> sv_report::hook::Said {
             Mismatch::LeftRunning { .. } => Mismatch::LeftRunning { at: String::new() },
             Mismatch::NoTestRan => Mismatch::NoTestRan,
         },
+        helper: false,
     }
 }
 

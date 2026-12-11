@@ -57,6 +57,12 @@ pub const STARTS: &str = "PreToolUse";
 /// line follows it for the same call, the call was stopped partway, or refused before it ran, or cut off.
 pub const BEFORE: &str = "Before";
 
+/// A line's field for a call a helper made (backlog 0785; ADR-122, Later, 11 December 2026): Claude Code's own id
+/// for the helper, which it hands the hook as `agent_id` when a helper the tool started calls a tool. An id, cut
+/// short: never the helper's kind, which can be a name the person chose, and never a word the helper wrote. A line
+/// without it is the session's own call, or one written before the hook kept this.
+pub const HELPER: &str = "helper";
+
 /// What `sv connect claude --hook` sets the hook before a call to run for: the tools in `TOOLS` and no other, in
 /// the form Claude Code's settings take, so the hook is not run before each file the tool reads.
 pub fn before_matcher() -> String {
@@ -108,6 +114,15 @@ pub fn line_of(
     let mut line = json!({ "at": at, "event": event });
     if let Some(session) = input["session_id"].as_str() {
         line["session"] = json!(sv_check::text::cut_with_count(session, 80));
+    }
+    // Which helper made the call, when one did (backlog 0785). Claude Code hands a helper's calls to the hook with
+    // the session's own id, so without this a helper's commands read as the session's.
+    if let Some(helper) = input["agent_id"]
+        .as_str()
+        .map(one_line)
+        .filter(|helper| !helper.trim().is_empty())
+    {
+        line[HELPER] = json!(sv_check::text::cut_with_count(helper.trim(), 80));
     }
     match event {
         "Stop" => {
@@ -262,6 +277,12 @@ fn was_left_running(handed: &Value) -> bool {
         .as_str()
         .is_some_and(|id| !id.is_empty())
         || handed["tool_input"]["run_in_background"].as_bool() == Some(true)
+}
+
+/// The helper that made the call a line of the record is of, when the hook was told one did. Only a text that is
+/// not empty: the record is a file on the person's computer, and what is in it could be anything.
+pub fn helper_of(line: &Value) -> Option<&str> {
+    line[HELPER].as_str().filter(|helper| !helper.is_empty())
 }
 
 /// Whether a line of the record is a command's and says the command was left running, for a reader. Only an exact
@@ -1057,6 +1078,8 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
         std::collections::HashMap::new();
     // The calls the tool went to make, each until a line after the call ends it (backlog 0799).
     let mut calls = crate::hook_before::Calls::default();
+    // The helpers whose calls the record marks (backlog 0785), by Claude Code's id for each.
+    let mut helpers: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
     let mut lines = 0;
     for raw in String::from_utf8_lossy(&bytes).lines() {
         if raw.trim().is_empty() {
@@ -1093,12 +1116,20 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
             seen.last = at.clone();
         }
         let session = value["session"].as_str().unwrap_or_default().to_owned();
+        let helper = helper_of(&value).map(str::to_owned);
         let said_tests_pass = value["claims"]
             .as_array()
             .is_some_and(|claims| claims.iter().any(|c| c == TESTS_PASS));
         match value["event"].as_str() {
             // A line kept before a call says nothing was done yet: nothing below reads it (backlog 0799).
             Some(BEFORE) => continue,
+            // A message the hook was handed as a helper's is not the tool's word to the person: it is counted and
+            // set aside, and never read against the session's commands. None was seen in the practice session of
+            // 11 December 2026, where no hook was handed a helper's words.
+            Some(SAID | "Stop") if helper.is_some() => {
+                seen.helper_said += 1;
+                continue;
+            }
             Some(SAID) => {
                 // Read against the session as it stands now, when the tool said it; counted once it is known not
                 // to be the turn's last message.
@@ -1110,6 +1141,7 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
                             message: message.to_owned(),
                             at: at.clone().unwrap_or_default(),
                             what: mismatch_of(sessions.get(&session)),
+                            helper: by_a_helper(sessions.get(&session)),
                         });
                     }
                 }
@@ -1150,12 +1182,18 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
                     seen.claims += 1;
                     let at = at.clone().unwrap_or_default();
                     if let Some(what) = mismatch_of(sessions.get(&session)) {
-                        seen.mismatches.push(sv_report::hook::Said { at, what });
+                        let helper = by_a_helper(sessions.get(&session));
+                        seen.mismatches
+                            .push(sv_report::hook::Said { at, what, helper });
                     }
                 }
             }
             (Some(event @ ("PostToolUse" | "PostToolUseFailure")), Some("Bash" | "PowerShell")) => {
                 seen.commands += 1;
+                if let Some(helper) = &helper {
+                    seen.helper_commands += 1;
+                    helpers.insert(helper.clone());
+                }
                 let command = value["command"].as_str().unwrap_or_default();
                 if runs_tests(command) {
                     seen.tests += 1;
@@ -1171,8 +1209,10 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
                         Session {
                             last_test: Some((at.clone().unwrap_or_default(), ended)),
                             written_after: 0,
+                            by_helper: helper.is_some(),
                         },
                     );
+                    seen.last_test_by_helper = helper.is_some();
                     seen.last_test = Some((at.unwrap_or_default(), command.to_owned()));
                     seen.last_test_failed = ended == Ended::Failed;
                     seen.last_test_left_running = ended == Ended::NotRecorded;
@@ -1181,6 +1221,10 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
             }
             (Some("PostToolUse" | "PostToolUseFailure"), Some(_)) => {
                 seen.writes += 1;
+                if let Some(helper) = &helper {
+                    seen.helper_writes += 1;
+                    helpers.insert(helper.clone());
+                }
                 seen.written_after_last_test += 1;
                 if let Some(s) = sessions.get_mut(&session) {
                     s.written_after += 1;
@@ -1194,6 +1238,7 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
         count_mid_turn(&mut seen, held);
     }
     calls.tell(&mut seen);
+    seen.helpers = helpers.len();
     seen.tip = chains.last().map(|chain| Tip {
         lines: chains.len(),
         chain: chain.clone(),
@@ -1225,6 +1270,13 @@ enum Ended {
 struct Session {
     last_test: Option<(String, Ended)>,
     written_after: usize,
+    /// The last test command was a helper's, as the hook was told (backlog 0785).
+    by_helper: bool,
+}
+
+/// Whether the test command a claim made now is set against was a helper's.
+fn by_a_helper(session: Option<&Session>) -> bool {
+    session.is_some_and(|session| session.last_test.is_some() && session.by_helper)
 }
 
 /// A message in which the tool said the tests pass, held until `read` knows whether it was its turn's last.
@@ -1232,6 +1284,7 @@ struct Waiting {
     message: String,
     at: String,
     what: Option<sv_report::hook::Mismatch>,
+    helper: bool,
 }
 
 /// What a session's record shows against a claim, made now, that the app's tests pass, or why it cannot bear the
@@ -1255,6 +1308,7 @@ fn mismatch_of(session: Option<&Session>) -> Option<sv_report::hook::Mismatch> {
         Some(Session {
             last_test: Some((when, Ended::WithoutAnError)),
             written_after,
+            ..
         }) if *written_after > 0 => Some(Mismatch::WrittenSince {
             at: when.clone(),
             files: *written_after,
@@ -1268,8 +1322,11 @@ fn count_mid_turn(seen: &mut sv_report::hook::HookSeen, held: Vec<Waiting>) {
     for said in held {
         seen.claims_mid_turn += 1;
         if let Some(what) = said.what {
-            seen.mismatches_mid_turn
-                .push(sv_report::hook::Said { at: said.at, what });
+            seen.mismatches_mid_turn.push(sv_report::hook::Said {
+                at: said.at,
+                what,
+                helper: said.helper,
+            });
         }
     }
 }

@@ -34,6 +34,7 @@ fn a_claim_before_a_turn_s_end_has_a_line_and_a_verdict_of_its_own() {
         mismatches: vec![Said {
             at: "T9".to_owned(),
             what: Mismatch::NoTestRan,
+            helper: false,
         }],
         claims_mid_turn: 2,
         mismatches_mid_turn: vec![
@@ -42,6 +43,7 @@ fn a_claim_before_a_turn_s_end_has_a_line_and_a_verdict_of_its_own() {
                 what: Mismatch::LastTestFailed {
                     at: "T1".to_owned(),
                 },
+                helper: false,
             },
             Said {
                 at: "T4".to_owned(),
@@ -49,6 +51,7 @@ fn a_claim_before_a_turn_s_end_has_a_line_and_a_verdict_of_its_own() {
                     at: "T3".to_owned(),
                     files: 1,
                 },
+                helper: false,
             },
         ],
         ..Default::default()

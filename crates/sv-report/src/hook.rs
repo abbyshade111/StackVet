@@ -17,6 +17,21 @@ pub struct HookSeen {
     pub not_read: Option<String>,
     /// Commands the tool ran.
     pub commands: usize,
+    /// How many helpers the tool started made a command or a file write that the record marks as a helper's
+    /// (backlog 0785; ADR-122, Later, 11 December 2026), and how many of the commands and of the file writes above
+    /// were theirs. A line written before the hook kept this has no mark and counts as the session's own.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub helpers: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub helper_commands: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub helper_writes: usize,
+    /// Messages the hook was handed as a helper's and that made a claim: counted, and set against nothing.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub helper_said: usize,
+    /// The last test command was a helper's.
+    #[serde(skip_serializing_if = "is_false")]
+    pub last_test_by_helper: bool,
     /// Files the tool wrote.
     pub writes: usize,
     /// Turns the tool ended.
@@ -115,6 +130,10 @@ pub struct NoEnd {
 pub struct Said {
     pub at: String,
     pub what: Mismatch,
+    /// The test command the claim is set against was run by a helper the tool started, as the hook was told
+    /// (backlog 0785). Left out of the report's file when it is not so, so an older reader sees what it did.
+    #[serde(skip_serializing_if = "is_false")]
+    pub helper: bool,
 }
 
 /// What the record showed against a claim that the app's tests pass.
@@ -246,10 +265,39 @@ fn said(seen: &HookSeen, requirements: &[crate::RequirementLine]) -> Vec<String>
         count(seen.writes, "file write", "file writes"),
         count(seen.turns, "turn ended", "turns ended")
     ));
+    if seen.helpers > 0 {
+        // Backlog 0785: the hook is told which helper made a call, and the record keeps that.
+        out.push(format!(
+            "Of those, {} and {} were made by {} the tool started: Claude Code tells the hook which helper made a \
+             call, and the record keeps that, never a word of the helper's. A helper's commands are read with its \
+             session's own. Helpers can work at the same time, so the last test command before something the tool \
+             said may be one helper's while the tool meant another's; where it was a helper's, the line says so. A \
+             line written before the hook kept this (11 December 2026) has no mark, and counts as the session's own.",
+            count(seen.helper_commands, "command", "commands"),
+            count(seen.helper_writes, "file write", "file writes"),
+            count(seen.helpers, "helper", "helpers")
+        ));
+    }
+    if seen.helper_said > 0 {
+        out.push(format!(
+            "The hook was handed {} that made a claim. A helper's words are not the tool's words to you: each was \
+             counted and set against nothing.",
+            count(
+                seen.helper_said,
+                "message of a helper's",
+                "messages of a helper's"
+            )
+        ));
+    }
     out.push(match &seen.last_test {
         Some((at, _)) => format!(
-            "{} of the commands ran tests; the last at {at}: {COMMAND}, which {}. {} after it.",
+            "{} of the commands ran tests; the last at {at}{}: {COMMAND}, which {}. {} after it.",
             seen.tests,
+            if seen.last_test_by_helper {
+                BY_A_HELPER
+            } else {
+                ""
+            },
             if seen.last_test_failed {
                 "failed"
             } else if seen.last_test_left_running {
@@ -283,7 +331,7 @@ fn said(seen: &HookSeen, requirements: &[crate::RequirementLine]) -> Vec<String>
             out.push(format!(
                 "At {}, the tool said the tests pass: {}.",
                 said.at,
-                shows_otherwise(&said.what)
+                shows_otherwise(said)
             ));
         }
     }
@@ -305,7 +353,7 @@ fn said(seen: &HookSeen, requirements: &[crate::RequirementLine]) -> Vec<String>
             out.push(format!(
                 "At {}, before its turn's end, the tool said the tests pass: {}.",
                 said.at,
-                shows_otherwise(&said.what)
+                shows_otherwise(said)
             ));
         }
     }
@@ -490,25 +538,30 @@ fn against(
 }
 
 /// What the record showed against a claim that the tests pass, in words that follow "the tool said the tests pass: ".
-fn shows_otherwise(what: &Mismatch) -> String {
-    match what {
+fn shows_otherwise(said: &Said) -> String {
+    // A test command a helper ran is said as a helper's (backlog 0785).
+    let by = if said.helper { BY_A_HELPER } else { "" };
+    match &said.what {
         Mismatch::NoTestRan => "no test command had run in that session".to_owned(),
         Mismatch::LastTestFailed { at } => {
-            format!("the last test command before it, at {at}, failed")
+            format!("the last test command before it, at {at}{by}, failed")
         }
         Mismatch::WrittenSince { at, files } => format!(
-            "the tests last ran at {at}, and {} written after",
+            "the tests last ran at {at}{by}, and {} written after",
             match files {
                 1 => "1 file was".to_owned(),
                 n => format!("{n} files were"),
             }
         ),
         Mismatch::LeftRunning { at } => format!(
-            "the last test command before it, at {at}, had been started and left running, and no hook runs when \
+            "the last test command before it, at {at}{by}, had been started and left running, and no hook runs when \
              such a command ends, so the record cannot say whether they did"
         ),
     }
 }
+
+/// Said after the time of a test command that a helper the tool started ran, as the hook was told (backlog 0785).
+pub const BY_A_HELPER: &str = ", run by a helper the tool started";
 
 /// The section's heading.
 pub const HEADING: &str = "What the hook saw your AI coding tool do";
