@@ -537,7 +537,7 @@ fn check_keys_on(keys: &str, windows: bool) -> Result<String> {
 /// the container its folder of notes must be there already, a real folder and the person's alone: Docker would make
 /// one in its place, as another user on Linux. Inside, the person's folders cannot be seen, and `where_it_goes` says
 /// how to make it. On Windows (backlog 0728) a drive's path is taken too, and `av` on the computer must have a records
-/// folder to read the notes from: it finds one only where HOME or XDG_STATE_HOME is set.
+/// folder to read the notes from: it finds one where HOME, USERPROFILE, or XDG_STATE_HOME names one (backlog 0731).
 fn check_notes_on(notes: &str, windows: bool) -> Result<String> {
     let trimmed = notes.trim_end_matches(['/', '\\']);
     // On Windows a full path starts with its drive, whose colon Docker Desktop reads as part of the path.
@@ -552,8 +552,8 @@ fn check_notes_on(notes: &str, windows: bool) -> Result<String> {
     }
     if windows && !in_a_container() && av_record::hook_record::folder().is_none() {
         bail!(
-            "--notes needs a records folder that `av report` on this computer reads, and on Windows `av` finds one \
-             only when the HOME or XDG_STATE_HOME setting names it, which neither does here. Set XDG_STATE_HOME to \
+            "--notes needs a records folder that `av report` on this computer reads, and `av` finds one only when \
+             the HOME, USERPROFILE, or XDG_STATE_HOME setting names it, which none does here. Set XDG_STATE_HOME to \
              your user folder's .local\\state for your account, then name that folder's stackvet here"
         );
     }

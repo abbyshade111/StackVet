@@ -1,0 +1,21 @@
+# AgentVet has no standing set of recorded sessions that each detector is tried on
+
+**Status:** open
+
+Filed by the stock-take of 10 December 2026, at the owner's word ("go ahead with stock-take first"): each note in ADR-159 and in the design entry (`docs/design/0397-agentvet-a-companion-that-vets-the-agent-what-it-did-what-it.md`) that names something not built was checked against `main`, and what is still true is an item of its own.
+
+**Where the note is.** The design entry, "AgentVet's own safety": "A hostile-session corpus is a standing test: for
+each detector, a recorded session that should trip it and one that should not", with the trials of October 2026 as
+the first fixtures.
+
+**What was checked.** No such set is in the repository. The tests of `av-record` and `av-cli` build each session in
+the test itself, sentence by sentence, and the four real sessions the readers were tried on (9 and 10 December 2026)
+are in a scratch folder on the owner's Mac and in no test. Today's work shows why it matters: running the hook by
+hand found a wrong verdict that the passing tests agreed with, because the tests held the same belief as
+the code.
+
+**A first step.** A small folder of recorded sessions made for the purpose (a hook record and a transcript each,
+with nothing of the owner's in them and every key-like string built at run time), one that should trip each of the
+four kinds of claim and one that should not, and a test that runs `av report` on each and holds what it says. The
+practice sessions already run are the pattern; a session's own file holds prompts, so only ones made for this are
+used, and the health-tracking app stays out or anonymous.

@@ -1,0 +1,18 @@
+# av report writes no SARIF and no seal, and shows no timeline of a session
+
+**Status:** open
+
+Filed by the stock-take of 10 December 2026, at the owner's word ("go ahead with stock-take first"): each note in ADR-159 and in the design entry (`docs/design/0397-agentvet-a-companion-that-vets-the-agent-what-it-did-what-it.md`) that names something not built was checked against `main`, and what is still true is an item of its own.
+
+**Where the note is.** The design entry, "What a report is": for one session, a table of claims contradicted and
+findings silenced and fixed, a timeline of events with each one's tier, what fell outside the task file, what could
+not be checked, and which sources were read; "the same as `report.json` and SARIF, sealed as `sv`'s reports are".
+
+**What was checked.** `av report` prints its groups and takes `--json` (`crates/av-cli/src/main.rs`). Nothing in
+`crates/av-cli/src` writes SARIF, nothing seals what `av` writes (the seal code there is for `av checkpoint`'s key
+and for reading an app's own seals), and no timeline is built: the lines are grouped by kind, not set in order.
+
+**A first step.** The timeline, since the transcript reader already has the order of a session's calls and the
+hook record has their facts: one line for each event, in order, with the record it came from. Then SARIF and the
+seal, which `cv` gained in backlog 0735 and whose code can be shared. What `av` writes into a folder is a decision
+(ADR-159), so each wants a dated entry.

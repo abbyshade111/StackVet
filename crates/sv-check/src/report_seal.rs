@@ -128,7 +128,7 @@ pub fn digests_keeping_report(
 pub fn key_folder(kind: &Kind) -> Result<PathBuf, String> {
     Key::folder().ok_or_else(|| {
         format!(
-            "this computer has no folder for {}'s keys (neither HOME nor XDG_CONFIG_HOME is set)",
+            "this computer has no folder for {}'s keys (none of HOME, USERPROFILE, and XDG_CONFIG_HOME is set)",
             kind.tool
         )
     })

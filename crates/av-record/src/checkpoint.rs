@@ -178,7 +178,7 @@ pub struct Checkpoint {
 pub fn write(app: &Path, checkpoint: &Checkpoint) -> anyhow::Result<()> {
     let path = file_of(app).ok_or_else(|| {
         anyhow::anyhow!(
-            "this computer has no folder for av's records (neither HOME nor XDG_STATE_HOME is set)"
+            "this computer has no folder for av's records (none of HOME, USERPROFILE, and XDG_STATE_HOME is set)"
         )
     })?;
     crate::hook_record::append(

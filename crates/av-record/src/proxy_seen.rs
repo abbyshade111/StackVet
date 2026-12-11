@@ -283,7 +283,7 @@ pub fn read_for(app_dir: &Path, may_call: Option<&[String]>) -> Seen {
         Some(path) => read(&path, may_call),
         None => Seen {
             not_read: Some(
-                "this computer has no folder for av's records (neither HOME nor XDG_STATE_HOME is set)"
+                "this computer has no folder for av's records (none of HOME, USERPROFILE, and XDG_STATE_HOME is set)"
                     .to_owned(),
             ),
             ..Default::default()

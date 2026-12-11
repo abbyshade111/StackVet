@@ -2669,6 +2669,9 @@ mod dart_grammar_tests;
 mod dom_clobbering_tests;
 #[cfg(test)]
 mod rust_safe_path_tests;
+
+#[cfg(test)]
+mod rust_runtime_receiver_tests;
 #[cfg(test)]
 mod shell_list_tests;
 

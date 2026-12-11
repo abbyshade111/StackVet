@@ -27,28 +27,19 @@ fn settings() -> Option<PathBuf> {
 
 /// Where history is kept: `$XDG_DATA_HOME/stackvet/history`, or `~/.local/share/stackvet/history`.
 pub fn folder() -> Option<PathBuf> {
-    std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| {
-            std::env::var_os("HOME")
-                .map(PathBuf::from)
-                .filter(|p| p.is_absolute())
-                .map(|home| home.join(".local/share"))
-        })
-        .map(|data| {
-            // The old folder is used while only it exists (ADR-062), as the config folder is:
-            // nothing moves what was kept.
-            let new = data.join(sv_frameworks::names::CONFIG_DIR).join("history");
-            let old = data
-                .join(sv_frameworks::names::OLD_CONFIG_DIR)
-                .join("history");
-            if !new.is_dir() && old.is_dir() {
-                old
-            } else {
-                new
-            }
-        })
+    sv_frameworks::home::data().map(|data| {
+        // The old folder is used while only it exists (ADR-062), as the config folder is:
+        // nothing moves what was kept.
+        let new = data.join(sv_frameworks::names::CONFIG_DIR).join("history");
+        let old = data
+            .join(sv_frameworks::names::OLD_CONFIG_DIR)
+            .join("history");
+        if !new.is_dir() && old.is_dir() {
+            old
+        } else {
+            new
+        }
+    })
 }
 
 /// Whether the person has turned history on.
@@ -206,7 +197,7 @@ pub fn command(args: &[String]) -> Result<()> {
     match words.as_slice() {
         ["on"] => {
             let settings = settings()
-                .context("this computer has no folder for sv's settings (neither HOME nor XDG_CONFIG_HOME is set)")?;
+                .context("this computer has no folder for sv's settings (none of HOME, USERPROFILE, and XDG_CONFIG_HOME is set)")?;
             private_dir(&settings)?;
             private_file(
                 &settings.join(SWITCH),

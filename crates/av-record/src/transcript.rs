@@ -550,11 +550,10 @@ pub fn claude_code_folder(home: &Path, app: &Path) -> PathBuf {
         .join(claude_code_name(app))
 }
 
-/// The person's home folder, where Claude Code's own folder is, when this computer says where it is.
+/// The person's home folder, where Claude Code's own folder is, when this computer says where it is: on Windows, where
+/// `HOME` is usually not set, the profile folder (`sv_frameworks::home`).
 pub fn home() -> Option<PathBuf> {
-    std::env::var_os("HOME")
-        .filter(|home| !home.is_empty())
-        .map(PathBuf::from)
+    sv_frameworks::home::folder()
 }
 
 /// The transcripts in `folder`, newest first: ordinary files whose names end in `.jsonl`, in that folder itself and
