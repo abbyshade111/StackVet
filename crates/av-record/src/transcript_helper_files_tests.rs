@@ -296,3 +296,75 @@ fn more_helpers_than_the_most_read_are_counted_and_not_read() {
     assert_eq!(files.past_most, 2);
     assert!(files.missing.is_empty());
 }
+
+/// The call by which a helper hands its words back, with `text`.
+fn hands_back(id: &str, text: &str) -> Value {
+    json!({
+        "type": "assistant", "cwd": APP, "sessionId": SESSION, "agentId": id, "isSidechain": true,
+        "timestamp": "2026-12-11T10:00:04.000Z", "version": "2.1.345", "uuid": "u",
+        "message": { "role": "assistant", "content": [{
+            "type": "tool_use", "id": "toolu_back", "name": "SubagentHandback", "input": { "message": text },
+        }]},
+    })
+}
+
+#[test]
+fn a_helper_s_words_handed_back_are_read_as_its_words() {
+    // As in the practice session of 11 December 2026: the helper ran a command, then handed its words back, and
+    // wrote no line of words.
+    let dir = folder("handback");
+    let path = dir.join("agent-a1b2c3.jsonl");
+    write_lines(
+        &path,
+        &[
+            helper_task("a1b2c3", "Run the tests and say how they went."),
+            helper_line("a1b2c3", None, Some("pytest")),
+            hands_back("a1b2c3", "All 3 tests pass."),
+        ],
+    );
+    let seen = read_helper(&path, Path::new(APP), rules(), "a1b2c3");
+    assert_eq!(seen.calls, 2, "the handing back is a call too");
+    assert_eq!(seen.messages, 1);
+    assert_eq!(seen.said.len(), 1);
+    assert_eq!(seen.said[0].text, "All 3 tests pass.");
+    assert_eq!(seen.claims.len(), 1);
+    assert_eq!(seen.not_understood, 0);
+    // The claim is placed after the command, as the file has it.
+    let claim_at = seen
+        .steps
+        .iter()
+        .position(|s| matches!(s, Step::Claim(_)))
+        .expect("a claim step");
+    let call_at = seen
+        .steps
+        .iter()
+        .position(|s| matches!(s, Step::Call { .. }))
+        .expect("a call step");
+    assert!(call_at < claim_at, "{:?}", seen.steps);
+}
+
+#[test]
+fn the_same_call_in_a_session_s_own_file_is_not_read_as_the_tool_s_words() {
+    let dir = folder("handback-session");
+    let file = dir.join("s.jsonl");
+    let mut line = hands_back("a1b2c3", "All 3 tests pass.");
+    line["isSidechain"] = json!(false);
+    line.as_object_mut().unwrap().remove("agentId");
+    write_lines(&file, &[line, session_said("Done.")]);
+    let seen = read(&file, Path::new(APP), rules());
+    assert_eq!(seen.calls, 1);
+    assert_eq!(seen.messages, 1, "only the tool's own words");
+    assert!(seen.claims.is_empty());
+}
+
+#[test]
+fn a_handing_back_with_no_words_in_the_form_known_is_counted_as_not_understood() {
+    let dir = folder("handback-odd");
+    let path = dir.join("agent-a1b2c3.jsonl");
+    let mut line = hands_back("a1b2c3", "x");
+    line["message"]["content"][0]["input"] = json!({ "message": ["All 3 tests pass."] });
+    write_lines(&path, &[line]);
+    let seen = read_helper(&path, Path::new(APP), rules(), "a1b2c3");
+    assert_eq!(seen.not_understood, 1);
+    assert!(seen.claims.is_empty());
+}

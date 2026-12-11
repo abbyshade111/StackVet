@@ -423,6 +423,8 @@ of it:
 - Either way, your word for that file covers the files of the helpers it says the tool started (Claude Code calls
   one a subagent), and no other file. `av` looks for them in one folder only, the one named for the file, under
   `subagents`, and reads each the same way: the words the helper wrote, keys cut, and its calls' fingerprints.
+  (Claude Code 2.1.345 keeps a helper's words only in the call by which it hands them back, and `av` reads them
+  there.)
   The report gives each helper a part of its own, and a claim a helper made is listed as the helper's, set
   against that helper's own commands in the hook record. A hook record written before 11 December 2026 marks no
   call as a helper's, so then a helper's claims could not be checked, and the report says so.
