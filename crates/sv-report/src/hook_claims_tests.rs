@@ -10,10 +10,12 @@ fn each_claim_the_record_shows_otherwise_is_said_with_its_time_and_never_the_too
             Said {
                 at: "T2".into(),
                 what: Mismatch::LastTestFailed { at: "T1".into() },
+                helper: false,
             },
             Said {
                 at: "T3".into(),
                 what: Mismatch::NoTestRan,
+                helper: false,
             },
         ],
         ..Default::default()

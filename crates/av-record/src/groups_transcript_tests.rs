@@ -150,6 +150,7 @@ fn a_claim_the_hook_kept_and_the_transcript_holds_is_listed_from_each_and_the_re
         mismatches: vec![Said {
             at: "T9".to_owned(),
             what: Mismatch::NoTestRan,
+            helper: false,
         }],
         ..HookSeen::default()
     };

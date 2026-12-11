@@ -8,6 +8,7 @@ fn left(at: &str, claim_at: &str) -> Said {
     Said {
         at: claim_at.into(),
         what: Mismatch::LeftRunning { at: at.into() },
+        helper: false,
     }
 }
 
@@ -80,6 +81,7 @@ fn a_claim_after_one_is_said_apart_from_those_the_record_shows_otherwise_for() {
             Said {
                 at: "T4".into(),
                 what: Mismatch::LastTestFailed { at: "T3".into() },
+                helper: false,
             },
             left("T5", "T6"),
         ],

@@ -11,6 +11,7 @@ fn a_claim_before_a_turn_s_end_is_said_apart_from_the_turn_s_end() {
         mismatches_mid_turn: vec![Said {
             at: "T2".into(),
             what: Mismatch::LastTestFailed { at: "T1".into() },
+            helper: false,
         }],
         ..Default::default()
     };

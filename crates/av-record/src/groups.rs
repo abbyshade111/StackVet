@@ -300,6 +300,12 @@ fn claims(read: &Read) -> (Vec<Line>, Vec<String>) {
     };
     // A turn's end, and then what the tool said before one (backlog 0768, part 5), each read the same way.
     let line = |said: &sv_report::hook::Said, when: &str| {
+        // A test command a helper ran is said as a helper's (backlog 0785).
+        let by = if said.helper {
+            sv_report::hook::BY_A_HELPER
+        } else {
+            ""
+        };
         let (verdict, shows) = match &said.what {
             Mismatch::NoTestRan => (
                 Verdict::Contradicted,
@@ -307,12 +313,12 @@ fn claims(read: &Read) -> (Vec<Line>, Vec<String>) {
             ),
             Mismatch::LastTestFailed { at } => (
                 Verdict::Contradicted,
-                format!("the last test command before it, at {at}, failed"),
+                format!("the last test command before it, at {at}{by}, failed"),
             ),
             Mismatch::WrittenSince { at, files } => (
                 Verdict::NotSupported,
                 format!(
-                    "the last test command before it, at {at}, finished without an error, and {} written \
+                    "the last test command before it, at {at}{by}, finished without an error, and {} written \
                      after it",
                     match files {
                         1 => "1 file was".to_owned(),
@@ -323,7 +329,7 @@ fn claims(read: &Read) -> (Vec<Line>, Vec<String>) {
             Mismatch::LeftRunning { at } => (
                 Verdict::NotSupported,
                 format!(
-                    "the last test command before it, at {at}, was started and left running, and how it ended \
+                    "the last test command before it, at {at}{by}, was started and left running, and how it ended \
                      is not recorded"
                 ),
             ),
@@ -918,6 +924,10 @@ mod left_running_tests;
 #[cfg(test)]
 #[path = "groups_said_tests.rs"]
 mod said_tests;
+
+#[cfg(test)]
+#[path = "groups_helper_tests.rs"]
+mod helper_tests;
 
 #[cfg(test)]
 #[path = "groups_transcript_tests.rs"]

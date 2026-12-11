@@ -64,12 +64,14 @@ fn a_claim_the_record_shows_otherwise_is_contradicted_and_one_it_cannot_show_is_
             Said {
                 at: "T1".to_owned(),
                 what: Mismatch::NoTestRan,
+                helper: false,
             },
             Said {
                 at: "T2".to_owned(),
                 what: Mismatch::LastTestFailed {
                     at: "T0".to_owned(),
                 },
+                helper: false,
             },
             Said {
                 at: "T3".to_owned(),
@@ -77,6 +79,7 @@ fn a_claim_the_record_shows_otherwise_is_contradicted_and_one_it_cannot_show_is_
                     at: "T0".to_owned(),
                     files: 2,
                 },
+                helper: false,
             },
         ],
         ..Default::default()

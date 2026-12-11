@@ -391,7 +391,9 @@ pub fn where_it_goes(args: &[String]) -> String {
                 running in the background it keeps that it was left running, since the hook runs when such a \
                 command starts and not when it ends. Before a command or a file write it keeps a line saying \
                 the tool went to make the call, so one you stop partway, after which no hook runs, still leaves \
-                a line; sv prints nothing then and never stops the call. Of a message it keeps \
+                a line; sv prints nothing then and never stops the call. When a helper the tool started \
+                makes a call, it keeps Claude Code's own id for that helper, never the helper's name or its \
+                words. Of a message it keeps \
                 only the kind of claim it made, such as that the \
                 tests pass, never its words, and nothing for a message that made none; what you are shown is \
                 unchanged. Nothing reads that record unless you run `sv report --hook-record` or \

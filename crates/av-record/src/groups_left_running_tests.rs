@@ -30,6 +30,7 @@ fn a_claim_after_a_test_left_running_is_not_supported_and_never_contradicted() {
     let left = |at: &str, claim_at: &str| Said {
         at: claim_at.to_owned(),
         what: Mismatch::LeftRunning { at: at.to_owned() },
+        helper: false,
     };
     let group = claims(&HookSeen {
         claims: 1,

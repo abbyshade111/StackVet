@@ -9,7 +9,9 @@ and what to ask about first), and for two things git's history shows of the tool
 and an entry given as the person's own), and for two things the pass-through's record shows (a tool the task
 file does not name, and a call turned down and made again), and for the build-loop record turned off, one session
 should trip it and one should not. Six more sessions hold what Claude Code writes into a session's file on its
-own, as if the person had said it: a summary of the session so far, and a helper's report coming back.
+own, as if the person had said it: a summary of the session so far, and a helper's report coming back. In two
+more, a helper the tool started runs the tests: its calls are in what the hook is handed, marked as a helper's,
+and are not in the session's own file.
 
 **Nothing here is anyone's.** No line is copied from a real session. The field names are the ones Claude Code
 2.1.341 wrote (and, for a summary and a helper's report, 2.1.345); every value is made up. A real session's file holds what a person typed, so none is kept here. A
