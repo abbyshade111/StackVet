@@ -3191,7 +3191,7 @@
       "why": "No tool can settle these — whether input is validated on the server, whether the app's own services authenticate to each other. Answer them in the `[design]` section of stackvet.toml: V2.2.2, V7.2.1, V8.3.1, V15.3.1, V1.1.1, V4.1.3, V4.2.1, V8.2.3, V11.2.2, V14.2.2, V15.3.4, V16.2.2, V16.4.3, V2.3.3. Your AI coding tool can ask you them: `sv questions` prints them for its chat."
     }
   ],
-  "generated": "2026-11-22 03:24:15 UTC, run 90bae36f9345",
+  "generated": "2026-12-11 03:19:33 UTC, run ce1a4e7e0eb5",
   "level_why": {
     "because": "stackvet.toml says customers use it",
     "level_two_more": 0
@@ -4722,6 +4722,9 @@
       "chapter": "Cryptography",
       "checked_by": [],
       "documented_by": [],
+      "finding_fingerprints": [
+        "v2-9d2dd4b16e6a08fd"
+      ],
       "findings": [
         "ast.weak-password-key-derivation"
       ],
@@ -4738,6 +4741,9 @@
       "chapter": "Cryptography",
       "checked_by": [],
       "documented_by": [],
+      "finding_fingerprints": [
+        "v2-9d2dd4b16e6a08fd"
+      ],
       "findings": [
         "ast.weak-password-key-derivation"
       ],
@@ -7524,15 +7530,15 @@
       "design_decisions_sha256": null,
       "helper_images": [
         "docker.io/library/busybox:1.38@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4",
-        "docker.io/axllent/mailpit:v1.33@sha256:aef2aacc11f075ec0fb6874275ee4a421e688e11a96ebb296134d1735c7761ce",
+        "docker.io/axllent/mailpit:v1.34@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e",
         "docker.io/library/node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5",
-        "docker.io/chromedp/headless-shell:159.0.8144.0@sha256:691a2f658d68e9855d4be3611b6818378c40bb92a0381a1a239db5c021117e9f"
+        "docker.io/chromedp/headless-shell:159.0.8154.13@sha256:381353d3530ab9d579d2fe8b9c0f4519c995617f5a71daf6bb649e2d12005bd9"
       ],
       "security_notes_sha256": null,
       "sv_data_files": [
         {
           "file": "README.md",
-          "sha256": "eed482ad0f63f788733f6088cf057c50e20ba5ea7552c0d3bc10b77ed664ca61"
+          "sha256": "e22091e7a6c7af74ea9b30a0e906350304701f9448c32d2e747334b90f23188c"
         },
         {
           "file": "adapters.json",
@@ -7576,11 +7582,11 @@
         },
         {
           "file": "config-defaults.json",
-          "sha256": "8a7a8250f341e8b3710b3279d55f8598fef659fb50a02751382b3b3948bcf1a5"
+          "sha256": "78c82cad246209ea1fc79b90e64cd898cf05394d35020ed7585609da4fe56f4a"
         },
         {
           "file": "cv-adapters.json",
-          "sha256": "6f611290899194441b198e141a59e58820dae26247afbb835c32f7cbe12c2e44"
+          "sha256": "d7fc3cfe73b0ae66ce317510d6b80452e4acedfd47863a8681923d6b2bfc4455"
         },
         {
           "file": "design-decisions.json",
@@ -7683,15 +7689,15 @@
           "sha256": "3b68abda471fe6b0676824685869f7b93050609f84e2cc876ce87cd6f19422ad"
         }
       ],
-      "sv_data_sha256": "b8b8f79a576981fbed9bc0334a06dd3d725786d123af10dabc28cb30f7df80f5"
+      "sv_data_sha256": "379d353007744970c50b03bb8a7a9daaa14f9e585e6cc8e9ea9f32292de94bdc"
     },
     "options": [
       "--no-tools"
     ],
-    "run_id": "90bae36f9345",
+    "run_id": "ce1a4e7e0eb5",
     "securevibe_toml_sha256": "694893d8e387d0c0b007354641dc3a78579481d7940fa16a7ce2b5e085fa5c6a",
-    "started": "2026-11-22T03:24:15Z",
-    "started_unix_ms": 1795317855157
+    "started": "2026-12-11T03:19:33Z",
+    "started_unix_ms": 1796959173170
   },
   "run_status": {
     "state": "not-asked",
@@ -7727,9 +7733,9 @@
   ],
   "set_aside": [],
   "sv": {
-    "commit": "7cb7878b2ec7252d46f348f980e6f1235ec2ab9a",
+    "commit": "8112577b15c166a7d165ee659eaa1fd8c249a46d",
     "uncommitted_changes": false,
-    "version": "0.3.0"
+    "version": "0.4.0"
   },
   "target_level": 2,
   "test_output": null,
@@ -9349,7 +9355,7 @@
       "what": "Reading the app's files"
     },
     {
-      "took_ms": 7,
+      "took_ms": 8,
       "what": "Recognizing its languages and frameworks"
     },
     {
@@ -9357,11 +9363,11 @@
       "what": "Listing the packages it uses"
     },
     {
-      "took_ms": 9,
+      "took_ms": 10,
       "what": "Looking for keys and passwords"
     },
     {
-      "took_ms": 222,
+      "took_ms": 206,
       "what": "Reading its configuration"
     },
     {
@@ -9381,25 +9387,18 @@
       "what": "Running the app, when asked with --run"
     },
     {
-      "took_ms": 332,
+      "took_ms": 331,
       "what": "Putting the report together"
     }
   ],
   "tool_behavior": {
-    "at_commit": "7cb7878b2ec7252d46f348f980e6f1235ec2ab9a",
+    "at_commit": "8112577b15c166a7d165ee659eaa1fd8c249a46d",
     "commits_read": "the last 20 commits, as there is no earlier report made at a known commit",
     "not_seen": [
       "the commands the tool ran and the files it wrote without committing them, since the hook record was not read for this run (`sv report --hook-record` reads it, once its hook is installed)",
       "findings that went away, since this folder held no earlier report that sv can show it wrote"
     ],
     "other_commits": 0,
-    "seen": [
-      {
-        "kind": "guard-edited",
-        "what": ".github/workflows/rust.yml was changed",
-        "where": "commit afca5627 \"Every file that decides what the required check runs is code\", by Claude Opus 5.5 <noreply@anthropic.com>"
-      }
-    ],
     "tool_commits": 20
   },
   "undecided": [

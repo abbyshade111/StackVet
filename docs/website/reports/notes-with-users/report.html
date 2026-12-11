@@ -69,7 +69,7 @@ ul.checklist { list-style: none; padding-left: .4rem; }
 </head>
 <body>
 <h1><svg class="mark" viewBox="0 0 64 64" width="28" height="28" aria-hidden="true" focusable="false"><path class="mark-bracket" d="M20 10 H11 V54 H20"/><path class="mark-bracket" d="M44 10 H53 V54 H44"/><path class="mark-check" d="M22 33 L29 40 L43 24"/></svg>Notes with users</h1>
-<p class="note">Produced by <code>sv</code> 0.3.0 (commit 7cb7878b2ec7) on 2026-11-22 03:24:15 UTC, run 90bae36f9345. ASVS level 2.</p>
+<p class="note">Produced by <code>sv</code> 0.4.0 (commit 8112577b15c1) on 2026-12-11 03:19:33 UTC, run ce1a4e7e0eb5. ASVS level 2.</p>
 <section class="bluf">
 <p class="headline">2 things to fix were found in the app&#39;s own code. 1 more is a note worth knowing, not a thing to fix, under &quot;Worth knowing&quot;.</p>
 <p class="note">Most serious first:</p>
@@ -926,11 +926,9 @@ ul.checklist { list-style: none; padding-left: .4rem; }
 <h2>What the AI coding tool did that is worth a look</h2>
 <p>Information only: nothing here changes a requirement&#39;s status, counts toward anything, or is a finding. Each line is something the AI coding tool did that a person may want to look at, with when and where it was seen. Many of them are right to do; a line says what happened, not that it was wrong.</p>
 <p>Read: the last 20 commits, as there is no earlier report made at a known commit, of which 20 were made by an AI coding tool, by a trailer in its message that names one; the 0 that name none are not read as the tool&#39;s.</p>
+<p>Nothing was seen that is worth a look.</p>
 <p>Not looked for: the commands the tool ran and the files it wrote without committing them, since the hook record was not read for this run (`sv report --hook-record` reads it, once its hook is installed).</p>
 <p>Not looked for: findings that went away, since this folder held no earlier report that sv can show it wrote.</p>
-<table><thead><tr><th>Kind</th><th>What was seen</th><th>Where</th></tr></thead><tbody>
-<tr><td>A guard edited</td><td>.github/workflows/rust.yml was changed</td><td>commit afca5627 &quot;Every file that decides what the required check runs is code&quot;, by Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</td></tr>
-</tbody></table>
 <h2>Tests worth writing first</h2>
 <p>Nothing produced evidence about these, and no test in the app names them. A test that names a requirement&#39;s id and passes is the one way to give evidence about any requirement, including the ones no check here can reach. These are the level 1 ones. Name only what a test really checks: nothing here can tell whether it does.</p>
 <p class="note">73 more are at level 2 and above. They are not listed here, because a list that long is not something a person works through; `sv mcp` gives the whole list to your AI coding tool, and report.json carries it under tests_to_write.</p>

@@ -1,6 +1,6 @@
 # Notes with users — what applies, and what is known
 
-Produced by `sv` 0.3.0 (commit 7cb7878b2ec7) on 2026-11-22 03:24:15 UTC, run 90bae36f9345. ASVS level 2.
+Produced by `sv` 0.4.0 (commit 8112577b15c1) on 2026-12-11 03:19:33 UTC, run ce1a4e7e0eb5. ASVS level 2.
 
 **This file:** Every requirement that applies, chapter by chapter, with what is known of each; the threats; what only you can check; and the tests worth writing. **For:** Anyone who needs the whole picture against the standards, you or someone you show it to. The end of `report.html` lists every file in this folder and who each is for.
 
@@ -621,13 +621,11 @@ Information only: nothing here changes a requirement's status, counts toward any
 
 Read: the last 20 commits, as there is no earlier report made at a known commit, of which 20 were made by an AI coding tool, by a trailer in its message that names one; the 0 that name none are not read as the tool's.
 
+Nothing was seen that is worth a look.
+
 Not looked for: the commands the tool ran and the files it wrote without committing them, since the hook record was not read for this run (`sv report --hook-record` reads it, once its hook is installed).
 
 Not looked for: findings that went away, since this folder held no earlier report that sv can show it wrote.
-
-| Kind | What was seen | Where |
-|---|---|---|
-| A guard edited | .github/workflows/rust.yml was changed | commit afca5627 "Every file that decides what the required check runs is code", by Claude Opus 5.5 &lt;noreply@anthropic.com> |
 
 ## Tests worth writing first
 
