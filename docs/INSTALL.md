@@ -396,6 +396,13 @@ Two things it reads are kept by something you install first:
   With `--hook-record` alone, `av report` also says, for each "pushed" or "committed" the hook kept, what the
   record holds before it of a `git push` or a `git commit` (finished, failed, no end, or none), and lists the ones
   that did not finish cleanly as not supported by the record, never as contradicted.
+  Also since 11 December 2026, when a helper the tool started (Claude Code calls one a subagent) runs a command or
+  writes a file, the hook keeps Claude Code's own id for that helper on the line. Never the helper's kind, which
+  can be a name you chose, and never a word the helper wrote. A report then says how many of the commands and file
+  writes were a helper's, and, where the tests behind "the tests pass" were run by a helper, that they were.
+  Helpers can work at the same time, so the last test command before something the tool said may be one helper's
+  while the tool meant another's: the report says this too, and does not guess. Nothing changes in your settings
+  for this. A line written before then has no mark, and counts as the session's own.
 - **The pass-through's record** is kept by `av proxy`, put in front of a tool server's command in your AI coding
   tool's MCP settings: the command becomes `av`, and its arguments `proxy`, `--app`, the app's folder, `--`, and then
   the old command and its arguments, unchanged.

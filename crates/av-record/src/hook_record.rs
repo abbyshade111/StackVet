@@ -6,8 +6,9 @@
 //! only as the kinds of claim it makes), and when it ends a turn, and hands it
 //! the fields Claude Code's hooks page documents (`hook_event_name`, `session_id`, `tool_name`, `tool_input`). A line
 //! holds the time by `sv`'s clock, the event and tool, the session, and the command, cut short and with any key cut as
-//! the secrets scan cuts one, or the path of the file written. Never a file's contents, a command's output, the person's
-//! prompts, or the tool's words.
+//! the secrets scan cuts one, or the path of the file written, and, for a call a helper the tool started made, Claude
+//! Code's id for that helper (backlog 0785). Never a file's contents, a command's output, the person's prompts, or the
+//! tool's words.
 //!
 //! Each line is chained to the one before it, as the build-loop record's are (ADR-076): the tool runs as the person
 //! and could rewrite the record, and the chain, with its end kept under each report's seal, shows a change made after a

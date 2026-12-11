@@ -34,3 +34,17 @@ made-up sessions and a test of the reader.
 a helper said as the helper's words, each set against that helper's own commands: the owner agreed to this on
 10 December 2026, and it wants a short plan first. (2) Keep in the hook record which calls were a helper's, so
 the record alone can tell them apart: a change to what the hook writes down. **The owner is asked first.**
+
+**The owner's word, 11 December 2026** (asked "Should `sv hook-record` start keeping which calls were a helper's,
+so the hook record alone can tell a helper's commands from the session's own?"): "Yes, keep it". Built that day
+(ADR-122, Later, 11 December 2026, "the hook keeps which calls were a helper's"): a line for a helper's call
+keeps Claude Code's id for the helper, never its kind or its words; a report says how many commands and file
+writes were a helper's, and names a test command as a helper's where a claim is set against one. No standing
+changes.
+
+**Still left.** (1) Read the helpers' files of a session whose file the person named, and show what a helper
+said as the helper's words, each set against that helper's own commands (the owner's word of 10 December 2026);
+it wants a short plan first. (2) Whether a claim should stand differently when helpers disagree: two helpers'
+test commands with opposite ends, and the tool then says the tests pass. Today the last one decides, and the
+report says it was a helper's. **The owner is asked first.** (3) Say a helper's push or commit as a helper's
+beside a claim the hook kept by kind (backlog 0806), and match a call with no end within its helper.
