@@ -416,6 +416,10 @@ it answers, and two marks Claude Code writes beside it that say you refused the 
 None of an answer's words are read. The report says each beside the permission you were asked for, and says that
 it comes from the tool's own file, which the tool could have rewritten.
 
+**To see a session in order,** add `--timeline` to `av report`, with `--hook-record`, `--proxy-record`, or both.
+It lists what those records hold, oldest first, one line each, with the record each line came from. It reads no
+record you did not ask for, and it counts nothing: it is for reading.
+
 **What it looks for in them** is four kinds of claim: that the app's tests pass, that something was pushed, that
 something was committed, and that a named file was not changed. Each one found is listed with the sentence that made
 it, with any key cut out, and how it stands. (The rules that cut keys were made for code and settings, so in a

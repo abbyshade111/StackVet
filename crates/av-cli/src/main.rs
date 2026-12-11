@@ -41,7 +41,7 @@ const USAGE: &str = "\
 av: AgentVet says what the record shows an AI coding tool did.
 
 Usage:
-  av report <folder> [--hook-record] [--proxy-record] [--transcript [<file>]] [--json]
+  av report <folder> [--hook-record] [--proxy-record] [--transcript [<file>]] [--timeline] [--json]
   av proxy [--app <folder>] -- <the tool server's command>
   av checkpoint <folder>
   av --version
@@ -50,7 +50,8 @@ av report reads what is kept about the tool that worked in the folder: sv's reco
 git's history. With --hook-record it also reads the record of the commands the tool ran and the files it wrote, which
 a hook you installed keeps outside the folder (`sv connect claude --hook` prints it); it is read only when you ask,
 each time. With --proxy-record it also reads the record av proxy keeps of the calls made to other tools, the same way:
-only when you ask, each time. It says what each record shows and how far each can be relied on, and what it could not see. When the
+only when you ask, each time. With --timeline it also lists what those two records hold in the order it happened, one
+line each, from whichever of the two you asked it to read. It says what each record shows and how far each can be relied on, and what it could not see. When the
 folder holds a task file, agentvet.toml, it says what that allows and what it leaves unsaid, and lists what the tool
 did that falls outside it. With --transcript <file> it also reads the words the tool wrote to you in that one transcript,
 for this run, and keeps nothing of it; with --transcript and no file, at a terminal, it lists this folder's transcripts
@@ -81,12 +82,14 @@ struct Options {
     proxy_record: bool,
     /// A transcript to read for this run: one the person named, or one to be picked from those `av` finds.
     transcript: Option<transcript::Asked>,
+    /// Whether to list what the records read hold, in order (backlog 0783).
+    timeline: bool,
     json: bool,
 }
 
 fn parse(args: &[String]) -> Result<Options, String> {
     let mut folder = None;
-    let (mut hook_record, mut proxy_record, mut json) = (false, false, false);
+    let (mut hook_record, mut proxy_record, mut json, mut timeline) = (false, false, false, false);
     let mut transcript = None;
     let mut rest = args.iter().peekable();
     while let Some(arg) = rest.next() {
@@ -94,6 +97,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--hook-record" => hook_record = true,
             "--proxy-record" => proxy_record = true,
             "--json" => json = true,
+            "--timeline" => timeline = true,
             "--transcript" if transcript.is_some() => {
                 return Err("one transcript at a time; --transcript was given twice".to_owned());
             }
@@ -128,6 +132,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         hook_record,
         proxy_record,
         transcript,
+        timeline,
         json,
     })
 }
@@ -332,6 +337,8 @@ struct Read {
     /// The kinds of claim the hook kept, set against the transcript, when the hook record and a transcript were both
     /// read (ADR-122, Later, 11 December 2026; backlog 0780).
     kept_claims: Option<av_record::kept_claims::Against>,
+    /// What the records read hold, in order: only for a run that asked, with --timeline (backlog 0783).
+    timeline: Option<av_record::timeline::Timeline>,
     /// How each record stands against the owner's checkpoints: `None` for a record this run did not read.
     checkpoints: Vec<(
         av_record::checkpoint::Kind,
@@ -594,6 +601,7 @@ fn read(
         asked,
         marks,
         kept_claims,
+        timeline: None,
         not_looked_at,
     }
 }
@@ -631,6 +639,89 @@ fn no_end_lines(seen: &sv_report::hook::HookSeen) -> Vec<String> {
 
 /// What the hook kept of three kinds of claim, set against the transcript read, in the report's words (backlog 0780).
 /// A session's name is the tool's text.
+/// What the records read hold, in the order it happened (backlog 0783): a line each, for reading. Nothing is
+/// counted from it.
+fn timeline_lines(timeline: &av_record::timeline::Timeline) -> Vec<String> {
+    let mut lines: Vec<String> = timeline
+        .not_read
+        .iter()
+        .map(|why| format!("not set in order: {why}."))
+        .collect();
+    if timeline.read.is_empty() {
+        if lines.is_empty() {
+            lines.push(
+                "Nothing to set in order. The hook record and the pass-through's record are the two that keep a \
+                 time for each line, and each is read only when you ask: add --hook-record, --proxy-record, or both."
+                    .to_owned(),
+            );
+        }
+        return lines;
+    }
+    let read: Vec<&str> = timeline.read.iter().map(|from| from.said()).collect();
+    lines.insert(
+        0,
+        format!(
+            "What {} {}, oldest first. Each time is the clock of the program that wrote the line down, to the \
+             second: two lines of one record are in the order the record holds them, and two lines in the same \
+             second from different records are in an order nobody knows. A command is the tool's own text, as \
+             the record cut it. This is for reading: nothing here is counted for or against the tool.",
+            read.join(" and "),
+            if read.len() == 1 { "holds" } else { "hold" }
+        ),
+    );
+    if timeline.older > 0 {
+        lines.push(format!(
+            "{} older {} left out: only the newest {} are shown.",
+            timeline.older,
+            if timeline.older == 1 {
+                "line is"
+            } else {
+                "lines are"
+            },
+            av_record::timeline::MOST_LINES
+        ));
+    }
+    if timeline.events.is_empty() {
+        lines.push("No line with a time on it.".to_owned());
+    }
+    for event in &timeline.events {
+        let session = match event.session.as_str() {
+            "" => String::new(),
+            session => format!(
+                " in the session {}",
+                session.chars().take(8).collect::<String>()
+            ),
+        };
+        lines.push(format!(
+            "  {}  {} ({}{session})",
+            event.at,
+            event.what,
+            event.from.said()
+        ));
+    }
+    if timeline.no_time > 0 {
+        lines.push(format!(
+            "{} left out for having no time av can read.",
+            lines_of(timeline.no_time)
+        ));
+    }
+    if timeline.not_known > 0 {
+        lines.push(format!(
+            "{} left out for being of a kind av does not know.",
+            lines_of(timeline.not_known)
+        ));
+    }
+    lines
+}
+
+fn lines_of(n: usize) -> String {
+    if n == 1 {
+        "1 line".to_owned()
+    } else {
+        format!("{n} lines")
+    }
+}
+
 fn kept_claim_lines(against: &av_record::kept_claims::Against) -> Vec<String> {
     const WHAT: &str = "The hook keeps the kind of a claim that something was pushed, that something was committed, or \
                         that a file was not changed, and never its words.";
@@ -1396,6 +1487,14 @@ fn print(read: &Read, folder: &Path) {
         println!("  {line}");
     }
 
+    if let Some(timeline) = &read.timeline {
+        println!();
+        println!("In order");
+        for line in timeline_lines(timeline) {
+            println!("  {line}");
+        }
+    }
+
     println!();
     println!("Not looked at");
     for gap in &read.not_looked_at {
@@ -1443,6 +1542,7 @@ fn json(read: &Read) -> serde_json::Value {
         })),
         "transcript": transcript::json(&read.transcript, &read.real, read.home.as_deref()),
         "claims_the_hook_kept": read.kept_claims,
+        "timeline": read.timeline,
         "worth_a_look": {
             "witness": witness::GIT,
             "seen": read.behavior,
@@ -1514,13 +1614,17 @@ fn run(options: &Options) -> u8 {
             }
         }
     };
-    let read = read(
+    let mut read = read(
         &options.folder,
         options.hook_record,
         options.proxy_record,
         transcript,
         home,
     );
+    // The same two records, under the same asking: nothing is read for a timeline that the report did not read.
+    read.timeline = options.timeline.then(|| {
+        av_record::timeline::read_for(&options.folder, options.hook_record, options.proxy_record)
+    });
     if options.json {
         match serde_json::to_string_pretty(&json(&read)) {
             Ok(text) => println!("{text}"),

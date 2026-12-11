@@ -62,6 +62,11 @@ does not show a record that was replaced whole. Two things do:
 No file contents, command output, or prompts are kept, and never an answer's text. What a tool ran or was given is
 cut short, with any key cut out.
 
+**In order, when you ask.** `av report --timeline` lists what the hook record and the pass-through's record hold,
+oldest first, one line each: the time, what happened, and which record says so. It reads only the records you
+asked that run to read. Times are to the second, so two things in the same second from different records are in
+an order nobody knows, and the list says so.
+
 **Of what the tool said it did, the hook keeps the kind and never the words:** that the tests pass, that something
 was pushed, that something was committed, or that a file was not changed. A transcript is the tool's own file, and
 the tool could rewrite it. Read both, and `av report` says when the hook kept a claim of a push, a commit, or a
@@ -76,6 +81,8 @@ counts nothing for or against the tool.
   lines signed for (part 7).
 - The kinds of three more claims the hook keeps, and what is said when a transcript holds none: ADR-122's Later
   entries of 11 December 2026 (backlog 0780).
+- The timeline: ADR-159, Later, 11 December 2026 (backlog 0783, its first step), with what it leaves out: the
+  build-loop record, git's history, a transcript's messages, and each line's tier.
 - What is never kept: ADR-122 and its Later entry of 22 November 2026, and part 6 ("Never an answer's text"). For a
   tool server's tool, the summary is the start of what it was given, which can be text meant for a file; the page
   does not say otherwise.
