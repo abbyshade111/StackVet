@@ -104,13 +104,28 @@ program started that `run` does not name, a tool called that `call` does not nam
 - **The file does not say who wrote it.** The tool can write `agentvet.toml` as well as you can, so the report says
   it may be the tool's own account of its task.
 
+**`ask-first` names the actions the tool must ask you about first.** Write `ask-first = ["delete", "push"]` above
+`[task]`, choosing from delete, push, install, send, and spend. With `--hook-record`, `av report` then lists each
+delete, push, or install the hook record shows with no asking for that same call before it, and counts the ones
+that have one. Three things to know when you read such a line:
+
+- **It says no asking is on record, never that the tool went ahead against your word.** Claude Code asks, not the
+  tool. Where your settings allow a command without asking, no asking is kept however the tool behaved, and the
+  tool may have asked you in its own words, which the hook record does not hold. Often the line means your
+  settings allow what your task file says to ask about.
+- **A command is read from its own text,** from a short list of programs such as `rm`, `git push`, and
+  `pip install`. One made by a script, a quoted command, or a program that is not on the list is not seen.
+- **Nothing is held to `send` or `spend`:** no command names them, and the report says so.
+
 Nothing is judged against a task file that cannot be read: the report says why, and holds the tool to nothing.
 
 - ADR-159, decision 8, and "As built", parts 3 and 4 (`crates/av-record/src/envelope.rs`, `held.rs`); `[may] call` is
   part 9. The example is the module's own, with `call` added. "Your own list adds to these" is the owner's choice of
   21 November 2026.
-- Not said on the page, and true: `[may] reach` and `ask-first` can be written, and nothing read yet can hold a tool
-  to them; the report says so.
+- Not said on the page, and true: `[may] reach` can be written, and nothing read yet can hold a tool to it; the
+  report says so.
+- `ask-first` held to the hook record's askings is ADR-159's Later entry of 11 December 2026 (backlog 0779), which
+  lists the programs read in full.
 
 ## The pass-through
 

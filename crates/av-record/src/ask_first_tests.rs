@@ -58,6 +58,9 @@ fn a_push_is_git_push_however_git_is_reached_and_not_a_dry_run_or_a_word_in_pass
         "/usr/bin/git push --force",
         "git commit -m x; git push",
         "ls\ngit push",
+        // In a subshell, and with the program's name in quotes.
+        "(cd app && git push)",
+        "'git' push",
     ] {
         assert_eq!(kinds(push), ["push"], "{push}");
     }
@@ -91,6 +94,8 @@ fn a_delete_is_one_of_a_short_list_of_programs_and_git_s_own_and_nothing_quoted_
         "git clean -fd",
         "Remove-Item old.txt",
         "del old.txt",
+        "(rm -r build)",
+        "\"rm\" -r build",
     ] {
         assert_eq!(kinds(delete), ["delete"], "{delete}");
     }
