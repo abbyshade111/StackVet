@@ -60,7 +60,6 @@ helper said as the helper's words; it wants a short plan first. (3) Say a helper
 helper's beside a claim the hook kept by kind, ask the same question of two helpers' pushes, and match a call
 with no end within its helper.
 
-
 **Proposed, 11 December 2026: the plan for reading a helper's own file** (ADR-159, Later, 11 December 2026,
 "reading the files of the helpers a session started"). Two choices are the owner's: whether a helper's claim
 the record shows false is listed under what is worth a look (recommended: yes, marked as a helper's), and
