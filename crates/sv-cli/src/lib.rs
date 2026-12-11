@@ -382,6 +382,8 @@ pub fn sidecar_lost_gap(lost: Option<&str>) -> Option<sv_report::Gap> {
         ),
         reason: sv_report::GapReason::Stopped,
         requirements: Vec::new(),
+        kind: None,
+        paths: Vec::new(),
     })
 }
 
@@ -402,6 +404,8 @@ pub fn rate_limited_gap(limited: &[String]) -> Option<sv_report::Gap> {
         ),
         reason: sv_report::GapReason::Partial,
         requirements: Vec::new(),
+        kind: None,
+        paths: Vec::new(),
     })
 }
 
@@ -521,6 +525,8 @@ pub fn dependency_gaps(sbom: &sbom::Sbom) -> Vec<sv_report::Gap> {
                 ),
                 reason: sv_report::GapReason::Partial,
                 requirements: Vec::new(),
+                kind: None,
+                paths: Vec::new(),
             }
         } else {
             sv_report::Gap {
@@ -532,6 +538,8 @@ pub fn dependency_gaps(sbom: &sbom::Sbom) -> Vec<sv_report::Gap> {
                 ),
                 reason: sv_report::GapReason::NoReader,
                 requirements: Vec::new(),
+                kind: None,
+                paths: Vec::new(),
             }
         });
     }
@@ -562,6 +570,8 @@ pub fn dependency_gaps(sbom: &sbom::Sbom) -> Vec<sv_report::Gap> {
                 ),
                 reason: sv_report::GapReason::Partial,
                 requirements: Vec::new(),
+                kind: None,
+                paths: Vec::new(),
             });
         }
         if disagreement.comparison.not_all_compared() {
@@ -573,6 +583,8 @@ pub fn dependency_gaps(sbom: &sbom::Sbom) -> Vec<sv_report::Gap> {
                 why: disagreement.explain_not_compared(),
                 reason: sv_report::GapReason::Partial,
                 requirements: Vec::new(),
+                kind: None,
+                paths: Vec::new(),
             });
         }
     }
@@ -585,6 +597,8 @@ pub fn dependency_gaps(sbom: &sbom::Sbom) -> Vec<sv_report::Gap> {
             ),
             reason: sv_report::GapReason::Partial,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
 
@@ -600,6 +614,8 @@ pub fn dependency_gaps(sbom: &sbom::Sbom) -> Vec<sv_report::Gap> {
             ),
             reason: sv_report::GapReason::Partial,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
 
@@ -621,10 +637,11 @@ pub fn not_the_app_gaps(manifest: &Manifest, scan: &sv_scan::ScanReport) -> Vec<
             .collect();
         refused.push(format!("{}: {why}", named.join(", ")));
     } else if !folders.is_empty() {
-        let found: Vec<String> = (scan.set_apart.iter())
+        let found_paths: Vec<String> = (scan.set_apart.iter())
             .filter(|p| left_out.is_empty() || sv_scan::under_any(p, &folders))
-            .map(|f| format!("`{f}`"))
+            .cloned()
             .collect();
+        let found: Vec<String> = found_paths.iter().map(|f| format!("`{f}`")).collect();
         let missing: Vec<String> = folders
             .iter()
             .filter(|f| {
@@ -665,6 +682,8 @@ pub fn not_the_app_gaps(manifest: &Manifest, scan: &sv_scan::ScanReport) -> Vec<
             why,
             reason: sv_report::GapReason::LeftOut,
             requirements: Vec::new(),
+            kind: Some(sv_report::GapKind::NotTheApp),
+            paths: found_paths,
         });
     }
     // What only the folders set apart show (gap analysis, item 19): not read as a "no", so each is a
@@ -697,6 +716,8 @@ pub fn not_the_app_gaps(manifest: &Manifest, scan: &sv_scan::ScanReport) -> Vec<
             ),
             reason: sv_report::GapReason::PersonOnly,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     if !refused.is_empty() {
@@ -708,6 +729,8 @@ pub fn not_the_app_gaps(manifest: &Manifest, scan: &sv_scan::ScanReport) -> Vec<
             ),
             reason: sv_report::GapReason::CouldNotRead,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     gaps
@@ -830,6 +853,8 @@ pub fn untaught_gaps(untaught: &[sv_check::ast::Untaught]) -> Vec<sv_report::Gap
             ),
             reason: sv_report::GapReason::NoReader,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         })
         .collect()
 }

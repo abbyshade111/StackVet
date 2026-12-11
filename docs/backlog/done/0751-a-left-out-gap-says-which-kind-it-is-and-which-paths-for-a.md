@@ -1,6 +1,6 @@
 # A left-out gap says which kind it is and which paths, for a program that reads report.json
 
-**Status:** claimed by a Claude Code session on the owner's Mac (ConfigVet group 3), 10 December 2026
+**Status:** done, 10 December 2026
 
 Filed 24 November 2026 by the cato-pipeline session, at the owner's word. That session reads `sv`'s `report.json`
 in a continuous-authorization pipeline, and turns it into OSCAL and a plan of action. Seen with `sv` and `cv` built
@@ -32,7 +32,7 @@ matches four sentences with patterns, and holds every item open when a sentence 
 Say them in `docs/ARCHITECTURE.md` where `report.json` is described. A test that fails when a new place writes
 `GapReason::LeftOut` with no kind.
 
-## Proposed record, 10 December 2026 (Status: proposed; to be accepted on ADR-099, Later)
+## Record, 10 December 2026 (Status: accepted on ADR-099, Later, 10 December 2026)
 
 Each gap in `report.json` whose `reason` is `left-out` gains two fields. Both are left out of the file when empty, and
 `report_format` stays 1, since a field added does not raise it:

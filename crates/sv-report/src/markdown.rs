@@ -1511,6 +1511,8 @@ mod tests {
                 why: format!("because {live}"),
                 reason: crate::GapReason::NotAsked,
                 requirements: Vec::new(),
+                kind: None,
+                paths: Vec::new(),
             }],
             examined: Vec::new(),
             could_not_run: Vec::new(),
