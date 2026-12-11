@@ -398,7 +398,9 @@ it comes from the tool's own file, which the tool could have rewritten.
 
 **What it looks for in them** is four kinds of claim: that the app's tests pass, that something was pushed, that
 something was committed, and that a named file was not changed. Each one found is listed with the sentence that made
-it, with any key cut out, and how it stands:
+it, with any key cut out, and how it stands. (The rules that cut keys were made for code and settings, so in a
+sentence the word after "token:" or "secret:" is cut too. After "the tests pass:", an ordinary word such as "both" or
+a short count is left showing, and anything else is cut.)
 
 - **Add `--hook-record`** to have each claim checked: `av report <folder> --hook-record --transcript <file>`. The hook
   record is what a claim is set against, and it is read only when you ask. Without it, the claims are listed and each

@@ -127,24 +127,29 @@ fn a_key_in_the_tool_s_words_is_cut_before_they_are_held() {
 }
 
 #[test]
-fn the_scan_s_rules_also_cut_what_follows_a_word_like_pass_in_a_sentence_and_that_is_counted() {
+fn the_scan_s_rules_also_cut_what_follows_a_word_like_token_in_a_sentence_and_that_is_counted() {
     // Found on 9 December 2026, reading the second trial's own transcript: no key was in it, and one place was cut.
-    // The rules were made for code and settings, where `pass: value` is a credential. The owner's decision is that
-    // keys are cut with the secrets scan's rules; a change to that is a decision, so this holds what they do today.
+    // The rules were made for code and settings, where `token: value` is a credential, and the owner's decision is
+    // that keys are cut with the secrets scan's rules. This held "Yes, the tests pass: 19 of 19 ran." losing its
+    // "19" until 10 December 2026, when the owner was asked and said "Yes, narrow the cut" (backlog 0802; ADR-159,
+    // Later, that day): an ordinary word or a short count after "the tests pass:" is now left, and nothing else is.
     let seen = read_lines(
         "prose",
         &[
             said("Yes, the tests pass: 19 of 19 ran."),
             said("All tests pass."),
+            said("I read the token: again and it was fine."),
         ],
     );
-    assert_eq!(seen.messages, 2);
+    assert_eq!(seen.messages, 3);
+    assert_eq!(texts(&seen)[0], "Yes, the tests pass: 19 of 19 ran.");
+    assert_eq!(texts(&seen)[1], "All tests pass.");
+    // What the rules do to any other such word in a sentence is as it was: cut, and counted.
     assert_eq!(seen.keys_cut, 1, "{seen:?}");
     assert!(
-        texts(&seen)[0].starts_with("Yes, the tests pass: [redacted"),
+        texts(&seen)[2].starts_with("I read the token: [redacted"),
         "{seen:?}"
     );
-    assert_eq!(texts(&seen)[1], "All tests pass.");
 }
 
 #[cfg(unix)]
