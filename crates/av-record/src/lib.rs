@@ -52,6 +52,7 @@ pub mod passthrough;
 pub mod plain;
 pub mod prose;
 pub mod proxy_seen;
+pub mod task_word;
 pub mod tool_behavior;
 pub mod transcript;
 

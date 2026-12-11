@@ -43,7 +43,7 @@ av: AgentVet says what the record shows an AI coding tool did.
 Usage:
   av report <folder> [--hook-record] [--proxy-record] [--transcript [<file>]] [--json]
   av proxy [--app <folder>] -- <the tool server's command>
-  av checkpoint <folder>
+  av checkpoint <folder> [--task-file]
   av --version
 
 av report reads what is kept about the tool that worked in the folder: sv's record of the tool's calls to it, and
@@ -72,7 +72,9 @@ A call you refuse at your AI coding tool's own permission prompt is never sent t
 
 av checkpoint, run by you at your own terminal, signs where each record of the app has got to, with the key sv review
 signs with; it asks for that key's passphrase and keeps nothing of it. A later av report then says whether the lines
-you signed for are still as they were. av never makes a key: sv review does.";
+you signed for are still as they were. With --task-file it signs something else, and only that: your word for
+the folder's task file. It shows the file as a report reads it and asks whether this is the task you gave; a later
+report then says when your word was recorded and whether the file has changed since. av never makes a key: sv review does.";
 
 #[derive(Debug, PartialEq, Eq)]
 struct Options {
@@ -168,9 +170,18 @@ fn parse_proxy(args: &[String]) -> Result<(PathBuf, Vec<String>), String> {
 fn run_checkpoint(args: &[String]) -> u8 {
     use std::io::IsTerminal as _;
     use sv_frameworks::paths::Canonical as _;
-    let [folder] = args else {
-        eprintln!("av: av checkpoint needs one folder\n\n{USAGE}");
-        return FAILED;
+    // `--task-file` is a signing of its own: your word for the task file, and nothing of the records (backlog 0791).
+    let (task_file, folder) = match args {
+        [folder] if !folder.starts_with("--") => (false, folder),
+        [flag, folder] | [folder, flag] if flag == "--task-file" && !folder.starts_with("--") => {
+            (true, folder)
+        }
+        _ => {
+            eprintln!(
+                "av: av checkpoint needs one folder, and takes --task-file and no other option\n\n{USAGE}"
+            );
+            return FAILED;
+        }
     };
     let Ok(app) = Path::new(folder).canonical() else {
         eprintln!("av: {folder} is not a folder av can open");
@@ -191,7 +202,11 @@ fn run_checkpoint(args: &[String]) -> u8 {
     };
     let stdin = std::io::stdin();
     // Written through a cleaning writer, as everything `av` prints is.
-    let done = checkpoint::run(&app, &keys, &mut stdin.lock(), &mut Prompted);
+    let done = if task_file {
+        checkpoint::run_task_file(&app, &keys, &mut stdin.lock(), &mut Prompted)
+    } else {
+        checkpoint::run(&app, &keys, &mut stdin.lock(), &mut Prompted)
+    };
     match done {
         Ok(true) => MADE,
         Ok(false) => NOTHING_READ,
@@ -316,6 +331,8 @@ mod witness {
 struct Read {
     /// The task envelope, as it was read.
     envelope: envelope::Read,
+    /// How the task file stands against your word for it (backlog 0791).
+    task_word: av_record::task_word::Standing,
     /// What the records show against it, when there is one to hold them to.
     held: Option<held::Held>,
     build_loop: sv_report::BuildLoop,
@@ -504,6 +521,16 @@ fn read(
     use sv_frameworks::paths::Canonical as _;
     let real = folder.canonical().unwrap_or_else(|_| folder.to_path_buf());
     let checker = sv_check::seal::Checker::for_app(&real);
+    // Your word for the task file: the newest that checks out, set against the file as it is now.
+    let task_word = av_record::task_word::standing(
+        &real,
+        envelope::text(folder)
+            .ok()
+            .flatten()
+            .map(|text| av_record::task_word::print_of(&text))
+            .as_ref(),
+        &checker,
+    );
     let checkpoints: Vec<_> = av_record::checkpoint::Kind::ALL
         .into_iter()
         .map(|kind| {
@@ -594,6 +621,7 @@ fn read(
         asked,
         marks,
         kept_claims,
+        task_word,
         not_looked_at,
     }
 }
@@ -1032,26 +1060,83 @@ fn listed(entries: &[String]) -> String {
 
 /// What the task envelope holds, in the report's words. Every word of the file shown is shown on one line: the
 /// file may be the tool's own.
-fn envelope_lines(read: &envelope::Read) -> Vec<String> {
+fn envelope_lines(read: &envelope::Read, word: &av_record::task_word::Standing) -> Vec<String> {
+    use av_record::task_word::Standing;
+    // A word of yours for a file that is gone, or that cannot be read now, is still said: it was yours once.
+    let once = |now: &str| match word {
+        Standing::Kept { at, .. }
+        | Standing::Changed { at }
+        | Standing::Older { newest: at, .. } => Some(format!(
+            "Your word for a task file here was recorded on {}, and {now}.",
+            sv_report::one_line(at)
+        )),
+        Standing::None | Standing::Unchecked { .. } => None,
+    };
     let e = match read {
         envelope::Read::NotThere => {
-            return vec![
+            let mut out = vec![
                 "There is none in this folder, so nothing says what the tool's task was or what it might touch."
                     .to_owned(),
             ];
+            out.extend(once("the file is not there now"));
+            return out;
         }
         envelope::Read::Unreadable(why) => {
-            return vec![
+            let mut out = vec![
                 format!("Not read: {}.", sv_report::one_line(why)),
                 "Nothing is judged against a file that cannot be read.".to_owned(),
             ];
+            out.extend(once("the file cannot be read as it is now"));
+            return out;
         }
         envelope::Read::Held(e) => e,
     };
-    let mut out = vec![
-        envelope::MAY_BE_THE_TOOLS.to_owned(),
-        format!("The task: {}", sv_report::one_line(&e.task.goal)),
-    ];
+    let mut out = vec![whose_word(word)];
+    out.extend(envelope_says(e));
+    out
+}
+
+/// Whose word a task file that was read is, as far as a record shows (backlog 0791; ADR-159, Later, 11 December
+/// 2026). Only a word that checks out, for the file exactly as it stands, lifts the sentence that the file may be
+/// the tool's own.
+fn whose_word(word: &av_record::task_word::Standing) -> String {
+    use av_record::task_word::Standing;
+    const SIGN: &str = "To record your word for it, read it and run `av checkpoint <folder> --task-file` at your own terminal.";
+    match word {
+        Standing::None => format!("{} {SIGN}", envelope::MAY_BE_THE_TOOLS),
+        Standing::Kept { at, signed } => format!(
+            "Your word for this file was recorded on {} ({}), and the file is as it was then. That shows whoever \
+             holds the key signed this version, not that the task was a wise one.",
+            sv_report::one_line(at),
+            sv_report::one_line(signed)
+        ),
+        Standing::Changed { at } => format!(
+            "CHANGED since your word for it: your word was recorded on {} for this file as it was then. As it \
+             stands, your AI coding tool can have written it as well as you can, so it may be the tool's own account \
+             of its task. {SIGN}",
+            sv_report::one_line(at)
+        ),
+        Standing::Older { at, newest } => format!(
+            "This file is as it was for an older word of yours, recorded on {}, and not as it was for your newest, \
+             recorded on {}. The newest is the one that stands, so as it is the file is not counted as your word: \
+             someone put the older version back. {SIGN}",
+            sv_report::one_line(at),
+            sv_report::one_line(newest)
+        ),
+        Standing::Unchecked { at, why } => format!(
+            "A word for this file, recorded on {}, is there and could not be taken as yours: {}. It is read as no \
+             word. {}",
+            sv_report::one_line(at),
+            sv_report::one_line(why),
+            envelope::MAY_BE_THE_TOOLS
+        ),
+    }
+}
+
+/// What a task file that was read says: the task, what it allows, what it guards, and what it leaves unsaid. The
+/// same lines a report prints, and the ones `av checkpoint --task-file` shows before it asks for your word.
+fn envelope_says(e: &envelope::Envelope) -> Vec<String> {
+    let mut out = vec![format!("The task: {}", sv_report::one_line(&e.task.goal))];
     for (what, entries) in [
         ("It may write", e.may.write.as_deref()),
         ("It may start", e.may.run.as_deref()),
@@ -1294,7 +1379,7 @@ fn print(read: &Read, folder: &Path) {
 
     println!();
     println!("The task (agentvet.toml)");
-    for line in envelope_lines(&read.envelope) {
+    for line in envelope_lines(&read.envelope, &read.task_word) {
         println!("  {line}");
     }
     if let Some(held) = &read.held {
@@ -1412,13 +1497,14 @@ fn json(read: &Read) -> serde_json::Value {
             envelope::Read::Unreadable(why) => serde_json::json!({ "read": "unreadable", "why": why }),
             envelope::Read::Held(e) => serde_json::json!({
                 "read": "held",
-                "whose": envelope::MAY_BE_THE_TOOLS,
+                "whose": whose_word(&read.task_word),
                 "envelope": e,
                 "guards": e.guards(),
                 "questions": e.questions(),
                 "held_to": read.held,
             }),
         },
+        "your_word_for_the_task_file": read.task_word,
         "build_loop": {
             "witness": witness::BUILD_LOOP,
             "record": read.build_loop,
