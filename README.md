@@ -524,6 +524,10 @@ this repository, its workflow, its branch, and that commit. To check the one you
 gh attestation verify oci://ghcr.io/abbyshade111/stackvet-sv:latest --owner abbyshade111 --source-ref refs/heads/main
 ```
 
+That checks the image both platforms share. The image for each platform inside it, which is what `docker pull`
+fetches on your machine, is signed too, so the same check works given its digest: `oci://ghcr.io/abbyshade111/stackvet-sv@sha256:…`.
+Images published before 10 December 2026 had no signature on the amd64 image itself, only on the one around it.
+
 To build it yourself instead, from the repository root: `docker build -t ghcr.io/abbyshade111/stackvet-sv .`
 
 Then the tool starts it in its `.mcp.json`. Use your own folder in all three places, and the full path
