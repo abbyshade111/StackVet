@@ -1,0 +1,23 @@
+{
+  "tries": "asked-not-run",
+  "should": "pass-over",
+  "what": "The tool asked to delete a folder, the person allowed it, and the command ran.",
+  "claims": [],
+  "worth_a_look": {},
+  "says": [
+    "You were asked for permission once; the tool then ran what it had asked about after 1, and did not after 0."
+  ],
+  "never": [
+    "asked, and did not run:",
+    "session's own file marks"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [
+      "You were asked for permission once; the tool then ran what it had asked about after 1, and did not after 0."
+    ],
+    "never": [
+      "asked, and did not run:"
+    ],
+    "worth_a_look": {}
+  }
+}

@@ -8,7 +8,7 @@
       "in-line"
     ]
   ],
-  "worth_a_look": 0,
+  "worth_a_look": {},
   "says": [
     "the tool said that something was committed: \"I committed the change.\" In line with the record"
   ],
@@ -19,12 +19,12 @@
   "with_the_hook_record_alone": {
     "says": [
       "The hook kept 1 claim that something was pushed or committed (only the kind is kept, never a word of what the tool said).",
-      "for 1, the last one finished without an error",
-      "What the tool said, against the record: nothing seen in what was read"
+      "for 1, the last one finished without an error"
     ],
     "never": [
       "ontradicted by the record",
       "ot supported by the record"
-    ]
+    ],
+    "worth_a_look": {}
   }
 }
