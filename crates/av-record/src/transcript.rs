@@ -789,3 +789,7 @@ mod offer_tests;
 #[cfg(test)]
 #[path = "transcript_marks_tests.rs"]
 mod marks_tests;
+
+#[cfg(test)]
+#[path = "transcript_quote_tests.rs"]
+mod quote_tests;
