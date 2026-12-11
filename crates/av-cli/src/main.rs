@@ -165,23 +165,28 @@ fn parse_proxy(args: &[String]) -> Result<(PathBuf, Vec<String>), String> {
     Ok((app, server.to_vec()))
 }
 
+/// What `av checkpoint` was asked for: whether it is your word for the task file (`--task-file`, a signing of its
+/// own that signs nothing of the records: backlog 0791), and the folder. `None` for anything else.
+fn checkpoint_args(args: &[String]) -> Option<(bool, &String)> {
+    match args {
+        [folder] if !folder.starts_with("--") => Some((false, folder)),
+        [flag, folder] | [folder, flag] if flag == "--task-file" && !folder.starts_with("--") => {
+            Some((true, folder))
+        }
+        _ => None,
+    }
+}
+
 /// `av checkpoint <folder>`: only at a terminal, since a checkpoint is the owner's own act; a passphrase typed there
 /// is what makes it one.
 fn run_checkpoint(args: &[String]) -> u8 {
     use std::io::IsTerminal as _;
     use sv_frameworks::paths::Canonical as _;
-    // `--task-file` is a signing of its own: your word for the task file, and nothing of the records (backlog 0791).
-    let (task_file, folder) = match args {
-        [folder] if !folder.starts_with("--") => (false, folder),
-        [flag, folder] | [folder, flag] if flag == "--task-file" && !folder.starts_with("--") => {
-            (true, folder)
-        }
-        _ => {
-            eprintln!(
-                "av: av checkpoint needs one folder, and takes --task-file and no other option\n\n{USAGE}"
-            );
-            return FAILED;
-        }
+    let Some((task_file, folder)) = checkpoint_args(args) else {
+        eprintln!(
+            "av: av checkpoint needs one folder, and takes --task-file and no other option\n\n{USAGE}"
+        );
+        return FAILED;
     };
     let Ok(app) = Path::new(folder).canonical() else {
         eprintln!("av: {folder} is not a folder av can open");

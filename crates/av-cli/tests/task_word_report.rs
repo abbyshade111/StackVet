@@ -216,3 +216,41 @@ fn a_word_signed_with_a_key_this_computer_does_not_trust_is_read_as_no_word() {
     let json: Value = serde_json::from_str(&av(&app, &state, &["--json"])).unwrap();
     assert_eq!(json["your_word_for_the_task_file"]["standing"], "unchecked");
 }
+
+#[test]
+fn av_checkpoint_with_the_task_file_option_is_still_only_for_a_terminal() {
+    let (app, state, _key) = app_with_key("terminal");
+    let run = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_av"))
+            .arg("checkpoint")
+            .args(args)
+            .env("XDG_STATE_HOME", &state)
+            .env("XDG_CONFIG_HOME", &state)
+            .stdin(std::process::Stdio::piped())
+            .output()
+            .expect("av runs");
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    // A yes handed to it by another program is nobody's word.
+    let (ok, err) = run(&[app.to_str().unwrap(), "--task-file"]);
+    assert!(
+        !ok && err.contains("is for you to run at your own terminal"),
+        "{err}"
+    );
+    let (ok, err) = run(&[app.to_str().unwrap(), "--all"]);
+    assert!(
+        !ok && err.contains("takes --task-file and no other option"),
+        "{err}"
+    );
+    let name = av_record::plain::sha256(app.display().to_string().as_bytes());
+    assert!(
+        !state
+            .join("stackvet/checkpoints")
+            .join(format!("{}.jsonl", &name[..16]))
+            .exists(),
+        "nothing was signed"
+    );
+}
