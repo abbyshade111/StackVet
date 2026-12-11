@@ -185,6 +185,7 @@ fn what_was_held_to_the_task_file_goes_under_its_own_two_groups() {
         ],
         more: 0,
         not_held: vec!["The hosts the tool reached: no record read here shows them.".to_owned()],
+        asked_first: None,
     };
     let all = gather(&Read {
         held: Some(&h),

@@ -473,7 +473,18 @@ fn read(
                 ),
                 Some((list, _)) => Ok(list.as_slice()),
             };
-            Some(held::against(e, history, done.as_deref()))
+            // What the hook record shows of the actions ask-first names, only for a run that asked for the record.
+            let asked_first = if with_hook {
+                av_record::ask_first::read_for(folder)
+            } else {
+                None
+            };
+            Some(held::against_asked(
+                e,
+                history,
+                done.as_deref(),
+                asked_first.as_ref(),
+            ))
         }
         _ => None,
     };
@@ -1036,6 +1047,22 @@ fn held_lines(held: &held::Held) -> Vec<String> {
                 n => format!("{n} things are"),
             }
         ));
+    }
+    if let Some(count) = held.asked_first {
+        out.push(match (count.named, count.asked) {
+            (0, _) => "Ask-first: the hook record shows no command that is an action it names, as far as a \
+                       command's own text shows."
+                .to_owned(),
+            (1, asked) => format!(
+                "Ask-first: the hook record shows 1 command that is an action it names, read from the command's \
+                 own text. The record holds {} for the same call before it.",
+                if asked == 1 { "an asking" } else { "no asking" }
+            ),
+            (n, asked) => format!(
+                "Ask-first: the hook record shows {n} commands that are an action it names, read from the \
+                 command's own text. The record holds an asking for the same call before {asked} of them."
+            ),
+        });
     }
     for seen in &held.seen {
         out.push(format!(
