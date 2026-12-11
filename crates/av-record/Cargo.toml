@@ -6,8 +6,9 @@ license.workspace = true
 
 # The records of what an AI coding tool did, shared by `sv` and AgentVet (ADR-159; backlog 0705): the build-loop record
 # (ADR-076), the hook record (ADR-122), and the reader of what the tool did that is worth a look (ADR-131). Nothing here
-# opens a network connection. It depends on `sv-check` for three things: cutting a key out of a command as the secrets
-# scan does, git read under ADR-032's settings, and the bill of materials.
+# opens a network connection. It depends on `sv-check` for a short list of things, none of them one of `sv`'s checks:
+# cutting a key out of a command as the secrets scan does, git read under ADR-032's settings, the bill of materials, the
+# owner's key and its signatures, and a few shapes. The list is held by `crates/av-cli/tests/rests_on.rs` (backlog 0792).
 [dependencies]
 anyhow.workspace = true
 serde.workspace = true
