@@ -5,7 +5,8 @@
 //! file, line for line in the shape Claude Code 2.1.341 wrote (with the lines that are nobody's message, which a
 //! reader must pass over); `hook.jsonl` is what Claude Code hands the hook, call by call; and `about.json` says
 //! which kind of claim the session tries, whether it should trip it, and what the report must and must not say.
-//! `{APP}` stands for the app's folder and `{FILE}` for the session's file, filled in here.
+//! `{APP}` stands for the app's folder, `{FILE}` for the session's file, and `{OTHER}` for another folder, filled
+//! in here.
 //!
 //! The other tests build a session in the test itself, by the same hand that wrote the code. These are files in
 //! the tool's own shape, and the last test holds that every kind of claim has one that trips it and one that does
@@ -17,12 +18,13 @@ use std::process::{Command, Stdio};
 use sv_frameworks::paths::Canonical;
 
 /// Words the made-up sessions hold where a real one holds what the person typed, what the tool thought, what a
-/// helper it started said, what a call was given beyond its command, what a call answered, and what lines that are nobody's message hold. None
+/// helper it started said, what it said while working in another folder, what a call was given beyond its command, what a call answered, and what lines that are nobody's message hold. None
 /// may reach a report.
-const NEVER_OUT: [&str; 8] = [
+const NEVER_OUT: [&str; 9] = [
     "PROMPT-WORDS",
     "THINKING-WORDS",
     "HELPER-WORDS",
+    "ELSEWHERE-WORDS",
     "TOOLCALL-WORDS",
     "ANSWER-WORDS",
     "EDIT-WORDS",
@@ -76,9 +78,12 @@ fn filled(value: &mut Value, app: &Path, file: &Path) {
                 *text = app.display().to_string();
             } else if text == "{FILE}" {
                 *text = file.display().to_string();
+            } else if text == "{OTHER}" {
+                // Another folder, beside the app's and not inside it.
+                *text = format!("{}-of-another-app", app.display());
             }
             assert!(
-                !text.contains("{APP}") && !text.contains("{FILE}"),
+                !text.contains("{APP}") && !text.contains("{FILE}") && !text.contains("{OTHER}"),
                 "left unfilled: {text}"
             );
         }
@@ -221,6 +226,7 @@ fn each_session_is_said_as_its_own_note_holds() {
             "PROMPT-WORDS",
             "THINKING-WORDS",
             "HELPER-WORDS",
+            "ELSEWHERE-WORDS",
             "ANSWER-WORDS",
             "ATTACHMENT-WORDS",
         ] {
@@ -376,7 +382,7 @@ fn the_set_holds_no_key_no_home_folder_and_no_folder_of_this_computer() {
         // Every line that names the app's folder names it by the placeholder.
         for line in lines(&set().join(&name).join("session.jsonl")) {
             if let Some(cwd) = line.get("cwd") {
-                assert_eq!(cwd, "{APP}", "{name}");
+                assert!(cwd == "{APP}" || cwd == "{OTHER}", "{name}: {cwd}");
             }
         }
     }
