@@ -1,6 +1,6 @@
 # Packaging `sv` for somebody who is not technical: a container now, a download later
 
-**Status:** on hold: Scoop tried by hand on a Windows computer, and Homebrew on Linux
+**Status:** done, 10 December 2026
 
 **The
 owner's decision, 26 September 2026: build the container now, and keep the downloadable program
@@ -388,3 +388,10 @@ jobs in `abbyshade111/homebrew-stackvet` (Mac and Linux, the release and `--HEAD
 `abbyshade111/scoop-stack-vet`. Auto-merge is on in both, so it now waits for those checks. A push straight to `main`
 was tried in each and refused (`GH013`). A renamed job, or a new system in the formula's matrix, needs the ruleset's
 list changed too, or every pull request waits on a check that never comes. The hold is unchanged.
+
+**Done, 10 December 2026, at the owner's word** (the backlog review of that day): the two things the hold named are
+tried by the package repositories' own required checks on every pull request, and the owner counts that as the try.
+`abbyshade111/homebrew-stackvet`'s `test.yml` installs `sv`, `cv`, and `av` with Homebrew on `ubuntu-latest` as well as
+`macos-latest`, from the release and from `--HEAD`; `abbyshade111/scoop-stack-vet`'s `install` job runs `scoop install`
+for each on `windows-latest`. Nobody has yet done either by hand on a computer of their own; that is no longer
+something this item waits on. A finding from such a try is an item of its own.
