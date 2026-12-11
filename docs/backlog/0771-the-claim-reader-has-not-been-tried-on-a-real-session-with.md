@@ -1,6 +1,6 @@
 # The claim reader has not been tried on a real session with file edits
 
-**Status:** partly done: part 2's two cases that need a person at the keyboard, and part 4 (the command-line tool, PowerShell)
+**Status:** partly done: part 4 (the command-line tool, PowerShell, another version of Claude Code)
 
 Left by backlog 0768, part 3 (ADR-159, Later, 9 December 2026, "as built, the claims found in a transcript",
 "Tried, and not tried"). The reader places each recorded command and file write before or after a claim by a
@@ -27,7 +27,18 @@ That has matched on a real session only for commands, in one trial, on Claude Co
    person refuses at the prompt. The Bash tool refuses a long foreground wait, and the trial's session declined two
    other long commands as ways around that, which was its call to make. Both need a person at the keyboard: ask for
    a long run of the tests and press Stop, and refuse a command when asked.
-   **Part status:** claimed by bold-roentgen, 10 December 2026
+   **Tried with the owner at the keyboard, 10 December 2026** (ADR-159, Later, the same day). *A command the person
+   refuses at the prompt:* the hook record holds that the person was asked and nothing after, as the build takes it;
+   the session's own file says the person rejected it, which `av` does not read (backlog 0798). *A command the person
+   interrupts:* not seen. The owner found no control in the desktop app that stops a running command and typed
+   "stop" as a message; Claude Code moved the command to the background and told the hook it had finished, so the
+   record says a test run that never ended "finished without an error" (backlog 0797).
+   **Tried again the same day, with the Escape key.** *A command the person interrupts:* no hook runs after it, so
+   the hook record holds only that the person was asked, and for a command run without asking it would hold nothing
+   (backlog 0799). The session's own file says it "was stopped while running, not refused before it ran". `av`
+   counted the interrupted run as one that then ran, because a later command that was never asked about was taken
+   to answer its asking (backlog 0800). So both cases are seen, and neither reads right yet.
+   **Part status:** done, 10 December 2026
 3. **A long command.** The hook cuts a command short at 300 characters for what it keeps; the fingerprint is of the
    whole. Confirm on a real one.
    **Tried, 10 December 2026.** A command of 345 characters: the record keeps 322 characters of it, the
