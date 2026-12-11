@@ -2013,6 +2013,7 @@ fn cmd_audit(args: &[String]) -> Result<i32> {
     let mut app_dir = PathBuf::from(".");
     let mut advisories_dir: Option<PathBuf> =
         std::env::var("SV_ADVISORY_DIR").ok().map(PathBuf::from);
+    let mut out_dir: Option<PathBuf> = None;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
@@ -2020,6 +2021,9 @@ fn cmd_audit(args: &[String]) -> Result<i32> {
                 advisories_dir = Some(PathBuf::from(
                     rest.next().context("--advisories needs a folder")?,
                 ));
+            }
+            "--out" => {
+                out_dir = Some(PathBuf::from(rest.next().context("--out needs a folder")?));
             }
             other if other.starts_with("--") => bail!("unknown option: {other}"),
             other => app_dir = sv_check::adapters::clean_folder(Path::new(other)),
@@ -2050,6 +2054,22 @@ fn cmd_audit(args: &[String]) -> Result<i32> {
     let (ours, theirs) = listing.split(&folders);
     let sbom = sbom::build_in(&ours);
     let elsewhere = sbom::build_in(&theirs);
+
+    // The comparison for a program to read (ADR-160), written before anything is printed, so every way the words
+    // below end, no database included, leaves a file that says what they say. What is printed and the exit status are
+    // the same with `--out` as without it.
+    if let Some(out) = &out_dir {
+        let written = sv_cli::audit_out::write(
+            out,
+            &app_dir,
+            &listing,
+            advisories_dir.as_deref(),
+            manifest
+                .as_ref()
+                .and_then(|m| m.policy.fix_within_days.as_ref()),
+        )?;
+        eprintln!("Wrote {}.", written.display());
+    }
 
     // No database is not a clean result, and must never be printed as one.
     let Some(dir) = advisories_dir else {
