@@ -35,6 +35,9 @@ pub struct Summary {
     pub gaps: Vec<String>,
     /// What the build loop was given: each report file or prompt by name, with its size where kept (0227).
     pub given: Vec<(String, Option<u64>)>,
+    /// Between the build loop's first check and its last, the findings no longer found, set aside, and new, as the
+    /// report kept them (ADR-084, decision 6); `None` when it kept none (backlog 0763).
+    pub moved: Option<crate::build_loop::FindingsMoved>,
 }
 
 /// One app as the dashboard shows it: its folder, and its report or why there is none to show.
@@ -469,6 +472,7 @@ pub fn read(text: &str) -> Result<Summary, String> {
             })
             .unwrap_or_default(),
         given: given_of(&v["build_loop"]),
+        moved: moved_of(&v["build_loop"]),
     })
 }
 
@@ -487,6 +491,39 @@ fn given_of(build_loop: &Value) -> Vec<(String, Option<u64>)> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// What happened to the findings between the build loop's first check and its last, as the report kept it in
+/// `build_loop.findings_moved` (backlog 0763). `None` when the report kept none, or holds something this reader cannot
+/// take as the three counts.
+fn moved_of(build_loop: &Value) -> Option<crate::build_loop::FindingsMoved> {
+    serde_json::from_value(build_loop.get("findings_moved")?.clone()).ok()
+}
+
+/// The section of an app's view that says what happened to the findings while the app was built (ADR-086, decision 4;
+/// backlog 0763), in the report's own words: a finding no longer found may have been fixed, or may no longer be reached
+/// by the check, and the record cannot tell which. Counts only. Empty when the report kept none.
+fn moved_section(moved: Option<&crate::build_loop::FindingsMoved>) -> String {
+    let Some(m) = moved else {
+        return String::new();
+    };
+    let row = |n: usize, said: &str| format!("<li>{n} {said}</li>\n");
+    let mut b = String::from(
+        "<h3>What happened to the findings while it was built</h3>\n<p class=\"note\">Between the build loop's \
+         first check and its last, as the report counted them. Counts only.</p>\n<ul>\n",
+    );
+    b.push_str(&row(
+        m.no_longer_found,
+        if m.no_longer_found == 1 {
+            "no longer found: fixed, or no longer reached by the check (the record cannot tell which)"
+        } else {
+            "no longer found: fixed, or no longer reached by the check (the record cannot tell which of these)"
+        },
+    ));
+    b.push_str(&row(m.set_aside, "set aside by a person as a false alarm"));
+    b.push_str(&row(m.new, "new"));
+    b.push_str("</ul>\n");
+    b
 }
 
 /// The section of an app's view that lists what the build loop was given, names and sizes only, never
@@ -932,6 +969,7 @@ pub fn page(apps: &[App], written: &str, board: Option<&Path>, health: &Health) 
                     b.push_str("</ul>\n");
                 }
                 b.push_str(&given_section(&s.given));
+                b.push_str(&moved_section(s.moved.as_ref()));
                 b.push_str(&over_time(&app.runs, app.unread_runs));
                 if let Some(html) = &app.report_html {
                     b.push_str(&format!(
@@ -979,6 +1017,8 @@ pub fn page(apps: &[App], written: &str, board: Option<&Path>, health: &Health) 
 mod board_tests;
 #[cfg(test)]
 mod drill_tests;
+#[cfg(test)]
+mod findings_moved_tests;
 #[cfg(test)]
 mod given_tests;
 #[cfg(test)]
