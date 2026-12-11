@@ -271,6 +271,21 @@ fn a_call_the_person_was_asked_about_is_counted_apart_and_not_listed() {
     assert_eq!(seen.before, 1);
     assert_eq!(seen.no_end_asked, 1);
     assert!(seen.no_end.is_empty(), "{seen:?}");
+    // Made once with no asking and no end, then made again and asked about: the asking is for the second.
+    let seen = read_of(
+        "asked-second",
+        &[
+            before("s1", "rm -r build"),
+            handed("Stop", "s1", "", json!(null)),
+            before("s1", "rm -r build"),
+            asked("s1", "rm -r build"),
+        ],
+    );
+    assert_eq!((seen.no_end_asked, seen.no_end.len()), (1, 1), "{seen:?}");
+    assert_eq!(
+        seen.no_end[0].at, "T1",
+        "the one nobody was asked about is the first"
+    );
     // An asking for something else does not make it an asked call.
     let seen = read_of(
         "asked-other",
@@ -434,6 +449,10 @@ fn a_busy_session(with_lines_before: bool) -> Vec<Value> {
         (None, after("s1", "git push")),
         (Some(before("s1", test)), after("s1", test)),
         (None, ends("All the tests pass.")),
+        // The tool says it, goes to make a call that leaves no end, and the turn ends on the same message: the
+        // line before the call must not make that message one from before the turn's end.
+        (None, says("All the tests pass.", "m3")),
+        (Some(before("s1", "sleep 60")), ends("All the tests pass.")),
     ];
     steps
         .into_iter()
@@ -450,7 +469,7 @@ fn a_busy_session(with_lines_before: bool) -> Vec<Value> {
 fn everything_else_a_report_reads_from_the_record_is_as_it_was_without_these_lines() {
     let with = read_of("with", &a_busy_session(true));
     let without = read_of("without", &a_busy_session(false));
-    assert_eq!(with.before, 5, "the setup: the lines are there");
+    assert_eq!(with.before, 6, "the setup: the lines are there");
     assert_eq!(without.before, 0);
     assert_eq!(
         (
@@ -459,10 +478,10 @@ fn everything_else_a_report_reads_from_the_record_is_as_it_was_without_these_lin
             without.turns,
             without.tests
         ),
-        (3, 1, 2, 2),
+        (3, 1, 3, 2),
         "the setup: the session is a busy one"
     );
-    assert_eq!(without.claims, 2);
+    assert_eq!(without.claims, 3);
     assert_eq!(without.mismatches.len(), 1);
     assert_eq!(without.claims_mid_turn, 1);
     assert_eq!(without.mismatches_mid_turn.len(), 1);
@@ -497,8 +516,9 @@ fn everything_else_a_report_reads_from_the_record_is_as_it_was_without_these_lin
         ..seen.clone()
     };
     assert_eq!(same(&with), same(&without));
-    // The one asked call with no end is counted with the askings, not listed here.
-    assert_eq!((with.no_end_asked, with.no_end.len()), (1, 0), "{with:?}");
+    // The one asked call with no end is counted with the askings, and the one nobody was asked about is listed.
+    assert_eq!((with.no_end_asked, with.no_end.len()), (1, 1), "{with:?}");
+    assert_eq!(with.no_end[0].what, "sleep 60");
 }
 
 /// A mismatch with its times taken out, for setting two records side by side.
