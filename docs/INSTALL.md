@@ -368,6 +368,10 @@ Two things it reads are kept by something you install first:
   print it again and replace the old one to have what the tool said before a turn's end set against the record too.
   Since 10 December 2026, after a command that runs `git commit`, the hook also asks git which commit the app's folder
   then stands at and keeps that commit's name on the command's line, and nothing else about it. It fetches nothing.
+  Also since 10 December 2026, for a command Claude Code leaves running in the background, the hook keeps that it was
+  left running. Claude Code runs the hook when such a command starts and not when it ends, so a report says "started
+  and left running", never "finished without an error", and a claim that rests on it could not be checked. Nothing of
+  what the command printed is kept, as before.
   Nothing changes in your settings for this: the copy of `sv` the hook runs does it once it is this version or later.
 - **The pass-through's record** is kept by `av proxy`, put in front of a tool server's command in your AI coding
   tool's MCP settings: the command becomes `av`, and its arguments `proxy`, `--app`, the app's folder, `--`, and then

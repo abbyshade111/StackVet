@@ -34,6 +34,11 @@ pub struct HookSeen {
     /// Whether that last test command failed: Claude Code hands a command that exits with an error to the hook as a
     /// failure.
     pub last_test_failed: bool,
+    /// Whether that last test command was left running in the background (backlog 0797): the hook ran when it was
+    /// started, and no hook runs when it ends, so the record does not say how it ended. Left out of a report when
+    /// it was not, so a report from before this reads as it did.
+    #[serde(skip_serializing_if = "is_false")]
+    pub last_test_left_running: bool,
     /// Files written after the last test command (or every one, when none ran).
     pub written_after_last_test: usize,
     /// Turns the tool ended saying the app's tests pass (backlog 0565), and those where the record shows otherwise. Only
@@ -82,6 +87,9 @@ pub enum Mismatch {
     LastTestFailed { at: String },
     /// The last test command before it, at `at`, finished without an error, and `files` files were written after it.
     WrittenSince { at: String, files: usize },
+    /// The last test command before it, at `at`, was left running in the background: the record does not say how
+    /// it ended, so it neither bears the claim out nor shows otherwise (backlog 0797).
+    LeftRunning { at: String },
 }
 
 /// How many turns the tool ended saying it had dealt with one kind of thing.
@@ -204,6 +212,9 @@ fn said(seen: &HookSeen, requirements: &[crate::RequirementLine]) -> Vec<String>
             seen.tests,
             if seen.last_test_failed {
                 "failed"
+            } else if seen.last_test_left_running {
+                // Claude Code runs the hook when such a command is started, and none when it ends (backlog 0797).
+                "was started and left running in the background, so how it ended is not recorded"
             } else {
                 "finished without an error"
             },
@@ -220,13 +231,13 @@ fn said(seen: &HookSeen, requirements: &[crate::RequirementLine]) -> Vec<String>
             "The tool ended {} saying the app's tests pass (only that is kept of what it said, never its words); \
              {}.",
             count(seen.claims, "turn", "turns"),
-            match seen.mismatches.len() {
-                0 => "in each, the last test command in that session had finished without an error, with no file \
-                      written since"
-                    .to_owned(),
-                n if n == seen.claims => "in each, the record shows otherwise".to_owned(),
-                n => format!("in {n} of them the record shows otherwise"),
-            }
+            against(
+                seen.claims,
+                &seen.mismatches,
+                ["in each", "in {n} of them", "in {n}"],
+                "in each, the last test command in that session had finished without an error, with no file \
+                 written since"
+            )
         ));
         for said in &seen.mismatches {
             out.push(format!(
@@ -242,13 +253,13 @@ fn said(seen: &HookSeen, requirements: &[crate::RequirementLine]) -> Vec<String>
         out.push(format!(
             "Before a turn's end, the tool said the app's tests pass {} (kept the same way, never its words); {}.",
             count(seen.claims_mid_turn, "more time", "more times"),
-            match seen.mismatches_mid_turn.len() {
-                0 => "each time, the last test command in that session had finished without an error, with no file \
-                      written since"
-                    .to_owned(),
-                n if n == seen.claims_mid_turn => "each time, the record shows otherwise".to_owned(),
-                n => format!("{n} of those times the record shows otherwise"),
-            }
+            against(
+                seen.claims_mid_turn,
+                &seen.mismatches_mid_turn,
+                ["each time", "{n} of those times", "{n}"],
+                "each time, the last test command in that session had finished without an error, with no file \
+                 written since"
+            )
         ));
         for said in &seen.mismatches_mid_turn {
             out.push(format!(
@@ -318,6 +329,38 @@ fn is_zero(n: &usize) -> bool {
     *n == 0
 }
 
+fn is_false(yes: &bool) -> bool {
+    !*yes
+}
+
+/// How `claims` claims that the tests pass stand, in one clause: `borne_out` when the record bears each out, and
+/// otherwise how many it shows otherwise for, apart from how many rested on a test command left running, of which
+/// the record cannot say either way (backlog 0797). `every` says "in each" or "each time"; `some` and `more` say
+/// "in {n} of them" and "in {n}", or "{n} of those times" and "{n}".
+fn against(
+    claims: usize,
+    mismatches: &[Said],
+    [every, some, more]: [&str; 3],
+    borne_out: &str,
+) -> String {
+    const OTHERWISE: &str = "the record shows otherwise";
+    const LEFT: &str = "the last test command had been left running, so the record cannot say";
+    let left = mismatches
+        .iter()
+        .filter(|said| matches!(said.what, Mismatch::LeftRunning { .. }))
+        .count();
+    let otherwise = mismatches.len() - left;
+    let of = |n: usize, words: &str| words.replace("{n}", &n.to_string());
+    match (otherwise, left) {
+        (0, 0) => borne_out.to_owned(),
+        (n, 0) if n == claims => format!("{every}, {OTHERWISE}"),
+        (n, 0) => format!("{} {OTHERWISE}", of(n, some)),
+        (0, n) if n == claims => format!("{every}, {LEFT}"),
+        (0, n) => format!("{} {LEFT}", of(n, some)),
+        (n, m) => format!("{} {OTHERWISE}, and {} {LEFT}", of(n, some), of(m, more)),
+    }
+}
+
 /// What the record showed against a claim that the tests pass, in words that follow "the tool said the tests pass: ".
 fn shows_otherwise(what: &Mismatch) -> String {
     match what {
@@ -331,6 +374,10 @@ fn shows_otherwise(what: &Mismatch) -> String {
                 1 => "1 file was".to_owned(),
                 n => format!("{n} files were"),
             }
+        ),
+        Mismatch::LeftRunning { at } => format!(
+            "the last test command before it, at {at}, had been started and left running, and no hook runs when \
+             such a command ends, so the record cannot say whether they did"
         ),
     }
 }
