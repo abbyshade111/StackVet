@@ -22,7 +22,7 @@
 # cannot. Dependabot proposes a new fingerprint each week (.github/dependabot.yml), which is how security
 # fixes to the system underneath `sv` still arrive, and CI builds and drives the image before it merges.
 
-FROM rust:1-slim-trixie@sha256:4cd829461bd5c4d511c32e269da9cb8929223b666519d8004e35fc8d1d771ab7 AS build
+FROM rust:1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS build
 WORKDIR /src
 # The dependencies first, in a layer of their own (backlog 0357): the manifests and the lock, each crate with
 # an empty source, built once. A change to `sv`'s own code then rebuilds only `sv`'s crates on a machine that
