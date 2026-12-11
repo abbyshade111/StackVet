@@ -268,4 +268,8 @@ fn a_report_from_before_these_lines_reads_as_it_did_and_the_command_is_never_wri
         serde_json::json!([{ "at": "T5", "tool": "Bash", "last_of_session": true }])
     );
     assert!(!new.to_string().contains("SECRET-COMMAND-WORDS"), "{new}");
+    // Nor the session and the fingerprint a call is handed with, for `av` to tie a mark to it (backlog 0804).
+    for never in ["SECRET-SESSION", "SECRET-PRINT"] {
+        assert!(!new.to_string().contains(never), "{never} is in {new}");
+    }
 }

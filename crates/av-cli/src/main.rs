@@ -1785,3 +1785,6 @@ fn run(options: &Options) -> u8 {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod mark_words_tests;
