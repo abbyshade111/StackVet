@@ -383,6 +383,11 @@ Two things it reads are kept by something you install first:
   was changed before it ran; or it was still running when the record was read. `sv` prints nothing then and never
   stops the call. This one does change your settings: a hook you added before then is not run before a call, so
   print it again and replace the old one. Until you do, a report says the record holds no such line.
+  Also since 10 December 2026, for a tool that is not a command or a file write (a tool server's tool, say): after
+  you are asked about one call, the hook keeps each run of that tool in that session until the call you were asked
+  about runs, or to the session's end if it never does. Before, the first run of that tool ended it, whatever it
+  was given, so a later run of the very call you had been asked about was not on the record. A run's line holds the
+  tool's name and a fingerprint, and nothing of what the tool was given. Nothing changes in your settings for this.
 - **The pass-through's record** is kept by `av proxy`, put in front of a tool server's command in your AI coding
   tool's MCP settings: the command becomes `av`, and its arguments `proxy`, `--app`, the app's folder, `--`, and then
   the old command and its arguments, unchanged.

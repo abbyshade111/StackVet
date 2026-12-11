@@ -80,8 +80,10 @@ fn a_tool_with_no_line_of_its_own_is_kept_only_while_an_asking_for_it_is_unanswe
             .collect::<String>()
             .into_bytes()
     };
-    let asked = json!({ "event": ASKED, "session": "s", "tool": "mcp__sv__check" });
-    let ran = json!({ "event": RAN, "session": "s", "tool": "mcp__sv__check" });
+    // Each with the call's fingerprint, as the hook writes them: since backlog 0801 only a run of the same call
+    // answers an asking (`hook_record_answered_tests`).
+    let asked = json!({ "event": ASKED, "session": "s", "tool": "mcp__sv__check", "print": "p1" });
+    let ran = json!({ "event": RAN, "session": "s", "tool": "mcp__sv__check", "print": "p1" });
     // Never asked: the record does not become a list of every tool used.
     assert!(!asked_and_waiting(&record(&[]), "s", "mcp__sv__check"));
     assert!(asked_and_waiting(
