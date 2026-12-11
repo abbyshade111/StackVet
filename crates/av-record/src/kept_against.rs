@@ -192,9 +192,10 @@ pub fn of(bytes: &[u8]) -> Seen {
                         session
                             .each
                             .iter()
-                            .filter(|((verb, runner), theirs)| {
+                            // A runner's entry is its own last one, so the last one's runner, which ended as
+                            // itself, is never named here.
+                            .filter(|((verb, _), theirs)| {
                                 *verb == v
-                                    && *runner != by
                                     && std::mem::discriminant(*theirs)
                                         != std::mem::discriminant(&last)
                             })
