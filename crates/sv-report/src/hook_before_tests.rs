@@ -14,6 +14,8 @@ fn call(at: &str, last_of_session: bool) -> NoEnd {
         tool: "Bash".into(),
         last_of_session,
         what: "python3 -m unittest SECRET-COMMAND-WORDS".into(),
+        session: "SECRET-SESSION".into(),
+        print: "SECRET-PRINT".into(),
     }
 }
 

@@ -593,7 +593,9 @@ fn read(
         (Some(asked), transcript::Transcript::Read { seen, .. })
             if asked.not_read.is_none() && seen.not_read.is_none() && seen.marks_read =>
         {
-            Some(av_record::marks::set_against(asked, seen))
+            // The calls the record shows as begun with no asking and no end, for a mark to be said beside.
+            let no_end = hook.as_ref().map_or(&[][..], |hook| hook.no_end.as_slice());
+            Some(av_record::marks::set_against(asked, no_end, seen))
         }
         _ => None,
     };
@@ -642,13 +644,17 @@ fn read(
 /// Each call the tool went to make that nobody was asked about and that has no end in the hook record, one to a
 /// line, under the sentences that say what no end can mean (backlog 0799). The command or the file is the
 /// record's own text, cut short and with any key cut when the hook wrote it.
-fn no_end_lines(seen: &sv_report::hook::HookSeen) -> Vec<String> {
+fn no_end_lines(
+    seen: &sv_report::hook::HookSeen,
+    marks: Option<&av_record::marks::Seen>,
+) -> Vec<String> {
     let mut out: Vec<String> = seen
         .no_end
         .iter()
-        .map(|call| {
+        .enumerate()
+        .map(|(nth, call)| {
             format!(
-                "  went to {}, with no asking and no end recorded: {} ({}){}",
+                "  went to {}, with no asking and no end recorded: {} ({}){}{}",
                 match call.tool.as_str() {
                     "Bash" | "PowerShell" => "run a command",
                     _ => "write a file",
@@ -660,6 +666,12 @@ fn no_end_lines(seen: &sv_report::hook::HookSeen) -> Vec<String> {
                      this report, it may be this very command"
                 } else {
                     ""
+                },
+                // What the session's own file marks for this very call (backlog 0804): the tool's own file's
+                // word, said beside the record's line and counted nowhere.
+                match marks.and_then(|marks| marks.calls.get(nth)?.as_ref()) {
+                    Some(says) => format!(". {}", mark_words(says)),
+                    None => String::new(),
                 }
             )
         })
@@ -894,12 +906,32 @@ fn mark_words(says: &av_record::marks::Says) -> String {
         ),
         Says::NotSaidWhich {
             askings,
+            unasked: 0,
             refused,
             stopped,
         } => format!(
             "This call was asked for {askings} times with no run after, and the session's own file marks {refused} \
              as refused before it ran and {stopped} as stopped while it was running: which asking each is cannot \
              be said"
+        ),
+        // The same call also went unanswered with no asking at all (backlog 0804): a mark may be for either.
+        Says::NotSaidWhich {
+            askings,
+            unasked,
+            refused,
+            stopped,
+        } => format!(
+            "This call went unanswered {} in its session ({}), and the session's own file marks {refused} as \
+             refused before it ran and {stopped} as stopped while it was running: which time each mark is for \
+             cannot be said",
+            match askings + unasked {
+                1 => "once".to_owned(),
+                n => format!("{n} times"),
+            },
+            match askings {
+                0 => "each time with no asking".to_owned(),
+                n => format!("{n} after you were asked, {unasked} with no asking"),
+            }
         ),
     }
 }
@@ -934,8 +966,8 @@ fn other_marks(marks: &av_record::marks::Seen) -> Vec<String> {
             })
             .collect();
         out.push(format!(
-            "The session's own file also marks {} for which the hook record holds no asking that went unanswered: \
-             {}{}. What was stopped while it was running may have run in part, and no hook runs for it, so the \
+            "The session's own file also marks {} for which the hook record lists no asking that went unanswered \
+             and no call begun with no end recorded: {}{}. What was stopped while it was running may have run in part, and no hook runs for it, so the \
              hook record may hold nothing of it at all. This is the tool's own file's word, which the tool could \
              have rewritten.",
             match others {
@@ -1506,7 +1538,7 @@ fn print(read: &Read, folder: &Path) {
                 };
                 println!("  {line}");
             }
-            for line in no_end_lines(seen) {
+            for line in no_end_lines(seen, read.marks.as_ref()) {
                 println!("  {line}");
             }
             if let Some(asked) = &read.asked {
