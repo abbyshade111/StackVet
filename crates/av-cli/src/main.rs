@@ -31,6 +31,7 @@ macro_rules! eprintln {
 
 mod checkpoint;
 mod proxy;
+mod proxy_http;
 mod transcript;
 
 const MADE: u8 = 0;
@@ -43,6 +44,7 @@ av: AgentVet says what the record shows an AI coding tool did.
 Usage:
   av report <folder> [--hook-record] [--proxy-record] [--transcript [<file>]] [--timeline] [--json]
   av proxy [--app <folder>] -- <the tool server's command>
+  av proxy [--app <folder>] --to <the tool server's address on this computer> --port <port>
   av checkpoint <folder> [--task-file]
   av --version
 
@@ -72,6 +74,14 @@ down each call to a tool: the tool's name, how it was answered, a fingerprint an
 short summary of that with any key cut out. Never an answer's text. The record is kept outside the folder, readable
 only by you, for the app in --app (by default, the folder av proxy was started in). It opens no network connection.
 A call you refuse at your AI coding tool's own permission prompt is never sent to the server, so it is not written down.
+
+For a tool server reached at an address instead, on this computer only, start av proxy --to <its address> --port <a
+port> at a terminal and leave it running: it prints an address to write in the AI coding tool's settings in place of
+the server's own (--port 0 lets the computer pick the port). It listens on 127.0.0.1 only, connects only to the address
+named, which must be http:// to 127.0.0.1 (or another 127. address), [::1], or localhost, and refuses any request whose
+Host is not its own or whose Origin is a page not on this computer. It sets Host and Connection and passes every other
+header and every byte on unchanged, writes down what the other form writes and never a header, and opens nothing else.
+A password or token written in the settings as a fixed header passes through; signing in through a browser does not.
 
 av checkpoint, run by you at your own terminal, signs where each record of the app has got to, with the key sv review
 signs with; it asks for that key's passphrase and keeps nothing of it. A later av report then says whether the lines
@@ -141,25 +151,71 @@ fn parse(args: &[String]) -> Result<Options, String> {
     })
 }
 
-/// `av proxy`'s own options, then `--`, then the server's command, which is the server's and is never read as ours.
-/// The app's folder is given in full, since the record is named by it.
-fn parse_proxy(args: &[String]) -> Result<(PathBuf, Vec<String>), String> {
-    let split = args
-        .iter()
-        .position(|a| a == "--")
-        .ok_or("av proxy needs `--` and then the tool server's command")?;
-    let (ours, server) = (&args[..split], &args[split + 1..]);
-    if server.is_empty() {
-        return Err("av proxy needs the tool server's command after `--`".to_owned());
-    }
+/// What `av proxy` was asked to pass calls on to: a tool server it starts, by its command, or one on this computer
+/// reached at an address (backlog 0781), with the port to listen on.
+#[derive(Debug, PartialEq, Eq)]
+enum ProxyTo {
+    Command(Vec<String>),
+    Address { to: String, port: u16 },
+}
+
+/// `av proxy`'s own options, then either `--` and the server's command, which is the server's and is never read as
+/// ours, or `--to` and `--port`. The app's folder is given in full, since the record is named by it.
+fn parse_proxy(args: &[String]) -> Result<(PathBuf, ProxyTo), String> {
+    let (ours, server) = match args.iter().position(|a| a == "--") {
+        Some(split) => (&args[..split], Some(&args[split + 1..])),
+        None => (args, None),
+    };
     let mut app = None;
+    let (mut to, mut port) = (None, None);
     let mut rest = ours.iter();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--app" => app = Some(PathBuf::from(rest.next().ok_or("--app needs a folder")?)),
+            "--to" => {
+                to = Some(
+                    rest.next()
+                        .ok_or("--to needs the tool server's address")?
+                        .clone(),
+                )
+            }
+            "--port" => {
+                port = Some(
+                    rest.next()
+                        .and_then(|p| p.parse::<u16>().ok())
+                        .ok_or("--port needs a port, a number from 0 to 65535")?,
+                );
+            }
+            // With no `--`, a word that is not an option is most likely the server's command with the `--` left out.
+            other if server.is_none() && !other.starts_with('-') => {
+                return Err(format!(
+                    "av proxy needs `--` and then the tool server's command ({other} is not one of av proxy's own \
+                     options), or --to and the server's address"
+                ));
+            }
             other => return Err(format!("av proxy does not know {other}")),
         }
     }
+    let server = match (server, to, port) {
+        (Some(_), Some(_), _) | (Some(_), _, Some(_)) => {
+            return Err(
+                "av proxy takes either `--` and the tool server's command, or --to and --port, not both".to_owned(),
+            );
+        }
+        (Some([]), None, None) => {
+            return Err("av proxy needs the tool server's command after `--`".to_owned());
+        }
+        (Some(command), None, None) => ProxyTo::Command(command.to_vec()),
+        (None, Some(to), Some(port)) => ProxyTo::Address { to, port },
+        (None, Some(_), None) => {
+            return Err("av proxy --to needs --port, the port to listen on".to_owned());
+        }
+        (None, None, _) => {
+            return Err(
+                "av proxy needs `--` and then the tool server's command, or --to and the server's address".to_owned(),
+            );
+        }
+    };
     let app = match app {
         Some(app) => app,
         None => std::env::current_dir()
@@ -169,7 +225,7 @@ fn parse_proxy(args: &[String]) -> Result<(PathBuf, Vec<String>), String> {
     let app = app
         .canonical()
         .map_err(|_| format!("{} is not a folder av can open", app.display()))?;
-    Ok((app, server.to_vec()))
+    Ok((app, server))
 }
 
 /// What `av checkpoint` was asked for: whether it is your word for the task file (`--task-file`, a signing of its
@@ -298,7 +354,10 @@ fn main() -> ExitCode {
         },
         Some("checkpoint") => ExitCode::from(run_checkpoint(&args[1..])),
         Some("proxy") => match parse_proxy(&args[1..]) {
-            Ok((app, server)) => match proxy::run(&app, &server) {
+            Ok((app, server)) => match match server {
+                ProxyTo::Command(server) => proxy::run(&app, &server),
+                ProxyTo::Address { to, port } => proxy_http::run(&app, &to, port),
+            } {
                 Ok(code) => ExitCode::from(code),
                 Err(why) => {
                     eprintln!("av proxy: {why}");
@@ -1237,6 +1296,30 @@ fn proxy_lines(seen: &proxy_seen::Seen) -> Vec<String> {
              not do a thing and a tool that ran and failed can answer the same way, so av does not tell them apart."
                 .to_owned(),
         );
+    }
+    // Kept by the pass-through for a tool server reached at an address on this computer (backlog 0781).
+    if seen.via_http > 0 {
+        out.push(format!(
+            "{} of them went through av proxy --to, to a tool server on this computer reached at an address.{}{}",
+            seen.via_http,
+            match seen.refused_http {
+                0 => String::new(),
+                n => format!(
+                    " {} refused by that address before the tool server's protocol answered (an HTTP status \
+                     such as 401 or 403, as when the tool's settings hold no sign-in the server takes): not counted \
+                     as turned down.",
+                    if n == 1 { "1 was".to_owned() } else { format!("{n} were") }
+                ),
+            },
+            match seen.elsewhere {
+                0 => String::new(),
+                n => format!(
+                    " {} answered some other way that av proxy does not match, as the protocol's oldest form of \
+                     HTTP answers: passed on, and not counted as answered or as never answered.",
+                    if n == 1 { "1 was".to_owned() } else { format!("{n} were") }
+                ),
+            }
+        ));
     }
     out.push(match seen.broken_at {
         None => "Every line's chain checks out.".to_owned(),

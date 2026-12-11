@@ -259,14 +259,18 @@ fn a_call_turned_down_in_one_session_and_made_in_a_later_one_is_not_said_to_be_m
                 calls: 1,
                 ok: 0,
                 turned_down: 1,
-                unanswered: 0
+                unanswered: 0,
+                refused_http: 0,
+                elsewhere: 0
             },
             Run {
                 started: Some("2026-11-22T02:00:00Z".to_owned()),
                 calls: 2,
                 ok: 1,
                 turned_down: 1,
-                unanswered: 0
+                unanswered: 0,
+                refused_http: 0,
+                elsewhere: 0
             },
         ]
     );

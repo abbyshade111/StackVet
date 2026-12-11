@@ -68,6 +68,16 @@ pub struct Run {
     pub ok: usize,
     pub turned_down: usize,
     pub unanswered: usize,
+    /// Over HTTP (backlog 0781): refused by the address's own HTTP status before the protocol answered.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub refused_http: usize,
+    /// Over HTTP: answered some other way that `av proxy` does not match.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub elsewhere: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
@@ -86,6 +96,16 @@ pub struct Seen {
     pub tool_error: usize,
     pub refused: usize,
     pub unanswered: usize,
+    /// Calls `av proxy --to` passed on over HTTP to a tool server on this computer (backlog 0781), of `calls`.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub via_http: usize,
+    /// Of those, refused by the address's own HTTP status before the protocol answered, such as 401 or 403.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub refused_http: usize,
+    /// Of those, answered some other way that `av proxy` does not match: the protocol's oldest form of HTTP, or an
+    /// answer in a form it does not read. Not "unanswered": they may well have been answered.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub elsewhere: usize,
     /// The runs, oldest first. The counts above are of the whole record.
     pub runs: Vec<Run>,
     /// By name, in order of name.
@@ -181,6 +201,9 @@ pub fn read(path: &Path, may_call: Option<&[String]>) -> Seen {
         // pass-through writes.
         let tool = sv_check::text::cut_with_count(tool, crate::passthrough::NAME_CHARS);
         seen.calls += 1;
+        if value[crate::passthrough::VIA].as_str() == Some(crate::passthrough::HTTP) {
+            seen.via_http += 1;
+        }
         if seen.first.is_none() {
             seen.first = Some(at.clone());
         }
@@ -203,6 +226,16 @@ pub fn read(path: &Path, may_call: Option<&[String]>) -> Seen {
             "refused" => {
                 seen.refused += 1;
                 run.turned_down += 1;
+            }
+            // Not counted as turned down: the address said no before the tool server's protocol said anything, as
+            // when the tool's settings hold no sign-in the server takes.
+            "refused-http" => {
+                seen.refused_http += 1;
+                run.refused_http += 1;
+            }
+            "answered-elsewhere" => {
+                seen.elsewhere += 1;
+                run.elsewhere += 1;
             }
             _ => {
                 seen.unanswered += 1;
@@ -294,3 +327,7 @@ pub fn read_for(app_dir: &Path, may_call: Option<&[String]>) -> Seen {
 #[cfg(test)]
 #[path = "proxy_seen_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "proxy_seen_http_tests.rs"]
+mod http_tests;

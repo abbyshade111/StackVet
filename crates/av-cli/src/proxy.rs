@@ -18,24 +18,39 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 
-/// The calls asked and not yet answered, and where to write them down.
-struct Record {
-    path: Option<PathBuf>,
+/// The calls asked and not yet answered, and where to write them down. Shared with the pass-through over HTTP
+/// (`proxy_http`), which writes its lines the same way.
+pub(crate) struct Record {
+    pub(crate) path: Option<PathBuf>,
     waiting: HashMap<String, Call>,
     /// Lines that could not be written, said once and counted.
-    unwritten: usize,
+    pub(crate) unwritten: usize,
     /// When this run of the pass-through began, until the line that says so is written: before the first call's
     /// line, so a run in which no tool was called writes nothing.
     started: Option<String>,
 }
 
 impl Record {
+    /// A record to write at `path`, for a run of the pass-through that starts now.
+    pub(crate) fn new(path: Option<PathBuf>) -> Record {
+        Record {
+            path,
+            waiting: HashMap::new(),
+            unwritten: 0,
+            started: Some(now()),
+        }
+    }
+
     fn write(&mut self, call: &Call, answer: Option<Answer>) {
+        self.write_line(passthrough::line_of(&now(), call, answer));
+    }
+
+    /// Writes `line`, after the line that says this run began when it is the run's first.
+    pub(crate) fn write_line(&mut self, line: serde_json::Value) {
         let Some(path) = &self.path else {
             self.unwritten += 1;
             return;
         };
-        let line = passthrough::line_of(&now(), call, answer);
         let start = match self.started.take() {
             Some(at) => passthrough::append(path, passthrough::started_line(&at)),
             None => Ok(()),
@@ -53,7 +68,7 @@ impl Record {
     }
 }
 
-fn now() -> String {
+pub(crate) fn now() -> String {
     av_record::plain::utc_time(
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -104,12 +119,7 @@ pub fn run(app: &Path, server: &[String]) -> Result<u8, String> {
     let (Some(to_server), Some(from_server)) = (child.stdin.take(), child.stdout.take()) else {
         return Err(format!("{program} was started without a way to talk to it"));
     };
-    let record = Arc::new(Mutex::new(Record {
-        path,
-        waiting: HashMap::new(),
-        unwritten: 0,
-        started: Some(now()),
-    }));
+    let record = Arc::new(Mutex::new(Record::new(path)));
 
     // The agent's lines, to the server: a call to a tool is kept until its answer comes.
     let asked = Arc::clone(&record);

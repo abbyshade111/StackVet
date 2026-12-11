@@ -53,6 +53,14 @@ pub enum Answer {
     /// The server answered with an error rather than a result: the call was not carried out. `code` is the
     /// server's own number for why.
     Refused { code: i64 },
+    /// Over HTTP (backlog 0781): the server's address answered with an HTTP status that is not a success, such as
+    /// 401 or 403, before the protocol answered at all. The call was not carried out there.
+    RefusedHttp { status: u16 },
+    /// Over HTTP: the server took the call and said its answer would come some other way, as the protocol's oldest
+    /// form of HTTP does (`202 Accepted`, the answer on a stream of its own), or answered in a form `av proxy` does
+    /// not read. The pass-through relays that answer and does not match it to the call (the owner's word, 11
+    /// December 2026): never "unanswered", since it may well have been answered.
+    Elsewhere,
 }
 
 impl Answer {
@@ -61,6 +69,8 @@ impl Answer {
             Answer::Ok => "ok",
             Answer::ToolError => "tool-error",
             Answer::Refused { .. } => "refused",
+            Answer::RefusedHttp { .. } => "refused-http",
+            Answer::Elsewhere => "answered-elsewhere",
         }
     }
 }
@@ -154,11 +164,26 @@ pub fn line_of(at: &str, call: &Call, answer: Option<Answer>) -> Value {
         "args_bytes": call.args_bytes,
         "summary": call.summary,
     });
-    if let Some(Answer::Refused { code }) = answer {
-        line["code"] = json!(code);
+    match answer {
+        Some(Answer::Refused { code }) => line["code"] = json!(code),
+        Some(Answer::RefusedHttp { status }) => line["status"] = json!(status),
+        _ => {}
     }
     line
 }
+
+/// The record's line for a call `av proxy --to` passed on over HTTP (backlog 0781): as `line_of`'s, marked as kept
+/// that way, so a report can say so.
+pub fn http_line_of(at: &str, call: &Call, answer: Option<Answer>) -> Value {
+    let mut line = line_of(at, call, answer);
+    line[VIA] = json!(HTTP);
+    line
+}
+
+/// The field that says how a call reached the tool server, and what it says for one passed on over HTTP. A line
+/// without it was relayed to a server `av proxy` started.
+pub const VIA: &str = "via";
+pub const HTTP: &str = "http";
 
 /// The line that says `av proxy` started, at `at` (backlog 0721, part 1): what follows it, up to the next such line,
 /// is one run of the pass-through, which is one session of the agent with the tool server. Without it, a report could

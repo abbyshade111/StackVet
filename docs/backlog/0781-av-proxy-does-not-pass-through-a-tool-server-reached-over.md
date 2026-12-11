@@ -28,3 +28,9 @@ with a wrong `Host` or `Origin` refused; the person starts it at a terminal and 
 sign-in left out and said so; the oldest way of speaking relayed and not matched. The questions and answers are in
 ADR-159, "Later, 11 December 2026: the owner's answers to the pass-through proposal". The build comes after 0803,
 0805, and 0808, at the owner's word, in a pull request of its own; the claim stays with this session for it.
+
+**Built, 11 December 2026.** `av proxy --to <address> --port <port>`, as the proposal and the owner's five choices
+say: ADR-159, "Later, 11 December 2026: as built, the pass-through for a tool server reached over HTTP". Held by
+its own tests against a stand-in tool server. **What is left:** the trial the proposal names, a real tool server over
+HTTP on the practice computer with Claude Code pointed at the pass-through in a real session, which needs the
+owner's go-ahead. The item is done when that trial has been run and its findings written down.
