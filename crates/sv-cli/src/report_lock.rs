@@ -585,6 +585,8 @@ fn manifest_changed_since(
                 why: format!("it {said}"),
                 reason: sv_report::GapReason::CouldNotRead,
                 requirements: Vec::new(),
+                kind: None,
+                paths: Vec::new(),
             },
         ))
     };
@@ -613,6 +615,8 @@ fn manifest_changed_since(
             why: format!("it {changed}"),
             reason: sv_report::GapReason::Outdated,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         },
     ))
 }

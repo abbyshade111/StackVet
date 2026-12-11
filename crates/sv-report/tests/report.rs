@@ -721,6 +721,8 @@ fn the_outside_tools_section_says_what_each_tool_did_and_each_finding_names_its_
         why: "it was not started".into(),
         reason: sv_report::GapReason::NotAsked,
         requirements: Vec::new(),
+        kind: None,
+        paths: Vec::new(),
     }];
     let mut report = build(i);
     let run = |program: &str, version: &str, ms: u64| sv_check::adapters::ToolRun {
@@ -947,6 +949,8 @@ fn the_reports_lead_with_what_to_fix_and_say_what_was_not_examined_right_after()
         why: "no container backend".into(),
         reason: sv_report::GapReason::NotInstalled,
         requirements: Vec::new(),
+        kind: None,
+        paths: Vec::new(),
     }];
     let report = build(i);
     let in_order = |name: &str, page: &str, headings: &[&str]| {
@@ -1305,6 +1309,8 @@ fn the_rendered_pages_tell_the_same_story_as_the_model() {
         why: "no container backend".into(),
         reason: sv_report::GapReason::NotInstalled,
         requirements: Vec::new(),
+        kind: None,
+        paths: Vec::new(),
     }];
     let report = build(i);
 
@@ -2341,6 +2347,8 @@ mod same_story {
             why: "it was not started".into(),
             reason: sv_report::GapReason::NotAsked,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         }];
         i.claims = CLAIMS.get_or_init(|| {
             vec![sv_manifest::ResolvedClaim {
@@ -4152,6 +4160,8 @@ fn the_sarif_files_notes_are_notes_and_the_page_says_what_it_holds() {
         why: "it was not started".into(),
         reason: sv_report::GapReason::NotAsked,
         requirements: Vec::new(),
+        kind: None,
+        paths: Vec::new(),
     });
     let sarif: serde_json::Value =
         serde_json::from_str(&sv_report::sarif::render(&report)).unwrap();

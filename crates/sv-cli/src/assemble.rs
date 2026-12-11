@@ -122,6 +122,8 @@ pub(crate) fn crash_gap(check: &str, place: &str) -> sv_report::Gap {
         ),
         reason: sv_report::GapReason::Crashed,
         requirements: Vec::new(),
+        kind: None,
+        paths: Vec::new(),
     }
 }
 
@@ -155,6 +157,8 @@ fn planned_gaps(planned: &[sv_check::design::Planned]) -> Vec<sv_report::Gap> {
             ),
             reason: sv_report::GapReason::Planned,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     let due = of(PlannedState::FileIsThere);
@@ -169,6 +173,8 @@ fn planned_gaps(planned: &[sv_check::design::Planned]) -> Vec<sv_report::Gap> {
             ),
             reason: sv_report::GapReason::Planned,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     let blind = of(PlannedState::NothingToLookFor);
@@ -183,6 +189,8 @@ fn planned_gaps(planned: &[sv_check::design::Planned]) -> Vec<sv_report::Gap> {
             ),
             reason: sv_report::GapReason::Planned,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     gaps
@@ -404,6 +412,8 @@ pub fn assemble_report_saying(
             why: note,
             reason: sv_report::GapReason::Outdated,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     stage(8);
@@ -630,6 +640,8 @@ fn advisories(scene: &Scene, examined: &mut Vec<sv_report::Examined>) -> Result<
                 ),
                 reason: sv_report::GapReason::NotAsked,
                 requirements: Vec::new(),
+                kind: None,
+                paths: Vec::new(),
             })
         }
         Some(dir) => {
@@ -652,6 +664,8 @@ fn advisories(scene: &Scene, examined: &mut Vec<sv_report::Examined>) -> Result<
                     ),
                     reason: sv_report::GapReason::CouldNotRead,
                     requirements: Vec::new(),
+                    kind: None,
+                    paths: Vec::new(),
                 });
             } else {
                 let mut result = advisories::audit_against(
@@ -752,6 +766,8 @@ fn advisories(scene: &Scene, examined: &mut Vec<sv_report::Examined>) -> Result<
                         ),
                         reason: sv_report::GapReason::CouldNotRead,
                         requirements: Vec::new(),
+                        kind: None,
+                        paths: Vec::new(),
                     });
                 }
                 findings_from_advisories = result.findings;
@@ -772,6 +788,8 @@ fn advisories(scene: &Scene, examined: &mut Vec<sv_report::Examined>) -> Result<
                             .to_owned(),
                         reason: sv_report::GapReason::Partial,
                         requirements: Vec::new(),
+                        kind: None,
+                        paths: Vec::new(),
                     });
                 }
                 if !result.uncomparable.is_empty() {
@@ -795,6 +813,8 @@ fn advisories(scene: &Scene, examined: &mut Vec<sv_report::Examined>) -> Result<
                             .to_owned(),
                         reason: sv_report::GapReason::CouldNotRead,
                         requirements: Vec::new(),
+                        kind: None,
+                        paths: Vec::new(),
                     });
                 }
             }
@@ -957,21 +977,26 @@ fn outside_tools(
         tool_verified.extend(escaping);
         for (id, why, cause) in outcome.not_run {
             use sv_check::adapters::NotRunCause;
+            let reason = if outcome.partly.iter().any(|(partly, _)| *partly == id) {
+                sv_report::GapReason::Partial
+            } else {
+                match cause {
+                    NotRunCause::NotInstalled => sv_report::GapReason::NotInstalled,
+                    NotRunCause::Stopped => sv_report::GapReason::Stopped,
+                    NotRunCause::CouldNotRead => sv_report::GapReason::CouldNotRead,
+                    NotRunCause::LeftOut => sv_report::GapReason::LeftOut,
+                    NotRunCause::NothingToRead => sv_report::GapReason::NoReader,
+                }
+            };
             tool_gaps.push(sv_report::Gap {
                 what: format!("what `{id}` would have found"),
                 why,
-                reason: if outcome.partly.iter().any(|(partly, _)| *partly == id) {
-                    sv_report::GapReason::Partial
-                } else {
-                    match cause {
-                        NotRunCause::NotInstalled => sv_report::GapReason::NotInstalled,
-                        NotRunCause::Stopped => sv_report::GapReason::Stopped,
-                        NotRunCause::CouldNotRead => sv_report::GapReason::CouldNotRead,
-                        NotRunCause::LeftOut => sv_report::GapReason::LeftOut,
-                        NotRunCause::NothingToRead => sv_report::GapReason::NoReader,
-                    }
-                },
+                reason,
                 requirements: Vec::new(),
+                // An outside tool left out: its own entry in `examined` says so too (backlog 0751).
+                kind: (reason == sv_report::GapReason::LeftOut)
+                    .then_some(sv_report::GapKind::ToolLeftOut),
+                paths: Vec::new(),
             });
         }
     } else {
@@ -996,6 +1021,8 @@ fn outside_tools(
                     ),
                     reason: sv_report::GapReason::NotAsked,
                     requirements: Vec::new(),
+                    kind: None,
+                    paths: Vec::new(),
                 });
             }
             // Which tools there are is not known, so none is named, and the report says why
@@ -1010,6 +1037,8 @@ fn outside_tools(
                 ),
                 reason: sv_report::GapReason::NotAsked,
                 requirements: Vec::new(),
+                kind: None,
+                paths: Vec::new(),
             }),
         }
     }
@@ -1022,6 +1051,8 @@ fn outside_tools(
             why,
             reason,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         };
         match (std::fs::read_to_string(path), &loaded.adapters) {
             (Err(e), _) => tool_gaps.push(gap(
@@ -1304,6 +1335,8 @@ fn running_app(
                         why,
                         reason: sv_report::GapReason::Stopped,
                         requirements: requirement_ids(&requirements),
+                        kind: None,
+                        paths: Vec::new(),
                     });
                 }
                 gaps.extend(rate_limited_gap(&outcome.probes_rate_limited));
@@ -1321,6 +1354,8 @@ fn running_app(
                         why,
                         reason: sv_report::GapReason::Partial,
                         requirements: requirement_ids(requirements),
+                        kind: None,
+                        paths: Vec::new(),
                     });
                 }
                 (tests_examined, test_output, test_verified) = own_tests(
@@ -1345,6 +1380,8 @@ fn running_app(
                     why: format!("--run was given and the app could not be run. {reason}"),
                     reason: kind,
                     requirements: Vec::new(),
+                    kind: None,
+                    paths: Vec::new(),
                 })
             }
         }
@@ -1361,6 +1398,8 @@ fn running_app(
             ),
             reason: sv_report::GapReason::NotAsked,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     RunningApp {
@@ -1472,6 +1511,8 @@ fn own_tests(
                 ),
                 reason: sv_report::GapReason::Stopped,
                 requirements: Vec::new(),
+                kind: None,
+                paths: Vec::new(),
             });
             test_output =
                 sv_check::suite::failing_output(result.exit_code, &result.output, secret_rules)
@@ -1513,6 +1554,8 @@ fn own_tests(
                             ),
                             reason: sv_report::GapReason::CouldNotRead,
                             requirements: Vec::new(),
+                            kind: None,
+                            paths: Vec::new(),
                         });
                         None
                     }
@@ -1574,6 +1617,8 @@ fn own_tests(
                         sv_report::GapReason::Stopped
                     },
                     requirements: Vec::new(),
+                    kind: None,
+                    paths: Vec::new(),
                 });
             } else if credited.is_empty() {
                 gaps.push(sv_report::Gap {
@@ -1584,6 +1629,8 @@ fn own_tests(
                         .to_owned(),
                     reason: sv_report::GapReason::NotAsked,
                     requirements: Vec::new(),
+                    kind: None,
+                    paths: Vec::new(),
                 });
             }
             findings.extend(mismatches);
@@ -1597,6 +1644,8 @@ fn own_tests(
                 why: "stackvet.toml declares no test command".to_owned(),
                 reason: sv_report::GapReason::NotAsked,
                 requirements: Vec::new(),
+                kind: None,
+                paths: Vec::new(),
             })
         }
     }
@@ -1689,6 +1738,8 @@ fn what_was_not_read(
             ),
             reason: sv_report::GapReason::LeftOut,
             requirements: Vec::new(),
+            kind: Some(sv_report::GapKind::Link),
+            paths: listing.links.clone(),
         });
     }
     if !listing.skipped.is_empty() {
@@ -1718,6 +1769,8 @@ fn what_was_not_read(
             ),
             reason: sv_report::GapReason::LeftOut,
             requirements: Vec::new(),
+            kind: Some(sv_report::GapKind::InstalledCode),
+            paths: listing.skipped.iter().map(|(dir, _)| dir.clone()).collect(),
         });
     }
     if !listing.special.is_empty() {
@@ -1754,6 +1807,8 @@ fn what_was_not_read(
             ),
             reason: sv_report::GapReason::NoReader,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     if !code.unread_files.is_empty() {
@@ -1785,6 +1840,8 @@ fn what_was_not_read(
             ),
             reason: sv_report::GapReason::CouldNotRead,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     if !code.broken_queries.is_empty() {
@@ -1811,6 +1868,8 @@ fn what_was_not_read(
             ),
             reason: sv_report::GapReason::Stopped,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     gaps.extend(not_the_app_gaps(manifest, scan_report));
@@ -1820,6 +1879,8 @@ fn what_was_not_read(
             why: why.clone(),
             reason: sv_report::GapReason::CouldNotRead,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     if !secrets.coverage.skipped.is_empty() {
@@ -1849,6 +1910,8 @@ fn what_was_not_read(
             ),
             reason: sv_report::GapReason::CouldNotRead,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     if !code.unread_languages.is_empty() {
@@ -1868,6 +1931,8 @@ fn what_was_not_read(
             why,
             reason: sv_report::GapReason::NoReader,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     if !code.sql_files.is_empty() {
@@ -1878,6 +1943,8 @@ fn what_was_not_read(
                 .to_owned(),
             reason: sv_report::GapReason::NoReader,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     if !code.unparsed_files.is_empty() {
@@ -1904,6 +1971,8 @@ fn what_was_not_read(
                 .to_owned(),
             reason: sv_report::GapReason::Partial,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     gaps.extend(untaught_gaps(&code.untaught));
@@ -1922,6 +1991,8 @@ fn what_was_not_read(
             ),
             reason: sv_report::GapReason::CouldNotRead,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     if !scan_report.unread_extensions.is_empty() {
@@ -1939,6 +2010,8 @@ fn what_was_not_read(
                     .to_owned(),
             reason: sv_report::GapReason::NoReader,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     // The Secure by Design checklist is design review, not scanning. Its controls are applicable
@@ -1960,6 +2033,8 @@ fn what_was_not_read(
                 .to_owned(),
             reason: sv_report::GapReason::PersonOnly,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     gaps.extend(dependency_gaps(bill_of_materials));
@@ -2148,6 +2223,8 @@ fn the_owners_word(
                     ),
                     reason: sv_report::GapReason::PersonOnly,
                     requirements: Vec::new(),
+                    kind: None,
+                    paths: Vec::new(),
                 });
             }
             sv_check::notes::Evidence::default()
@@ -2203,6 +2280,8 @@ fn the_owners_word(
             ),
             reason: sv_report::GapReason::PersonOnly,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     let documented: Vec<sv_check::Verified> = notes
@@ -2392,6 +2471,8 @@ fn the_owners_word(
             why: why.to_owned(),
             reason: sv_report::GapReason::PersonOnly,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     if let Some(why) = manifest.level_from_unknown_data() {
@@ -2400,6 +2481,8 @@ fn the_owners_word(
             why,
             reason: sv_report::GapReason::NoReader,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     let not_counted: Vec<&(String, String)> = confirmed_design
@@ -2430,6 +2513,8 @@ fn the_owners_word(
             ),
             reason: sv_report::GapReason::CouldNotRead,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     let attested: Vec<sv_check::Verified> = design
@@ -2501,6 +2586,8 @@ fn notes_gaps(
             ),
             reason: sv_report::GapReason::CouldNotRead,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     if !notes.not_read.is_empty() {
@@ -2520,6 +2607,8 @@ fn notes_gaps(
             ),
             reason: sv_report::GapReason::Partial,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     // A file written by hand under headings of its own, before any question: the Cursor trial's, which held the
@@ -2541,6 +2630,8 @@ fn notes_gaps(
             ),
             reason: sv_report::GapReason::Partial,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
 }
@@ -2579,6 +2670,8 @@ fn decisions_gaps(
             ),
             reason: sv_report::GapReason::CouldNotRead,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
 }
@@ -2609,6 +2702,8 @@ fn design_gaps(design: &sv_check::design::Outcome, gaps: &mut Vec<sv_report::Gap
             ),
             reason: sv_report::GapReason::CouldNotRead,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     if !design.unanswered.is_empty() {
@@ -2631,6 +2726,8 @@ fn design_gaps(design: &sv_check::design::Outcome, gaps: &mut Vec<sv_report::Gap
             ),
             reason: sv_report::GapReason::PersonOnly,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
 }
@@ -2669,6 +2766,8 @@ fn separate_review_gap(manifest: &sv_manifest::Manifest, gaps: &mut Vec<sv_repor
         ),
         reason: sv_report::GapReason::PersonOnly,
         requirements: vec![id.to_owned()],
+        kind: None,
+        paths: Vec::new(),
     });
 }
 
@@ -2697,6 +2796,8 @@ fn hand_gaps(hand: &sv_check::hand::Outcome, gaps: &mut Vec<sv_report::Gap>) {
             ),
             reason: sv_report::GapReason::CouldNotRead,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     if !hand.out_of_date.is_empty() {
@@ -2723,6 +2824,8 @@ fn hand_gaps(hand: &sv_check::hand::Outcome, gaps: &mut Vec<sv_report::Gap>) {
             ),
             reason: sv_report::GapReason::PersonOnly,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
 }
@@ -2946,6 +3049,8 @@ fn put_together(scene: &Scene, gathered: Gathered) -> Result<sv_report::Report> 
             ),
             reason: sv_report::GapReason::CouldNotRead,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     if !safe_defaults.missing.is_empty() {
@@ -2974,6 +3079,8 @@ fn put_together(scene: &Scene, gathered: Gathered) -> Result<sv_report::Report> 
             ),
             reason: sv_report::GapReason::PersonOnly,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     let held_safe = safe_defaults.decided.iter().filter(|d| d.safe).count();
@@ -2989,6 +3096,8 @@ fn put_together(scene: &Scene, gathered: Gathered) -> Result<sv_report::Report> 
                 .to_owned(),
             reason: sv_report::GapReason::NotAsked,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         });
     }
     // Why the app is held to its level, on whose word, and what level 2 would add (the gap
@@ -3285,6 +3394,8 @@ fn loosened_in(
                 },
                 reason: sv_report::GapReason::LeftOut,
                 requirements: credit.requirement_ids.clone(),
+                kind: Some(sv_report::GapKind::LoosenedSetting),
+                paths: file.map(|f| vec![f.to_owned()]).unwrap_or_default(),
             });
         }
         for finding in findings
@@ -3443,6 +3554,8 @@ pub(crate) fn short_answers_gap(
         ),
         reason: sv_report::GapReason::Partial,
         requirements: Vec::new(),
+        kind: None,
+        paths: Vec::new(),
     })
 }
 
@@ -3471,6 +3584,8 @@ fn level_hints_from(path: &Path) -> Result<sv_check::level_hints::Hints, sv_repo
         ),
         reason: sv_report::GapReason::CouldNotRead,
         requirements: Vec::new(),
+        kind: None,
+        paths: Vec::new(),
     })
 }
 
@@ -3538,6 +3653,8 @@ pub fn account_changes_whole(
             ),
             reason: sv_report::GapReason::PersonOnly,
             requirements: vec!["V7.5.1".to_owned()],
+            kind: None,
+            paths: Vec::new(),
         });
     }
     let credited =
