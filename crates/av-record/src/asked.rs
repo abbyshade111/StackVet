@@ -51,6 +51,10 @@ pub struct NotRun {
     /// Whether the next thing in its session is a run of the same tool given something else (backlog 0800). The
     /// record cannot tell which this is: a no the tool went on from, or an input changed after the asking.
     pub other_next: bool,
+    /// What ran later in the session that is like this call without being it (`another_way`; backlog 0782), oldest
+    /// first, and how many more there were than are listed.
+    pub another_way: Vec<crate::another_way::Later>,
+    pub another_way_more: usize,
     /// The session and the call's fingerprint, as the record has them: what a mark in the session's own file is
     /// tied to an asking by (`marks`; backlog 0798). Not written into a report.
     #[serde(skip)]
@@ -162,7 +166,11 @@ pub fn of(bytes: &[u8]) -> Seen {
                 && !asking.print.is_empty()
                 && v["print"].as_str() == Some(asking.print.as_str())
         };
+        let (another_way, another_way_more) =
+            crate::another_way::after(&asking.tool, &asking.summary, &asking.print, &later);
         seen.not_run.push(NotRun {
+            another_way,
+            another_way_more,
             at: asking.at.clone(),
             tool: asking.tool.clone(),
             summary: asking.summary.clone(),
