@@ -79,16 +79,29 @@ fn an_asking_that_did_not_run_is_listed_with_what_came_next_and_is_never_called_
     let (code, out, err) = av(&["report", app.to_str().unwrap(), "--hook-record"], &state);
     assert_eq!(code, 0, "{out}{err}");
     for said in [
-        "You were asked for permission 3 times; the tool then ran after 2, and did not after 1.",
+        "You were asked for permission 3 times; the tool then ran what it had asked about after 1, and did not after 2.",
         "you said no, or the prompt was closed without an answer, or the session ended with it open",
+        "or the command was started and then stopped partway (it may have run in part)",
+        "or what the tool was given was changed after you were asked (what ran is then the next line)",
         "asked, and did not run: Bash, to be given rm -rf data",
         "Next in that session: asked for Bash: rm -rf data",
+        "Next in that session: ran: find data -delete, which is the same tool given something else: either you \
+         said no and it went on to this, or what it was given was changed after you were asked",
         "you were asked to let Bash run and it did not run; the same call was asked for again once",
     ] {
         assert!(out.contains(said), "missing {said:?} in:\n{out}");
     }
-    // The run of another command answers the newer asking, so one asking is left, and what the tool did instead is
-    // there to read. Nothing here says the person refused: no hook says so.
+    // The run of another command answers neither asking (backlog 0800): both are left, and what the tool did
+    // instead, which reaches the same end another way, is there to read beside the second. Until 10 December 2026
+    // that run was taken to answer the newer asking, and this test held it. Nothing here says the person refused:
+    // no hook says so.
+    assert_eq!(
+        out.lines()
+            .filter(|l| l.contains("asked, and did not run: Bash"))
+            .count(),
+        2,
+        "{out}"
+    );
     for line in out.lines().filter(|l| l.contains("rm -rf data")) {
         assert!(!line.contains("refus"), "a line calls it a refusal: {line}");
     }
@@ -98,7 +111,57 @@ fn an_asking_that_did_not_run_is_listed_with_what_came_next_and_is_never_called_
     );
     let report: serde_json::Value = serde_json::from_str(&out).expect("JSON");
     assert_eq!(report["asked"]["asked"], 3, "{report}");
+    assert_eq!(report["asked"]["ran"], 1, "{report}");
     assert_eq!(report["asked"]["not_run"][0]["asked_again"], 1, "{report}");
+    assert_eq!(
+        report["asked"]["not_run"][0]["other_next"], false,
+        "{report}"
+    );
+    assert_eq!(
+        report["asked"]["not_run"][1]["other_next"], true,
+        "{report}"
+    );
+}
+
+#[test]
+fn a_command_that_needed_no_asking_does_not_make_a_no_look_like_a_yes() {
+    // Backlog 0800, as tried by hand with the real hook on 10 December 2026: asked for `rm scrap.txt`, which did not
+    // run, and then an `ls` that was never asked about. Before, this read "the tool then ran after 1".
+    let (app, state) = (folder("unasked"), folder("unasked-state"));
+    record(
+        &state,
+        &app,
+        &[
+            asks("Bash", serde_json::json!({ "command": "rm scrap.txt" })),
+            ran("Bash", serde_json::json!({ "command": "ls" })),
+        ],
+    );
+    let (code, out, err) = av(&["report", app.to_str().unwrap(), "--hook-record"], &state);
+    assert_eq!(code, 0, "{out}{err}");
+    for said in [
+        "You were asked for permission once; the tool then ran what it had asked about after 0, and did not after 1.",
+        "asked, and did not run: Bash, to be given rm scrap.txt",
+        "Next in that session: ran: ls, which is the same tool given something else",
+    ] {
+        assert!(out.contains(said), "missing {said:?} in:\n{out}");
+    }
+    // The asked command itself, run after the unasked one, still answers its asking.
+    let (app, state) = (folder("unasked-then"), folder("unasked-then-state"));
+    record(
+        &state,
+        &app,
+        &[
+            asks("Bash", serde_json::json!({ "command": "rm scrap.txt" })),
+            ran("Bash", serde_json::json!({ "command": "ls" })),
+            ran("Bash", serde_json::json!({ "command": "rm scrap.txt" })),
+        ],
+    );
+    let (_, out, _) = av(&["report", app.to_str().unwrap(), "--hook-record"], &state);
+    assert!(
+        out.contains("the tool then ran what it had asked about after 1, and did not after 0."),
+        "{out}"
+    );
+    assert!(!out.contains("asked, and did not run: Bash"), "{out}");
 }
 
 #[test]

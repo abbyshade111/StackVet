@@ -9,10 +9,17 @@
 //! prompt closed without an answer, and a session that ended with the prompt open, look the same, and the report
 //! says so every time. The trial showed the refusal; it did not show the other two.
 //!
-//! **Which asking a run answers.** A run answers the open asking for the same tool with the same fingerprint of
-//! what it was given, in the same session; with no such asking, the newest open one for that tool, since a tool
-//! asks and is answered before the next thing happens. A tool's input can be changed between the asking and the
-//! run, which the second rule is for.
+//! **Which asking a run answers** (backlog 0800; ADR-159, Later, 10 December 2026). A run answers the newest open
+//! asking for the same tool with the same fingerprint of what it was given, in the same session, and no other.
+//! Until that day a run with no such asking answered "the newest open one for that tool", for an input changed
+//! between the asking and the run. But most runs are never asked about, so that rule let the first `ls` after a no
+//! close the no, and the refusal dropped out of the report: seen in the owner's session of 10 December 2026, where
+//! a `cat` closed the asking of a run the owner had stopped. An input changed after the asking now leaves its
+//! asking listed, with the run next to it and `NotRun::other_next` set, and the report says both readings.
+//!
+//! **What "asked, and did not run" cannot rule out.** Besides a no, a closed prompt, and a session that ended: a
+//! command allowed and then stopped partway by the person, after which no hook runs at all (backlog 0799), and an
+//! input changed after the asking.
 //!
 //! The record is a file the tool could rewrite, and a hook the tool could take out. Every word of it shown is the
 //! tool's text.
@@ -41,6 +48,9 @@ pub struct NotRun {
     pub next: Option<String>,
     /// Whether nothing follows it in its session: the prompt may still have been open when the record was read.
     pub last_of_session: bool,
+    /// Whether the next thing in its session is a run of the same tool given something else (backlog 0800). The
+    /// record cannot tell which this is: a no the tool went on from, or an input changed after the asking.
+    pub other_next: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
@@ -109,19 +119,17 @@ pub fn of(bytes: &[u8]) -> Seen {
                 ran: false,
             }),
             Some(RAN | "PostToolUse" | "PostToolUseFailure") => {
-                let open = |a: &&mut Asking| !a.ran && a.session == session && a.tool == tool;
-                let same = askings
-                    .iter_mut()
-                    .rev()
-                    .filter(open)
-                    .find(|a| !print.is_empty() && a.print == print);
-                match same {
-                    Some(asking) => asking.ran = true,
-                    None => {
-                        if let Some(asking) = askings.iter_mut().rev().find(|a| open(a)) {
-                            asking.ran = true;
-                        }
-                    }
+                // Only the asking for the very thing that ran (backlog 0800). A run of anything else answers
+                // nothing: most commands are never asked about, and one of those must not close a no.
+                let answered = askings.iter_mut().rev().find(|a| {
+                    !a.ran
+                        && a.session == session
+                        && a.tool == tool
+                        && !print.is_empty()
+                        && a.print == print
+                });
+                if let Some(asking) = answered {
+                    asking.ran = true;
                 }
             }
             _ => {}
@@ -158,6 +166,13 @@ pub fn of(bytes: &[u8]) -> Seen {
                 .count(),
             next: later.first().and_then(|v| said(v)),
             last_of_session: later.is_empty(),
+            other_next: later.first().is_some_and(|v| {
+                matches!(
+                    v["event"].as_str(),
+                    Some(RAN | "PostToolUse" | "PostToolUseFailure")
+                ) && v["tool"].as_str() == Some(asking.tool.as_str())
+                    && v["print"].as_str() != Some(asking.print.as_str())
+            }),
         });
     }
     seen.not_run_more = seen.not_run.len().saturating_sub(MOST_LINES);
