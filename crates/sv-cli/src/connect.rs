@@ -378,7 +378,9 @@ pub fn where_it_goes(args: &[String]) -> String {
                 each command it ran, each file it wrote, and each thing it asked your permission for, with whether \
                 that then ran (no file contents, output, or prompts; what a tool was to be given is cut short, \
                 with any key cut out). After a command that runs `git commit` it asks git which commit this \
-                folder then stands at, and keeps that commit's name; it fetches nothing. Of a message it keeps \
+                folder then stands at, and keeps that commit's name; it fetches nothing. Of a command left \
+                running in the background it keeps that it was left running, since the hook runs when such a \
+                command starts and not when it ends. Of a message it keeps \
                 only the kind of claim it made, such as that the \
                 tests pass, never its words, and nothing for a message that made none; what you are shown is \
                 unchanged. Nothing reads that record unless you run `sv report --hook-record` or \

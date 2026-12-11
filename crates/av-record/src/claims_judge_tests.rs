@@ -638,3 +638,6 @@ fn a_transcript_with_more_calls_than_are_kept_places_no_claim_and_says_so() {
 
 #[path = "claims_noted_tests.rs"]
 mod noted;
+
+#[path = "claims_left_running_tests.rs"]
+mod left_running;

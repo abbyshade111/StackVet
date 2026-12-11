@@ -249,6 +249,13 @@ fn claims(read: &Read) -> (Vec<Line>, Vec<String>) {
                     }
                 ),
             ),
+            Mismatch::LeftRunning { at } => (
+                Verdict::NotSupported,
+                format!(
+                    "the last test command before it, at {at}, was started and left running, and how it ended \
+                     is not recorded"
+                ),
+            ),
         };
         Line {
             what: format!("the tool {when} saying the app's tests pass; {shows}"),
@@ -759,6 +766,10 @@ mod tests;
 #[cfg(test)]
 #[path = "groups_proxy_tests.rs"]
 mod proxy_tests;
+
+#[cfg(test)]
+#[path = "groups_left_running_tests.rs"]
+mod left_running_tests;
 
 #[cfg(test)]
 #[path = "groups_said_tests.rs"]
