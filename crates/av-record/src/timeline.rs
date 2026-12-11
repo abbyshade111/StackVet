@@ -211,13 +211,15 @@ pub fn of(hook: Option<&[u8]>, proxy: Option<&[u8]>) -> Timeline {
 }
 
 /// A record's bytes, or why it gave none.
-fn bytes_of(path: Option<std::path::PathBuf>, said: &str, most: u64) -> Result<Vec<u8>, String> {
+fn bytes_of(
+    path: Option<std::path::PathBuf>,
+    said: &str,
+    none: &str,
+    most: u64,
+) -> Result<Vec<u8>, String> {
     let path = path.ok_or_else(|| format!("this computer has no folder for {said}"))?;
     if !std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()) {
-        return Err(format!(
-            "there is no {} for this app",
-            said.trim_start_matches("the ")
-        ));
+        return Err(none.to_owned());
     }
     let mut bytes = Vec::new();
     std::fs::File::open(&path)
@@ -234,9 +236,9 @@ fn bytes_of(path: Option<std::path::PathBuf>, said: &str, most: u64) -> Result<V
 /// holds here as it does for the rest of a report.
 pub fn read_for(app_dir: &Path, hook: bool, proxy: bool) -> Timeline {
     let mut not_read = Vec::new();
-    let mut take = |asked: bool, path, said: &str| {
+    let mut take = |asked: bool, path, said: &str, none: &str| {
         asked
-            .then(|| bytes_of(path, said, crate::hook_record::MAX_BYTES))
+            .then(|| bytes_of(path, said, none, crate::hook_record::MAX_BYTES))
             .and_then(|read| read.map_err(|why| not_read.push(why)).ok())
     };
     // Each record is named by the app's full, real path, as the program that keeps it names it.
@@ -245,11 +247,13 @@ pub fn read_for(app_dir: &Path, hook: bool, proxy: bool) -> Timeline {
         hook,
         app.as_deref().and_then(crate::hook_record::record_of),
         "the hook record",
+        "no hook record is kept for this app",
     );
     let proxy = take(
         proxy,
         app.as_deref().and_then(crate::passthrough::record_of),
         "the pass-through's record",
+        "the pass-through has kept no record for this app",
     );
     let mut timeline = of(hook.as_deref(), proxy.as_deref());
     timeline.not_read = not_read;
