@@ -193,7 +193,10 @@ to a call, Claude Code writes a mark when you refused the call before it ran, or
 `av report --hook-record --transcript`, `av` reads which call an answer is for and those two marks, and none of the
 answer's words. It then says, beside the asking: "the session's own file marks this call as one you refused before
 it ran", or "as stopped while it was running: it may have run in part". A command you stopped that the tool never
-asked about is listed by its line in that file.
+asked about is listed by its line in that file, unless the hook record also holds a line for that call (the next
+paragraph): then the mark is said beside that line, so one stopped command is said once. When the same command
+went unanswered in one session both after an asking and with no asking, nothing says whose a mark is, and `av`
+says that beside both.
 
 **A command the tool never asked about, and that you stopped, now leaves a line in the hook record too.** After a
 command is stopped partway, Claude Code runs no hook at all, so the hook record used to hold nothing for it. The
@@ -233,6 +236,8 @@ goes on to something else, and it later runs the very call you refused, that run
   `crates/av-record/src/another_way.rs`); anything else reached another way is left for the person to read.
 - The marks in the session's own file: ADR-159, Later, 10 December 2026, "as built, `av` reads Claude Code's mark
   that a call was refused or stopped" (backlog 0798), with what counts as a mark and what was tried.
+- A mark said beside a call with no asking and no end: ADR-159, Later, 11 December 2026 (backlog 0804),
+  `crates/av-record/src/marks.rs`. Not yet seen on a real session that holds both the line and the mark.
 
 ## Six things it looks for
 
