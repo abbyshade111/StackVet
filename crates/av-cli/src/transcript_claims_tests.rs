@@ -14,6 +14,7 @@ fn judged(kind: Kind, line: usize, sentence: &str, standing: Standing, why: &str
         why: why.to_owned(),
         git: None,
         noted_commit: None,
+        helper: None,
     }
 }
 
@@ -30,6 +31,7 @@ fn read_with(claims: Vec<Judged>) -> Transcript {
             ..Default::default()
         }),
         claims,
+        helpers: Default::default(),
     }
 }
 
@@ -229,6 +231,7 @@ fn the_json_holds_each_claim_with_how_it_stands_and_says_what_it_was_set_against
             ..Default::default()
         }),
         claims: Vec::new(),
+        helpers: Default::default(),
     };
     assert_eq!(
         json(&refused, Path::new(APP), None)["claims_looked_for"],

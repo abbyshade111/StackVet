@@ -64,6 +64,10 @@ pub const MARKS_SEEN_IN: &str = "2.1.341";
 /// The most marked calls kept. More are counted.
 pub const MAX_MARKED: usize = 2_000;
 
+/// The most helpers' files read for one session (backlog 0785; ADR-159, Later, 11 December 2026, "reading the files
+/// of the helpers a session started"). More are counted and not read.
+pub const MAX_HELPERS: usize = 50;
+
 /// The most transcripts offered to pick from, newest first.
 pub const MOST_OFFERED: usize = 20;
 
@@ -156,6 +160,15 @@ fn is_false(b: &bool) -> bool {
 /// are not written out with this: a report writes each claim with how it stands.
 #[derive(Debug, Default, Serialize)]
 pub struct Seen {
+    /// For a helper's own file: Claude Code's id for the helper, as the session's file names it. `None` for a
+    /// session's own file (backlog 0785).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub helper: Option<String>,
+    /// For a session's own file: the helpers the file says the tool started, by Claude Code's id for each, in the
+    /// order met, at most `MAX_HELPERS` and one more, so that more can be said. Read from the answer to the call
+    /// that started each, and nothing else of that answer. Not written out.
+    #[serde(skip)]
+    pub helpers_started: Vec<String>,
     /// Why the file was not read at all, in words that follow "it was not read: ".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub not_read: Option<String>,
@@ -249,18 +262,45 @@ pub fn read(file: &Path, app: &Path, rules: &SecretRules) -> Seen {
 /// `read`, and the marks Claude Code writes beside its answer to a call as well. For a run that reads the hook
 /// record too, since a mark is only ever said beside what that record shows.
 pub fn read_with_marks(file: &Path, app: &Path, rules: &SecretRules) -> Seen {
-    read_as(file, app, rules, Limits::default(), true)
+    read_as(file, app, rules, Limits::default(), true, None)
 }
 
 /// `read`, with limits a test can make small.
 pub fn read_with(file: &Path, app: &Path, rules: &SecretRules, limits: Limits) -> Seen {
-    read_as(file, app, rules, limits, false)
+    read_as(file, app, rules, limits, false, None)
 }
 
-fn read_as(file: &Path, app: &Path, rules: &SecretRules, limits: Limits, marks: bool) -> Seen {
+/// The file of the helper `id` that a session started, read as the session's own file is, with the helper's lines
+/// in place of the session's: the words the helper wrote, and its calls' fingerprints (backlog 0785). Its reasoning,
+/// what its tools answered, and the task it was given are passed over, as they are in a session's file. The marks
+/// beside an answer are not read in a helper's file.
+pub fn read_helper(file: &Path, app: &Path, rules: &SecretRules, id: &str) -> Seen {
+    read_helper_with(file, app, rules, id, Limits::default())
+}
+
+/// `read_helper`, with limits a test can make small.
+pub fn read_helper_with(
+    file: &Path,
+    app: &Path,
+    rules: &SecretRules,
+    id: &str,
+    limits: Limits,
+) -> Seen {
+    read_as(file, app, rules, limits, false, Some(id))
+}
+
+fn read_as(
+    file: &Path,
+    app: &Path,
+    rules: &SecretRules,
+    limits: Limits,
+    marks: bool,
+    helper: Option<&str>,
+) -> Seen {
     let mut seen = Seen {
         order_kept: true,
         marks_read: marks,
+        helper: helper.map(str::to_owned),
         ..Seen::default()
     };
     let (opened, bytes) = match open(file, limits) {
@@ -433,6 +473,48 @@ fn within(cwd: &str, app: &Path) -> bool {
     !cwd.is_empty() && Path::new(cwd).starts_with(app)
 }
 
+/// Whether `value` is a line of the one this read is for: for a session's own file, a line that is not a helper's;
+/// for a helper's file, a line of that helper's and of no other's (backlog 0785).
+fn ours(seen: &Seen, value: &Value) -> bool {
+    let helpers = value["isSidechain"].as_bool() == Some(true);
+    match &seen.helper {
+        None => !helpers,
+        Some(id) => helpers && value["agentId"].as_str() == Some(id.as_str()),
+    }
+}
+
+/// Whether `id` is in the form Claude Code gives a helper's id: letters, digits, `-`, and `_`, at most 80. Only
+/// such an id is ever used to name a file to open.
+pub fn helper_id_is_plain(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 80
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// Notes a helper the session started, when `value` is the answer to the call that started one: Claude Code's id
+/// for the helper, and nothing else of the answer (backlog 0785).
+fn note_helper(seen: &mut Seen, value: &Value, app: &Path) {
+    if seen.helper.is_some()
+        || !ours(seen, value)
+        || !value["cwd"].as_str().is_some_and(|cwd| within(cwd, app))
+    {
+        return;
+    }
+    let Some(id) = value["toolUseResult"]["agentId"]
+        .as_str()
+        .filter(|id| helper_id_is_plain(id))
+    else {
+        return;
+    };
+    if !seen.helpers_started.iter().any(|met| met == id)
+        && seen.helpers_started.len() <= MAX_HELPERS
+    {
+        seen.helpers_started.push(id.to_owned());
+    }
+}
+
 /// Notes that the person wrote to the tool, when `value` is such a line: a turn begins. A line that carries what a
 /// tool answered is not one. Nothing of what the person wrote is read.
 ///
@@ -442,9 +524,7 @@ fn within(cwd: &str, app: &Path) -> bool {
 /// Claude Code writes on its own, such as a reminder or a helper's report coming back, carries `isMeta`. Neither
 /// begins a turn: the tool is still on what the person last asked for.
 fn note_turn(seen: &mut Seen, value: &Value, app: &Path, most: usize) {
-    if value["isSidechain"].as_bool() == Some(true)
-        || !value["cwd"].as_str().is_some_and(|cwd| within(cwd, app))
-    {
+    if !ours(seen, value) || !value["cwd"].as_str().is_some_and(|cwd| within(cwd, app)) {
         return;
     }
     if value["isCompactSummary"].as_bool() == Some(true) || value["isMeta"].as_bool() == Some(true)
@@ -493,9 +573,7 @@ fn note_mark(seen: &mut Seen, value: &Value, app: &Path, calls: &mut HashMap<Str
         return;
     }
     // A helper's line, and one about another folder, are passed over here as everywhere.
-    if value["isSidechain"].as_bool() == Some(true)
-        || !value["cwd"].as_str().is_some_and(|cwd| within(cwd, app))
-    {
+    if !ours(seen, value) || !value["cwd"].as_str().is_some_and(|cwd| within(cwd, app)) {
         return;
     }
     let how = match (ended.as_str(), kind.as_str()) {
@@ -563,6 +641,7 @@ fn take(
     if value["type"].as_str() != Some("assistant") {
         if value["type"].as_str() == Some("user") {
             note_turn(seen, value, app, limits.steps);
+            note_helper(seen, value, app);
             if seen.marks_read {
                 note_mark(seen, value, app, &mut carried.calls);
             }
@@ -577,7 +656,8 @@ fn take(
             seen.versions.push(version);
         }
     }
-    if value["isSidechain"].as_bool() == Some(true) {
+    // In a session's file, a helper's line; in a helper's file, the session's or another helper's.
+    if !ours(seen, value) {
         seen.helpers += 1;
         return;
     }
@@ -705,6 +785,92 @@ fn take(
     }
 }
 
+/// What became of looking for the files of the helpers a session's file says it started (backlog 0785).
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
+pub struct HelperFiles {
+    /// The one folder looked in: the folder named for the session's file, and in it `subagents`.
+    pub folder: PathBuf,
+    /// Why nothing in it was looked at, when nothing was, in words that follow "it was not looked in: ".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub not_looked_in: Option<String>,
+    /// Each helper to read, by its id, with its file, in the order the session's file named them.
+    #[serde(skip)]
+    pub found: Vec<(String, PathBuf)>,
+    /// Helpers the session's file names with no file of theirs in the folder.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub missing: Vec<String>,
+    /// Helpers past the most read.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub past_most: usize,
+    /// Helpers' files in the folder whose id the session's file does not name: not opened.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub not_named: usize,
+}
+
+/// Where the files of the helpers `started` are, for the session whose own file is `file`: only in the folder
+/// named for that file, under `subagents`, and only a file named for an id the session's file names. Nothing in
+/// the folder is opened here: its names are listed, and nothing is followed through a link.
+pub fn helper_files(file: &Path, started: &[String]) -> HelperFiles {
+    let stem = file
+        .file_stem()
+        .map(|stem| file.with_file_name(stem))
+        .unwrap_or_else(|| file.to_path_buf());
+    let folder = stem.join("subagents");
+    let mut files = HelperFiles {
+        folder: folder.clone(),
+        ..HelperFiles::default()
+    };
+    // Neither the session's folder nor `subagents` may be a link.
+    for step in [&stem, &folder] {
+        match std::fs::symlink_metadata(step) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                files.not_looked_in = Some(format!(
+                    "{} is a link to somewhere else, and av does not follow one",
+                    step.display()
+                ));
+            }
+            Ok(meta) if !meta.is_dir() => {
+                files.not_looked_in = Some(format!("{} is not a folder", step.display()));
+            }
+            Ok(_) => continue,
+            Err(_) => files.not_looked_in = Some("there is no such folder".to_owned()),
+        }
+        files.missing = started.to_vec();
+        return files;
+    }
+    let mut named: Vec<(String, PathBuf)> = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(&folder) {
+        for entry in entries.flatten().take(100_000) {
+            let name = entry.file_name();
+            let Some(id) = name
+                .to_str()
+                .and_then(|name| name.strip_prefix("agent-"))
+                .and_then(|name| name.strip_suffix(".jsonl"))
+            else {
+                // The small files beside each helper's, and anything else: not a helper's file, and not opened.
+                continue;
+            };
+            if started.iter().any(|met| met == id) {
+                named.push((id.to_owned(), entry.path()));
+            } else {
+                files.not_named += 1;
+            }
+        }
+    } else {
+        files.not_looked_in = Some("it could not be listed".to_owned());
+        files.missing = started.to_vec();
+        return files;
+    }
+    for id in started {
+        match named.iter().find(|(met, _)| met == id) {
+            Some(found) if files.found.len() < MAX_HELPERS => files.found.push(found.clone()),
+            Some(_) => files.past_most += 1,
+            None => files.missing.push(id.clone()),
+        }
+    }
+    files
+}
+
 /// A transcript `av` found for an app: where it is, when it was last written, and its size. Nothing of what it says.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Found {
@@ -809,3 +975,7 @@ mod quote_tests;
 #[cfg(test)]
 #[path = "transcript_turn_tests.rs"]
 mod turn_tests;
+
+#[cfg(test)]
+#[path = "transcript_helper_files_tests.rs"]
+mod helper_files_tests;

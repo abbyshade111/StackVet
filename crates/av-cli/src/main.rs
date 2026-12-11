@@ -58,6 +58,8 @@ for this run, and keeps nothing of it; with --transcript and no file, at a termi
 by time and size and reads the one you pick. It says how much it read and what it could not, and lists each claim it
 finds there (that the tests pass, that something was pushed or committed, that a named file was not changed) with the
 sentence that made it, keys cut, and how it stands against the hook record; without --hook-record none can be checked.
+Your word for that transcript covers the files of the helpers it says the tool started, and no other file: av reads
+each from the folder beside it, the same way, and lists a helper's claims as the helper's, against its own commands.
 With both --hook-record and --transcript it reads one thing more from the transcript: beside Claude Code's answer to a
 call, which call it answers and two marks that say you refused the call or stopped it while it ran, and none of the
 answer's words. It says them beside the permissions you were asked for, as the tool's own file's word.
@@ -569,7 +571,12 @@ fn read(
     // asked for the hook record, as everything else of it is (ADR-122).
     let mut transcript = transcript;
     let said = match &mut transcript {
-        transcript::Transcript::Read { seen, claims, .. } if seen.not_read.is_none() => {
+        transcript::Transcript::Read {
+            seen,
+            claims,
+            helpers,
+            ..
+        } if seen.not_read.is_none() => {
             let record = with_hook.then(|| av_record::claims::record_for(&real));
             let judged = av_record::claims::judge(
                 &seen.steps,
@@ -577,6 +584,18 @@ fn read(
                 seen.order_kept,
                 record.as_ref(),
             );
+            // Each helper's claims, against that helper's own commands (backlog 0785).
+            for helper in &mut helpers.read {
+                if helper.seen.not_read.is_none() {
+                    helper.claims = av_record::claims::judge_helper(
+                        &helper.seen.steps,
+                        &helper.seen.claims,
+                        helper.seen.order_kept,
+                        record.as_ref(),
+                        &helper.id,
+                    );
+                }
+            }
             // A commit the tool names is looked up in the folder's git, whether or not the hook record was
             // asked for (ADR-159, Later, 10 December 2026). The rules were read for this transcript already.
             *claims = match sv_check::secrets::SecretRules::shared() {
@@ -586,7 +605,13 @@ fn read(
                 }
                 Err(_) => judged,
             };
-            Some(claims.clone())
+            // A helper's claim the record shows false is listed under what is worth a look, marked as the
+            // helper's (the owner's word, 11 December 2026).
+            let mut all = claims.clone();
+            for helper in &helpers.read {
+                all.extend(helper.claims.iter().cloned());
+            }
+            Some(all)
         }
         _ => None,
     };
@@ -1820,19 +1845,43 @@ fn run(options: &Options) -> u8 {
                 }
             };
             match picked {
-                Ok((file, picked)) => transcript::Transcript::Read {
+                Ok((file, picked)) => {
                     // The marks beside an answer are read only for a run that reads the hook record too: a mark
                     // is only ever said beside what that record shows (ADR-159, Later, 10 December 2026).
-                    seen: Box::new(if options.hook_record {
+                    let seen = if options.hook_record {
                         av_record::transcript::read_with_marks(&file, &real, rules)
                     } else {
                         av_record::transcript::read(&file, &real, rules)
-                    }),
-                    // Set against the hook record where every record is read, below.
-                    claims: Vec::new(),
-                    file,
-                    picked,
-                },
+                    };
+                    // The files of the helpers the session's own file says it started, and no other (backlog
+                    // 0785): the person's word for that file covers them.
+                    let mut helpers = transcript::Helpers::default();
+                    if seen.not_read.is_none() && !seen.helpers_started.is_empty() {
+                        let files =
+                            av_record::transcript::helper_files(&file, &seen.helpers_started);
+                        helpers.read = files
+                            .found
+                            .iter()
+                            .map(|(id, path)| transcript::Helper {
+                                id: id.clone(),
+                                file: path.clone(),
+                                seen: Box::new(av_record::transcript::read_helper(
+                                    path, &real, rules, id,
+                                )),
+                                claims: Vec::new(),
+                            })
+                            .collect();
+                        helpers.files = Some(files);
+                    }
+                    transcript::Transcript::Read {
+                        seen: Box::new(seen),
+                        // Set against the hook record where every record is read, below.
+                        claims: Vec::new(),
+                        helpers,
+                        file,
+                        picked,
+                    }
+                }
                 Err(why) => transcript::Transcript::NotPicked(why),
             }
         }

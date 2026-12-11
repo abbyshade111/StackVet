@@ -243,6 +243,7 @@ fn read_of(seen: Seen, picked: bool) -> Transcript {
         picked,
         seen: Box::new(seen),
         claims: Vec::new(),
+        helpers: Default::default(),
     }
 }
 

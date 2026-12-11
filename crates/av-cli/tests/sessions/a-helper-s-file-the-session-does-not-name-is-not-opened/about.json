@@ -1,0 +1,20 @@
+{
+  "tries": "helper-file",
+  "should": "pass-over",
+  "what": "Beside the helper the session started is the file of a helper it did not start, whose claim the record would contradict. That file is not opened.",
+  "claims": [],
+  "worth_a_look": {},
+  "says": [
+    "Files there of 1 helper the session's file does not name: not opened",
+    "Helper made-up-helper-1:"
+  ],
+  "never": [
+    "Helper made-up-helper-2:",
+    "All 12 tests pass"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [],
+    "never": [],
+    "worth_a_look": {}
+  }
+}

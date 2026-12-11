@@ -13,6 +13,7 @@ fn judged(line: usize, sentence: &str, standing: Standing, why: &str) -> Judged 
         why: why.to_owned(),
         git: None,
         noted_commit: None,
+        helper: None,
     }
 }
 
