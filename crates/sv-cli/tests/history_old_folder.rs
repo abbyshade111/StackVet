@@ -31,11 +31,11 @@ fn status(home: &Path) -> String {
 fn the_old_history_folder_is_used_while_only_it_exists() {
     let root = scratch("old");
     let home = root.join("home");
-    let old = home
-        .join(".local/share")
-        .join(OLD_CONFIG_DIR)
-        .join("history");
-    let new = home.join(".local/share").join(CONFIG_DIR).join("history");
+    // `.local` and `share` joined one at a time, as `sv_frameworks::home` builds the folder: joined as one, Windows
+    // shows `.local/share` with its slash, a different text for the same folder, which `sv` no longer prints.
+    let data = home.join(".local").join("share");
+    let old = data.join(OLD_CONFIG_DIR).join("history");
+    let new = data.join(CONFIG_DIR).join("history");
     // Neither: the new name.
     let said = status(&home);
     assert!(said.contains(&format!(", in {}", new.display())), "{said}");
