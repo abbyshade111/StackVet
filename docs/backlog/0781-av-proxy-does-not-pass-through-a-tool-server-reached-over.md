@@ -1,6 +1,6 @@
 # av proxy does not pass through a tool server reached over HTTP
 
-**Status:** open
+**Status:** claimed by bold-roentgen, 11 December 2026
 
 Filed by the stock-take of 10 December 2026, at the owner's word ("go ahead with stock-take first"): each note in ADR-159 and in the design entry (`docs/design/0397-agentvet-a-companion-that-vets-the-agent-what-it-did-what-it.md`) that names something not built was checked against `main`, and what is still true is an item of its own.
 
@@ -17,3 +17,7 @@ claim carries a proposal, and **the owner is asked first.** Read how each AI cod
 server, and whether it can be pointed at a local address instead, before proposing.
 
 **The owner's word, 10 December 2026** (asked in the backlog review of that day, with a recommendation): yes, to local addresses only (localhost) for now: a session reads how each AI coding tool is pointed at an HTTP tool server and whether it can be pointed at a local one, and brings back the proposal, with the change to "The fence", before any code (ADR-159, Later, 10 December 2026).
+
+**The proposal, 11 December 2026.** Read and written, and waiting for the owner: ADR-159, "Later, 11 December
+2026, proposed: a pass-through for a tool server reached over HTTP on this computer". It has five choices that are
+the owner's. No code is written until the owner has read it.
