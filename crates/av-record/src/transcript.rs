@@ -8,7 +8,8 @@
 //! **What is kept of the words while the run lasts** (backlog 0768, part 3; ADR-159, Later, 9 December 2026). A
 //! claim is looked for in the words as written, while their line is being read (`claims::find`). Of a message that
 //! makes one, the sentence that made it is kept, with keys cut by the secrets scan's rules, and the name of a file
-//! it says was not changed. The rest of the words are counted and dropped: nothing holds them.
+//! it says was not changed. One thing the rules cut is left: an ordinary word after "the tests pass:", which they
+//! take for a password (`prose`; backlog 0802). The rest of the words are counted and dropped: nothing holds them.
 //!
 //! **What is noted beside the words,** so a claim can be placed among what the tool did: that the person wrote (a
 //! turn began), with nothing of what they wrote; and, for each call the tool made to its shell or its editor, the
@@ -656,13 +657,9 @@ fn take(
             let cut = |text: &str, most: usize| {
                 short(&sv_check::secrets::redact_text(rules, text).0, most)
             };
-            let mut claim = Claim::new(
-                found.kind,
-                seen.lines,
-                &at,
-                &session,
-                &cut(&found.sentence, 300),
-            );
+            // The sentence is cut as a sentence: a word after "the tests pass:" is not a password (`prose`).
+            let sentence = short(&crate::prose::cut_keys(rules, &found.sentence).0, 300);
+            let mut claim = Claim::new(found.kind, seen.lines, &at, &session, &sentence);
             claim.files = found.files.iter().map(|file| cut(file, 200)).collect();
             claim.count = found.count;
             claim.commits = found.commits;
@@ -672,7 +669,7 @@ fn take(
             note(seen, step, limits.steps);
         }
         // Keys are cut before the words are counted. The words themselves are dropped here.
-        let (text, cut) = sv_check::secrets::redact_text(rules, text);
+        let (text, cut) = crate::prose::cut_keys(rules, text);
         seen.keys_cut += cut;
         seen.messages += 1;
         seen.characters += text.chars().count();
