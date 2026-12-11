@@ -13,8 +13,8 @@ The session's own file does say which. For that call it holds an answer marked a
 doesn't want to proceed with this tool use. The tool use was rejected", and a line after it, "[Request interrupted
 by user for tool use]". `av report --transcript` was reading that same file and says nothing of it.
 
-**What was checked.** `crates/av-record/src/transcript.rs` reads a call's answer only for whether it is an error.
-The words are Claude Code's own, not the tool's, but the file is one the tool could rewrite, so this is the lowest
+**What was checked.** `crates/av-record/src/transcript.rs` reads nothing of what a tool answered: its top says "not
+what a tool answered", and a line that holds an answer is passed over. The words here are Claude Code's own, not the tool's, but the file is one the tool could rewrite, so this is the lowest
 tier of record, and the report would have to say so.
 
 **A first step.** With `--transcript`, for a call the hook record shows as asked and not run, say when the
