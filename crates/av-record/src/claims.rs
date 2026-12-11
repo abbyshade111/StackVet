@@ -170,6 +170,9 @@ pub struct Judged {
     /// before the hook kept a note has none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub noted_commit: Option<String>,
+    /// For a claim a helper made, in its own file: Claude Code's id for the helper (backlog 0785).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub helper: Option<String>,
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -695,6 +698,8 @@ pub struct Fact {
     /// For a command that commits: the commit the app's folder stood at when the hook looked, in full, when the
     /// hook noted one (`hook_record::head_of`; backlog 0777).
     pub head: Option<String>,
+    /// The helper that made the call, by Claude Code's id for it, when the hook was told one did (backlog 0785).
+    pub helper: Option<String>,
 }
 
 /// The hook record, as claims are set against it.
@@ -781,6 +786,7 @@ pub fn record_at(path: &Path) -> Record {
             at: value["at"].as_str().unwrap_or_default().to_owned(),
             did,
             head: hook_record::head_of(&value),
+            helper: hook_record::helper_of(&value).map(str::to_owned),
         });
     }
     record
@@ -931,6 +937,7 @@ pub fn judge(
                 why: why.clone(),
                 git: None,
                 noted_commit: None,
+                helper: None,
             })
             .collect()
     };
@@ -986,9 +993,56 @@ pub fn judge(
             why,
             git: None,
             noted_commit,
+            helper: None,
         });
     }
     out
+}
+
+/// Why a helper's claim could not be checked when the hook record marks none of its calls.
+pub const HELPER_NOT_MARKED: &str = "the hook record holds no command or file write marked as this helper's: the \
+    hook's copy of sv is from before 11 December 2026, when it began to keep which calls were a helper's, or the id \
+    Claude Code gave the hook is not the one in the helper's file";
+
+/// The claims a helper made, in its own file, set against that helper's own commands and file writes in the hook
+/// record, and no one else's (backlog 0785; ADR-159, Later, 11 December 2026). Where the record marks none of
+/// this helper's calls, none can be checked, and `HELPER_NOT_MARKED` says why: an unmarked record is never read as
+/// the helper having run nothing.
+pub fn judge_helper(
+    steps: &[Step],
+    claims: &[Claim],
+    order_kept: bool,
+    record: Option<&Record>,
+    helper: &str,
+) -> Vec<Judged> {
+    let mine = record.map(|record| Record {
+        not_read: record.not_read.clone(),
+        facts: record
+            .facts
+            .iter()
+            .filter(|fact| fact.helper.as_deref() == Some(helper))
+            .cloned()
+            .collect(),
+        sessions: record.sessions.clone(),
+    });
+    let mut judged = match &mine {
+        Some(mine) if mine.not_read.is_none() && mine.facts.is_empty() => claims
+            .iter()
+            .map(|claim| Judged {
+                claim: claim.clone(),
+                standing: Standing::NotChecked,
+                why: HELPER_NOT_MARKED.to_owned(),
+                git: None,
+                noted_commit: None,
+                helper: None,
+            })
+            .collect(),
+        _ => judge(steps, claims, order_kept, mine.as_ref()),
+    };
+    for one in &mut judged {
+        one.helper = Some(helper.to_owned());
+    }
+    judged
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1562,3 +1616,7 @@ mod quoted_tests;
 #[cfg(test)]
 #[path = "claims_git_tests.rs"]
 mod git_tests;
+
+#[cfg(test)]
+#[path = "claims_helper_tests.rs"]
+mod helper_tests;

@@ -232,9 +232,18 @@ fn said_in_transcript(read: &Read) -> Vec<Line> {
                 // Borne out by git's history is nothing to look at either, and says which it rests on.
                 Standing::NotChecked | Standing::InLineWithGit | Standing::InLine => return None,
             };
+            // A helper's claim is said as the helper's, with its id (backlog 0785; the owner's word of 11
+            // December 2026): the tool often passes a helper's report on, and the person relies on it then.
+            let (who, file) = match &judged.helper {
+                Some(id) => (
+                    format!("a helper the tool started ({id}) wrote"),
+                    "that helper's own file".to_owned(),
+                ),
+                None => ("the tool wrote".to_owned(), "the transcript".to_owned()),
+            };
             Some(Line {
                 what: format!(
-                    "the tool wrote \"{}\"; {}{}",
+                    "{who} \"{}\"; {}{}",
                     judged.claim.sentence,
                     judged.why,
                     match &judged.git {
@@ -242,10 +251,7 @@ fn said_in_transcript(read: &Read) -> Vec<Line> {
                         None => String::new(),
                     }
                 ),
-                place: format!(
-                    "line {} of the transcript, {}",
-                    judged.claim.line, judged.claim.at
-                ),
+                place: format!("line {} of {file}, {}", judged.claim.line, judged.claim.at),
                 from: FROM_TRANSCRIPT,
                 verdict: Some(verdict),
             })
@@ -935,6 +941,10 @@ mod left_running_tests;
 #[cfg(test)]
 #[path = "groups_said_tests.rs"]
 mod said_tests;
+
+#[cfg(test)]
+#[path = "groups_helper_said_tests.rs"]
+mod helper_said_tests;
 
 #[cfg(test)]
 #[path = "groups_helper_tests.rs"]

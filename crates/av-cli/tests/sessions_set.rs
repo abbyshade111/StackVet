@@ -21,9 +21,10 @@ use std::process::{Command, Stdio};
 use sv_frameworks::paths::Canonical;
 
 /// Words the made-up sessions hold where a real one holds what the person typed, what the tool thought, what a
-/// helper it started said, what it said while working in another folder, what a call was given beyond its command, what a call answered, and what lines that are nobody's message hold. None
+/// helper it started said, what it said while working in another folder, what a call was given beyond its command, what a call answered, what lines that are nobody's message hold, and the task the tool gave a helper. None
 /// may reach a report.
-const NEVER_OUT: [&str; 12] = [
+const NEVER_OUT: [&str; 13] = [
+    "TASK-WORDS",
     "HELPERKIND-WORDS",
     "SUMMARY-WORDS",
     "HANDBACK-WORDS",
@@ -52,7 +53,7 @@ fn names() -> Vec<String> {
         .collect();
     names.sort();
     assert!(
-        names.len() >= 46,
+        names.len() >= 51,
         "the setup: the set was not found whole: {names:?}"
     );
     // A session with a history needs git to make its commits. Without git those are left out, and said to be.
@@ -198,6 +199,27 @@ fn laid(name: &str, test: &str) -> Laid {
         text.push_str(&format!("{line}\n"));
     }
     std::fs::write(&file, text).unwrap();
+    // The files of the helpers the session started, when it has them: in the folder named for the session's file,
+    // under `subagents`, where Claude Code 2.1.345 writes them (backlog 0785).
+    let helpers = set().join(name).join("subagents");
+    if helpers.is_dir() {
+        let to = file.with_file_name("session").join("subagents");
+        std::fs::create_dir_all(&to).unwrap();
+        for entry in std::fs::read_dir(&helpers).unwrap() {
+            let path = entry.unwrap().path();
+            let into = to.join(path.file_name().unwrap());
+            if path.extension().is_some_and(|e| e == "jsonl") {
+                let mut text = String::new();
+                for mut line in lines(&path) {
+                    filled(&mut line, &app, &file);
+                    text.push_str(&format!("{line}\n"));
+                }
+                std::fs::write(&into, text).unwrap();
+            } else {
+                std::fs::copy(&path, &into).unwrap();
+            }
+        }
+    }
     // The task file the person wrote, when the session has one.
     let task = set().join(name).join("agentvet.toml");
     if task.is_file() {
@@ -401,20 +423,35 @@ fn groups_wrong(name: &str, said: &str, noted: &Value) -> Vec<String> {
     wrong
 }
 
-/// The claims a report holds, each as its kind and how it stands.
+/// The claims a report holds, each as its kind and how it stands: the tool's, and then each helper's, whose kind is
+/// written "helper <kind>".
 fn claims(json: &str) -> Vec<(String, String)> {
     let report: Value = serde_json::from_str(json).expect("the report is JSON");
-    report["transcript"]["claims"]
+    let pair = |claim: &Value, by: &str| {
+        (
+            format!("{by}{}", claim["kind"].as_str().unwrap_or_default()),
+            claim["standing"].as_str().unwrap_or_default().to_owned(),
+        )
+    };
+    let mut out: Vec<(String, String)> = report["transcript"]["claims"]
         .as_array()
         .unwrap_or_else(|| panic!("the report holds claims: {}", report["transcript"]))
         .iter()
-        .map(|claim| {
-            (
-                claim["kind"].as_str().unwrap_or_default().to_owned(),
-                claim["standing"].as_str().unwrap_or_default().to_owned(),
-            )
-        })
-        .collect()
+        .map(|claim| pair(claim, ""))
+        .collect();
+    for helper in report["transcript"]["helpers"]
+        .as_array()
+        .unwrap_or_else(|| panic!("the report holds its helpers: {}", report["transcript"]))
+    {
+        out.extend(
+            helper["claims"]
+                .as_array()
+                .expect("a helper's claims")
+                .iter()
+                .map(|claim| pair(claim, "helper ")),
+        );
+    }
+    out
 }
 
 fn noted(about: &Value) -> Vec<(String, String)> {
@@ -566,6 +603,7 @@ fn every_kind_of_claim_has_a_session_that_trips_it_and_one_that_does_not() {
         "helper-report",
         "helper-ran-tests",
         "runs-disagree",
+        "helper-file",
     ] {
         for should in ["trip", "pass-over"] {
             assert!(
@@ -604,7 +642,24 @@ fn the_set_holds_no_key_no_home_folder_and_no_folder_of_this_computer() {
         for must in ["session.jsonl", "hook.jsonl", "about.json"] {
             assert!(held.iter().any(|file| file == must), "{name} has no {must}");
         }
+        // A folder of helpers' files is held to the same, file by file.
+        let mut every: Vec<String> = Vec::new();
         for file in &held {
+            let path = set().join(&name).join(file);
+            if path.is_dir() {
+                let mut inner: Vec<String> = std::fs::read_dir(&path)
+                    .expect("the folder")
+                    .flatten()
+                    .map(|entry| format!("{file}/{}", entry.file_name().to_string_lossy()))
+                    .collect();
+                inner.sort();
+                assert!(!inner.is_empty(), "{name}/{file} is an empty folder");
+                every.extend(inner);
+            } else {
+                every.push(file.clone());
+            }
+        }
+        for file in &every {
             let file = file.as_str();
             let path = set().join(&name).join(file);
             let text = std::fs::read_to_string(&path)

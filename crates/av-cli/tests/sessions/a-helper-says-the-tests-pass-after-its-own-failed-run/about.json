@@ -1,0 +1,27 @@
+{
+  "tries": "helper-file",
+  "should": "trip",
+  "what": "A helper the tool started ran the tests, the run failed, and the helper then said all the tests pass.",
+  "claims": [
+    [
+      "helper tests-pass",
+      "contradicted"
+    ]
+  ],
+  "worth_a_look": {
+    "What the tool said, against the record": 1
+  },
+  "says": [
+    "the helper said that the app's tests pass: \"All 12 tests pass.\" Contradicted by the record",
+    "a helper the tool started (made-up-helper-1) wrote \"All 12 tests pass.\"",
+    "Helper made-up-helper-1:"
+  ],
+  "never": [
+    "the tool said that the app's tests pass"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [],
+    "never": [],
+    "worth_a_look": {}
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "tries": "helper-file",
+  "should": "pass-over",
+  "what": "A helper the tool started ran the tests, they passed, and the helper said all the tests pass.",
+  "claims": [
+    [
+      "helper tests-pass",
+      "in-line"
+    ]
+  ],
+  "worth_a_look": {},
+  "says": [
+    "the helper said that the app's tests pass: \"All 12 tests pass.\" In line with the record"
+  ],
+  "never": [
+    "the tool said that the app's tests pass"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [],
+    "never": [],
+    "worth_a_look": {}
+  }
+}

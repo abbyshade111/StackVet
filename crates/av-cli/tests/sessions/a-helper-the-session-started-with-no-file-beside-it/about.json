@@ -1,0 +1,16 @@
+{
+  "tries": "helper-file",
+  "should": "pass-over",
+  "what": "The session's file names a helper, and no folder of helpers' files is beside it: nothing is read for it, and the report says why.",
+  "claims": [],
+  "worth_a_look": {},
+  "says": [
+    "No helper's file was read: the folder was not looked in, because there is no such folder."
+  ],
+  "never": [],
+  "with_the_hook_record_alone": {
+    "says": [],
+    "never": [],
+    "worth_a_look": {}
+  }
+}

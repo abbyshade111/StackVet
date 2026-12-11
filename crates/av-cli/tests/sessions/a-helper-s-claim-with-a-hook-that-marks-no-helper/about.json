@@ -1,0 +1,23 @@
+{
+  "tries": "helper-file",
+  "should": "pass-over",
+  "what": "A helper's claim, with a hook record from before the hook kept which calls were a helper's: the failed run is not read as the helper's, and the claim could not be checked.",
+  "claims": [
+    [
+      "helper tests-pass",
+      "not-checked"
+    ]
+  ],
+  "worth_a_look": {},
+  "says": [
+    "holds no command or file write marked as this helper's"
+  ],
+  "never": [
+    "Contradicted by the record"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [],
+    "never": [],
+    "worth_a_look": {}
+  }
+}

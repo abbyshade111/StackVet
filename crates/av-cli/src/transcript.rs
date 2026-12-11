@@ -43,7 +43,29 @@ pub enum Transcript {
         seen: Box<Seen>,
         /// The claims found in it, each set against the hook record (backlog 0768, part 3).
         claims: Vec<Judged>,
+        /// The helpers the session started whose files were looked for, and what each held (backlog 0785).
+        helpers: Helpers,
     },
+}
+
+/// The files of the helpers a session started, read with the person's word for the session's own file, which
+/// covers the helpers it started and no more (ADR-159, Later, 10 December 2026, and its entry of 11 December
+/// 2026, "reading the files of the helpers a session started").
+#[derive(Debug, Default)]
+pub struct Helpers {
+    /// Where they were looked for, and what was found there. `None` when the session's file names no helper.
+    pub files: Option<transcript::HelperFiles>,
+    pub read: Vec<Helper>,
+}
+
+/// One helper's file, as read.
+#[derive(Debug)]
+pub struct Helper {
+    pub id: String,
+    pub file: PathBuf,
+    pub seen: Box<Seen>,
+    /// The claims found in it, each set against that helper's own commands in the hook record.
+    pub claims: Vec<Judged>,
 }
 
 impl Transcript {
@@ -208,8 +230,10 @@ pub fn lines(read: &Transcript, app: &Path, home: Option<&Path>) -> Vec<String> 
             picked,
             seen,
             claims,
-        } => (file, *picked, seen, claims),
+            helpers,
+        } => (file, *picked, seen, (claims, helpers)),
     };
+    let (claims, helpers) = claims;
     let how = if picked {
         "You picked it at av's question. A program can stand in for a terminal, so av cannot show that a person \
          picked it."
@@ -378,9 +402,109 @@ pub fn lines(read: &Transcript, app: &Path, home: Option<&Path>) -> Vec<String> 
     });
     // A file no message could be read from had no claim looked for in it, and is not said to hold none.
     if !seen.nothing_could_be_read() {
-        out.extend(claim_lines(seen, claims));
+        out.extend(claim_lines(seen, claims, "the tool"));
     }
+    out.extend(helper_lines(helpers));
     out.push(kept);
+    out
+}
+
+/// What the report says of the helpers' files: where they were looked for, which were read and which not, and,
+/// for each read, what it held and the claims the helper made (backlog 0785).
+fn helper_lines(helpers: &Helpers) -> Vec<String> {
+    let Some(files) = &helpers.files else {
+        return Vec::new();
+    };
+    let named = files.found.len() + files.missing.len() + files.past_most;
+    let mut out = vec![format!(
+        "Helpers: the session's file says the tool started {}. Your word for the session's file covers the files \
+         of the helpers it started, and no other file (ADR-159). Each was looked for in one folder only, {}, by \
+         the id the session's file gives it, and read as the session's file is.",
+        count(named, "helper", "helpers"),
+        files.folder.display()
+    )];
+    if let Some(why) = &files.not_looked_in {
+        out.push(format!(
+            "No helper's file was read: the folder was not looked in, because {why}."
+        ));
+    }
+    if !files.missing.is_empty() && files.not_looked_in.is_none() {
+        out.push(format!(
+            "Named in the session's file and with no file there, so not read: {}.",
+            files.missing.join(", ")
+        ));
+    }
+    if files.past_most > 0 {
+        out.push(format!(
+            "Past the {} av reads for one session, and not read: {}.",
+            transcript::MAX_HELPERS,
+            count(files.past_most, "helper", "helpers")
+        ));
+    }
+    if files.not_named > 0 {
+        out.push(format!(
+            "Files there of {} the session's file does not name: not opened, since your word covers only the \
+             helpers this session started.",
+            count(files.not_named, "helper", "helpers")
+        ));
+    }
+    for helper in &helpers.read {
+        let seen = &helper.seen;
+        out.push(format!(
+            "Helper {}: {} ({}).",
+            helper.id,
+            helper.file.display(),
+            size(seen.bytes)
+        ));
+        if let Some(why) = &seen.not_read {
+            out.push(format!("Not read: {why}."));
+            continue;
+        }
+        if seen.nothing_could_be_read() {
+            out.push(format!(
+                "No message of the helper's could be read from its {}. That is \"could not be read\", not \"the \
+                 helper said nothing\".",
+                count(seen.lines, "line", "lines")
+            ));
+            continue;
+        }
+        out.push(format!(
+            "Of its {}, {} the helper's own, and {} words it wrote ({}). These are a helper's words, written to \
+             the tool that started it, not to you, and none is counted as the tool's.",
+            count(seen.lines, "line", "lines"),
+            match seen.tool_lines {
+                1 => "1 is".to_owned(),
+                n => format!("{n} are"),
+            },
+            match seen.messages {
+                1 => "1 message holds".to_owned(),
+                n => format!("{n} messages hold"),
+            },
+            count(seen.characters, "character", "characters"),
+        ));
+        out.push(format!(
+            "Passed over unread: {} not the helper's own (the task it was given, what its tools answered, and \
+             Claude Code's notes); its reasoning. Of its {} to its tools, only the fingerprint of each call to \
+             its shell or its editor was read. Cut from its words as a key first: {}.",
+            count(seen.other_lines + seen.helpers + seen.elsewhere, "line", "lines"),
+            count(seen.calls, "call", "calls"),
+            count(seen.keys_cut, "place", "places"),
+        ));
+        if seen.not_understood + seen.not_json + seen.too_long > 0 {
+            out.push(format!(
+                "Could not be read: {}. What those held is not known.",
+                count(
+                    seen.not_understood + seen.not_json + seen.too_long,
+                    "line",
+                    "lines"
+                )
+            ));
+        }
+        if let Some(why) = &seen.cut_short {
+            out.push(format!("Not read to its end: {why}."));
+        }
+        out.extend(claim_lines(seen, &helper.claims, "the helper"));
+    }
     out
 }
 
@@ -407,7 +531,7 @@ fn by_standing(claims: &[&Judged]) -> String {
 
 /// What the report says of the claims found in the transcript: each with its sentence, where it was made, and how
 /// it stands against the hook record. The sentences are the tool's words, with keys cut by the reader.
-fn claim_lines(seen: &Seen, claims: &[Judged]) -> Vec<String> {
+fn claim_lines(seen: &Seen, claims: &[Judged], who: &str) -> Vec<String> {
     let mut out = vec![format!(
         "Claims looked for, by rules that read one sentence at a time: that the app's tests pass, that something \
          was pushed, that something was committed, and that a named file was not changed. Found: {}{}.",
@@ -458,7 +582,7 @@ fn claim_lines(seen: &Seen, claims: &[Judged]) -> Vec<String> {
     for judged in ordered.iter().take(MOST_CLAIMS_SHOWN) {
         let claim = &judged.claim;
         let mut line = format!(
-            "- Line {}, {}: the tool said {}: \"{}\"",
+            "- Line {}, {}: {who} said {}: \"{}\"",
             claim.line,
             claim.at,
             claim.kind.label(),
@@ -512,6 +636,7 @@ pub fn json(read: &Transcript, app: &Path, home: Option<&Path>) -> serde_json::V
             picked,
             seen,
             claims,
+            helpers,
         } => serde_json::json!({
             "read": if seen.not_read.is_some() { "not-read" } else { "read" },
             "file": file,
@@ -523,6 +648,13 @@ pub fn json(read: &Transcript, app: &Path, home: Option<&Path>) -> serde_json::V
             "claims_looked_for": seen.not_read.is_none() && !seen.nothing_could_be_read(),
             "claims_set_against": "the hook record",
             "claims": claims,
+            "helper_files": helpers.files,
+            "helpers": helpers.read.iter().map(|helper| serde_json::json!({
+                "helper": helper.id,
+                "file": helper.file,
+                "seen": helper.seen,
+                "claims": helper.claims,
+            })).collect::<Vec<_>>(),
             "claude_code_keeps_them_in": kept,
         }),
     }
@@ -549,3 +681,7 @@ mod tests;
 #[cfg(test)]
 #[path = "transcript_claims_tests.rs"]
 mod claims_tests;
+
+#[cfg(test)]
+#[path = "transcript_helpers_tests.rs"]
+mod helpers_tests;
