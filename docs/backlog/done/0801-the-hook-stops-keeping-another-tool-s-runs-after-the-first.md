@@ -1,6 +1,6 @@
 # The hook stops keeping another tool's runs after the first one that follows an asking, whatever it was given
 
-**Status:** claimed by bold-roentgen, 10 December 2026
+**Status:** done, 10 December 2026
 
 Found while building backlog 0800 on 10 December 2026, and tried by hand with the real hook.
 

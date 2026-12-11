@@ -175,6 +175,13 @@ A command the tool runs without asking never counts as the answer to an earlier 
 asking is the same tool given something else, the report puts the two side by side and says so: either you said no
 and the tool went on to that, or what it was given was changed after you were asked.
 
+For a tool that is not a command or a file write, the hook keeps a run only after you were asked about that tool,
+so the record is not a list of every tool used. After an asking it keeps each run of that tool in that session
+until the call you were asked about runs, or to the session's end if it never does. So when you say no, the tool
+goes on to something else, and it later runs the very call you refused, that run is on the record.
+
+- ADR-122's Later entry of 10 December 2026, "an asking is answered only by a run of the same call" (backlog 0801):
+  which runs of another tool the hook keeps after an asking, and for how long.
 - ADR-159, "As built", part 12 (backlog 0718), and ADR-122's Later entry of 22 November 2026: what was read in Claude
   Code's hooks reference, what was tried on the owner's computer the same day, and what the record keeps for an
   asking. The hook is the one `sv connect claude --hook` prints; it is offered for Claude Code alone.

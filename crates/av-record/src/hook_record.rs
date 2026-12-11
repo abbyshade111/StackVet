@@ -33,8 +33,9 @@ pub const ASKS: &str = "PermissionRequest";
 /// and a summary of that, cut short and with any key cut, as a command's line is.
 pub const ASKED: &str = "Asked";
 
-/// A line's `event` for a tool that ran after the person was asked about it, when the tool is not one of `TOOLS`
-/// (those have a line of their own already): the tool's name and the fingerprint, and nothing of what it was given.
+/// A line's `event` for a tool that ran while an asking for that tool was unanswered in its session, when the tool
+/// is not one of `TOOLS` (those have a line of their own already): the tool's name and the fingerprint, and nothing
+/// of what it was given. Which runs those are is `asked_and_waiting`'s to say.
 pub const RAN: &str = "Ran";
 
 /// The event Claude Code hands a hook for each message of the tool's that has words, in the middle of a turn as well
@@ -181,8 +182,8 @@ pub fn line_of(
                 .as_str()
                 .is_some_and(|t| TOOLS.contains(&t)) =>
         {
-            // Another tool ran. `command` keeps this line only when the person was asked about that tool and no
-            // run has answered the asking yet; otherwise nothing is written for it, as before.
+            // Another tool ran. `command` keeps this line only while an asking for that tool, in this session, has
+            // not been answered by a run of the same call; otherwise nothing is written for it.
             let tool = input["tool_name"].as_str()?;
             line["event"] = json!(RAN);
             line["tool"] = json!(sv_check::text::cut_with_count(&one_line(tool), 80));
@@ -283,9 +284,18 @@ fn print_of(tool_input: &Value) -> String {
     crate::plain::sha256(tool_input.to_string().as_bytes())
 }
 
-/// Whether the record in `bytes` holds, for `session` and `tool`, an asking that no run has answered yet.
+/// Whether the record in `bytes` holds, for `session` and `tool`, an asking that no run of the same call has
+/// answered yet (backlog 0801; ADR-122, Later, 10 December 2026). While it does, each run of that tool in that
+/// session is kept, so a later run of the very call that was asked about is on the record.
+///
+/// Only a run with the asking's fingerprint answers it, as a reader holds (`asked`, backlog 0800). Until this,
+/// any run of the tool answered the open asking, whatever it was given: after an asking for one thing and a run
+/// of another, the hook stopped keeping that tool's runs, and the run of the thing asked about was never
+/// written. An asking nobody answers keeps that tool's runs coming to the end of its session, and no further:
+/// another session's runs are not kept for it.
 pub(crate) fn asked_and_waiting(bytes: &[u8], session: &str, tool: &str) -> bool {
-    let mut open = 0usize;
+    // The fingerprint of each asking still open, oldest first.
+    let mut open: Vec<String> = Vec::new();
     for value in String::from_utf8_lossy(bytes)
         .lines()
         .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
@@ -295,13 +305,23 @@ pub(crate) fn asked_and_waiting(bytes: &[u8], session: &str, tool: &str) -> bool
         {
             continue;
         }
+        let print = value["print"].as_str().unwrap_or_default();
         match value["event"].as_str() {
-            Some(ASKED) => open += 1,
-            Some(RAN | "PostToolUse" | "PostToolUseFailure") => open = open.saturating_sub(1),
+            Some(ASKED) => open.push(print.to_owned()),
+            // Only ever asked of a tool with no line of its own, whose runs are all `RAN` lines.
+            Some(RAN) => {
+                // One open asking for this very call, and no other. A line with no fingerprint answers nothing.
+                let answered = open
+                    .iter()
+                    .position(|asked| !print.is_empty() && asked == print);
+                if let Some(at) = answered {
+                    open.remove(at);
+                }
+            }
             _ => {}
         }
     }
-    open > 0
+    !open.is_empty()
 }
 
 /// The hash that chains a line to the one before it, over the previous line's chain and this line's own text.

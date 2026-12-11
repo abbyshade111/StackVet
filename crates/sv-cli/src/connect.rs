@@ -215,7 +215,8 @@ pub const NOTES_DIR: &str = "loop-notes";
 /// person to add to its settings. Each runs `program hook-record --app folder` after a command or file write, whether it
 /// finished or failed, and at the end of each turn. Since backlog 0718 it also runs when Claude Code is about to ask
 /// the person's permission for any tool, and after any tool: `sv hook-record` keeps a line for the asking, and for a
-/// tool with no line of its own only when it ran after an asking, so the record can show "asked, and did not run".
+/// tool with no line of its own only while an asking for it is unanswered in its session (answered only by a run of
+/// the same call, backlog 0801), so the record can show "asked, and did not run".
 /// Since backlog 0768, part 5, it also runs for each message of the tool's (`MessageDisplay`): `sv hook-record` keeps
 /// the kinds of claim a message makes and never its words, and prints nothing, so what Claude Code shows is unchanged.
 /// Since backlog 0799 it also runs when the tool goes to run a command or write a file (`PreToolUse`), for those
