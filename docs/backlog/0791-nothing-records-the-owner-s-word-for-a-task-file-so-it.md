@@ -1,6 +1,6 @@
 # Nothing records the owner's word for a task file, so it always reads as the tool's own
 
-**Status:** open
+**Status:** claimed by bold-roentgen, 11 December 2026
 
 Filed by the stock-take of 10 December 2026, at the owner's word ("go ahead with stock-take first"): each note in ADR-159 and in the design entry (`docs/design/0397-agentvet-a-companion-that-vets-the-agent-what-it-did-what-it.md`) that names something not built was checked against `main`, and what is still true is an item of its own.
 
