@@ -125,7 +125,7 @@ pub fn after(tool: &str, summary: &str, print: &str, later: &[&Value]) -> (Vec<L
     for value in later {
         let failed = match value["event"].as_str() {
             Some(crate::hook_record::ASKED) => {
-                asked_since.extend(value["print"].as_str().filter(|p| !p.is_empty()));
+                asked_since.extend(value["print"].as_str());
                 continue;
             }
             Some("PostToolUse") => false,

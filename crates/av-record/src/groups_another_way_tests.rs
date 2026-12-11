@@ -64,7 +64,7 @@ fn said(not_run: Vec<NotRun>) -> (Vec<String>, Vec<String>, Vec<Option<Verdict>>
             .map(|l| format!("{} [{}]", l.what, l.place))
             .collect(),
         group.not_shown.clone(),
-        group.lines.iter().map(|l| l.verdict.clone()).collect(),
+        group.lines.iter().map(|l| l.verdict).collect(),
     )
 }
 
