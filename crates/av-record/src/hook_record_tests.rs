@@ -98,7 +98,15 @@ fn a_line_keeps_the_command_or_the_file_and_nothing_the_tool_wrote_or_said() {
     assert_eq!(read["event"], crate::hook_record::RAN);
     assert!(!read.to_string().contains("secret-plans"), "{read}");
 
-    for (event, name) in [("PreToolUse", "Bash"), ("UserPromptSubmit", "")] {
+    // Until 10 December 2026 nothing was kept before a command either. Since then a line is kept before a command
+    // or a file write, at the owner's word (backlog 0799; `hook_record_before_tests`), and before nothing else.
+    for (event, name) in [
+        ("PreToolUse", "Read"),
+        ("PreToolUse", "mcp__notes__write"),
+        ("UserPromptSubmit", ""),
+        ("SessionStart", ""),
+        ("SubagentStop", ""),
+    ] {
         assert!(
             line_of(
                 &tool(event, name, json!({ "command": "ls", "file_path": "/x" })),
