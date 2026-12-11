@@ -23,6 +23,11 @@ that file).
 **The sentence is done** (backlog 0800's build, 10 December 2026): it now gives "the command was started and then
 stopped partway (it may have run in part)" as one of the reasons. What is left here is the gap itself.
 
+**What `av` now says with the session's file** (backlog 0798's build, 10 December 2026). With `--hook-record` and
+`--transcript` together, `av` reads Claude Code's mark beside its answer and says, beside the asking, that the
+call was stopped while it was running; a stopped command that was never asked about is listed by its line in the
+file. That is the tool's own file's word. The gap in the hook record itself is still open, and is what is left here.
+
 **A first step, as first written.** The sentence first, since it is untrue today and costs nothing to fix: "asked, and no end is
 recorded: you said no, the prompt was closed, the session ended, or the command was started and stopped partway, in
 which case it may have run in part." Then a proposal for the gap itself: the hook is already run before each call

@@ -14,6 +14,12 @@
 //! turn began), with nothing of what they wrote; and, for each call the tool made to its shell or its editor, the
 //! fingerprint the hook record keeps for the same call (ADR-122), with nothing of what the call was given.
 //!
+//! **What is read of a line that holds an answer, and only when the hook record is read too** (`read_with_marks`;
+//! ADR-159, Later, 10 December 2026; backlog 0798). Which call the answer is for, and two marks Claude Code writes
+//! beside the answer: `toolCallEnded` and `toolDenialKind`. They say that a call was refused before it ran, or
+//! stopped while it ran, which no hook says. None of the answer's words are read. The marks are compared with the
+//! exact values seen in Claude Code 2.1.341 (`MARKS_SEEN_IN`); any other value is counted and read as nothing.
+//!
 //! **The file is hostile text** (ADR-159, decision 9). It is the tool's own file, and the tool runs as the person.
 //! So: a link is refused, and so is anything that is not an ordinary file; there is a limit on the file and one on a
 //! line; a line is parsed as JSON and nothing in it is run or followed; and every string taken from it is cut short
@@ -30,6 +36,7 @@
 use crate::claims::{Claim, Step};
 use serde::Serialize;
 use serde_json::Value;
+use std::collections::HashMap;
 use std::io::{BufRead, Read as _};
 use std::path::{Path, PathBuf};
 use sv_check::secrets::SecretRules;
@@ -48,6 +55,13 @@ pub const MAX_CLAIMS: usize = 2_000;
 
 /// The version of Claude Code whose transcripts the reader was made against.
 pub const MADE_AGAINST: &str = "2.1.337";
+
+/// The version of Claude Code in which the marks on an answer were seen (the owner's sessions of 10 December
+/// 2026). No page of its documentation that `av`'s makers have read describes them.
+pub const MARKS_SEEN_IN: &str = "2.1.341";
+
+/// The most marked calls kept. More are counted.
+pub const MAX_MARKED: usize = 2_000;
 
 /// The most transcripts offered to pick from, newest first.
 pub const MOST_OFFERED: usize = 20;
@@ -84,6 +98,57 @@ pub struct Message {
     /// The session, as the file names it, cut short.
     pub session: String,
     pub text: String,
+}
+
+/// How Claude Code marks that a call ended without running to its end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Ended {
+    /// The person said no at the permission prompt, before the call ran.
+    Refused,
+    /// The call was stopped while it ran. It may have run in part.
+    StoppedDuringRun,
+}
+
+/// A call to the shell or the editor that the file marks as refused or stopped. Nothing of what the call was given
+/// or answered is here: only the fingerprint the hook record keeps for the same call.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Marked {
+    /// The line of the file that holds the answer, counted from 1.
+    pub line: usize,
+    /// When, as that line says it, cut short.
+    pub at: String,
+    #[serde(skip)]
+    pub session: String,
+    #[serde(skip)]
+    pub print: String,
+    /// Whether the call was to the shell; otherwise it was to the editor.
+    pub command: bool,
+    pub how: Ended,
+}
+
+/// A call whose answer may be marked: what `Step::Call` keeps of it, by the name the file gives the call.
+struct Noted {
+    session: String,
+    print: String,
+    command: bool,
+    marked: bool,
+}
+
+/// What a read carries from line to line and does not hand back.
+#[derive(Default)]
+struct Carried {
+    sessions: Vec<String>,
+    /// The calls to the shell and the editor, by the file's name for each. Empty unless marks are read.
+    calls: HashMap<String, Noted>,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 /// What a transcript held, in counts, and the claims found in it. The claims and the order of what the tool did
@@ -131,6 +196,22 @@ pub struct Seen {
     pub first_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_at: Option<String>,
+    /// Whether the marks on an answer were looked for: only when the hook record is read too.
+    #[serde(skip_serializing_if = "is_false")]
+    pub marks_read: bool,
+    /// Calls the file marks as refused or stopped, in the file's order, at most `MAX_MARKED`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub marked: Vec<Marked>,
+    /// Marks past the most kept.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub marks_not_kept: usize,
+    /// Marks in a form the reader does not know: a value not seen, a line that holds more than one answer, or a
+    /// second mark for one call. Read as nothing.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub marks_not_known: usize,
+    /// Marks on an answer to a call the reader keeps no fingerprint for: another tool's, or one it did not find.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub marks_elsewhere: usize,
     /// The claims found, each with its sentence cut, in the order made.
     #[serde(skip)]
     pub claims: Vec<Claim>,
@@ -160,10 +241,21 @@ pub fn read(file: &Path, app: &Path, rules: &SecretRules) -> Seen {
     read_with(file, app, rules, Limits::default())
 }
 
+/// `read`, and the marks Claude Code writes beside its answer to a call as well. For a run that reads the hook
+/// record too, since a mark is only ever said beside what that record shows.
+pub fn read_with_marks(file: &Path, app: &Path, rules: &SecretRules) -> Seen {
+    read_as(file, app, rules, Limits::default(), true)
+}
+
 /// `read`, with limits a test can make small.
 pub fn read_with(file: &Path, app: &Path, rules: &SecretRules, limits: Limits) -> Seen {
+    read_as(file, app, rules, limits, false)
+}
+
+fn read_as(file: &Path, app: &Path, rules: &SecretRules, limits: Limits, marks: bool) -> Seen {
     let mut seen = Seen {
         order_kept: true,
+        marks_read: marks,
         ..Seen::default()
     };
     let (opened, bytes) = match open(file, limits) {
@@ -176,7 +268,7 @@ pub fn read_with(file: &Path, app: &Path, rules: &SecretRules, limits: Limits) -
     seen.bytes = bytes;
     // The file may grow while it is read: nothing past the limit is read, whatever its size was when it was opened.
     let mut reader = std::io::BufReader::new(opened.take(limits.bytes));
-    let mut sessions: Vec<String> = Vec::new();
+    let mut carried = Carried::default();
     let mut line = Vec::new();
     let mut read_so_far = 0u64;
     loop {
@@ -204,7 +296,7 @@ pub fn read_with(file: &Path, app: &Path, rules: &SecretRules, limits: Limits) -
             seen.not_json += 1;
             continue;
         };
-        take(&mut seen, &value, app, rules, &mut sessions, limits);
+        take(&mut seen, &value, app, rules, &mut carried, limits);
     }
     if seen.cut_short.is_none() && read_so_far >= limits.bytes {
         seen.cut_short = Some(format!(
@@ -212,7 +304,7 @@ pub fn read_with(file: &Path, app: &Path, rules: &SecretRules, limits: Limits) -
             megabytes(limits.bytes)
         ));
     }
-    seen.sessions = sessions.len();
+    seen.sessions = carried.sessions.len();
     seen
 }
 
@@ -375,6 +467,68 @@ fn note(seen: &mut Seen, step: Step, most: usize) {
     seen.steps.push(step);
 }
 
+/// Notes what Claude Code marks beside its answer to a call, when `value` is a line that holds one answer and
+/// carries a mark: that the call was refused before it ran, or stopped while it ran. Only for a call to the shell
+/// or the editor that this file showed being made, in this session. Nothing of the answer itself is read: not its
+/// words, and not whether it is an error. A mark in any other form is counted and read as nothing.
+fn note_mark(seen: &mut Seen, value: &Value, app: &Path, calls: &mut HashMap<String, Noted>) {
+    let (ended, kind) = (&value["toolCallEnded"], &value["toolDenialKind"]);
+    if ended.is_null() && kind.is_null() {
+        return;
+    }
+    // A helper's line, and one about another folder, are passed over here as everywhere.
+    if value["isSidechain"].as_bool() == Some(true)
+        || !value["cwd"].as_str().is_some_and(|cwd| within(cwd, app))
+    {
+        return;
+    }
+    let how = match (ended.as_str(), kind.as_str()) {
+        (Some("refused"), Some("user-rejected")) => Ended::Refused,
+        (Some("stopped_during_run"), Some("user-rejected")) => Ended::StoppedDuringRun,
+        _ => {
+            seen.marks_not_known += 1;
+            return;
+        }
+    };
+    // Which call: the line must hold one answer and nothing else, so that the mark can only be that call's.
+    let answered = match &value["message"]["content"] {
+        Value::Array(blocks) => match blocks.as_slice() {
+            [block] if block["type"].as_str() == Some("tool_result") => {
+                block["tool_use_id"].as_str()
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    let (Some(answered), Some(session)) = (answered, value["sessionId"].as_str()) else {
+        seen.marks_not_known += 1;
+        return;
+    };
+    let session = short(session, 80);
+    let Some(call) = calls.get_mut(answered).filter(|c| c.session == session) else {
+        seen.marks_elsewhere += 1;
+        return;
+    };
+    if call.marked {
+        // One call ends once. A second mark for it is not something the reader was made for.
+        seen.marks_not_known += 1;
+        return;
+    }
+    call.marked = true;
+    if seen.marked.len() >= MAX_MARKED {
+        seen.marks_not_kept += 1;
+        return;
+    }
+    seen.marked.push(Marked {
+        line: seen.lines,
+        at: short(value["timestamp"].as_str().unwrap_or_default(), 40),
+        session,
+        print: call.print.clone(),
+        command: call.command,
+        how,
+    });
+}
+
 /// What one of the tool's lines holds, in the order it holds it.
 enum Part<'v> {
     Words(&'v str),
@@ -387,12 +541,15 @@ fn take(
     value: &Value,
     app: &Path,
     rules: &SecretRules,
-    sessions: &mut Vec<String>,
+    carried: &mut Carried,
     limits: Limits,
 ) {
     if value["type"].as_str() != Some("assistant") {
         if value["type"].as_str() == Some("user") {
             note_turn(seen, value, app, limits.steps);
+            if seen.marks_read {
+                note_mark(seen, value, app, &mut carried.calls);
+            }
         }
         seen.other_lines += 1;
         return;
@@ -457,10 +614,30 @@ fn take(
                 // the same way (`hook_record::line_of`), so the two can be set side by side.
                 let name = block["name"].as_str().unwrap_or_default();
                 if crate::hook_record::TOOLS.contains(&name) && block["input"].is_object() {
+                    let print = crate::plain::sha256(block["input"].to_string().as_bytes());
+                    let command = matches!(name, "Bash" | "PowerShell");
+                    // The file's own name for the call, kept only while the file is read, so that a mark on its
+                    // answer can be tied to it. A name too long to be one, or one met twice, ties nothing.
+                    if let Some(id) = block["id"]
+                        .as_str()
+                        .filter(|id| seen.marks_read && !id.is_empty() && id.len() <= 200)
+                        && carried.calls.len() < limits.steps
+                    {
+                        carried
+                            .calls
+                            .entry(id.to_owned())
+                            .and_modify(|met| met.marked = true)
+                            .or_insert(Noted {
+                                session: session.clone(),
+                                print: print.clone(),
+                                command,
+                                marked: false,
+                            });
+                    }
                     let step = Step::Call {
                         session: session.clone(),
-                        print: crate::plain::sha256(block["input"].to_string().as_bytes()),
-                        command: matches!(name, "Bash" | "PowerShell"),
+                        print,
+                        command,
                     };
                     note(seen, step, limits.steps);
                 }
@@ -503,8 +680,8 @@ fn take(
             seen.first_at = Some(at.clone());
         }
         seen.last_at = Some(at.clone());
-        if !sessions.contains(&session) && sessions.len() < 1000 {
-            sessions.push(session.clone());
+        if !carried.sessions.contains(&session) && carried.sessions.len() < 1000 {
+            carried.sessions.push(session.clone());
         }
         #[cfg(test)]
         seen.said.push(Message {
@@ -608,3 +785,7 @@ mod tests;
 #[cfg(test)]
 #[path = "transcript_offer_tests.rs"]
 mod offer_tests;
+
+#[cfg(test)]
+#[path = "transcript_marks_tests.rs"]
+mod marks_tests;

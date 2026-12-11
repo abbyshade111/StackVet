@@ -288,6 +288,22 @@ pub fn lines(read: &Transcript, app: &Path, home: Option<&Path>) -> Vec<String> 
          or after what the tool said. What a call was given is not read.",
         count(seen.calls, "call", "calls")
     ));
+    if seen.marks_read {
+        let marked = seen.marked.len() + seen.marks_not_kept;
+        out.push(format!(
+            "Because the hook record is read in this run too, one thing more was read, on lines that hold Claude \
+             Code's answer to a call to the shell or the editor: which call the answer is for, and two marks Claude \
+             Code writes beside it, which say that a call was refused before it ran or was stopped while it ran. \
+             None of an answer's words are read. Calls marked so: {marked}.{} The marks were seen in Claude Code \
+             {}, and in no page of its documentation that av's makers have read.",
+            if marked == 0 {
+                ""
+            } else {
+                " What they say is with the hook record above, beside the permissions asked for."
+            },
+            transcript::MARKS_SEEN_IN
+        ));
+    }
     let mut unread = Vec::new();
     if seen.not_understood > 0 {
         unread.push(format!(

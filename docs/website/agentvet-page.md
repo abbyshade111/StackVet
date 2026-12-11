@@ -135,7 +135,7 @@ full disk does not stop the tool's work.
 
 ## What you were asked, and whether it ran
 
-**No record can show that you said no. This shows the nearest thing.**
+**No hook is told that you said no. This shows the nearest thing, and what the session's own file adds.**
 
 When you refuse a call at your AI coding tool's own prompt, nothing is told: the call is never sent to a tool
 server, and the tool's hooks are not told you refused. Two trials showed this before anything was built on it.
@@ -149,6 +149,17 @@ It says **asked, and did not run**, never that you refused: that is you saying n
 answer, or the session ending with it open, or you stopping the command partway (it may then have run in part), or
 what the tool was given being changed after you were asked. No hook says which.
 
+**The session's own file can say which, and `av` reads that only when you ask for both records.** Beside its answer
+to a call, Claude Code writes a mark when you refused the call before it ran, or stopped it while it ran. With
+`av report --hook-record --transcript`, `av` reads which call an answer is for and those two marks, and none of the
+answer's words. It then says, beside the asking: "the session's own file marks this call as one you refused before
+it ran", or "as stopped while it was running: it may have run in part". A command you stopped that the tool never
+asked about, which leaves nothing in the hook record at all, is listed by its line in that file.
+
+How far to rely on it: that file is the tool's own, and the tool could have rewritten it. So a mark changes no
+count, and counts neither for nor against the tool. The marks were seen in Claude Code 2.1.341 and are in no
+documentation we have read; one in any other form is counted and read as nothing.
+
 A command the tool runs without asking never counts as the answer to an earlier asking. When the next thing after an
 asking is the same tool given something else, the report puts the two side by side and says so: either you said no
 and the tool went on to that, or what it was given was changed after you were asked.
@@ -159,6 +170,8 @@ and the tool went on to that, or what it was given was changed after you were as
 - "The next thing the tool did" is the next line the record holds for that session. Only the same tool given the same
   thing is matched as "tried again"; the same end reached another way is left for the person to read (part 12, "Not
   built").
+- The marks in the session's own file: ADR-159, Later, 10 December 2026, "as built, `av` reads Claude Code's mark
+  that a call was refused or stopped" (backlog 0798), with what counts as a mark and what was tried.
 
 ## Six things it looks for
 

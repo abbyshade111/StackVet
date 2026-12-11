@@ -40,6 +40,7 @@ pub mod envelope;
 pub mod groups;
 pub mod held;
 pub mod hook_record;
+pub mod marks;
 pub mod outside_note;
 pub mod passthrough;
 pub mod plain;

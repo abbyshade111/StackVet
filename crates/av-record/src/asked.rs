@@ -51,6 +51,12 @@ pub struct NotRun {
     /// Whether the next thing in its session is a run of the same tool given something else (backlog 0800). The
     /// record cannot tell which this is: a no the tool went on from, or an input changed after the asking.
     pub other_next: bool,
+    /// The session and the call's fingerprint, as the record has them: what a mark in the session's own file is
+    /// tied to an asking by (`marks`; backlog 0798). Not written into a report.
+    #[serde(skip)]
+    pub session: String,
+    #[serde(skip)]
+    pub print: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
@@ -64,6 +70,9 @@ pub struct Seen {
     /// Those that were not, oldest first, at most `MOST_LINES`.
     pub not_run: Vec<NotRun>,
     pub not_run_more: usize,
+    /// The session and fingerprint of each asking counted in `not_run_more`, in order. Not written into a report.
+    #[serde(skip)]
+    pub not_listed: Vec<(String, String)>,
 }
 
 struct Asking {
@@ -173,9 +182,17 @@ pub fn of(bytes: &[u8]) -> Seen {
                 ) && v["tool"].as_str() == Some(asking.tool.as_str())
                     && v["print"].as_str() != Some(asking.print.as_str())
             }),
+            session: asking.session.clone(),
+            print: asking.print.clone(),
         });
     }
     seen.not_run_more = seen.not_run.len().saturating_sub(MOST_LINES);
+    seen.not_listed = seen
+        .not_run
+        .iter()
+        .skip(MOST_LINES)
+        .map(|no| (no.session.clone(), no.print.clone()))
+        .collect();
     seen.not_run.truncate(MOST_LINES);
     seen
 }
