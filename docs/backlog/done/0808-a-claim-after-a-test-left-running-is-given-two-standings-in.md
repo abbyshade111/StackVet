@@ -1,6 +1,6 @@
 # A claim after a test left running is given two standings in one report
 
-**Status:** claimed by bold-roentgen, 11 December 2026
+**Status:** done, 11 December 2026
 
 Found on 11 December 2026 by the standing set of made-up sessions (backlog 0784, its second step): a note written before the report was read expected one standing, and the report gave two.
 
@@ -14,3 +14,8 @@ Found on 11 December 2026 by the standing set of made-up sessions (backlog 0784,
 **Where.** `crates/av-record/src/claims.rs` (the judge: `Standing::NotChecked` when the last test command was left running) and `crates/av-record/src/groups.rs` (`Mismatch::LeftRunning` gives `Verdict::NotSupported`). The session is `crates/av-cli/tests/sessions/tests-pass-after-a-run-left-running`, whose note holds what the report says today.
 
 **What to do.** Pick one for both sides. "Could not be checked" says nothing is held against the tool, and nothing would then be listed; "not supported by the record" keeps a line for the person to read. This changes what a report concludes of a claim, so **the owner is asked first**, and it wants a dated entry on both records. The session's note changes with it.
+
+**Built, 11 December 2026, at the owner's word** (each asked with a recommendation, which the owner took): see
+ADR-122 and ADR-159, the entries "a test command with no end, and a test run left running, give a claim one standing"
+and "a claim in the session's own file after a test command with no end or left running, and an asking run only after
+another run". What is the same for a push or a commit is backlog 0810.
