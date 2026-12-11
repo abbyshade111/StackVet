@@ -173,9 +173,8 @@ fn a_helper_s_call_is_kept_with_its_id_and_the_report_names_its_test_command_as_
     assert_eq!(hook["commands"], 2, "{hook}");
     assert_eq!(hook["helpers"], 1, "{hook}");
     assert_eq!(hook["helper_commands"], 1, "{hook}");
-    assert_eq!(
+    assert!(
         hook["mismatches"][0]["what"]["last-test-failed"]["at"].is_string(),
-        true,
         "{hook}"
     );
     assert_eq!(hook["mismatches"][0]["helper"], true, "{hook}");
