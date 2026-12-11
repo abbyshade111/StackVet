@@ -1,6 +1,6 @@
 # A claim that the tests pass, made after a test command with no end recorded, is read against an earlier run
 
-**Status:** open
+**Status:** claimed by bold-roentgen, 11 December 2026
 
 Found in the build of backlog 0799, 10 December 2026.
 
