@@ -456,6 +456,26 @@ fn a_request_not_from_this_pass_through_s_address_or_from_a_page_elsewhere_is_re
     assert_eq!(got.lock().unwrap().len(), 1);
 }
 
+/// Waits for `av` to end, at most `limit`. An `av` still running then took an address it should have refused and
+/// is listening: it is stopped, and the test fails at once rather than waiting forever (found by breaking the
+/// address check, 11 December 2026, when this test hung).
+fn ended_within(mut child: Child, limit: Duration, to: &str) -> std::process::Output {
+    let started = std::time::Instant::now();
+    while child.try_wait().unwrap().is_none() {
+        if started.elapsed() > limit {
+            let _ = child.kill();
+            let out = child.wait_with_output().unwrap();
+            panic!(
+                "{to}: av proxy was still running after {limit:?}, so it took the address: {}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    child.wait_with_output().unwrap()
+}
+
 #[test]
 fn an_address_off_this_computer_is_refused_before_anything_is_opened() {
     let (app, state) = (folder("off"), folder("off-state"));
@@ -465,7 +485,7 @@ fn an_address_off_this_computer_is_refused_before_anything_is_opened() {
         "https://127.0.0.1:8931/mcp",
         "http://localhost.example.com/mcp",
     ] {
-        let out = Command::new(env!("CARGO_BIN_EXE_av"))
+        let child = Command::new(env!("CARGO_BIN_EXE_av"))
             .args([
                 "proxy",
                 "--app",
@@ -476,8 +496,11 @@ fn an_address_off_this_computer_is_refused_before_anything_is_opened() {
                 "0",
             ])
             .env("XDG_STATE_HOME", &state)
-            .output()
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
             .unwrap();
+        let out = ended_within(child, Duration::from_secs(20), to);
         let (stdout, stderr) = (
             String::from_utf8_lossy(&out.stdout),
             String::from_utf8_lossy(&out.stderr),
