@@ -1,6 +1,6 @@
 # av report writes no SARIF and no seal, and shows no timeline of a session
 
-**Status:** claimed by bold-roentgen, 11 December 2026
+**Status:** partly done: SARIF and a seal on what av writes are not built; the timeline (11 December 2026) holds the hook record and the pass-through's record only, and leaves out the build-loop record, git's history, a transcript's messages, and each line's tier
 
 Filed by the stock-take of 10 December 2026, at the owner's word ("go ahead with stock-take first"): each note in ADR-159 and in the design entry (`docs/design/0397-agentvet-a-companion-that-vets-the-agent-what-it-did-what-it.md`) that names something not built was checked against `main`, and what is still true is an item of its own.
 
