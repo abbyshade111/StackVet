@@ -574,7 +574,7 @@ fn asked_lines(seen: &av_record::asked::Seen) -> Vec<String> {
     }
     let not_run = seen.not_run.len() + seen.not_run_more;
     let mut out = vec![format!(
-        "You were asked for permission {}; the tool then ran after {}, and did not after {}.",
+        "You were asked for permission {}; the tool then ran what it had asked about after {}, and did not after {}.",
         match seen.asked {
             1 => "once".to_owned(),
             n => format!("{n} times"),
@@ -599,7 +599,16 @@ fn asked_lines(seen: &av_record::asked::Seen) -> Vec<String> {
                 (_, true) =>
                     ". Nothing follows it in its session: the prompt may still have been open"
                         .to_owned(),
-                (Some(next), _) => format!(". Next in that session: {}", sv_report::one_line(next)),
+                (Some(next), _) => format!(
+                    ". Next in that session: {}{}",
+                    sv_report::one_line(next),
+                    if no.other_next {
+                        ", which is the same tool given something else: either you said no and it went on to \
+                         this, or what it was given was changed after you were asked"
+                    } else {
+                        ""
+                    }
+                ),
                 (None, _) => String::new(),
             },
             match no.asked_again + no.ran_later {

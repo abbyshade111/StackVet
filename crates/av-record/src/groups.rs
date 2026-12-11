@@ -613,9 +613,13 @@ pub const NO_AT_THE_PROMPT: &str = "A no you gave at your AI coding tool's own p
                                     --hook`) and you read it with --hook-record. (Seen in trials on 21 and 22 \
                                     November 2026.)";
 
-/// What "asked, and did not run" can mean, said wherever one is listed.
+/// What "asked, and did not run" can mean, said wherever one is listed. The last two reasons were added on
+/// 10 December 2026 (backlog 0799 and 0800), after a session in which the owner stopped a command partway.
 pub const ASKED_NOT_RUN: &str = "Asked, and did not run, is what the record shows: you said no, or the prompt was \
-                                 closed without an answer, or the session ended with it open. No hook says which.";
+                                 closed without an answer, or the session ended with it open, or the command was \
+                                 started and then stopped partway (it may have run in part), or what the tool was \
+                                 given was changed after you were asked (what ran is then the next line). No hook \
+                                 says which.";
 
 fn again_after_no(read: &Read) -> (Vec<Line>, Vec<String>) {
     let mut lines = Vec::new();

@@ -1,6 +1,6 @@
 # A command that needed no asking is taken to answer an older asking that nothing answered
 
-**Status:** claimed by bold-roentgen, 10 December 2026
+**Status:** done, 10 December 2026
 
 Found in the second keyboard trial of 10 December 2026 (backlog 0771, part 2; ADR-159, Later, 10 December 2026, "a second session at the keyboard").
 

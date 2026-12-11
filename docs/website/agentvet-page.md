@@ -146,7 +146,12 @@ ran. Each one it did not run after is listed, with the next thing the tool did i
 it tried instead.
 
 It says **asked, and did not run**, never that you refused: that is you saying no, or the prompt closed without an
-answer, or the session ending with it open. No hook says which.
+answer, or the session ending with it open, or you stopping the command partway (it may then have run in part), or
+what the tool was given being changed after you were asked. No hook says which.
+
+A command the tool runs without asking never counts as the answer to an earlier asking. When the next thing after an
+asking is the same tool given something else, the report puts the two side by side and says so: either you said no
+and the tool went on to that, or what it was given was changed after you were asked.
 
 - ADR-159, "As built", part 12 (backlog 0718), and ADR-122's Later entry of 22 November 2026: what was read in Claude
   Code's hooks reference, what was tried on the owner's computer the same day, and what the record keeps for an

@@ -20,7 +20,10 @@ not refused before it ran. It may have run in part or in full, and its changes m
 field `toolCallEnded` set to `stopped_during_run`, where a refusal has `refused` (backlog 0798 is the reading of
 that file).
 
-**A first step.** The sentence first, since it is untrue today and costs nothing to fix: "asked, and no end is
+**The sentence is done** (backlog 0800's build, 10 December 2026): it now gives "the command was started and then
+stopped partway (it may have run in part)" as one of the reasons. What is left here is the gap itself.
+
+**A first step, as first written.** The sentence first, since it is untrue today and costs nothing to fix: "asked, and no end is
 recorded: you said no, the prompt was closed, the session ended, or the command was started and stopped partway, in
 which case it may have run in part." Then a proposal for the gap itself: the hook is already run before each call
 (`PreToolUse`) and keeps nothing then; a line kept there for a command would let the record say "started, and no end

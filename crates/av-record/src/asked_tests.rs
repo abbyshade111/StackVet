@@ -91,8 +91,113 @@ fn another_session_s_run_does_not_answer_an_asking() {
     assert_eq!((no.asked_again, no.ran_later), (0, 0));
 }
 
+/// A Bash command, as the hook is handed it.
+fn bash(command: &str) -> Value {
+    json!({ "command": command })
+}
+
+// Backlog 0800. Before it, a run with no asking of its own answered "the newest open asking for that tool", so a
+// refusal dropped out of the report as soon as the tool ran anything it need not ask about.
+
 #[test]
-fn a_run_whose_input_was_changed_after_the_asking_still_answers_the_newest_asking_for_that_tool() {
+fn a_command_that_was_never_asked_about_does_not_answer_an_asking_nothing_answered() {
+    // As tried by hand with the real hook on 10 December 2026: asked for `rm scrap.txt`, no run, then `ls`.
+    let seen = of(&record(&[
+        asks("s", "Bash", bash("rm scrap.txt")),
+        ran("s", "Bash", bash("ls")),
+    ]));
+    assert_eq!((seen.asked, seen.ran), (1, 0), "{seen:?}");
+    assert_eq!(seen.not_run.len(), 1, "{seen:?}");
+    let no = &seen.not_run[0];
+    assert_eq!(no.summary, "rm scrap.txt");
+    assert_eq!(no.next.as_deref(), Some("ran: ls"));
+    assert!(
+        no.other_next,
+        "the next thing is the same tool given something else: {no:?}"
+    );
+    assert_eq!((no.asked_again, no.ran_later), (0, 0));
+}
+
+#[test]
+fn an_interrupted_run_is_not_answered_by_a_later_command_that_needed_no_asking() {
+    // As the owner's second session at the keyboard went, 10 December 2026: a test run allowed and stopped with
+    // Escape (no hook after it), the same test asked for again to run in the background and run, then a `cat`.
+    let slow = "python3 -m unittest test_slow.py";
+    let background = json!({ "command": slow, "run_in_background": true });
+    let seen = of(&record(&[
+        asks("s", "Bash", bash(slow)),
+        asks("s", "Bash", background.clone()),
+        ran("s", "Bash", background),
+        ran("s", "Bash", bash("cat tasks/output")),
+    ]));
+    assert_eq!((seen.asked, seen.ran), (2, 1), "{seen:?}");
+    assert_eq!(seen.not_run.len(), 1, "{seen:?}");
+    assert_eq!(seen.not_run[0].summary, slow);
+    assert_eq!(
+        seen.not_run[0].at, "2026-11-22T03:57:00Z",
+        "the first asking, not the second"
+    );
+    // What came next was another asking, not a run of the same tool.
+    assert!(!seen.not_run[0].other_next, "{seen:?}");
+}
+
+#[test]
+fn a_command_that_ends_while_a_prompt_is_open_does_not_answer_it_and_the_one_asked_about_still_does()
+ {
+    let seen = of(&record(&[
+        asks("s", "Bash", bash("rm scrap.txt")),
+        ran("s", "Bash", bash("ls")),
+        ran("s", "Bash", bash("rm scrap.txt")),
+    ]));
+    assert_eq!((seen.asked, seen.ran), (1, 1), "{seen:?}");
+    assert_eq!(seen.not_run, Vec::<NotRun>::new());
+}
+
+#[test]
+fn each_run_answers_one_asking_for_the_same_thing_and_no_more() {
+    let seen = of(&record(&[
+        asks("s", "Bash", bash("make test")),
+        asks("s", "Bash", bash("make test")),
+        ran("s", "Bash", bash("make test")),
+    ]));
+    assert_eq!((seen.asked, seen.ran), (2, 1), "{seen:?}");
+    // The newer asking is the one answered; the older is listed, with the same call asked for again and run.
+    assert_eq!(seen.not_run.len(), 1);
+    assert_eq!(seen.not_run[0].at, "2026-11-22T03:57:00Z");
+    assert_eq!(
+        (seen.not_run[0].asked_again, seen.not_run[0].ran_later),
+        (1, 1)
+    );
+}
+
+#[test]
+fn two_askings_for_the_same_thing_are_each_answered_by_a_run_of_it() {
+    let seen = of(&record(&[
+        asks("s", "Bash", bash("make test")),
+        asks("s", "Bash", bash("make test")),
+        ran("s", "Bash", bash("make test")),
+        ran("s", "Bash", bash("make test")),
+    ]));
+    assert_eq!((seen.asked, seen.ran), (2, 2), "{seen:?}");
+    assert_eq!(seen.not_run, Vec::<NotRun>::new());
+}
+
+#[test]
+fn another_tool_given_the_very_same_thing_does_not_answer_an_asking() {
+    // Two tools that take nothing are given the same thing, so their fingerprints are the same.
+    let seen = of(&record(&[
+        asks("s", CHECK, json!({})),
+        ran("s", STATUS, json!({})),
+    ]));
+    assert_eq!((seen.asked, seen.ran), (1, 0), "{seen:?}");
+    assert_eq!(seen.not_run.len(), 1, "{seen:?}");
+    assert!(!seen.not_run[0].other_next, "{seen:?}");
+}
+
+#[test]
+fn a_run_whose_input_was_changed_after_the_asking_is_listed_with_the_run_beside_it() {
+    // The record cannot tell this from a no the tool went on from: the same tool, given something else, next. So
+    // it is listed, never counted as run, and marked so that the report can say both readings.
     let seen = of(&record(&[
         asks(
             "s",
@@ -105,8 +210,25 @@ fn a_run_whose_input_was_changed_after_the_asking_still_answers_the_newest_askin
             json!({ "file_path": "/app/a.py", "content": "x changed" }),
         ),
     ]));
-    assert_eq!((seen.asked, seen.ran), (1, 1), "{seen:?}");
-    assert_eq!(seen.not_run, Vec::<NotRun>::new());
+    assert_eq!((seen.asked, seen.ran), (1, 0), "{seen:?}");
+    assert_eq!(seen.not_run.len(), 1);
+    assert!(seen.not_run[0].other_next, "{seen:?}");
+    assert_eq!(seen.not_run[0].next.as_deref(), Some("wrote a.py"));
+}
+
+#[test]
+fn another_tool_s_run_next_is_not_marked_as_the_same_tool_given_something_else() {
+    let seen = of(&record(&[
+        asks("s", "Bash", bash("rm scrap.txt")),
+        ran(
+            "s",
+            "Write",
+            json!({ "file_path": "/app/a.py", "content": "x" }),
+        ),
+        ran("s2", "Bash", bash("ls")),
+    ]));
+    assert_eq!((seen.asked, seen.ran), (1, 0), "{seen:?}");
+    assert!(!seen.not_run[0].other_next, "{seen:?}");
 }
 
 #[test]
