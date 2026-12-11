@@ -407,6 +407,10 @@ Two things it reads are kept by something you install first:
   an error, each run by a different one of the tool and its helpers, "the tests pass" is not supported by the
   record, whichever run came last: never contradicted, and never borne out. One runner's own runs are in order, so
   a failed run it then ran again and passed is read as before.
+  For "I pushed it" or "I committed it", the last `git push` or `git commit` still decides, since a push that
+  finished did happen: the report says when that last one was a helper's, and, when another of them ended
+  differently, names that one too and how it ended. A command one helper began is ended only by that helper's
+  line after it, so two helpers running the same command are not taken for one another.
 - **The pass-through's record** is kept by `av proxy`, put in front of a tool server's command in your AI coding
   tool's MCP settings: the command becomes `av`, and its arguments `proxy`, `--app`, the app's folder, `--`, and then
   the old command and its arguments, unchanged.
@@ -427,7 +431,9 @@ of it:
   there.)
   The report gives each helper a part of its own, and a claim a helper made is listed as the helper's, set
   against that helper's own commands in the hook record. A hook record written before 11 December 2026 marks no
-  call as a helper's, so then a helper's claims could not be checked, and the report says so.
+  call as a helper's, so then a helper's claims could not be checked, and the report says so. With
+  `--hook-record` too, a call a helper's file marks as refused or stopped is said beside that helper's own call,
+  as that file's word. A commit a helper names is looked up in the folder's git, as one the tool names is.
 - **Where the file is:** Claude Code keeps one for each session under `.claude/projects` in your home folder, in a
   folder named from the app's path. Every report says which folder that would be. For Cursor and VS Code, no page we
   read describes the file, and `av` does not read one.
