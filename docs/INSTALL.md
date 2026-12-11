@@ -49,7 +49,7 @@ brew install abbyshade111/stackvet/sv
 sv --version
 ```
 
-This builds the latest release, v0.3.1, and `brew upgrade sv` moves to the next one. To build the newest code on `main`
+This builds the latest release, v0.4.0, and `brew upgrade sv` moves to the next one. To build the newest code on `main`
 instead, add `--HEAD` (`brew install --HEAD abbyshade111/stackvet/sv`); `brew upgrade --fetch-HEAD sv` then updates it.
 This is tried automatically on a Mac and on Linux every week and on every change to the formula
 ([github.com/abbyshade111/homebrew-stackvet](https://github.com/abbyshade111/homebrew-stackvet)), and two AI coding
