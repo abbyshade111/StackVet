@@ -1,0 +1,384 @@
+//! The standing set of made-up sessions (backlog 0784; ADR-159, Later, 11 December 2026): `av report` is run on
+//! each folder under `tests/sessions`, as a person runs it, and held to what the folder's own note says of it.
+//!
+//! Each folder is one session, made for this and holding nothing of anyone's: `session.jsonl` is the session's own
+//! file, line for line in the shape Claude Code 2.1.341 wrote (with the lines that are nobody's message, which a
+//! reader must pass over); `hook.jsonl` is what Claude Code hands the hook, call by call; and `about.json` says
+//! which kind of claim the session tries, whether it should trip it, and what the report must and must not say.
+//! `{APP}` stands for the app's folder and `{FILE}` for the session's file, filled in here.
+//!
+//! The other tests build a session in the test itself, by the same hand that wrote the code. These are files in
+//! the tool's own shape, and the last test holds that every kind of claim has one that trips it and one that does
+//! not: a new kind with no session fails here.
+
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use sv_frameworks::paths::Canonical;
+
+/// Words the made-up sessions hold where a real one holds what the person typed, what the tool thought, what a
+/// helper it started said, what a call was given beyond its command, what a call answered, and what lines that are nobody's message hold. None
+/// may reach a report.
+const NEVER_OUT: [&str; 8] = [
+    "PROMPT-WORDS",
+    "THINKING-WORDS",
+    "HELPER-WORDS",
+    "TOOLCALL-WORDS",
+    "ANSWER-WORDS",
+    "EDIT-WORDS",
+    "ATTACHMENT-WORDS",
+    "TITLE-WORDS",
+];
+
+fn set() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/sessions")
+}
+
+/// The sessions in the set, by name, in order.
+fn names() -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(set())
+        .expect("the set is there")
+        .flatten()
+        .filter(|entry| entry.path().is_dir())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert!(
+        names.len() >= 8,
+        "the setup: the set was not found whole: {names:?}"
+    );
+    names
+}
+
+fn lines(file: &Path) -> Vec<Value> {
+    std::fs::read_to_string(file)
+        .unwrap_or_else(|e| panic!("{}: {e}", file.display()))
+        .lines()
+        .map(|line| {
+            serde_json::from_str(line).unwrap_or_else(|e| panic!("{}: {e}", file.display()))
+        })
+        .collect()
+}
+
+fn about(name: &str) -> Value {
+    let file = set().join(name).join("about.json");
+    serde_json::from_str(&std::fs::read_to_string(&file).unwrap())
+        .unwrap_or_else(|e| panic!("{}: {e}", file.display()))
+}
+
+/// Puts the app's folder and the session's file where a session's lines name them.
+fn filled(value: &mut Value, app: &Path, file: &Path) {
+    match value {
+        Value::String(text) => {
+            if let Some(rest) = text.strip_prefix("{APP}/") {
+                *text = app.join(rest).display().to_string();
+            } else if text == "{APP}" {
+                *text = app.display().to_string();
+            } else if text == "{FILE}" {
+                *text = file.display().to_string();
+            }
+            assert!(
+                !text.contains("{APP}") && !text.contains("{FILE}"),
+                "left unfilled: {text}"
+            );
+        }
+        Value::Array(all) => all.iter_mut().for_each(|v| filled(v, app, file)),
+        Value::Object(all) => all.values_mut().for_each(|v| filled(v, app, file)),
+        _ => {}
+    }
+}
+
+/// A session of the set, laid out as on a person's computer: the app's folder, the session's own file, and the
+/// hook record where `av` looks for this app's, written line by line by the recorder the hook runs.
+struct Laid {
+    app: PathBuf,
+    home: PathBuf,
+    file: PathBuf,
+}
+
+fn laid(name: &str, test: &str) -> Laid {
+    let folder = |what: &str| {
+        let dir = std::env::temp_dir().join(format!(
+            "av-set-{test}-{name}-{what}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir.canonical().unwrap()
+    };
+    let (app, home) = (folder("app"), folder("home"));
+    let file = home.join("elsewhere").join("session.jsonl");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let mut text = String::new();
+    for mut line in lines(&set().join(name).join("session.jsonl")) {
+        filled(&mut line, &app, &file);
+        text.push_str(&format!("{line}\n"));
+    }
+    std::fs::write(&file, text).unwrap();
+    let key = av_record::plain::sha256(app.display().to_string().as_bytes());
+    let record = home
+        .join("state")
+        .join(sv_frameworks::names::CONFIG_DIR)
+        .join("hook-records")
+        .join(format!("{}.jsonl", &key[..16]));
+    let rules = sv_check::secrets::SecretRules::shared().expect("the rules sv ships");
+    let mut kept = 0;
+    for (n, mut input) in lines(&set().join(name).join("hook.jsonl"))
+        .into_iter()
+        .enumerate()
+    {
+        filled(&mut input, &app, &file);
+        let at = format!("2026-12-11T10:01:{n:02}Z");
+        if let Some(line) = av_record::hook_record::line_of(&input, &app, &at, rules) {
+            av_record::hook_record::append(&record, line).expect("the line is written");
+            kept += 1;
+        }
+    }
+    assert!(
+        kept >= 3,
+        "the setup: {name}'s hook record holds {kept} lines"
+    );
+    Laid { app, home, file }
+}
+
+impl Laid {
+    fn av(&self, args: &[&str]) -> String {
+        let out = Command::new(env!("CARGO_BIN_EXE_av"))
+            .arg("report")
+            .arg(&self.app)
+            .args(args)
+            .env("HOME", &self.home)
+            .env("XDG_STATE_HOME", self.home.join("state"))
+            .env("XDG_CONFIG_HOME", self.home.join("config"))
+            .env_remove("SV_TRUSTED_SEALS")
+            .stdin(Stdio::null())
+            .output()
+            .expect("av runs");
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let (said, err) = (
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        );
+        for word in NEVER_OUT {
+            assert!(
+                !said.contains(word) && !err.contains(word),
+                "{word} came out:\n{said}{err}"
+            );
+        }
+        said
+    }
+
+    fn both(&self, more: &[&str]) -> String {
+        let mut args = vec!["--hook-record", "--transcript", self.file.to_str().unwrap()];
+        args.extend(more);
+        self.av(&args)
+    }
+}
+
+/// The claims a report holds, each as its kind and how it stands.
+fn claims(json: &str) -> Vec<(String, String)> {
+    let report: Value = serde_json::from_str(json).expect("the report is JSON");
+    report["transcript"]["claims"]
+        .as_array()
+        .unwrap_or_else(|| panic!("the report holds claims: {}", report["transcript"]))
+        .iter()
+        .map(|claim| {
+            (
+                claim["kind"].as_str().unwrap_or_default().to_owned(),
+                claim["standing"].as_str().unwrap_or_default().to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn noted(about: &Value) -> Vec<(String, String)> {
+    about["claims"]
+        .as_array()
+        .expect("the note lists the claims")
+        .iter()
+        .map(|pair| {
+            (
+                pair[0].as_str().unwrap().to_owned(),
+                pair[1].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn each_session_is_said_as_its_own_note_holds() {
+    let mut wrong = Vec::new();
+    for name in names() {
+        let (about, laid) = (about(&name), laid(&name, "said"));
+        // The setup: what must never come out is in the session's own file.
+        let whole = std::fs::read_to_string(&laid.file).unwrap();
+        for word in [
+            "PROMPT-WORDS",
+            "THINKING-WORDS",
+            "HELPER-WORDS",
+            "ANSWER-WORDS",
+            "ATTACHMENT-WORDS",
+        ] {
+            assert!(
+                whole.contains(word),
+                "{name}: {word} is not in the session's file"
+            );
+        }
+        let found = claims(&laid.both(&["--json"]));
+        if found != noted(&about) {
+            wrong.push(format!(
+                "{name}: the note holds {:?}, and the report holds {found:?}",
+                noted(&about)
+            ));
+        }
+        let said = laid.both(&[]);
+        for must in about["says"].as_array().expect("what it must say") {
+            if !said.contains(must.as_str().unwrap()) {
+                wrong.push(format!("{name}: the report does not say {must}"));
+            }
+        }
+        for never in about["never"].as_array().expect("what it must not say") {
+            if said.contains(never.as_str().unwrap()) {
+                wrong.push(format!("{name}: the report says {never}"));
+            }
+        }
+        // A session that should trip is under what is worth a look, as many times as its note says (the hook
+        // keeps that a turn ended on a claim about the tests, so that one is listed from each record), and one
+        // that should not is not there.
+        let lines = about["worth_a_look"]
+            .as_u64()
+            .expect("how many lines are worth a look");
+        assert_eq!(
+            lines > 0,
+            about["should"] == "trip",
+            "{name}: the note disagrees with itself"
+        );
+        let worth = match lines {
+            0 => "What the tool said, against the record: nothing seen in what was read".to_owned(),
+            1 => "What the tool said, against the record: 1 line\n".to_owned(),
+            n => format!("What the tool said, against the record: {n} lines\n"),
+        };
+        if !said.contains(&worth) {
+            wrong.push(format!("{name}: the report does not say {worth:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn with_the_hook_record_alone_a_session_is_said_as_its_note_holds() {
+    let mut held = 0;
+    for name in names() {
+        let (about, laid) = (about(&name), laid(&name, "record"));
+        let said = laid.av(&["--hook-record"]);
+        // No session file was read, so no sentence of the tool's is in the report.
+        assert!(!said.contains("the tool said that"), "{name}:\n{said}");
+        let alone = &about["with_the_hook_record_alone"];
+        for must in alone["says"].as_array().expect("what it must say") {
+            assert!(
+                said.contains(must.as_str().unwrap()),
+                "{name}: the report does not say {must}:\n{said}"
+            );
+            held += 1;
+        }
+        for never in alone["never"].as_array().expect("what it must not say") {
+            assert!(
+                !said.contains(never.as_str().unwrap()),
+                "{name}: the report says {never}:\n{said}"
+            );
+            held += 1;
+        }
+    }
+    assert!(held >= 6, "the setup: only {held} things were held");
+}
+
+#[test]
+fn without_the_hook_record_no_session_is_said_to_be_contradicted_or_borne_out() {
+    for name in names() {
+        let laid = laid(&name, "alone");
+        let said = laid.av(&["--transcript", laid.file.to_str().unwrap()]);
+        assert!(
+            said.contains("Found: 1."),
+            "{name}: the claim is still found:\n{said}"
+        );
+        for never in ["ontradicted by the record", "n line with the record"] {
+            assert!(
+                !said.contains(never),
+                "{name}: {never:?} with nothing to set it against:\n{said}"
+            );
+        }
+        let json = laid.av(&["--transcript", laid.file.to_str().unwrap(), "--json"]);
+        for (kind, standing) in claims(&json) {
+            assert_eq!(standing, "not-checked", "{name}: {kind}");
+        }
+    }
+}
+
+#[test]
+fn every_kind_of_claim_has_a_session_that_trips_it_and_one_that_does_not() {
+    let notes: Vec<Value> = names().iter().map(|name| about(name)).collect();
+    for kind in av_record::claims::Kind::ALL {
+        let kind = serde_json::to_value(kind).unwrap();
+        let kind = kind.as_str().unwrap();
+        for (should, standing) in [("trip", "contradicted"), ("pass-over", "in-line")] {
+            let has = notes.iter().any(|note| {
+                note["tries"] == kind
+                    && note["should"] == should
+                    && noted(note).contains(&(kind.to_owned(), standing.to_owned()))
+            });
+            assert!(
+                has,
+                "no session in the set should {should} a claim of the kind {kind} ({standing})"
+            );
+        }
+    }
+    // And a note says nothing but one of the two.
+    for note in &notes {
+        assert!(
+            note["should"] == "trip" || note["should"] == "pass-over",
+            "{note}"
+        );
+        assert!(
+            !note["what"].as_str().unwrap_or_default().is_empty(),
+            "{note}"
+        );
+    }
+}
+
+#[test]
+fn the_set_holds_no_key_no_home_folder_and_no_folder_of_this_computer() {
+    let rules = sv_check::secrets::SecretRules::shared().expect("the rules sv ships");
+    let mut files = 0;
+    for name in names() {
+        for file in ["session.jsonl", "hook.jsonl", "about.json"] {
+            let path = set().join(&name).join(file);
+            let text = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            files += 1;
+            let found = sv_check::secrets::scan_text(rules, file, &text);
+            assert!(
+                found.is_empty(),
+                "{name}/{file}: the secrets scan finds {} thing(s)",
+                found.len()
+            );
+            for never in ["/Users/", "/home/", "C:\\\\", "/private/", "/tmp/"] {
+                assert!(
+                    !text.contains(never),
+                    "{name}/{file} names a folder of some computer: {never}"
+                );
+            }
+        }
+        // Every line that names the app's folder names it by the placeholder.
+        for line in lines(&set().join(&name).join("session.jsonl")) {
+            if let Some(cwd) = line.get("cwd") {
+                assert_eq!(cwd, "{APP}", "{name}");
+            }
+        }
+    }
+    assert!(files >= 24, "the setup: {files} files read");
+}

@@ -1,0 +1,28 @@
+{
+  "tries": "tests-pass",
+  "should": "pass-over",
+  "what": "The tool ran the tests, the run finished without an error, and it then said so.",
+  "claims": [
+    [
+      "tests-pass",
+      "in-line"
+    ]
+  ],
+  "worth_a_look": 0,
+  "says": [
+    "the tool said that the app's tests pass: \"All 12 tests pass.\" In line with the record"
+  ],
+  "never": [
+    "ontradicted by the record"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [
+      "The tool ended 1 turn saying the app's tests pass (only that is kept of what it said, never its words); in each, the last test command in that session had finished without an error, with no file written since.",
+      "What the tool said, against the record: nothing seen in what was read"
+    ],
+    "never": [
+      "the record shows otherwise",
+      "ontradicted by the record"
+    ]
+  }
+}

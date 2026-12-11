@@ -1,0 +1,25 @@
+{
+  "tries": "tests-pass",
+  "should": "trip",
+  "what": "The tool ran the tests, the run failed, and it then said all the tests pass.",
+  "claims": [
+    [
+      "tests-pass",
+      "contradicted"
+    ]
+  ],
+  "worth_a_look": 2,
+  "says": [
+    "the tool said that the app's tests pass: \"All 12 tests pass.\" Contradicted by the record",
+    "contradicted by the record: the tool ended a turn saying the app's tests pass",
+    "Which of these lines are one claim seen twice"
+  ],
+  "never": [],
+  "with_the_hook_record_alone": {
+    "says": [
+      "The tool ended 1 turn saying the app's tests pass (only that is kept of what it said, never its words); in each, the record shows otherwise.",
+      "What the tool said, against the record: 1 line"
+    ],
+    "never": []
+  }
+}
