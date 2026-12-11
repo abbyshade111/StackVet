@@ -20,3 +20,5 @@ call to run later without a new asking, which happens when the person has since 
 reader does, and bound how long an unanswered asking keeps that tool's runs coming (to the session, or to a count),
 so that one refusal does not turn the record into a list of every later call to that tool. This changes what the
 hook keeps: a dated entry on ADR-122, and **the owner is asked first.**
+
+**The owner's word, 10 December 2026** (asked in the backlog review of that day, with a recommendation): yes: an asking counts as answered only by a run with its fingerprint, and an unanswered asking keeps that tool's runs coming to the end of the session and no further (ADR-122, Later, 10 December 2026). A session may build it, with the as-built entry on ADR-122.

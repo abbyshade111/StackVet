@@ -38,3 +38,5 @@ so **the owner is asked first.**
 **Partly done, 10 December 2026** (the backlog review of that day): the sentence (backlog 0800) and the reading of
 Claude Code's stop mark (backlog 0798) are on `main`, in `crates/av-record/src/groups.rs` and `asked.rs`. What remains is
 the gap in the hook record itself, which changes what the hook keeps (ADR-122), so the owner is asked first.
+
+**The owner's word, 10 December 2026** (asked in the backlog review of that day, with a recommendation): yes, for shell commands and file writes only, not reads: the hook keeps a line before such a call (`PreToolUse`), so a command stopped partway leaves a trace with or without an asking (ADR-122, Later, 10 December 2026). A session may build it, with the as-built entry on ADR-122.
