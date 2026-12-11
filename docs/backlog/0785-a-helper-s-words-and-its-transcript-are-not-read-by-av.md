@@ -48,3 +48,14 @@ it wants a short plan first. (2) Whether a claim should stand differently when h
 test commands with opposite ends, and the tool then says the tests pass. Today the last one decides, and the
 report says it was a helper's. **The owner is asked first.** (3) Say a helper's push or commit as a helper's
 beside a claim the hook kept by kind (backlog 0806), and match a call with no end within its helper.
+
+**The owner's word, 11 December 2026** (asked "Should a claim that the tests pass read "not supported by the
+record" when two helpers' test runs disagree, as recommended above?"): "Yes, as recommended". Built that day
+(ADR-122, Later, 11 December 2026, "test runs that disagree"): when two runners' test commands since the last
+file write ended differently, the claim is not supported by the record, whichever came last. That settles (2)
+of what was left above.
+
+**Still left now.** (1) Read the helpers' files of a session whose file the person named, and show what a
+helper said as the helper's words; it wants a short plan first. (3) Say a helper's push or commit as a
+helper's beside a claim the hook kept by kind, ask the same question of two helpers' pushes, and match a call
+with no end within its helper.
