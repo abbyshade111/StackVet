@@ -38,6 +38,18 @@ impl Scratch {
         }
     }
 
+    /// A second app with keys of its own, under the same records folder as `first`, which holds the lock.
+    pub(super) fn new_beside(first: &Scratch, name: &str) -> Beside {
+        let root = first.app.parent().unwrap().join(name);
+        for part in ["app", "keys"] {
+            std::fs::create_dir_all(root.join(part)).unwrap();
+        }
+        Beside {
+            app: root.join("app"),
+            keys: root.join("keys"),
+        }
+    }
+
     /// Runs `av checkpoint` for the app, with `typed` as what the person types.
     pub(super) fn checkpoint(&self, typed: &str) -> (Result<bool, String>, String) {
         let mut out = Vec::new();
@@ -75,6 +87,12 @@ impl Scratch {
         )
         .unwrap();
     }
+}
+
+/// Another app's folder and keys, made by `Scratch::new_beside`.
+pub(super) struct Beside {
+    pub(super) app: std::path::PathBuf,
+    pub(super) keys: std::path::PathBuf,
 }
 
 impl Drop for Scratch {
