@@ -17,3 +17,5 @@ history, then `av report --transcript --hook-record` on its file: is every line 
 the summary still placed among the commands, and does a claim repeated inside the summary's own text come out as a
 second claim? **It spends some of the owner's usage, so ask before running it.** The owner's own long sessions are
 never used for this.
+
+**The owner's word, 10 December 2026** (asked in the backlog review of that day, with a recommendation): yes, one long session, in the practice app only, never the owner's own sessions (ADR-159, Later, 10 December 2026).
