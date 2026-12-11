@@ -109,6 +109,8 @@ impl LeftOut {
                 why,
                 reason: sv_report::GapReason::LeftOut,
                 requirements: Vec::new(),
+                kind: Some(sv_report::GapKind::LeftOutFolder),
+                paths: vec![e.folder.clone()],
             });
         }
         if !self.refused.is_empty() {
@@ -120,6 +122,8 @@ impl LeftOut {
                 ),
                 reason: sv_report::GapReason::CouldNotRead,
                 requirements: Vec::new(),
+                kind: None,
+                paths: Vec::new(),
             });
         }
         gaps

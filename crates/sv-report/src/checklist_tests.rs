@@ -64,6 +64,8 @@ fn loosened(setting: &str, requirement: &str) -> Gap {
         ),
         reason: GapReason::LeftOut,
         requirements: vec![requirement.into()],
+        kind: Some(crate::GapKind::LoosenedSetting),
+        paths: Vec::new(),
     }
 }
 
@@ -78,6 +80,8 @@ pub(crate) fn report() -> Report {
             why: "They were not run.".into(),
             reason: GapReason::NotAsked,
             requirements: Vec::new(),
+            kind: None,
+            paths: Vec::new(),
         },
     ]);
     report.on_the_internet = true;

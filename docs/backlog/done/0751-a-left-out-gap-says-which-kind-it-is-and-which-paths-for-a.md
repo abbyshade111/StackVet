@@ -1,6 +1,6 @@
 # A left-out gap says which kind it is and which paths, for a program that reads report.json
 
-**Status:** open
+**Status:** done, 10 December 2026
 
 Filed 24 November 2026 by the cato-pipeline session, at the owner's word. That session reads `sv`'s `report.json`
 in a continuous-authorization pipeline, and turns it into OSCAL and a plan of action. Seen with `sv` and `cv` built

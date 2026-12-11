@@ -605,6 +605,34 @@ pub struct Gap {
     /// so a gap that does not name its requirements carries none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub requirements: Vec<String>,
+    /// For a gap left out (`GapReason::LeftOut`), which of the six it is, so a program need not read `what` to tell
+    /// them apart (backlog 0751). `None` for every other reason, and then left out of the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<GapKind>,
+    /// Every path the gap is about, where it is about paths (backlog 0751): `why` names five at most. Empty for a gap
+    /// about no path, and then left out of the file.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paths: Vec<String>,
+}
+
+/// Which of the six things a gap left out is (backlog 0751; ADR-099, Later, 10 December 2026). For three of them a
+/// finding can go missing while `examined` still says the family ran: `LeftOutFolder` once confirmed,
+/// `InstalledCode`, and `Link`. For the others nothing goes missing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GapKind {
+    /// A folder `[[left-out]]` in stackvet.toml leaves out of the checks.
+    LeftOutFolder,
+    /// The folders named as not the app: still checked, and their findings count.
+    NotTheApp,
+    /// Symbolic links in the app, not followed.
+    Link,
+    /// Folders skipped as installed or built code.
+    InstalledCode,
+    /// An outside tool left out; its own entry in `examined` says so.
+    ToolLeftOut,
+    /// A credit withheld because the copy `sv` ran had a setting loosened.
+    LoosenedSetting,
 }
 
 /// Why something was not examined, in one word a program can read (backlog 226, part 2, item 20).
