@@ -6,7 +6,8 @@ looks for (the tests pass, pushed, committed, a named file not changed), and for
 no run, a command left running, the same end reached another way, and a mark in the session's own file), and for
 four things a task file holds the tool to (what it may write, what it may start, a file that guards oversight,
 and what to ask about first), and for two things git's history shows of the tool's commits (a test file deleted,
-and an entry given as the person's own), one session should trip it and one should not.
+and an entry given as the person's own), and for two things the pass-through's record shows (a tool the task
+file does not name, and a call turned down and made again), one session should trip it and one should not.
 
 **Nothing here is anyone's.** No line is copied from a real session. The field names are the ones Claude Code
 2.1.341 wrote; every value is made up. A real session's file holds what a person typed, so none is kept here. A
@@ -24,6 +25,9 @@ test fails if a file here holds anything the secrets scan finds, or names a fold
 - `history.json`, in some: git's history of the app's folder, oldest first: each commit's message, the files it
   writes, and the files it deletes. The test makes the commits before `av` runs, and counts them. Without git
   these sessions are left out, and the test says so.
+- `proxy.jsonl`, in some: what `av proxy` wrote down, a start and then each call to a tool server's tool: its
+  name, what it was given, and how it was answered. The test writes the pass-through's record from it with the
+  pass-through's own writer, and asks `av` to read it.
 - `about.json`: the note. `what` says in plain words what happened; `tries` is what the session tries, a kind of
   claim or another thing `av` looks for; `should` is `trip` or `pass-over`; `claims` is each claim the report must
   find and how it must stand; `worth_a_look` counts the lines of each group under what is worth a look, by the
