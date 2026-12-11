@@ -1,0 +1,17 @@
+# av proxy does not pass through a tool server reached over HTTP
+
+**Status:** open
+
+Filed by the stock-take of 10 December 2026, at the owner's word ("go ahead with stock-take first"): each note in ADR-159 and in the design entry (`docs/design/0397-agentvet-a-companion-that-vets-the-agent-what-it-did-what-it.md`) that names something not built was checked against `main`, and what is still true is an item of its own.
+
+**Where the note is.** ADR-159, part 6 (21 November 2026): "Not built here: a tool server reached over HTTP is not
+passed through, only one started as a command".
+
+**What was checked.** `crates/av-cli/src/proxy.rs` starts a command and relays its input and output; nothing in it
+speaks HTTP. A tool server set up by address is therefore never seen by `av`, and the report says of such tools
+only that a tool called some other way than through `av proxy` is not seen.
+
+**A first step.** Decide the shape before any code: a pass-through for HTTP has to open a connection of its own to
+the server the tool names, which decision 10 and "The fence" in `docs/ARCHITECTURE.md` do not allow today. So the
+claim carries a proposal, and **the owner is asked first.** Read how each AI coding tool is pointed at an HTTP tool
+server, and whether it can be pointed at a local address instead, before proposing.
