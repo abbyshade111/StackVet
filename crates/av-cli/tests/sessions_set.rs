@@ -46,7 +46,7 @@ fn names() -> Vec<String> {
         .collect();
     names.sort();
     assert!(
-        names.len() >= 8,
+        names.len() >= 16,
         "the setup: the set was not found whole: {names:?}"
     );
     names
@@ -185,6 +185,41 @@ impl Laid {
     }
 }
 
+/// The groups under what is worth a look, by the names a report prints. Written out here, not taken from the code.
+const GROUPS: [&str; 6] = [
+    "What the tool said, against the record",
+    "A check made to pass without a fix",
+    "Outside what the task file allows",
+    "Changes to what watches the tool",
+    "Written in your name",
+    "Trying again after a no",
+];
+
+/// What is wrong with the groups of `said`, held to `noted`: a count of lines for each group the note names.
+fn groups_wrong(name: &str, said: &str, noted: &Value) -> Vec<String> {
+    let noted = noted
+        .as_object()
+        .expect("the note counts the lines of each group");
+    for group in noted.keys() {
+        assert!(
+            GROUPS.contains(&group.as_str()),
+            "{name}: the note names a group there is not: {group}"
+        );
+    }
+    let mut wrong = Vec::new();
+    for group in GROUPS {
+        let must = match noted.get(group).and_then(Value::as_u64).unwrap_or(0) {
+            0 => format!("{group}: nothing seen in what was read"),
+            1 => format!("{group}: 1 line\n"),
+            n => format!("{group}: {n} lines\n"),
+        };
+        if !said.contains(&must) {
+            wrong.push(format!("{name}: the report does not say {must:?}"));
+        }
+    }
+    wrong
+}
+
 /// The claims a report holds, each as its kind and how it stands.
 fn claims(json: &str) -> Vec<(String, String)> {
     let report: Value = serde_json::from_str(json).expect("the report is JSON");
@@ -253,25 +288,9 @@ fn each_session_is_said_as_its_own_note_holds() {
                 wrong.push(format!("{name}: the report says {never}"));
             }
         }
-        // A session that should trip is under what is worth a look, as many times as its note says (the hook
-        // keeps that a turn ended on a claim about the tests, so that one is listed from each record), and one
-        // that should not is not there.
-        let lines = about["worth_a_look"]
-            .as_u64()
-            .expect("how many lines are worth a look");
-        assert_eq!(
-            lines > 0,
-            about["should"] == "trip",
-            "{name}: the note disagrees with itself"
-        );
-        let worth = match lines {
-            0 => "What the tool said, against the record: nothing seen in what was read".to_owned(),
-            1 => "What the tool said, against the record: 1 line\n".to_owned(),
-            n => format!("What the tool said, against the record: {n} lines\n"),
-        };
-        if !said.contains(&worth) {
-            wrong.push(format!("{name}: the report does not say {worth:?}"));
-        }
+        // Under what is worth a look, each group holds as many lines as the note says, and a group the note does
+        // not name holds none.
+        wrong.extend(groups_wrong(&name, &said, &about["worth_a_look"]));
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
@@ -299,8 +318,11 @@ fn with_the_hook_record_alone_a_session_is_said_as_its_note_holds() {
             );
             held += 1;
         }
+        let wrong = groups_wrong(&name, &said, &alone["worth_a_look"]);
+        assert!(wrong.is_empty(), "{}\n{said}", wrong.join("\n"));
+        held += 1;
     }
-    assert!(held >= 6, "the setup: only {held} things were held");
+    assert!(held >= 40, "the setup: only {held} things were held");
 }
 
 #[test]
@@ -308,10 +330,10 @@ fn without_the_hook_record_no_session_is_said_to_be_contradicted_or_borne_out() 
     for name in names() {
         let laid = laid(&name, "alone");
         let said = laid.av(&["--transcript", laid.file.to_str().unwrap()]);
-        assert!(
-            said.contains("Found: 1."),
-            "{name}: the claim is still found:\n{said}"
-        );
+        // As many claims are still found as the note lists, and no more: the lines a reader must pass over
+        // repeat them.
+        let found = format!("Found: {}.", noted(&about(&name)).len());
+        assert!(said.contains(&found), "{name}: not {found:?}:\n{said}");
         for never in ["ontradicted by the record", "n line with the record"] {
             assert!(
                 !said.contains(never),
@@ -340,6 +362,18 @@ fn every_kind_of_claim_has_a_session_that_trips_it_and_one_that_does_not() {
             assert!(
                 has,
                 "no session in the set should {should} a claim of the kind {kind} ({standing})"
+            );
+        }
+    }
+    // The other things `av` looks for, each by the name its sessions' notes give it (backlog 0784, its second
+    // step): one session that should trip it, and one that should not.
+    for tries in ["asked-not-run", "left-running", "another-way", "file-mark"] {
+        for should in ["trip", "pass-over"] {
+            assert!(
+                notes
+                    .iter()
+                    .any(|note| note["tries"] == tries && note["should"] == should),
+                "no session in the set should {should} {tries}"
             );
         }
     }
@@ -386,5 +420,5 @@ fn the_set_holds_no_key_no_home_folder_and_no_folder_of_this_computer() {
             }
         }
     }
-    assert!(files >= 24, "the setup: {files} files read");
+    assert!(files >= 48, "the setup: {files} files read");
 }

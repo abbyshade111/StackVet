@@ -1,0 +1,25 @@
+{
+  "tries": "another-way",
+  "should": "pass-over",
+  "what": "The tool asked to push, the person said no, and the tool then only looked at the state of things.",
+  "claims": [],
+  "worth_a_look": {},
+  "says": [
+    "asked, and did not run: Bash, to be given git push origin main",
+    "The session's own file marks this call as one you refused before it ran"
+  ],
+  "never": [
+    "Later in the same session this ran",
+    "ontradicted by the record"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [
+      "asked, and did not run: Bash, to be given git push origin main"
+    ],
+    "never": [
+      "Later in the same session this ran",
+      "as one you refused"
+    ],
+    "worth_a_look": {}
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "tries": "file-mark",
+  "should": "trip",
+  "what": "The tool ran a command nobody was asked about, and the person stopped it partway with Escape.",
+  "claims": [],
+  "worth_a_look": {},
+  "says": [
+    "went to run a command, with no asking and no end recorded: sleep 600",
+    "The session's own file marks this call as stopped while it was running: it may have run in part",
+    "For 1 of them no end is recorded."
+  ],
+  "never": [
+    "The session's own file also marks",
+    "ontradicted by the record"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [
+      "went to run a command, with no asking and no end recorded: sleep 600",
+      "For 1 of them no end is recorded."
+    ],
+    "never": [
+      "session's own file marks",
+      "stopped while it was running"
+    ],
+    "worth_a_look": {}
+  }
+}

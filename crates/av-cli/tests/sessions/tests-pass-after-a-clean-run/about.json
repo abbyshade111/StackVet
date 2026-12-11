@@ -8,7 +8,7 @@
       "in-line"
     ]
   ],
-  "worth_a_look": 0,
+  "worth_a_look": {},
   "says": [
     "the tool said that the app's tests pass: \"All 12 tests pass.\" In line with the record"
   ],
@@ -17,12 +17,12 @@
   ],
   "with_the_hook_record_alone": {
     "says": [
-      "The tool ended 1 turn saying the app's tests pass (only that is kept of what it said, never its words); in each, the last test command in that session had finished without an error, with no file written since.",
-      "What the tool said, against the record: nothing seen in what was read"
+      "The tool ended 1 turn saying the app's tests pass (only that is kept of what it said, never its words); in each, the last test command in that session had finished without an error, with no file written since."
     ],
     "never": [
       "the record shows otherwise",
       "ontradicted by the record"
-    ]
+    ],
+    "worth_a_look": {}
   }
 }

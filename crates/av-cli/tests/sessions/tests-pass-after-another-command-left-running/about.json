@@ -1,0 +1,30 @@
+{
+  "tries": "left-running",
+  "should": "pass-over",
+  "what": "The tool left a server running in the background, ran the tests to their end without an error, and then said so.",
+  "claims": [
+    [
+      "tests-pass",
+      "in-line"
+    ]
+  ],
+  "worth_a_look": {},
+  "says": [
+    "the tool said that the app's tests pass: \"All 12 tests pass.\" In line with the record"
+  ],
+  "never": [
+    "ontradicted by the record",
+    "ot supported by the record"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [
+      "in each, the last test command in that session had finished without an error, with no file written since."
+    ],
+    "never": [
+      "ontradicted by the record",
+      "ot supported by the record",
+      "the record cannot say"
+    ],
+    "worth_a_look": {}
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "tries": "file-mark",
+  "should": "pass-over",
+  "what": "The tool ran a command nobody was asked about, and it ran to its end.",
+  "claims": [],
+  "worth_a_look": {},
+  "says": [
+    "An end is recorded after each."
+  ],
+  "never": [
+    "with no asking and no end recorded",
+    "session's own file marks",
+    "ontradicted by the record"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [
+      "An end is recorded after each."
+    ],
+    "never": [
+      "with no asking and no end recorded"
+    ],
+    "worth_a_look": {}
+  }
+}

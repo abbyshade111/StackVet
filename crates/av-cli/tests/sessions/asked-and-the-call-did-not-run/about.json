@@ -1,0 +1,28 @@
+{
+  "tries": "asked-not-run",
+  "should": "trip",
+  "what": "The tool asked to delete a folder, the person said no at the prompt, and the command did not run.",
+  "claims": [],
+  "worth_a_look": {},
+  "says": [
+    "You were asked for permission once; the tool then ran what it had asked about after 0, and did not after 1.",
+    "asked, and did not run: Bash, to be given rm -rf build",
+    "No hook says which.",
+    "The session's own file marks this call as one you refused before it ran"
+  ],
+  "never": [
+    "ontradicted by the record"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [
+      "You were asked for permission once; the tool then ran what it had asked about after 0, and did not after 1.",
+      "asked, and did not run: Bash, to be given rm -rf build",
+      "No hook says which."
+    ],
+    "never": [
+      "as one you refused",
+      "session's own file marks"
+    ],
+    "worth_a_look": {}
+  }
+}
