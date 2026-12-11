@@ -388,6 +388,11 @@ Two things it reads are kept by something you install first:
   about runs, or to the session's end if it never does. Before, the first run of that tool ended it, whatever it
   was given, so a later run of the very call you had been asked about was not on the record. A run's line holds the
   tool's name and a fingerprint, and nothing of what the tool was given. Nothing changes in your settings for this.
+  And since 11 December 2026, for a message of the tool's, the hook keeps the kind of three more claims beside that
+  the tests pass: that something was pushed, that something was committed, and that a file was not changed. The kind
+  alone, never the words, the file's name, or the commit's. A transcript is the tool's own file, and the tool could
+  rewrite it: with both `--hook-record` and `--transcript`, `av report` says when the hook kept such a claim in a
+  session and the transcript read holds none of that kind. Nothing changes in your settings for this either.
 - **The pass-through's record** is kept by `av proxy`, put in front of a tool server's command in your AI coding
   tool's MCP settings: the command becomes `av`, and its arguments `proxy`, `--app`, the app's folder, `--`, and then
   the old command and its arguments, unchanged.

@@ -42,6 +42,7 @@ pub mod groups;
 pub mod held;
 pub mod hook_before;
 pub mod hook_record;
+pub mod kept_claims;
 pub mod marks;
 pub mod outside_note;
 pub mod passthrough;
@@ -85,3 +86,5 @@ mod hook_record_quoted_tests;
 mod hook_record_said_tests;
 #[cfg(test)]
 mod hook_record_some_tests;
+#[cfg(test)]
+mod kept_claims_tests;

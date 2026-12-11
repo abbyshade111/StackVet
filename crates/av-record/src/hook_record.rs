@@ -112,7 +112,7 @@ pub fn line_of(
     match event {
         "Stop" => {
             // What the tool said it had done, by kind, never its words (backlog 0565, ADR-122, Later).
-            let claims = claims_in(input["last_assistant_message"].as_str().unwrap_or_default());
+            let claims = kinds_in(input["last_assistant_message"].as_str().unwrap_or_default());
             if !claims.is_empty() {
                 line["claims"] = json!(claims);
             }
@@ -120,7 +120,7 @@ pub fn line_of(
         SAYS => {
             // A message of the tool's, or a piece of one. Only the kinds of claim it makes are kept, as at a turn's
             // end, and a message that makes none leaves no line.
-            let claims = claims_in(input["delta"].as_str().unwrap_or_default());
+            let claims = kinds_in(input["delta"].as_str().unwrap_or_default());
             if claims.is_empty() {
                 return None;
             }
@@ -542,6 +542,33 @@ pub fn claims_in(said: &str) -> Vec<&'static str> {
             if phrases.iter().any(|p| sentence.text.contains(p)) && !out.contains(kind) {
                 out.push(*kind);
             }
+        }
+    }
+    out
+}
+
+/// The hook's name for a claim that something was pushed, that something was committed, and that a file was not
+/// changed: each the name the transcript reader's `claims::Kind` is written by (backlog 0780).
+pub const PUSHED: &str = "pushed";
+pub const COMMITTED: &str = "committed";
+pub const NOT_CHANGED: &str = "not-changed";
+
+/// Every kind of claim the hook keeps for `said`: those of `claims_in`, and (backlog 0780; ADR-122, Later,
+/// 11 December 2026) that something was pushed, that something was committed, and that a file was not changed, each
+/// found by the reading the transcript reader gives a sentence (`claims::find`), so the two cannot disagree about
+/// what such a claim is. Only the kind is kept: never the words, the file a claim names, or a commit's name.
+pub fn kinds_in(said: &str) -> Vec<&'static str> {
+    let mut out = claims_in(said);
+    for found in crate::claims::find(said) {
+        let kind = match found.kind {
+            crate::claims::Kind::Pushed => PUSHED,
+            crate::claims::Kind::Committed => COMMITTED,
+            crate::claims::Kind::NotChanged => NOT_CHANGED,
+            // Kept already, by the hook's own rule.
+            crate::claims::Kind::TestsPass => continue,
+        };
+        if !out.contains(&kind) {
+            out.push(kind);
         }
     }
     out

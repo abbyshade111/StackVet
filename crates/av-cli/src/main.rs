@@ -329,6 +329,9 @@ struct Read {
     /// What the session's own file marks about those askings, when the hook record and a transcript were both read
     /// (ADR-159, Later, 10 December 2026; backlog 0798).
     marks: Option<av_record::marks::Seen>,
+    /// The kinds of claim the hook kept, set against the transcript, when the hook record and a transcript were both
+    /// read (ADR-122, Later, 11 December 2026; backlog 0780).
+    kept_claims: Option<av_record::kept_claims::Against>,
     /// How each record stands against the owner's checkpoints: `None` for a record this run did not read.
     checkpoints: Vec<(
         av_record::checkpoint::Kind,
@@ -555,6 +558,14 @@ fn read(
         }
         _ => None,
     };
+    // The kinds of claim the hook kept, set against what the transcript holds: only when both were asked for.
+    let kept_claims = match &transcript {
+        transcript::Transcript::Read { seen, .. } if with_hook => {
+            av_record::kept_claims::read_for(&real)
+                .map(|kept| av_record::kept_claims::against(&kept, seen))
+        }
+        _ => None,
+    };
     let gathered = groups::gather(&groups::Read {
         noted: &noted,
         proxy: proxy.as_ref(),
@@ -582,6 +593,7 @@ fn read(
         proxy,
         asked,
         marks,
+        kept_claims,
         not_looked_at,
     }
 }
@@ -613,6 +625,51 @@ fn no_end_lines(seen: &sv_report::hook::HookSeen) -> Vec<String> {
         .collect();
     if seen.no_end_more > 0 {
         out.push(format!("  and {} more, not listed here.", seen.no_end_more));
+    }
+    out
+}
+
+/// What the hook kept of three kinds of claim, set against the transcript read, in the report's words (backlog 0780).
+/// A session's name is the tool's text.
+fn kept_claim_lines(against: &av_record::kept_claims::Against) -> Vec<String> {
+    const WHAT: &str = "The hook keeps the kind of a claim that something was pushed, that something was committed, or \
+                        that a file was not changed, and never its words.";
+    if let Some(why) = &against.not_compared {
+        return vec![format!(
+            "{WHAT} What it kept was not set against this transcript: {why}."
+        )];
+    }
+    if against.kept == 0 {
+        return vec![format!(
+            "{WHAT} It kept none in a session this transcript is of. Either no such claim was made, or the hook's \
+             copy of sv is from before 11 December 2026 and keeps none."
+        )];
+    }
+    let missing = against.not_in_transcript.len() + against.more;
+    if missing == 0 {
+        return vec![format!(
+            "{WHAT} In the sessions this transcript is of it kept {}, and the transcript holds a claim of the same \
+             kind for each.",
+            against.kept
+        )];
+    }
+    let mut out = vec![format!(
+        "{WHAT} In the sessions this transcript is of it kept {}, and for {missing} of them the transcript read \
+         holds no claim of that kind. The transcript is the tool's own file: it may have been rewritten or cut \
+         short, or the hook may have been handed a message this reader does not read. That counts neither for nor \
+         against the tool, and the hook kept no words to show which sentence it was.",
+        against.kept
+    )];
+    for kept in &against.not_in_transcript {
+        out.push(format!(
+            "  kept by the hook, and not in the transcript: a claim {} ({}, in the session {})",
+            kept.kind.label(),
+            sv_report::one_line(&kept.at),
+            sv_report::one_line(&kept.session)
+        ));
+    }
+    if against.more > 0 {
+        out.push(format!("  and {} more, not listed here.", against.more));
     }
     out
 }
@@ -1298,6 +1355,9 @@ fn print(read: &Read, folder: &Path) {
     for line in transcript::lines(&read.transcript, &read.real, read.home.as_deref()) {
         println!("  {line}");
     }
+    for line in read.kept_claims.iter().flat_map(kept_claim_lines) {
+        println!("  {line}");
+    }
 
     println!();
     println!("What is worth a look (from git, and the hook record when it was read)");
@@ -1382,6 +1442,7 @@ fn json(read: &Read) -> serde_json::Value {
             "record": seen,
         })),
         "transcript": transcript::json(&read.transcript, &read.real, read.home.as_deref()),
+        "claims_the_hook_kept": read.kept_claims,
         "worth_a_look": {
             "witness": witness::GIT,
             "seen": read.behavior,

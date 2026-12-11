@@ -187,9 +187,10 @@ fn said_in_transcript(read: &Read) -> Vec<Line> {
 fn claims(read: &Read) -> (Vec<Line>, Vec<String>) {
     let from_transcript = said_in_transcript(read);
     let mut not_shown = vec![match read.said {
-        None => "Any claim but that the app's tests pass: the hook record keeps only that one kind of claim \
+        None => "Any claim but that the app's tests pass: the hook record sets only that one kind of claim \
                  against what was run. Three more are looked for in a transcript, which is read only when you \
-                 ask, with --transcript."
+                 ask, with --transcript; of those (pushed, committed, a named file not changed) the hook keeps \
+                 the kind alone."
             .to_owned(),
         Some(_) => "A claim of any kind but four (the tests pass, pushed, committed, a named file not changed), \
                     and any said in words no rule knows: nothing looks for it."

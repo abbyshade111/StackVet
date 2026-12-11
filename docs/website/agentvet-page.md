@@ -62,12 +62,20 @@ does not show a record that was replaced whole. Two things do:
 No file contents, command output, or prompts are kept, and never an answer's text. What a tool ran or was given is
 cut short, with any key cut out.
 
+**Of what the tool said it did, the hook keeps the kind and never the words:** that the tests pass, that something
+was pushed, that something was committed, or that a file was not changed. A transcript is the tool's own file, and
+the tool could rewrite it. Read both, and `av report` says when the hook kept a claim of a push, a commit, or a
+file left alone in a session and the transcript read holds none of that kind. It says what that can mean, and
+counts nothing for or against the tool.
+
 - ADR-159, decision 3 (evidence by who witnessed it) and "As built", parts 2, 6, 7, 8, and 12; the sentences beside
   each record are `av`'s own (`witness` in `crates/av-cli/src/main.rs`). ADR-076 (the build-loop record), ADR-122
   (the hook record, and its consent: read only for a run that asks).
 - "A tool kept to the app's folder cannot change those notes; a tool that can write anywhere you can, can": part 8,
   said by the report each time. A checkpoint is the one thing that shows a change made by such a tool, and only to
   lines signed for (part 7).
+- The kinds of three more claims the hook keeps, and what is said when a transcript holds none: ADR-122's Later
+  entries of 11 December 2026 (backlog 0780).
 - What is never kept: ADR-122 and its Later entry of 22 November 2026, and part 6 ("Never an answer's text"). For a
   tool server's tool, the summary is the start of what it was given, which can be text meant for a file; the page
   does not say otherwise.
