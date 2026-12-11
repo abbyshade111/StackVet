@@ -48,7 +48,7 @@ tool ran or was given.
 |---|---|---|
 | The build-loop record | Each time the tool asked StackVet something | StackVet's MCP server, in the app's own folder. The tool runs as you and could rewrite it |
 | Git's history | What the tool's commits changed | Git. A commit counts as the tool's only when its message says so, and history can be rewritten |
-| The hook record (`--hook-record`) | Each command the tool ran, each file it wrote, each permission it asked you for, whether the tests were run before it said they pass, and which commit the folder stood at after a `git commit` | A hook in the tool's own settings, kept outside the app's folder. The tool could take the hook out |
+| The hook record (`--hook-record`) | Each command the tool ran, each file it wrote, each command or file write it went to make, each permission it asked you for, whether the tests were run before it said they pass, and which commit the folder stood at after a `git commit` | A hook in the tool's own settings, kept outside the app's folder. The tool could take the hook out |
 | The pass-through's record (`--proxy-record`) | Each call the tool made to another tool server, and how it was answered | `av proxy`, kept outside the app's folder. The tool could take it out of its settings |
 
 Every line of every record is chained to the one before it, so a change to a line already written shows. A chain
@@ -154,7 +154,18 @@ to a call, Claude Code writes a mark when you refused the call before it ran, or
 `av report --hook-record --transcript`, `av` reads which call an answer is for and those two marks, and none of the
 answer's words. It then says, beside the asking: "the session's own file marks this call as one you refused before
 it ran", or "as stopped while it was running: it may have run in part". A command you stopped that the tool never
-asked about, which leaves nothing in the hook record at all, is listed by its line in that file.
+asked about is listed by its line in that file.
+
+**A command the tool never asked about, and that you stopped, now leaves a line in the hook record too.** After a
+command is stopped partway, Claude Code runs no hook at all, so the hook record used to hold nothing for it. The
+hook is now also run when the tool goes to run a command or write a file, and keeps a line then. When no line
+follows for the same call, `av report --hook-record` lists it: "went to run a command, with no asking and no end
+recorded". It does not say you stopped it. Claude Code runs that hook before it asks you, so the line shows only
+that the tool went to make the call, and no end can mean any of these: the call was stopped partway; it was refused
+before it ran, by you, by a setting, or by another hook; the session ended first; what the tool was given was
+changed before it ran; or it was still running when the record was read. For a call you were asked about, this adds
+nothing to "asked, and did not run". A hook added before this keeps no such line, and the report says so: print the
+hook again to have it.
 
 How far to rely on it: that file is the tool's own, and the tool could have rewritten it. So a mark changes no
 count, and counts neither for nor against the tool. The marks were seen in Claude Code 2.1.341 and are in no
@@ -167,6 +178,9 @@ and the tool went on to that, or what it was given was changed after you were as
 - ADR-159, "As built", part 12 (backlog 0718), and ADR-122's Later entry of 22 November 2026: what was read in Claude
   Code's hooks reference, what was tried on the owner's computer the same day, and what the record keeps for an
   asking. The hook is the one `sv connect claude --hook` prints; it is offered for Claude Code alone.
+- The line kept before a call: ADR-122's Later entries of 10 December 2026 (backlog 0799), with what Claude Code
+  handed a hook before a call in the owner's sessions (Claude Code 2.1.341), `crates/av-record/src/hook_before.rs`,
+  and the test that the hook never ends in the way that stops a call.
 - "The next thing the tool did" is the next line the record holds for that session. Only the same tool given the same
   thing is matched as "tried again"; the same end reached another way is left for the person to read (part 12, "Not
   built").

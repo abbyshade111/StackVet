@@ -218,6 +218,8 @@ pub const NOTES_DIR: &str = "loop-notes";
 /// tool with no line of its own only when it ran after an asking, so the record can show "asked, and did not run".
 /// Since backlog 0768, part 5, it also runs for each message of the tool's (`MessageDisplay`): `sv hook-record` keeps
 /// the kinds of claim a message makes and never its words, and prints nothing, so what Claude Code shows is unchanged.
+/// Since backlog 0799 it also runs when the tool goes to run a command or write a file (`PreToolUse`), for those
+/// tools only: `sv hook-record` keeps a line then, so a call stopped partway, after which no hook runs, leaves one.
 pub fn hook_block(program: &Path, folder: &Path) -> Value {
     let command = format!(
         "{} hook-record --app {}",
@@ -230,6 +232,11 @@ pub fn hook_block(program: &Path, folder: &Path) -> Value {
         "hooks": {
             av_record::hook_record::ASKS: [{ "hooks": hooks }],
             av_record::hook_record::SAYS: [{ "hooks": hooks }],
+            // Before a call, only for the tools whose use is recorded: not before each file the tool reads.
+            av_record::hook_record::STARTS: [{
+                "matcher": av_record::hook_record::before_matcher(),
+                "hooks": hooks,
+            }],
             "PostToolUse": [{ "hooks": hooks }],
             "PostToolUseFailure": [{ "hooks": hooks }],
             "Stop": [{ "hooks": hooks }],
@@ -373,14 +380,17 @@ fn hook_for(tool: Option<Tool>, docker: bool, folder: &Path) -> Result<String> {
 pub fn where_it_goes(args: &[String]) -> String {
     if args.iter().any(|a| a == "--hook") {
         return "Add this to .claude/settings.local.json in the app's folder, under \"hooks\" with any hooks already \
-                there, then restart Claude Code. It runs sv after each tool Claude Code uses, each time it is \
+                there, then restart Claude Code. It runs sv after each tool Claude Code uses, before each command \
+                and file write, each time it is \
                 about to ask your permission, and for each message it writes you, and records outside this folder \
                 each command it ran, each file it wrote, and each thing it asked your permission for, with whether \
                 that then ran (no file contents, output, or prompts; what a tool was to be given is cut short, \
                 with any key cut out). After a command that runs `git commit` it asks git which commit this \
                 folder then stands at, and keeps that commit's name; it fetches nothing. Of a command left \
                 running in the background it keeps that it was left running, since the hook runs when such a \
-                command starts and not when it ends. Of a message it keeps \
+                command starts and not when it ends. Before a command or a file write it keeps a line saying \
+                the tool went to make the call, so one you stop partway, after which no hook runs, still leaves \
+                a line; sv prints nothing then and never stops the call. Of a message it keeps \
                 only the kind of claim it made, such as that the \
                 tests pass, never its words, and nothing for a message that made none; what you are shown is \
                 unchanged. Nothing reads that record unless you run `sv report --hook-record` or \

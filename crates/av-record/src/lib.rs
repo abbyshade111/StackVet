@@ -39,6 +39,7 @@ pub mod claims;
 pub mod envelope;
 pub mod groups;
 pub mod held;
+pub mod hook_before;
 pub mod hook_record;
 pub mod marks;
 pub mod outside_note;
@@ -59,6 +60,8 @@ mod hook_record_tests;
 
 #[cfg(test)]
 mod hook_record_asked_tests;
+#[cfg(test)]
+mod hook_record_before_tests;
 #[cfg(test)]
 mod hook_record_claims_tests;
 #[cfg(test)]

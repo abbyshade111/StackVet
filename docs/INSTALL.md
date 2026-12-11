@@ -372,7 +372,17 @@ Two things it reads are kept by something you install first:
   left running. Claude Code runs the hook when such a command starts and not when it ends, so a report says "started
   and left running", never "finished without an error", and a claim that rests on it could not be checked. Nothing of
   what the command printed is kept, as before.
-  Nothing changes in your settings for this: the copy of `sv` the hook runs does it once it is this version or later.
+  Nothing changes in your settings for those two: the copy of `sv` the hook runs does them once it is this version or
+  later.
+  And since 10 December 2026 the hook is also run before each command and each file write, and keeps a line then that
+  says the tool went to make the call: what the line after the call holds, and never a file's contents. Claude Code
+  runs it before it asks you, so the line does not show that the call started. A report says for how many of these
+  no end is recorded, and `av report --hook-record` lists the ones nobody was asked about. No end means one of these,
+  and the record cannot tell which: the call was stopped partway, after which Claude Code runs no hook at all; it was
+  refused before it ran, by you, by a setting, or by another hook; the session ended first; what the tool was given
+  was changed before it ran; or it was still running when the record was read. `sv` prints nothing then and never
+  stops the call. This one does change your settings: a hook you added before then is not run before a call, so
+  print it again and replace the old one. Until you do, a report says the record holds no such line.
 - **The pass-through's record** is kept by `av proxy`, put in front of a tool server's command in your AI coding
   tool's MCP settings: the command becomes `av`, and its arguments `proxy`, `--app`, the app's folder, `--`, and then
   the old command and its arguments, unchanged.

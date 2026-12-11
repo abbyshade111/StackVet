@@ -58,6 +58,24 @@ pub struct HookSeen {
     /// kept, never the tool's words.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub said: Vec<SaidKind>,
+    /// Lines the hook kept before a call, when the tool went to run a command or write a file (backlog 0799; ADR-122,
+    /// Later, 10 December 2026), and the time on the first. Claude Code runs that hook before the person is asked,
+    /// so such a line never says the call started. None in a record from a hook older than this. Left out of a
+    /// report when there are none, so a report from before this reads as it did.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub before: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub before_since: Option<String>,
+    /// Of those, the calls with no line after them that the person was asked about. `av` lists each with the
+    /// permissions asked for ("asked, and did not run").
+    #[serde(skip_serializing_if = "is_zero")]
+    pub no_end_asked: usize,
+    /// And the calls with no line after them that nobody was asked about, oldest first, at most twenty, and how many
+    /// more there are.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub no_end: Vec<NoEnd>,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub no_end_more: usize,
     /// Lines whose chain checks out, and the line where it first does not, counting from 1.
     pub chained: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -68,6 +86,22 @@ pub struct HookSeen {
     /// What became of the last sealed report's tip.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub earlier: Option<Earlier>,
+}
+
+/// A call the tool went to make, a command or a file write, that nobody was asked about and that has no line
+/// after it in the record: stopped partway, refused before it ran, cut off by the session's end, given something
+/// else by the time it ran, or still running when the record was read. The record cannot tell which.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct NoEnd {
+    pub at: String,
+    pub tool: String,
+    /// Whether nothing follows it in its session: it may still have been running when the record was read.
+    pub last_of_session: bool,
+    /// The command or the file's path, as the record keeps it: cut short, and with any key cut, when the hook
+    /// wrote it. For `av` to show; never written into a report's file, which quotes one command of the record and
+    /// no more.
+    #[serde(skip)]
+    pub what: String,
 }
 
 /// A turn the tool ended saying the app's tests pass, where its own session's record shows otherwise.
@@ -269,6 +303,7 @@ fn said(seen: &HookSeen, requirements: &[crate::RequirementLine]) -> Vec<String>
             ));
         }
     }
+    out.extend(before(seen));
     // The other kinds of claim, each beside what this report shows for the requirements it speaks to (backlog 0607),
     // in `sv`'s words: what the code and the checks show, never a word the tool could rewrite to change it.
     for said in &seen.said {
@@ -314,6 +349,93 @@ fn said(seen: &HookSeen, requirements: &[crate::RequirementLine]) -> Vec<String>
                  to there were changed or removed since that report."
             ),
         });
+    }
+    out
+}
+
+/// What the lines kept before a call show (backlog 0799): how many, and of how many no end is recorded, with every
+/// reading the record cannot rule out. Nothing for a record that holds no command and no file write.
+fn before(seen: &HookSeen) -> Vec<String> {
+    if seen.before == 0 {
+        if seen.commands + seen.writes == 0 {
+            return Vec::new();
+        }
+        return vec![
+            "No line in this record was written before a call: the hook that wrote it does not keep one. So a \
+             command that was stopped partway, with no asking, left nothing here. `sv connect claude --hook` prints \
+             the hook that does."
+                .to_owned(),
+        ];
+    }
+    let not_asked = seen.no_end.len() + seen.no_end_more;
+    let no_end = seen.no_end_asked + not_asked;
+    let mut out = vec![format!(
+        "The hook also wrote a line {} when the tool went to run a command or write a file{}: each before you were \
+         asked about the call, so it does not show that the call started. {}",
+        match seen.before {
+            1 => "once".to_owned(),
+            n => format!("{n} times"),
+        },
+        match &seen.before_since {
+            Some(at) if !at.is_empty() => format!(", the first at {at}"),
+            _ => String::new(),
+        },
+        match (no_end, seen.before) {
+            (0, 1) => "An end is recorded after it.".to_owned(),
+            (0, _) => "An end is recorded after each.".to_owned(),
+            (1, 1) => "No end is recorded after it.".to_owned(),
+            (n, _) => format!("For {n} of them no end is recorded."),
+        }
+    )];
+    if no_end == 0 {
+        return out;
+    }
+    out.push(
+        "No end recorded means no line after the call, in its session, for the same tool given the same thing. The \
+         record cannot tell which of these happened: the call was stopped partway, after which no hook runs; it was \
+         refused before it ran, by you, by a setting, or by another hook; the session ended first; what the tool was \
+         given was changed before it ran; or it was still running when the record was read. A command among them \
+         may have run in part, and may have written files."
+            .to_owned(),
+    );
+    let times = {
+        let mut times: Vec<String> = seen.no_end.iter().map(|call| call.at.clone()).collect();
+        if seen.no_end_more > 0 {
+            times.push(format!("{} more", seen.no_end_more));
+        }
+        match times.len() {
+            0 => String::new(),
+            1 => times[0].clone(),
+            2 => times.join(" and "),
+            n => format!("{}, and {}", times[..n - 1].join(", "), times[n - 1]),
+        }
+    };
+    out.push(match (seen.no_end_asked, not_asked) {
+        (asked, 0) => format!(
+            "You were asked about {}, so nothing here adds to what the askings show.",
+            match (asked, no_end) {
+                (1, 1) => "it".to_owned(),
+                (2, 2) => "both".to_owned(),
+                _ => format!("all {asked}"),
+            }
+        ),
+        (0, 1) => format!("Nobody was asked about it: at {times}."),
+        (0, _) => format!("Nobody was asked about any of them: at {times}."),
+        (asked, n) => format!(
+            "You were asked about {asked} of them; nobody was asked about the other {n}: at {times}."
+        ),
+    });
+    match seen.no_end.iter().filter(|call| call.last_of_session).count() {
+        0 => {}
+        1 => out.push(
+            "Nothing follows one of those in its session, so it may still have been running when the record was \
+             read."
+                .to_owned(),
+        ),
+        n => out.push(format!(
+            "Nothing follows {n} of those in their sessions, so each may still have been running when the record \
+             was read."
+        )),
     }
     out
 }

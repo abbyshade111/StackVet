@@ -2781,6 +2781,10 @@ mod prompt_shown_tests;
 mod hook_tests;
 
 #[cfg(test)]
+#[path = "hook_before_tests.rs"]
+mod hook_before_tests;
+
+#[cfg(test)]
 #[path = "hook_claims_tests.rs"]
 mod hook_claims_tests;
 

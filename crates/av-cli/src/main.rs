@@ -575,6 +575,37 @@ fn read(
     }
 }
 
+/// Each call the tool went to make that nobody was asked about and that has no end in the hook record, one to a
+/// line, under the sentences that say what no end can mean (backlog 0799). The command or the file is the
+/// record's own text, cut short and with any key cut when the hook wrote it.
+fn no_end_lines(seen: &sv_report::hook::HookSeen) -> Vec<String> {
+    let mut out: Vec<String> = seen
+        .no_end
+        .iter()
+        .map(|call| {
+            format!(
+                "  went to {}, with no asking and no end recorded: {} ({}){}",
+                match call.tool.as_str() {
+                    "Bash" | "PowerShell" => "run a command",
+                    _ => "write a file",
+                },
+                sv_report::one_line(&call.what),
+                sv_report::one_line(&call.at),
+                if call.last_of_session {
+                    ". Nothing follows it in its session: it may still have been running, and if the tool ran \
+                     this report, it may be this very command"
+                } else {
+                    ""
+                }
+            )
+        })
+        .collect();
+    if seen.no_end_more > 0 {
+        out.push(format!("  and {} more, not listed here.", seen.no_end_more));
+    }
+    out
+}
+
 /// What the hook record shows of the permissions asked for, in the report's words. A tool's name and a summary are
 /// the tool's text.
 fn asked_lines(
@@ -1210,6 +1241,9 @@ fn print(read: &Read, folder: &Path) {
                 };
                 println!("  {line}");
             }
+            for line in no_end_lines(seen) {
+                println!("  {line}");
+            }
             if let Some(asked) = &read.asked {
                 for line in asked_lines(asked, read.marks.as_ref()) {
                     println!("  {line}");
@@ -1305,6 +1339,14 @@ fn json(read: &Read) -> serde_json::Value {
         "hook_record": read.hook.as_ref().map(|seen| serde_json::json!({
             "witness": witness::HOOK,
             "record": seen,
+            // Each call the tool went to make that nobody was asked about and that has no end recorded, with the
+            // command or the file as the record keeps it (backlog 0799).
+            "no_end": seen.no_end.iter().map(|call| serde_json::json!({
+                "at": call.at,
+                "tool": call.tool,
+                "what": call.what,
+                "last_of_session": call.last_of_session,
+            })).collect::<Vec<_>>(),
         })),
         "asked": read.asked,
         "file_marks": read.marks,
