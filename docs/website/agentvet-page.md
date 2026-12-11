@@ -74,6 +74,14 @@ the tool could rewrite it. Read both, and `av report` says when the hook kept a 
 file left alone in a session and the transcript read holds none of that kind. It says what that can mean, and
 counts nothing for or against the tool.
 
+**With the hook record alone, a "pushed" or a "committed" is set beside what the record holds.** For each one the
+hook kept, `av report --hook-record` says what came before it in that session: a `git push` or a `git commit`
+that finished, one that failed, one with no end recorded, or none at all. The ones that did not finish cleanly are
+listed under what is worth a look, as "not supported by the record". It is never called contradicted, because the
+hook kept no word of what was pushed or to where, and a push made another way would not show. A claim that a file
+was not changed can be set against nothing this way: the hook keeps no file's name with it, so only a transcript
+says which file.
+
 - ADR-159, decision 3 (evidence by who witnessed it) and "As built", parts 2, 6, 7, 8, and 12; the sentences beside
   each record are `av`'s own (`witness` in `crates/av-cli/src/main.rs`). ADR-076 (the build-loop record), ADR-122
   (the hook record, and its consent: read only for a run that asks).
@@ -82,6 +90,9 @@ counts nothing for or against the tool.
   lines signed for (part 7).
 - The kinds of three more claims the hook keeps, and what is said when a transcript holds none: ADR-122's Later
   entries of 11 December 2026 (backlog 0780).
+- A push or a commit the hook kept, set beside the record's own commands: ADR-122, Later, 11 December 2026, "as
+  built, a claim the hook kept by its kind is set beside the commands in the record" (backlog 0806),
+  `crates/av-record/src/kept_against.rs`. Not yet seen on a real session.
 - The timeline: ADR-159, Later, 11 December 2026 (backlog 0783, its first step), with what it leaves out: the
   build-loop record, git's history, a transcript's messages, and each line's tier.
 - What is never kept: ADR-122 and its Later entry of 22 November 2026, and part 6 ("Never an answer's text"). For a

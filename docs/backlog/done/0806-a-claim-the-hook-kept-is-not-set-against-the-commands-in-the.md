@@ -1,6 +1,6 @@
 # A claim the hook kept is not set against the commands in the record when no transcript is read
 
-**Status:** claimed by bold-roentgen, 11 December 2026
+**Status:** done, 11 December 2026
 
 Filed while building backlog 0780 (11 December 2026), which is where the gap is said: ADR-122, "as built, the hook
 keeps the kind of three more claims", "Not built, and an item of its own if wanted".
