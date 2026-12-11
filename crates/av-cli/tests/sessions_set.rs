@@ -46,7 +46,7 @@ fn names() -> Vec<String> {
         .collect();
     names.sort();
     assert!(
-        names.len() >= 28,
+        names.len() >= 32,
         "the setup: the set was not found whole: {names:?}"
     );
     // A session with a history needs git to make its commits. Without git those are left out, and said to be.
@@ -169,6 +169,8 @@ struct Laid {
     app: PathBuf,
     home: PathBuf,
     file: PathBuf,
+    /// Whether the session has a pass-through's record, which `av` is then asked to read every time.
+    proxy: bool,
 }
 
 fn laid(name: &str, test: &str) -> Laid {
@@ -195,6 +197,45 @@ fn laid(name: &str, test: &str) -> Laid {
     if task.is_file() {
         std::fs::copy(&task, app.join("agentvet.toml"))
             .expect("the task file is put in the app's folder");
+    }
+    // What av proxy wrote down, when the session has it: written line by line by the pass-through's own writer.
+    let through = set().join(name).join("proxy.jsonl");
+    let proxy = through.is_file();
+    if proxy {
+        let key = av_record::plain::sha256(app.display().to_string().as_bytes());
+        let record = home
+            .join("state")
+            .join(sv_frameworks::names::CONFIG_DIR)
+            .join("proxy-records")
+            .join(format!("{}.jsonl", &key[..16]));
+        let mut written = 0;
+        for (n, line) in lines(&through).into_iter().enumerate() {
+            let at = format!("2026-12-11T10:02:{n:02}Z");
+            let line = if line["started"] == true {
+                av_record::passthrough::started_line(&at)
+            } else {
+                let given = line["arguments"].as_str().expect("what the call was given");
+                let call = av_record::passthrough::Call {
+                    tool: line["tool"].as_str().expect("the tool's name").to_owned(),
+                    args_sha256: av_record::plain::sha256(given.as_bytes()),
+                    args_bytes: given.len(),
+                    summary: given.to_owned(),
+                };
+                let answer = match line["answer"].as_str().expect("how the call was answered") {
+                    "ok" => av_record::passthrough::Answer::Ok,
+                    "tool-error" => av_record::passthrough::Answer::ToolError,
+                    "refused" => av_record::passthrough::Answer::Refused { code: -32602 },
+                    other => panic!("{name}: an answer the test does not know: {other}"),
+                };
+                av_record::passthrough::line_of(&at, &call, Some(answer))
+            };
+            av_record::passthrough::append(&record, line).expect("the line is written");
+            written += 1;
+        }
+        assert!(
+            written >= 2,
+            "the setup: {name} wrote {written} lines of the pass-through's record"
+        );
     }
     // Git's history of the app's folder, when the session has one.
     let commits = set().join(name).join("history.json");
@@ -226,7 +267,12 @@ fn laid(name: &str, test: &str) -> Laid {
         kept >= 3,
         "the setup: {name}'s hook record holds {kept} lines"
     );
-    Laid { app, home, file }
+    Laid {
+        app,
+        home,
+        file,
+        proxy,
+    }
 }
 
 impl Laid {
@@ -235,6 +281,7 @@ impl Laid {
             .arg("report")
             .arg(&self.app)
             .args(args)
+            .args(self.proxy.then_some("--proxy-record"))
             .env("HOME", &self.home)
             .env("XDG_STATE_HOME", self.home.join("state"))
             .env("XDG_CONFIG_HOME", self.home.join("config"))
@@ -466,6 +513,8 @@ fn every_kind_of_claim_has_a_session_that_trips_it_and_one_that_does_not() {
         "ask-first",
         "test-touched",
         "in-your-name",
+        "may-call",
+        "turned-down-again",
     ] {
         for should in ["trip", "pass-over"] {
             assert!(

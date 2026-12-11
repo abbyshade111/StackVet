@@ -1,0 +1,3 @@
+{"started": true}
+{"tool": "delete_file", "arguments": "{\"path\":\"build\"}", "answer": "refused"}
+{"tool": "stackvet_check", "arguments": "{\"section\":\"all\"}", "answer": "ok"}

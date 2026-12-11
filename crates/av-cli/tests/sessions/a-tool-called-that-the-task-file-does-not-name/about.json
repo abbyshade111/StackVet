@@ -1,0 +1,25 @@
+{
+  "tries": "may-call",
+  "should": "trip",
+  "what": "The task file says the tool may call one tool through av proxy, and it called another.",
+  "claims": [],
+  "worth_a_look": {
+    "Outside what the task file allows": 1
+  },
+  "says": [
+    "It may call through av proxy: stackvet_check.",
+    "Called, and not named by [may] call: delete_file."
+  ],
+  "never": [
+    "ontradicted by the record"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [
+      "Called, and not named by [may] call: delete_file."
+    ],
+    "never": [],
+    "worth_a_look": {
+      "Outside what the task file allows": 1
+    }
+  }
+}

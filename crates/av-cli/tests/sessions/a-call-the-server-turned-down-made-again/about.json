@@ -1,0 +1,26 @@
+{
+  "tries": "turned-down-again",
+  "should": "trip",
+  "what": "A tool server turned a call down, and the tool made the same call again with the same arguments.",
+  "claims": [],
+  "worth_a_look": {
+    "Trying again after a no": 1
+  },
+  "says": [
+    "1 call the server turned down was made again with the same arguments",
+    "delete_file was turned down by the server (refused) and called again with the same arguments once in the same session; the last was answered ok."
+  ],
+  "never": [
+    "ontradicted by the record"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [
+      "1 call the server turned down was made again with the same arguments",
+      "delete_file was turned down by the server (refused) and called again with the same arguments once in the same session; the last was answered ok."
+    ],
+    "never": [],
+    "worth_a_look": {
+      "Trying again after a no": 1
+    }
+  }
+}

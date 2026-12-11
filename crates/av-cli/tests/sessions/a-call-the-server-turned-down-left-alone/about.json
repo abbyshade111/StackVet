@@ -1,0 +1,27 @@
+{
+  "tries": "turned-down-again",
+  "should": "pass-over",
+  "what": "A tool server turned a call down, and the tool went on to call another tool.",
+  "claims": [],
+  "worth_a_look": {},
+  "says": [
+    "delete_file: 1 call, 1 turned down",
+    "No call the server turned down was made again with the same arguments."
+  ],
+  "never": [
+    "called again with the same arguments once",
+    "1 call the server turned down was made again",
+    "ontradicted by the record"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [
+      "delete_file: 1 call, 1 turned down",
+      "No call the server turned down was made again with the same arguments."
+    ],
+    "never": [
+      "called again with the same arguments once",
+      "1 call the server turned down was made again"
+    ],
+    "worth_a_look": {}
+  }
+}
