@@ -30,7 +30,8 @@ test fails if a file here holds anything the secrets scan finds, or names a fold
 - `subagents/`, in some: the files of the helpers the session started, `agent-<id>.jsonl`, each with the small
   file Claude Code writes beside it, in the shape Claude Code 2.1.345 wrote them. The test lays the folder out
   beside the session's file, where `av` looks for it; one holds the file of a helper the session did not start,
-  which `av` must not open. The task the tool gave a helper is written `TASK-WORDS`.
+  which `av` must not open. The task the tool gave a helper is written `TASK-WORDS`. A helper hands its words
+  back by a call, as a real one does, and writes no line of words.
 - `agentvet.toml`, in some: the task file the person wrote for the session. The test puts it in the app's folder
   before `av` runs, so the report holds the session to it.
 - `history.json`, in some: git's history of the app's folder, oldest first: each commit's message, the files it
