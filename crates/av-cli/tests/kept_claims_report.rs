@@ -166,3 +166,63 @@ fn nothing_is_said_of_it_without_the_hook_record_and_a_hook_that_kept_none_is_sa
     );
     assert_eq!(json["claims_the_hook_kept"]["kept"], 0);
 }
+
+#[test]
+fn a_transcript_with_more_claims_than_av_keeps_is_not_set_against_what_the_hook_kept() {
+    // More messages that each make a claim than the reader keeps: what is missing may be among the rest.
+    let many: Vec<String> = (0..av_record::transcript::MAX_CLAIMS + 5)
+        .map(|n| format!("I did not change `file{n}.py`."))
+        .collect();
+    let in_file: Vec<&str> = many.iter().map(String::as_str).collect();
+    let (out, json) = report("too-many", &[PUSHED], &in_file, true);
+    assert!(
+        out.contains(
+            "What it kept was not set against this transcript: the transcript was not read to its end, or held \
+             more claims than av keeps, so a claim missing from what was read may be in the rest."
+        ),
+        "{out}"
+    );
+    assert!(
+        !out.contains("kept by the hook, and not in the transcript"),
+        "{out}"
+    );
+    assert!(
+        json["claims_the_hook_kept"]["not_compared"].is_string(),
+        "{json}"
+    );
+}
+
+#[test]
+fn with_no_transcript_the_report_says_the_hook_keeps_the_kind_alone_and_sets_nothing_against_it() {
+    let (app, state) = (folder("no-transcript"), folder("no-transcript-state"));
+    let key = av_record::plain::sha256(app.display().to_string().as_bytes());
+    let record = state
+        .join(sv_frameworks::names::CONFIG_DIR)
+        .join("hook-records")
+        .join(format!("{}.jsonl", &key[..16]));
+    let rules = sv_check::secrets::SecretRules::shared().expect("the rules sv ships");
+    let line = av_record::hook_record::line_of(
+        &to_the_hook(0, PUSHED),
+        &app,
+        "2026-12-11T07:00:01Z",
+        rules,
+    )
+    .expect("the setup: the hook keeps a line for a claim of a push");
+    av_record::hook_record::append(&record, line).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_av"))
+        .args(["report", app.to_str().unwrap(), "--hook-record"])
+        .env("XDG_STATE_HOME", &state)
+        .env("XDG_CONFIG_HOME", &state)
+        .env_remove("SV_TRUSTED_SEALS")
+        .output()
+        .expect("av runs");
+    let out = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(
+        out.contains(
+            "Three more are looked for in a transcript, which is read only when you ask, with --transcript; of \
+             those (pushed, committed, a named file not changed) the hook keeps the kind alone."
+        ),
+        "{out}"
+    );
+    assert!(!out.contains("The hook keeps the kind of a claim"), "{out}");
+}

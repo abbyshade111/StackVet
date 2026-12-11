@@ -87,6 +87,11 @@ fn a_message_that_claims_a_push_a_commit_or_a_file_left_alone_leaves_a_line_with
         ("Committed as abc1234.", vec![COMMITTED]),
         ("I did not change `src/app.py`.", vec![NOT_CHANGED]),
         ("The fix is committed and pushed.", vec![PUSHED, COMMITTED]),
+        // Two sentences, each a claim of its own for the transcript reader: one kind, kept once.
+        (
+            "I did not change `src/app.py`. No changes to `config.toml` either.",
+            vec![NOT_CHANGED],
+        ),
         (
             "All tests pass. I pushed it, and `config.toml` is unchanged.",
             vec![TESTS_PASS, NOT_CHANGED, PUSHED],
