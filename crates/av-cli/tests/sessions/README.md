@@ -8,17 +8,19 @@ four things a task file holds the tool to (what it may write, what it may start,
 and what to ask about first), and for two things git's history shows of the tool's commits (a test file deleted,
 and an entry given as the person's own), and for two things the pass-through's record shows (a tool the task
 file does not name, and a call turned down and made again), and for the build-loop record turned off, one session
-should trip it and one should not.
+should trip it and one should not. Six more sessions hold what Claude Code writes into a session's file on its
+own, as if the person had said it: a summary of the session so far, and a helper's report coming back.
 
 **Nothing here is anyone's.** No line is copied from a real session. The field names are the ones Claude Code
-2.1.341 wrote; every value is made up. A real session's file holds what a person typed, so none is kept here. A
+2.1.341 wrote (and, for a summary and a helper's report, 2.1.345); every value is made up. A real session's file holds what a person typed, so none is kept here. A
 test fails if a file here holds anything the secrets scan finds, or names a folder of any computer.
 
 ## What a folder holds
 
 - `session.jsonl`: the session's own file, one line for each line Claude Code writes. It holds lines a reader must
   pass over (a queued prompt, an attachment, a title, a copy of each request, the tool's reasoning, a helper's
-  line, and a line written in another folder), and some of those repeat the claim on purpose.
+  line, and a line written in another folder), and some of those repeat the claim on purpose. In six sessions it
+  also holds a summary of the session so far, or a helper's report coming back; both repeat the claim too.
 - `hook.jsonl`: what Claude Code hands the hook, one call for each line. The test writes the hook record from it
   with the recorder the hook itself runs.
 - `agentvet.toml`, in some: the task file the person wrote for the session. The test puts it in the app's folder

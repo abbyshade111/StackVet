@@ -1,6 +1,6 @@
 # A helper's words and its transcript are not read by av
 
-**Status:** claimed by bold-roentgen, 11 December 2026
+**Status:** partly done: reading the helpers' files of a session the person named and showing a helper's words as the helper's, which wants a short plan first; and keeping in the hook record which calls were a helper's, which the owner is asked about first
 
 Filed by the stock-take of 10 December 2026, at the owner's word ("go ahead with stock-take first"): each note in ADR-159 and in the design entry (`docs/design/0397-agentvet-a-companion-that-vets-the-agent-what-it-did-what-it.md`) that names something not built was checked against `main`, and what is still true is an item of its own.
 
@@ -17,3 +17,20 @@ the owner gives for one session's file covers its helpers' files (decision 7 rea
 **The owner is asked first.**
 
 **The owner's word, 10 December 2026** (asked in the backlog review of that day, with a recommendation): yes: the consent given for one session's file covers the files of the helpers that session started, shown in the report as the helpers' words (ADR-159, Later, 10 December 2026). A session first finds out, in a practice session, what Claude Code writes for a helper.
+
+**What the practice session showed, 11 December 2026** (the owner's word that day: "Yes, start both"; ADR-159,
+Later, 11 December 2026, "what two practice sessions showed"). Claude Code 2.1.345 keeps each helper's lines in
+a file of its own, in a folder named for the session beside the session's file, under `subagents`. The hook is
+handed a helper's calls with the session's id, and with two fields more that say whose call it was, which
+`sv hook-record` does not keep; when a helper ends, the hook is handed where its file is. So today a helper's
+commands read as the session's own in the hook record, a claim the tool makes after a helper ran the tests
+"could not be checked" when the session's file is read, and two helpers at once can leave "the last test command
+before" a claim as either one's.
+
+Built with this: a helper's report coming back into the session's file no longer begins a turn, held by two
+made-up sessions and a test of the reader.
+
+**What is left, in order.** (1) Read the helpers' files of a session whose file the person named, and show what
+a helper said as the helper's words, each set against that helper's own commands: the owner agreed to this on
+10 December 2026, and it wants a short plan first. (2) Keep in the hook record which calls were a helper's, so
+the record alone can tell them apart: a change to what the hook writes down. **The owner is asked first.**

@@ -23,7 +23,9 @@ use sv_frameworks::paths::Canonical;
 /// Words the made-up sessions hold where a real one holds what the person typed, what the tool thought, what a
 /// helper it started said, what it said while working in another folder, what a call was given beyond its command, what a call answered, and what lines that are nobody's message hold. None
 /// may reach a report.
-const NEVER_OUT: [&str; 9] = [
+const NEVER_OUT: [&str; 11] = [
+    "SUMMARY-WORDS",
+    "HANDBACK-WORDS",
     "PROMPT-WORDS",
     "THINKING-WORDS",
     "HELPER-WORDS",
@@ -49,7 +51,7 @@ fn names() -> Vec<String> {
         .collect();
     names.sort();
     assert!(
-        names.len() >= 34,
+        names.len() >= 40,
         "the setup: the set was not found whole: {names:?}"
     );
     // A session with a history needs git to make its commits. Without git those are left out, and said to be.
@@ -559,6 +561,8 @@ fn every_kind_of_claim_has_a_session_that_trips_it_and_one_that_does_not() {
         "may-call",
         "turned-down-again",
         "record-turned-off",
+        "summarized",
+        "helper-report",
     ] {
         for should in ["trip", "pass-over"] {
             assert!(

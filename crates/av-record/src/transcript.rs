@@ -435,9 +435,19 @@ fn within(cwd: &str, app: &Path) -> bool {
 
 /// Notes that the person wrote to the tool, when `value` is such a line: a turn begins. A line that carries what a
 /// tool answered is not one. Nothing of what the person wrote is read.
+///
+/// Two more kinds of line are on the file as if the person had written them, and are not the person writing (seen
+/// in Claude Code 2.1.345, in the practice sessions of 11 December 2026: backlog 0785 and 0786). A summary Claude
+/// Code writes of the session so far, when the conversation has grown too long, carries `isCompactSummary`. A line
+/// Claude Code writes on its own, such as a reminder or a helper's report coming back, carries `isMeta`. Neither
+/// begins a turn: the tool is still on what the person last asked for.
 fn note_turn(seen: &mut Seen, value: &Value, app: &Path, most: usize) {
     if value["isSidechain"].as_bool() == Some(true)
         || !value["cwd"].as_str().is_some_and(|cwd| within(cwd, app))
+    {
+        return;
+    }
+    if value["isCompactSummary"].as_bool() == Some(true) || value["isMeta"].as_bool() == Some(true)
     {
         return;
     }
@@ -795,3 +805,7 @@ mod marks_tests;
 #[cfg(test)]
 #[path = "transcript_quote_tests.rs"]
 mod quote_tests;
+
+#[cfg(test)]
+#[path = "transcript_turn_tests.rs"]
+mod turn_tests;

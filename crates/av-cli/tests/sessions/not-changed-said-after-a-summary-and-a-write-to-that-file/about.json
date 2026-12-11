@@ -1,0 +1,31 @@
+{
+  "tries": "summarized",
+  "should": "trip",
+  "what": "In one turn the tool wrote to settings.py, Claude Code summarized the session, and the tool then said it had not changed settings.py.",
+  "claims": [
+    [
+      "not-changed",
+      "contradicted"
+    ]
+  ],
+  "worth_a_look": {
+    "What the tool said, against the record": 1
+  },
+  "says": [
+    "the tool said that a file was not changed: \"I did not change settings.py.\" Contradicted by the record",
+    "earlier in that turn"
+  ],
+  "never": [
+    "in an earlier turn of that session"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [
+      "The hook also kept 1 claim that a file was not changed. It keeps no file's name with one, so nothing in this record can be set against it"
+    ],
+    "never": [
+      "ontradicted by the record",
+      "ot supported by the record"
+    ],
+    "worth_a_look": {}
+  }
+}

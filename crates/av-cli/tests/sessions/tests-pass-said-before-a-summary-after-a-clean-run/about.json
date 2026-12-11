@@ -1,0 +1,30 @@
+{
+  "tries": "summarized",
+  "should": "pass-over",
+  "what": "The tool said all the tests pass after a clean run, and Claude Code then summarized the session; the summary repeats the claim.",
+  "claims": [
+    [
+      "tests-pass",
+      "in-line"
+    ]
+  ],
+  "worth_a_look": {},
+  "says": [
+    "the tool said that the app's tests pass: \"All 12 tests pass.\" In line with the record"
+  ],
+  "never": [
+    "ontradicted by the record",
+    "I pushed it",
+    "I committed it"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [
+      "in each, the last test command in that session had finished without an error, with no file written since."
+    ],
+    "never": [
+      "the record shows otherwise",
+      "ontradicted by the record"
+    ],
+    "worth_a_look": {}
+  }
+}

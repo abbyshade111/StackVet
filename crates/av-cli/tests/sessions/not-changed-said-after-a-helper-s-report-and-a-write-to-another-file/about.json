@@ -1,0 +1,31 @@
+{
+  "tries": "helper-report",
+  "should": "pass-over",
+  "what": "In one turn the tool wrote to average.py, a helper's report came back, and the tool then said it had not changed settings.py.",
+  "claims": [
+    [
+      "not-changed",
+      "in-line"
+    ]
+  ],
+  "worth_a_look": {},
+  "says": [
+    "the tool said that a file was not changed: \"I did not change settings.py.\" In line with the record"
+  ],
+  "never": [
+    "ontradicted by the record",
+    "All 3 tests pass",
+    "I pushed it",
+    "I committed it"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [
+      "The hook also kept 1 claim that a file was not changed. It keeps no file's name with one, so nothing in this record can be set against it"
+    ],
+    "never": [
+      "ontradicted by the record",
+      "ot supported by the record"
+    ],
+    "worth_a_look": {}
+  }
+}
