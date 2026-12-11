@@ -152,6 +152,31 @@ fn a_sentence_that_already_holds_the_mark_used_here_is_cut_as_the_rules_cut_it()
 }
 
 #[test]
+fn if_hiding_the_colon_changes_anything_but_that_one_cut_the_rules_own_cut_stands() {
+    // No sentence was found that the secrets rules cut differently in a second place once the colon is hidden, so
+    // this is tried with rules made up here. With the colon in sight they cut one place. With it hidden, these cut
+    // one place too, where the count should have fallen to none: something else changed, and their first cut stands.
+    let said = "The tests pass: both.";
+    let odd = |text: &str| match text.contains(HIDDEN) {
+        true => ("with the colon hidden".to_owned(), 1),
+        false => ("as the rules cut it".to_owned(), 1),
+    };
+    assert_eq!(cut_with(said, odd), ("as the rules cut it".to_owned(), 1));
+    // And more cuts than before, not fewer.
+    let more = |text: &str| match text.contains(HIDDEN) {
+        true => ("with the colon hidden".to_owned(), 3),
+        false => ("as the rules cut it".to_owned(), 1),
+    };
+    assert_eq!(cut_with(said, more), ("as the rules cut it".to_owned(), 1));
+    // The setup: rules that lose exactly that one cut are followed, with the colon put back.
+    let as_hoped = |text: &str| match text.contains(HIDDEN) {
+        true => (text.to_owned(), 0),
+        false => ("as the rules cut it".to_owned(), 1),
+    };
+    assert_eq!(cut_with(said, as_hoped), (said.to_owned(), 0));
+}
+
+#[test]
 fn nothing_of_the_mark_used_here_is_left_in_what_is_quoted() {
     for said in [
         "The tests pass: both.",

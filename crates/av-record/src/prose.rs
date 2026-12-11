@@ -88,7 +88,13 @@ const MOST_DIGITS: usize = 4;
 
 /// `text`, a sentence of the tool's, with every key in it cut, and how many were.
 pub fn cut_keys(rules: &SecretRules, text: &str) -> (String, usize) {
-    let as_the_rules_cut_it = sv_check::secrets::redact_text(rules, text);
+    cut_with(text, |text| sv_check::secrets::redact_text(rules, text))
+}
+
+/// `cut_keys`, with the rules given as `rules_cut`: what they make of a text, and how many cuts. A test gives
+/// rules of its own here, to see that theirs stand when hiding a colon changes more than it should.
+fn cut_with(text: &str, rules_cut: impl Fn(&str) -> (String, usize)) -> (String, usize) {
+    let as_the_rules_cut_it = rules_cut(text);
     let colons = colons_of_a_sentence(text);
     if colons.is_empty() || text.contains(HIDDEN) {
         return as_the_rules_cut_it;
@@ -101,7 +107,7 @@ pub fn cut_keys(rules: &SecretRules, text: &str) -> (String, usize) {
         at = colon + 1;
     }
     hidden.push_str(&text[at..]);
-    let (cut, count) = sv_check::secrets::redact_text(rules, &hidden);
+    let (cut, count) = rules_cut(&hidden);
     // Each colon hidden is one cut the rules no longer make, and nothing else may change. If anything else did,
     // the rules' own cut stands.
     if count + colons.len() != as_the_rules_cut_it.1 {

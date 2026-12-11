@@ -10,17 +10,20 @@ tests ran and the result was OK." `av report --transcript` quoted it as "Yes, th
 were a key. The claim was still found and still judged ("In line with the record"), so nothing about the verdict
 was wrong; the quotation is.
 
-**The likely cause, not yet confirmed by a test.** The rules that find a key take a value written after a name
-whose words include "pass" for a password (`crates/sv-check/src/secrets.rs`, where a name's words are read). In
-"tests pass: both", "pass" is read as the name and "both" as the value. "The tests pass: all 12 ran" would lose
-"all" the same way.
+**The cause, confirmed.** The rules that find a key take a value written after a name whose words include "pass"
+for a password (`crates/sv-check/src/secrets.rs`, where a name's words are read). In "tests pass: both", "pass" is
+read as the name and "both" as the value.
 
-**What it costs.** It errs on the safe side: a word is hidden that did not need to be, and no key is shown. But the
-quotation is the person's way of checking the rule that found the claim, and a claim that the tests pass is the
-sentence most likely to hold the word "pass" before a colon.
+**Corrected, 10 December 2026: this was known, and kept on purpose.** This item first called it a new fault, and
+said the owner need be asked only if the scan of an app's files were touched. Both were wrong. The build of 9
+December 2026 found the same cut ("The tests pass: 19 of 19" loses "19"), kept it as the safer mistake, held it
+with a test, and wrote that what is cut from a sentence `av` shows is the owner's to choose (ADR-159, "Found in
+the build, and to settle before part 3"). The session that filed this had not read that.
 
-**A first step.** Write the test first, from the sentence above. Then decide where the fix belongs: in the rule (a
-short ordinary word after "pass:" in running prose is not a password), or only in how a tool's sentence is cut
-before it is quoted. The rule is shared with `sv`'s own scan of an app's files, where "pass: hunter2" in a
-configuration file must still be found, so a change to the rule itself changes what counts as evidence: a dated
-entry on the record that governs the secret rules, and **the owner is asked first** if it touches the scan.
+**What was decided and built.** The owner was asked, and said: "Yes, narrow the cut". Where `av` quotes a tool's
+sentence, an ordinary word or a short count after "the tests pass:" is left, and everything else is cut as before.
+The rules themselves and the scan of an app's files are unchanged. ADR-159, Later, 10 December 2026, has the three
+conditions and how it is held.
+
+**Left as it was.** The same word is still lost where `sv` keeps a failing test's last lines, which the rules
+alone cut. Nothing has asked for that to change.
