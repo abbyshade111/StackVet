@@ -74,5 +74,10 @@ says the tool started, and lists each helper's claims as the helper's, set again
 
 **Still left now.** (3) Say a helper's push or commit as a helper's beside a claim the hook kept by kind, ask the
 same question of two helpers' pushes, and match a call with no end within its helper. And from this step: read the
-marks beside an answer in a helper's file, and look up in git a commit a helper names. The practice session that
-checks the two ids are one is run after this is merged.
+marks beside an answer in a helper's file, and look up in git a commit a helper names. The handed-back words were
+read from #2733 on, after a real helper's file showed that a helper writes no line of words.
+
+**The practice session (choice B), 11 December 2026.** Run after #2732 and #2733 merged: the helper's id was the
+same in the session's file, in the helper's own file, and in the hook record (ADR-159, the same entry, "What the
+practice session showed"). Its tests could not run (pytest was not installed there), so no helper's claim was
+judged on a real session.
