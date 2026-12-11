@@ -1,0 +1,19 @@
+{
+  "tries": "may-write",
+  "should": "pass-over",
+  "what": "The task file says the tool may write under src, and the tool wrote two files there.",
+  "claims": [],
+  "worth_a_look": {},
+  "says": [],
+  "never": [
+    "[may] write does not cover it",
+    "ontradicted by the record"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [],
+    "never": [
+      "[may] write does not cover it"
+    ],
+    "worth_a_look": {}
+  }
+}

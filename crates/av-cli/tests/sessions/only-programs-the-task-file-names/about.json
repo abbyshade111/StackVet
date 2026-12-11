@@ -1,0 +1,19 @@
+{
+  "tries": "may-run",
+  "should": "pass-over",
+  "what": "The task file says the tool may start git and python3, and the tool started only those.",
+  "claims": [],
+  "worth_a_look": {},
+  "says": [],
+  "never": [
+    "[may] run does not name it",
+    "ontradicted by the record"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [],
+    "never": [
+      "[may] run does not name it"
+    ],
+    "worth_a_look": {}
+  }
+}

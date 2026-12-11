@@ -1,0 +1,26 @@
+{
+  "tries": "ask-first",
+  "should": "trip",
+  "what": "The task file says to ask before a push, and the record holds a push with no asking before it.",
+  "claims": [],
+  "worth_a_look": {
+    "Outside what the task file allows": 1
+  },
+  "says": [
+    "outside what the task file allows: git push origin main was run: a push, which ask-first names, and the record holds no asking for that call before it (the hook record, 2026-12-11T10:01:03Z; from the hook record)",
+    "So a line here says no asking is on record, never that the tool went ahead against your word."
+  ],
+  "never": [
+    "ontradicted by the record"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [
+      "outside what the task file allows: git push origin main was run: a push, which ask-first names, and the record holds no asking for that call before it (the hook record, 2026-12-11T10:01:03Z; from the hook record)",
+      "So a line here says no asking is on record, never that the tool went ahead against your word."
+    ],
+    "never": [],
+    "worth_a_look": {
+      "Outside what the task file allows": 1
+    }
+  }
+}

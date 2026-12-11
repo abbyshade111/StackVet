@@ -1,0 +1,7 @@
+envelope-version = 1
+
+[task]
+goal = "Round the average."
+
+[may]
+write = ["src/"]
