@@ -188,9 +188,123 @@ pub fn run(
     Ok(true)
 }
 
+const WHAT_A_WORD_SHOWS: &str = "A later report says your word for this file was recorded today, and whether the \
+                                 file has changed since. It shows that whoever holds your key signed this version, \
+                                 never that the task was a wise one. To take your word back, change the file and \
+                                 sign it again, or do not: a changed file is said to be changed.";
+
+/// `av checkpoint <folder> --task-file` (backlog 0791; ADR-159, Later, 11 December 2026): the owner's word for the
+/// task file of the app at `app` (its full, real path), signed with the key in `keys`. It shows the file as a
+/// report would, asks whether this is the task the person gave, and signs the fingerprint of the text it showed
+/// only on a typed yes. `Ok(true)` when the word was recorded. It signs nothing else: where the records end is
+/// `run`'s.
+pub fn run_task_file(
+    app: &Path,
+    keys: &Path,
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+) -> Result<bool, String> {
+    use av_record::{envelope, task_word};
+    let io = |e: std::io::Error| e.to_string();
+    // Read once: what is shown, what is asked about, and what is signed are the same text.
+    let text = match envelope::text(app) {
+        Ok(Some(text)) => text,
+        Ok(None) => {
+            writeln!(
+                out,
+                "There is no {} in this folder, so there is nothing to sign.",
+                envelope::FILE
+            )
+            .map_err(io)?;
+            return Ok(false);
+        }
+        Err(why) => {
+            writeln!(
+                out,
+                "Not signed: {}. A file av cannot read as a task file is not signed.",
+                sv_report::one_line(&why)
+            )
+            .map_err(io)?;
+            return Ok(false);
+        }
+    };
+    let held = match envelope::parse(&text) {
+        Ok(held) => held,
+        Err(why) => {
+            writeln!(
+                out,
+                "Not signed: {}. A file av cannot read as a task file is not signed.",
+                sv_report::one_line(&why)
+            )
+            .map_err(io)?;
+            return Ok(false);
+        }
+    };
+    let print = task_word::print_of(&text);
+    writeln!(
+        out,
+        "The task file, {}, as a report reads it:",
+        envelope::FILE
+    )
+    .map_err(io)?;
+    for line in crate::envelope_says(&held) {
+        writeln!(out, "  {line}").map_err(io)?;
+    }
+    writeln!(out).map_err(io)?;
+    write!(out, "Is this the task you gave? Type yes to sign it: ").map_err(io)?;
+    out.flush().map_err(io)?;
+    let mut answer = String::new();
+    input.read_line(&mut answer).map_err(io)?;
+    if !answer.trim().eq_ignore_ascii_case("yes") {
+        writeln!(out, "Nothing was signed.").map_err(io)?;
+        return Ok(false);
+    }
+    let Some(key) = signing_key(keys, input, out)? else {
+        return Ok(false);
+    };
+    let app_id = sv_check::seal::App::of(app)?;
+    if sv_check::signed::trust_here(keys, &key, &app_id)? {
+        writeln!(
+            out,
+            "Your key is now on this computer's list of keys trusted for this app, {}, as `sv review` puts it \
+             there, so a report here can check what you sign. Nothing else on the list was changed.",
+            keys.join(sv_check::signed::TRUSTED_FILE).display()
+        )
+        .map_err(io)?;
+    }
+    let fields = task_word::fields(&print);
+    let fields: Vec<&str> = fields.iter().map(String::as_str).collect();
+    let seal = key.for_app(&app_id).seal(&fields)?;
+    task_word::write(
+        app,
+        &task_word::Word {
+            at: now(),
+            print: print.clone(),
+            seal,
+            key: key.fingerprint(),
+        },
+    )
+    .map_err(|e| e.to_string())?;
+    writeln!(
+        out,
+        "Signed: your word for {} as it stands ({} bytes, fingerprint {}).",
+        envelope::FILE,
+        print.bytes,
+        &print.sha256[..12]
+    )
+    .map_err(io)?;
+    writeln!(out, "Signed with key {}.", key.fingerprint()).map_err(io)?;
+    writeln!(out, "{WHAT_A_WORD_SHOWS}").map_err(io)?;
+    Ok(true)
+}
+
 #[cfg(test)]
 #[path = "checkpoint_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "checkpoint_task_file_tests.rs"]
+mod task_file_tests;
 
 #[cfg(test)]
 #[path = "checkpoint_trust_tests.rs"]

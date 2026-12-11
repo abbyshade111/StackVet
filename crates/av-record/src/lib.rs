@@ -52,6 +52,7 @@ pub mod passthrough;
 pub mod plain;
 pub mod prose;
 pub mod proxy_seen;
+pub mod task_word;
 pub mod timeline;
 #[cfg(test)]
 mod timeline_tests;

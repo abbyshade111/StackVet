@@ -24,9 +24,10 @@ read: many of them are things a tool is right to do.
 claim in what the tool said.
 
 ```
-av report <folder> [--hook-record] [--proxy-record] [--transcript [<file>]] [--json]
+av report <folder> [--hook-record] [--proxy-record] [--transcript [<file>]] [--timeline] [--json]
 av proxy [--app <folder>] -- <the tool server's command>
 av checkpoint <folder>
+av checkpoint <folder> --task-file
 ```
 
 - ADR-159, decisions 1, 3, and 4, and the usage text in `crates/av-cli/src/main.rs`: "It decides nothing, writes
@@ -117,7 +118,12 @@ program started that `run` does not name, a tool called that `call` does not nam
   servers it is started with, what runs in CI and who must review, and `agentvet.toml` itself. Your own list adds to
   these and takes none away.
 - **The file does not say who wrote it.** The tool can write `agentvet.toml` as well as you can, so the report says
-  it may be the tool's own account of its task.
+  it may be the tool's own account of its task, until you record your word for it.
+- **Your word for it.** `av checkpoint <folder> --task-file`, run by you at your own terminal, shows the file as a
+  report reads it, asks whether this is the task you gave, and on a typed yes signs the file's fingerprint with
+  your own key. A later report says when your word was recorded, and says CHANGED if the file is not exactly as
+  it was then. It signs nothing else. It shows that whoever holds your key signed this version, not that the
+  task was a wise one.
 
 **`ask-first` names the actions the tool must ask you about first.** Write `ask-first = ["delete", "push"]` above
 `[task]`, choosing from delete, push, install, send, and spend. With `--hook-record`, `av report` then lists each
@@ -137,6 +143,9 @@ Nothing is judged against a task file that cannot be read: the report says why, 
 - ADR-159, decision 8, and "As built", parts 3 and 4 (`crates/av-record/src/envelope.rs`, `held.rs`); `[may] call` is
   part 9. The example is the module's own, with `call` added. "Your own list adds to these" is the owner's choice of
   21 November 2026.
+- "Your word for it": ADR-159, Later, 11 December 2026 (backlog 0791), the owner's yes of 10 December 2026. Not
+  said on the page, and true: nobody has yet run it at a real terminal, and a newer word cut out of the list of
+  words leaves an older one reading as the newest.
 - Not said on the page, and true: `[may] reach` can be written, and nothing read yet can hold a tool to it; the
   report says so.
 - `ask-first` held to the hook record's askings is ADR-159's Later entry of 11 December 2026 (backlog 0779), which

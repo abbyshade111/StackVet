@@ -39,3 +39,28 @@ fn no_folder_a_second_folder_or_an_unknown_option_is_refused() {
     assert!(parse(&words(&["a", "b"])).is_err());
     assert!(parse(&words(&["a", "--transcripts"])).is_err());
 }
+
+#[test]
+fn av_checkpoint_takes_one_folder_and_only_the_task_file_option() {
+    let folder = "app".to_owned();
+    assert_eq!(checkpoint_args(&words(&["app"])), Some((false, &folder)));
+    assert_eq!(
+        checkpoint_args(&words(&["app", "--task-file"])),
+        Some((true, &folder))
+    );
+    assert_eq!(
+        checkpoint_args(&words(&["--task-file", "app"])),
+        Some((true, &folder))
+    );
+    for refused in [
+        &[][..],
+        &["--task-file"],
+        &["--task-file", "--task-file"],
+        &["app", "other"],
+        &["app", "--records"],
+        &["app", "--task-file", "more"],
+        &["--hook-record"],
+    ] {
+        assert_eq!(checkpoint_args(&words(refused)), None, "{refused:?}");
+    }
+}
