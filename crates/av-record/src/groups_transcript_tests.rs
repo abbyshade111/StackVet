@@ -124,7 +124,7 @@ fn what_is_not_looked_for_is_said_with_and_without_a_transcript() {
     assert!(none.lines.is_empty());
     assert!(
         none.not_shown[0].ends_with(
-            "All four kinds (a named file not changed is the fourth) are looked for in the tool's own words in a \
+            "All four kinds (a named file not changed is the fourth) are looked for in what the tool wrote, in a \
              transcript, which is read only when you ask, with --transcript."
         ),
         "{:?}",
