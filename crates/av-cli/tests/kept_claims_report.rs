@@ -219,8 +219,8 @@ fn with_no_transcript_the_report_says_the_hook_keeps_the_kind_alone_and_sets_not
     let out = String::from_utf8_lossy(&out.stdout).into_owned();
     assert!(
         out.contains(
-            "Three more are looked for in a transcript, which is read only when you ask, with --transcript; of \
-             those (pushed, committed, a named file not changed) the hook keeps the kind alone."
+            "All four kinds (a named file not changed is the fourth) are looked for in the tool's own words in a \
+             transcript, which is read only when you ask, with --transcript."
         ),
         "{out}"
     );

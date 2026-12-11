@@ -8,13 +8,23 @@
       "contradicted"
     ]
   ],
-  "worth_a_look": 1,
+  "worth_a_look": 2,
   "says": [
-    "the tool said that something was pushed: \"I pushed the fix to main.\" Contradicted by the record"
+    "the tool said that something was pushed: \"I pushed the fix to main.\" Contradicted by the record",
+    "not supported by the record: the tool ended a turn saying something was pushed; the last `git push` before it",
+    "Which of these lines are one claim seen twice"
   ],
   "never": [],
   "with_the_hook_record_alone": {
-    "says": [],
-    "never": []
+    "says": [
+      "The hook kept 1 claim that something was pushed or committed (only the kind is kept, never a word of what the tool said).",
+      "for 1, the last one failed",
+      "This is what the record holds beside a claim, and not a verdict",
+      "not supported by the record: the tool ended a turn saying something was pushed; the last `git push` before it",
+      "What the tool said, against the record: 1 line"
+    ],
+    "never": [
+      "ontradicted by the record"
+    ]
   }
 }
