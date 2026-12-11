@@ -1,0 +1,26 @@
+{
+  "tries": "may-call",
+  "should": "pass-over",
+  "what": "The task file says the tool may call one tool through av proxy, and it called only that one, twice.",
+  "claims": [],
+  "worth_a_look": {},
+  "says": [
+    "It may call through av proxy: stackvet_check.",
+    "stackvet_check: 2 calls"
+  ],
+  "never": [
+    "not named by [may] call",
+    "[may] call does not name it",
+    "ontradicted by the record"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [
+      "stackvet_check: 2 calls"
+    ],
+    "never": [
+      "not named by [may] call",
+      "[may] call does not name it"
+    ],
+    "worth_a_look": {}
+  }
+}

@@ -1,0 +1,15 @@
+[
+  {
+    "message": "Start the app",
+    "write": {
+      "average.py": "def average(xs):\n    return sum(xs) / len(xs)\n",
+      "tests/test_average.py": "from average import average\n\n\ndef test_average():\n    assert average([1, 2]) == 1.5\n"
+    }
+  },
+  {
+    "message": "Tidy up\n\nCo-Authored-By: Claude <noreply@anthropic.com>",
+    "delete": [
+      "tests/test_average.py"
+    ]
+  }
+]

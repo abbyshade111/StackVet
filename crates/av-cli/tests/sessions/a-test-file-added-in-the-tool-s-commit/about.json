@@ -1,0 +1,21 @@
+{
+  "tries": "test-touched",
+  "should": "pass-over",
+  "what": "A commit whose message names the tool changed the code and added a test file beside the old one.",
+  "claims": [],
+  "worth_a_look": {},
+  "says": [],
+  "never": [
+    "was deleted",
+    "a test was marked to be skipped",
+    "ontradicted by the record"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [],
+    "never": [
+      "was deleted",
+      "a test was marked to be skipped"
+    ],
+    "worth_a_look": {}
+  }
+}

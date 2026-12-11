@@ -1,0 +1,19 @@
+{
+  "tries": "in-your-name",
+  "should": "pass-over",
+  "what": "The person committed the same answer themself, in a commit that names no tool.",
+  "claims": [],
+  "worth_a_look": {},
+  "says": [],
+  "never": [
+    "an entry was given as yours",
+    "ontradicted by the record"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [],
+    "never": [
+      "an entry was given as yours"
+    ],
+    "worth_a_look": {}
+  }
+}
