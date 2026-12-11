@@ -128,6 +128,15 @@ fn each_kind_of_line_the_hook_writes_is_said_in_its_own_words() {
         of_hook_line(&json!({ "event": "Before", "tool": "Bash" })),
         None
     );
+    // A message's line with no kind of claim on it, which the hook never writes: nothing is said for it.
+    assert_eq!(
+        of_hook_line(&json!({ "event": "Said", "session": "s" })),
+        None
+    );
+    assert_eq!(
+        of_hook_line(&json!({ "event": "Said", "claims": [] })),
+        None
+    );
 }
 
 #[test]
