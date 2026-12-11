@@ -2795,6 +2795,9 @@ mod hook_kinds_tests;
 #[cfg(test)]
 #[path = "hook_left_running_tests.rs"]
 mod hook_left_running_tests;
+#[cfg(test)]
+#[path = "hook_no_end_tests.rs"]
+mod hook_no_end_tests;
 
 #[cfg(test)]
 #[path = "hook_helper_tests.rs"]

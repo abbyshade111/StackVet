@@ -1122,8 +1122,18 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
             .as_array()
             .is_some_and(|claims| claims.iter().any(|c| c == TESTS_PASS));
         match value["event"].as_str() {
-            // A line kept before a call says nothing was done yet: nothing below reads it (backlog 0799).
-            Some(BEFORE) => continue,
+            // A line kept before a call says nothing was done yet: nothing below reads it (backlog 0799), apart from
+            // a test command the tool went to run, which stands until a test command's end follows it (backlog
+            // 0803).
+            Some(BEFORE) => {
+                if matches!(value["tool"].as_str(), Some("Bash" | "PowerShell"))
+                    && value["command"].as_str().is_some_and(runs_tests)
+                {
+                    sessions.entry(session).or_default().begun =
+                        Some((at.unwrap_or_default(), helper.is_some()));
+                }
+                continue;
+            }
             // A message the hook was handed as a helper's is not the tool's word to the person: it is counted and
             // set aside, and never read against the session's commands. None was seen in the practice session of
             // 11 December 2026, where no hook was handed a helper's words.
@@ -1216,6 +1226,9 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
                         ended,
                     });
                     state.last_test = Some((when, ended));
+                    // Whatever the tool went to run before this end began before it: this is now the last test
+                    // command with an end.
+                    state.begun = None;
                     state.written_after = 0;
                     state.by_helper = helper.is_some();
                     seen.last_test_by_helper = helper.is_some();
@@ -1282,6 +1295,9 @@ struct Session {
     by_helper: bool,
     /// Each runner's last test command since the last file was written in this session, oldest first.
     since_write: Vec<Run>,
+    /// The last test command the tool went to run after the last one with an end, when nothing has ended it yet:
+    /// when, and whether a helper went to run it (backlog 0803).
+    begun: Option<(String, bool)>,
 }
 
 /// One runner's last test command since the last file write: who ran it (a helper, by Claude Code's id for it, or
@@ -1311,7 +1327,10 @@ fn runs_disagree(session: &Session) -> Option<(String, String)> {
 
 /// Whether the test command a claim made now is set against was a helper's.
 fn by_a_helper(session: Option<&Session>) -> bool {
-    session.is_some_and(|session| session.last_test.is_some() && session.by_helper)
+    session.is_some_and(|session| match &session.begun {
+        Some((_, by_helper)) => *by_helper,
+        None => session.last_test.is_some() && session.by_helper,
+    })
 }
 
 /// A message in which the tool said the tests pass, held until `read` knows whether it was its turn's last.
@@ -1327,6 +1346,12 @@ struct Waiting {
 fn mismatch_of(session: Option<&Session>) -> Option<sv_report::hook::Mismatch> {
     use sv_report::hook::Mismatch;
     match session {
+        // A test command the tool went to run after the last one that ended, with nothing to end it yet: the record
+        // cannot say how it went, whatever came before it (backlog 0803; ADR-122, Later, 11 December 2026).
+        Some(Session {
+            begun: Some((when, _)),
+            ..
+        }) => Some(Mismatch::NoEnd { at: when.clone() }),
         None
         | Some(Session {
             last_test: None, ..

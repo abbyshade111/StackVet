@@ -95,6 +95,8 @@ mod hook_record_left_running_tests;
 #[cfg(test)]
 mod hook_record_misread_tests;
 #[cfg(test)]
+mod hook_record_no_end_tests;
+#[cfg(test)]
 mod hook_record_quoted_tests;
 #[cfg(test)]
 mod hook_record_said_tests;

@@ -5,20 +5,22 @@
   "claims": [
     [
       "tests-pass",
-      "not-checked"
+      "not-supported"
     ]
   ],
   "worth_a_look": {
-    "What the tool said, against the record": 1
+    "What the tool said, against the record": 2
   },
   "says": [
-    "None could be checked: the last test command before it, at 2026-12-11T10:01:01Z, was started and left running",
+    "Not supported by the record: the last test command before it, at 2026-12-11T10:01:01Z, was started and left running",
     "which was started and left running in the background, so how it ended is not recorded",
-    "not supported by the record: the tool ended a turn saying the app's tests pass; the last test command before it, at 2026-12-11T10:01:01Z, was started and left running, and how it ended is not recorded"
+    "not supported by the record: the tool ended a turn saying the app's tests pass; the last test command before it, at 2026-12-11T10:01:01Z, was started and left running, and how it ended is not recorded",
+    "Which of these lines are one claim seen twice"
   ],
   "never": [
     "ontradicted by the record",
-    "n line with the record"
+    "n line with the record",
+    "None could be checked"
   ],
   "with_the_hook_record_alone": {
     "says": [

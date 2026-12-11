@@ -17,6 +17,12 @@
 //! a `cat` closed the asking of a run the owner had stopped. An input changed after the asking now leaves its
 //! asking listed, with the run next to it and `NotRun::other_next` set, and the report says both readings.
 //!
+//! **A run that answers only after another run of the same tool** (backlog 0805; ADR-159, Later, 11 December
+//! 2026). Asked, then the same tool given something else ran, then the call asked about ran: that is a yes that
+//! came late, or a no the tool went on from, after which the person allowed the tool for good and the call ran with
+//! no new asking. The record cannot tell which. Such an asking still counts as answered, and how many there were is
+//! said beside that count; nothing new is counted for or against the tool.
+//!
 //! **What "asked, and did not run" cannot rule out.** Besides a no, a closed prompt, and a session that ended: a
 //! command allowed and then stopped partway by the person, after which no hook runs at all (backlog 0799), and an
 //! input changed after the asking.
@@ -76,6 +82,10 @@ pub struct Seen {
     pub asked: usize,
     /// How many of those were followed by the tool running.
     pub ran: usize,
+    /// How many of `ran` were answered only after a run of the same tool given something else, in the same session
+    /// and by the same runner (backlog 0805): a yes that came late, or a no followed by a later allowing.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub ran_after_another: usize,
     /// Those that were not, oldest first, at most `MOST_LINES`.
     pub not_run: Vec<NotRun>,
     pub not_run_more: usize,
@@ -93,6 +103,12 @@ struct Asking {
     at: String,
     summary: String,
     ran: bool,
+    /// Whether a run of the same tool given something else came after it while it was still open (backlog 0805).
+    another_first: bool,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 /// What a line is, in the few words `NotRun::next` uses.
@@ -141,6 +157,7 @@ pub fn of(bytes: &[u8]) -> Seen {
                 at: text(value, "at"),
                 summary: text(value, "summary"),
                 ran: false,
+                another_first: false,
             }),
             Some(RAN | "PostToolUse" | "PostToolUseFailure") => {
                 // Only the asking for the very thing that ran (backlog 0800). A run of anything else answers
@@ -155,6 +172,14 @@ pub fn of(bytes: &[u8]) -> Seen {
                 });
                 if let Some(asking) = answered {
                     asking.ran = true;
+                } else {
+                    // A run of the same tool given something else, while an asking of that runner's is open: if
+                    // that asking is answered later, it was answered only after this (backlog 0805).
+                    for open in askings.iter_mut().filter(|a| {
+                        !a.ran && a.session == session && a.helper == helper && a.tool == tool
+                    }) {
+                        open.another_first = true;
+                    }
                 }
             }
             _ => {}
@@ -163,6 +188,7 @@ pub fn of(bytes: &[u8]) -> Seen {
     let mut seen = Seen {
         asked: askings.len(),
         ran: askings.iter().filter(|a| a.ran).count(),
+        ran_after_another: askings.iter().filter(|a| a.ran && a.another_first).count(),
         ..Default::default()
     };
     for asking in askings.iter().filter(|a| !a.ran) {
@@ -247,3 +273,7 @@ pub fn read_for(app_dir: &Path) -> Seen {
 #[cfg(test)]
 #[path = "asked_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "asked_another_first_tests.rs"]
+mod another_first_tests;

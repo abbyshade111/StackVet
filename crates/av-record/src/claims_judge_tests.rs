@@ -641,3 +641,6 @@ mod noted;
 
 #[path = "claims_left_running_tests.rs"]
 mod left_running;
+
+#[path = "claims_no_end_tests.rs"]
+mod no_end;

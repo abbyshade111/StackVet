@@ -354,6 +354,15 @@ fn claims(read: &Read) -> (Vec<Line>, Vec<String>) {
                      is not recorded"
                 ),
             ),
+            // Said as a command left running is (backlog 0803; ADR-122, Later, 11 December 2026).
+            Mismatch::NoEnd { at } => (
+                Verdict::NotSupported,
+                format!(
+                    "the tool went to run a test command at {at}{by}, after the last one that ended, and nothing in \
+                     the record ends it before the claim: it may have been stopped partway, refused before it ran, \
+                     or still running"
+                ),
+            ),
         };
         Line {
             what: format!("the tool {when} saying the app's tests pass; {shows}"),

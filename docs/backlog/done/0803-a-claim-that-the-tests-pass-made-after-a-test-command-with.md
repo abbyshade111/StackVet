@@ -1,6 +1,6 @@
 # A claim that the tests pass, made after a test command with no end recorded, is read against an earlier run
 
-**Status:** claimed by bold-roentgen, 11 December 2026
+**Status:** done, 11 December 2026
 
 Found in the build of backlog 0799, 10 December 2026.
 
@@ -20,3 +20,8 @@ should make the claim one the record cannot bear out, said as a command left run
 record does not say how that run ended, and it may not have run at all. Not "the record shows otherwise": the
 call may have been refused before it ran. This changes what a report concludes of a claim, so it wants a dated
 entry on ADR-122, and **the owner is asked first.**
+
+**Built, 11 December 2026, at the owner's word** (each asked with a recommendation, which the owner took): see
+ADR-122 and ADR-159, the entries "a test command with no end, and a test run left running, give a claim one standing"
+and "a claim in the session's own file after a test command with no end or left running, and an asking run only after
+another run". What is the same for a push or a commit is backlog 0810.
