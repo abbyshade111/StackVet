@@ -258,8 +258,7 @@ fn claims(read: &Read) -> (Vec<Line>, Vec<String>) {
     let mut not_shown = vec![match read.said {
         None => "Any claim but that the app's tests pass, that something was pushed, or that something was \
                  committed: the hook record is set against what was run for those alone. Of a push or a commit \
-                 the hook keeps the kind and no word, so a line here says what the record holds beside one, and \
-                 never that the record shows otherwise. All four kinds (a named file not changed is the fourth) \
+                 the hook keeps the kind and no word, so a line here says what the record holds beside one, and gives no verdict. All four kinds (a named file not changed is the fourth) \
                  are looked for in what the tool wrote, in a transcript, which is read only when you ask, with \
                  --transcript."
             .to_owned(),
