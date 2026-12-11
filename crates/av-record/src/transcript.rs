@@ -135,6 +135,9 @@ pub struct Marked {
     /// Whether the call was to the shell; otherwise it was to the editor.
     pub command: bool,
     pub how: Ended,
+    /// For a mark in a helper's own file: the helper, by Claude Code's id (backlog 0785).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub helper: Option<String>,
 }
 
 /// A call whose answer may be marked: what `Step::Call` keeps of it, by the name the file gives the call.
@@ -275,10 +278,16 @@ pub fn read_with(file: &Path, app: &Path, rules: &SecretRules, limits: Limits) -
     read_as(file, app, rules, limits, false, None)
 }
 
+/// `read_helper`, and the marks beside an answer in the helper's file as well: for a run that reads the hook record
+/// too, so a mark is set beside that helper's own calls (backlog 0785).
+pub fn read_helper_with_marks(file: &Path, app: &Path, rules: &SecretRules, id: &str) -> Seen {
+    read_as(file, app, rules, Limits::default(), true, Some(id))
+}
+
 /// The file of the helper `id` that a session started, read as the session's own file is, with the helper's lines
 /// in place of the session's: the words the helper wrote, and its calls' fingerprints (backlog 0785). Its reasoning,
 /// what its tools answered, and the task it was given are passed over, as they are in a session's file. The marks
-/// beside an answer are not read in a helper's file.
+/// beside an answer are read only by `read_helper_with_marks`.
 pub fn read_helper(file: &Path, app: &Path, rules: &SecretRules, id: &str) -> Seen {
     read_helper_with(file, app, rules, id, Limits::default())
 }
@@ -625,6 +634,7 @@ fn note_mark(seen: &mut Seen, value: &Value, app: &Path, calls: &mut HashMap<Str
         print: call.print.clone(),
         command: call.command,
         how,
+        helper: seen.helper.clone(),
     });
 }
 
@@ -995,3 +1005,7 @@ mod turn_tests;
 #[cfg(test)]
 #[path = "transcript_helper_files_tests.rs"]
 mod helper_files_tests;
+
+#[cfg(test)]
+#[path = "transcript_marks_helper_tests.rs"]
+mod marks_helper_tests;

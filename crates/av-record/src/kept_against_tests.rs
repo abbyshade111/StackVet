@@ -44,6 +44,8 @@ fn beside(kind: Kind, at: &str, turn_end: bool, last: Last) -> Beside {
         at: at.to_owned(),
         turn_end,
         last,
+        by: None,
+        other: None,
     }
 }
 

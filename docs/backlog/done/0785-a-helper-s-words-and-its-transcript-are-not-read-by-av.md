@@ -1,6 +1,6 @@
 # A helper's words and its transcript are not read by av
 
-**Status:** claimed by bold-roentgen, 11 December 2026
+**Status:** done, 11 December 2026
 
 Filed by the stock-take of 10 December 2026, at the owner's word ("go ahead with stock-take first"): each note in ADR-159 and in the design entry (`docs/design/0397-agentvet-a-companion-that-vets-the-agent-what-it-did-what-it.md`) that names something not built was checked against `main`, and what is still true is an item of its own.
 
@@ -92,3 +92,13 @@ that ended differently ..., how should the report treat the claim?", the owner c
 (Recommended)": the last push or commit still decides, never "contradicted", and when the runners' last ones
 ended differently the line also names the other runner's and how it ended. Its record goes on ADR-122 in the
 pull request that builds it.
+
+**Built, 11 December 2026: what was left** (ADR-122, Later, 11 December 2026, "a helper's push or commit beside a
+kept claim, and a call matched within its helper"; ADR-159, Later, 11 December 2026, "a helper's marks, and a
+commit a helper names"). (a) A claim the hook kept that something was pushed or committed says when the last `git
+push` or `git commit` before it was a helper's, and, as the owner chose, the last one still decides and the line
+names another runner's last one when it ended differently. (b) A call with no end, and an asking with no run, are
+matched within their own helper. (c) The marks beside an answer are read in a helper's file too, with the hook
+record, and set beside that helper's own calls. (d) A commit a helper names is looked up in git. Nothing of this
+item is left. Not tried on a real session: two runners' pushes, a helper's call that was stopped, and a helper's
+commit.

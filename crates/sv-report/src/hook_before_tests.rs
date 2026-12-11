@@ -16,6 +16,7 @@ fn call(at: &str, last_of_session: bool) -> NoEnd {
         what: "python3 -m unittest SECRET-COMMAND-WORDS".into(),
         session: "SECRET-SESSION".into(),
         print: "SECRET-PRINT".into(),
+        helper: None,
     }
 }
 

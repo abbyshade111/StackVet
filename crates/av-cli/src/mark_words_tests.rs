@@ -11,6 +11,7 @@ fn a_call_that_went_unanswered_with_and_without_an_asking_is_counted_each_way() 
         unasked: 2,
         refused: 1,
         stopped: 0,
+        helper: None,
     });
     assert_eq!(
         both,
@@ -23,6 +24,7 @@ fn a_call_that_went_unanswered_with_and_without_an_asking_is_counted_each_way() 
         unasked: 2,
         refused: 0,
         stopped: 1,
+        helper: None,
     });
     assert!(
         unasked_only.starts_with(
@@ -37,6 +39,7 @@ fn a_call_that_went_unanswered_with_and_without_an_asking_is_counted_each_way() 
         unasked: 0,
         refused: 1,
         stopped: 0,
+        helper: None,
     });
     assert!(
         asked_only.starts_with("This call was asked for 2 times with no run after, and")
@@ -44,10 +47,17 @@ fn a_call_that_went_unanswered_with_and_without_an_asking_is_counted_each_way() 
         "{asked_only}"
     );
     assert!(
-        mark_words(&Says::Refused { line: 4 })
-            .contains("one you refused before it ran (line 4 of that file)")
+        mark_words(&Says::Refused {
+            line: 4,
+            helper: None
+        })
+        .contains("one you refused before it ran (line 4 of that file)")
     );
     assert!(
-        mark_words(&Says::StoppedDuringRun { line: 9 }).contains("stopped while it was running")
+        mark_words(&Says::StoppedDuringRun {
+            line: 9,
+            helper: None
+        })
+        .contains("stopped while it was running")
     );
 }

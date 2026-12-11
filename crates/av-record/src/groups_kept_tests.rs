@@ -39,6 +39,8 @@ fn beside(kind: Kind, turn_end: bool, last: Last) -> Beside {
         at: "T9".to_owned(),
         turn_end,
         last,
+        by: None,
+        other: None,
     }
 }
 

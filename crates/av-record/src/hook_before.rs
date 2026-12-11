@@ -33,6 +33,8 @@ struct Open {
     asked_at: Option<usize>,
     at: String,
     session: String,
+    /// The helper that made the call, when one did: a call is ended only by a line of the same helper's.
+    helper: Option<String>,
     tool: String,
     print: String,
     what: String,
@@ -44,8 +46,9 @@ pub(crate) struct Calls {
     /// Lines kept before a call, and the time on the first.
     before: usize,
     since: Option<String>,
-    /// The calls not yet ended, by session, tool, and fingerprint, oldest first.
-    open: HashMap<(String, String, String), Vec<Open>>,
+    /// The calls not yet ended, by session, helper, tool, and fingerprint, oldest first (backlog 0785: two
+    /// helpers running the same command are not taken for one another).
+    open: HashMap<(String, Option<String>, String, String), Vec<Open>>,
     /// The last line of each session.
     last: HashMap<String, usize>,
 }
@@ -62,7 +65,13 @@ impl Calls {
         ) else {
             return;
         };
-        let key = (session.clone(), tool.to_owned(), print.to_owned());
+        let helper = crate::hook_record::helper_of(value).map(str::to_owned);
+        let key = (
+            session.clone(),
+            helper.clone(),
+            tool.to_owned(),
+            print.to_owned(),
+        );
         match value["event"].as_str() {
             Some(BEFORE) => {
                 let Some(what) = value["command"].as_str().or(value["file"].as_str()) else {
@@ -75,6 +84,7 @@ impl Calls {
                     asked_at: None,
                     at: text("at"),
                     session,
+                    helper,
                     tool: tool.to_owned(),
                     print: print.to_owned(),
                     what: what.to_owned(),
@@ -118,6 +128,7 @@ impl Calls {
                     what: call.what,
                     session: call.session,
                     print: call.print,
+                    helper: call.helper,
                 });
             } else {
                 seen.no_end_more += 1;

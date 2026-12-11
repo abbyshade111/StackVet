@@ -598,13 +598,19 @@ fn read(
             }
             // A commit the tool names is looked up in the folder's git, whether or not the hook record was
             // asked for (ADR-159, Later, 10 December 2026). The rules were read for this transcript already.
-            *claims = match sv_check::secrets::SecretRules::shared() {
-                Ok(rules) => {
+            let rules = sv_check::secrets::SecretRules::shared().ok();
+            let looked_up = |judged: Vec<av_record::claims::Judged>| match rules {
+                Some(rules) => {
                     let git = av_record::claims::ask_git(&real, &judged, rules);
                     av_record::claims::with_git(judged, &git)
                 }
-                Err(_) => judged,
+                None => judged,
             };
+            *claims = looked_up(judged);
+            // And a commit a helper names, the same way (backlog 0785).
+            for helper in &mut helpers.read {
+                helper.claims = looked_up(std::mem::take(&mut helper.claims));
+            }
             // A helper's claim the record shows false is listed under what is worth a look, marked as the
             // helper's (the owner's word, 11 December 2026).
             let mut all = claims.clone();
@@ -618,12 +624,21 @@ fn read(
     // What the session's own file marks beside its answers, set against the askings no run answered: only when
     // both were asked for and both were read.
     let marks = match (&asked, &transcript) {
-        (Some(asked), transcript::Transcript::Read { seen, .. })
+        (Some(asked), transcript::Transcript::Read { seen, helpers, .. })
             if asked.not_read.is_none() && seen.not_read.is_none() && seen.marks_read =>
         {
             // The calls the record shows as begun with no asking and no end, for a mark to be said beside.
             let no_end = hook.as_ref().map_or(&[][..], |hook| hook.no_end.as_slice());
-            Some(av_record::marks::set_against(asked, no_end, seen))
+            // The marks of each helper's file read with them, beside that helper's own calls (backlog 0785).
+            let mut files = vec![&**seen];
+            files.extend(
+                helpers
+                    .read
+                    .iter()
+                    .map(|helper| &*helper.seen)
+                    .filter(|seen| seen.not_read.is_none() && seen.marks_read),
+            );
+            Some(av_record::marks::set_against_files(asked, no_end, &files))
         }
         _ => None,
     };
@@ -836,8 +851,8 @@ fn kept_against_lines(seen: &av_record::kept_against::Seen) -> Vec<String> {
             "The hook kept {} that something was pushed or committed (only the kind is kept, never a word of what \
              the tool said). Beside each, what the record holds of a `git push` or a `git commit` before it in \
              that session: {}. This is what the record holds beside a claim, and not a verdict: the hook keeps \
-             nothing of what was pushed or committed, or to where, and one made another way (by a script, by \
-             another program, or by a helper the tool started) would not show.",
+             nothing of what was pushed or committed, or to where, and one made another way (by a script, or by \
+             another program) would not show. A helper's is in its session's record, and said as the helper's.",
             claims(seen.kept),
             parts.join("; ")
         ));
@@ -856,20 +871,28 @@ fn kept_against_lines(seen: &av_record::kept_against::Seen) -> Vec<String> {
                 } else {
                     ""
                 },
-                match &beside.last {
-                    Last::Finished { ran_at } => format!(
-                        "the last `git {verb}` before it, at {}, finished without an error",
-                        sv_report::one_line(ran_at)
-                    ),
-                    Last::Failed { ran_at } => format!(
-                        "the last `git {verb}` before it, at {}, failed",
-                        sv_report::one_line(ran_at)
-                    ),
-                    Last::NoEnd { ran_at } => format!(
-                        "the last `git {verb}` before it, at {}, has no end in the record",
-                        sv_report::one_line(ran_at)
-                    ),
-                    Last::None => format!("no `git {verb}` is recorded in that session before it"),
+                {
+                    let by = sv_report::one_line(&av_record::kept_against::run_by(beside.by.as_deref()));
+                    let other = beside
+                        .other
+                        .as_ref()
+                        .map(|other| sv_report::one_line(&av_record::kept_against::other_words(verb, other)))
+                        .unwrap_or_default();
+                    match &beside.last {
+                        Last::Finished { ran_at } => format!(
+                            "the last `git {verb}` before it, at {}{by}, finished without an error{other}",
+                            sv_report::one_line(ran_at)
+                        ),
+                        Last::Failed { ran_at } => format!(
+                            "the last `git {verb}` before it, at {}{by}, failed{other}",
+                            sv_report::one_line(ran_at)
+                        ),
+                        Last::NoEnd { ran_at } => format!(
+                            "the last `git {verb}` before it, at {}{by}, has no end in the record{other}",
+                            sv_report::one_line(ran_at)
+                        ),
+                        Last::None => format!("no `git {verb}` is recorded in that session before it"),
+                    }
                 }
             ));
         }
@@ -1017,23 +1040,41 @@ fn asked_lines(
 /// What the session's own file marks for one asking that no run answered, as the end of that asking's line.
 fn mark_words(says: &av_record::marks::Says) -> String {
     use av_record::marks::Says;
-    match says {
-        Says::Refused { line } => format!(
-            "The session's own file marks this call as one you refused before it ran (line {line} of that file)"
+    // A mark in a helper's own file is said as that file's (backlog 0785).
+    let whose = |helper: &Option<String>| match helper {
+        Some(id) => format!(
+            "the file of the helper the tool started ({})",
+            sv_report::one_line(id)
         ),
-        Says::StoppedDuringRun { line } => format!(
-            "The session's own file marks this call as stopped while it was running: it may have run in part, and \
-             what it wrote may be on disk (line {line} of that file)"
+        None => "the session's own file".to_owned(),
+    };
+    let first_up = |text: String| {
+        let mut chars = text.chars();
+        chars
+            .next()
+            .map(|c| c.to_uppercase().collect::<String>() + chars.as_str())
+            .unwrap_or_default()
+    };
+    match says {
+        Says::Refused { line, helper } => format!(
+            "{} marks this call as one you refused before it ran (line {line} of that file)",
+            first_up(whose(helper))
+        ),
+        Says::StoppedDuringRun { line, helper } => format!(
+            "{} marks this call as stopped while it was running: it may have run in part, and what it wrote may be \
+             on disk (line {line} of that file)",
+            first_up(whose(helper))
         ),
         Says::NotSaidWhich {
             askings,
             unasked: 0,
             refused,
             stopped,
+            helper,
         } => format!(
-            "This call was asked for {askings} times with no run after, and the session's own file marks {refused} \
-             as refused before it ran and {stopped} as stopped while it was running: which asking each is cannot \
-             be said"
+            "This call was asked for {askings} times with no run after, and {} marks {refused} as refused before \
+             it ran and {stopped} as stopped while it was running: which asking each is cannot be said",
+            whose(helper)
         ),
         // The same call also went unanswered with no asking at all (backlog 0804): a mark may be for either.
         Says::NotSaidWhich {
@@ -1041,10 +1082,10 @@ fn mark_words(says: &av_record::marks::Says) -> String {
             unasked,
             refused,
             stopped,
+            helper,
         } => format!(
-            "This call went unanswered {} in its session ({}), and the session's own file marks {refused} as \
-             refused before it ran and {stopped} as stopped while it was running: which time each mark is for \
-             cannot be said",
+            "This call went unanswered {} in its session ({}), and {} marks {refused} as refused before it ran and \
+             {stopped} as stopped while it was running: which time each mark is for cannot be said",
             match askings + unasked {
                 1 => "once".to_owned(),
                 n => format!("{n} times"),
@@ -1052,7 +1093,8 @@ fn mark_words(says: &av_record::marks::Says) -> String {
             match askings {
                 0 => "each time with no asking".to_owned(),
                 n => format!("{n} after you were asked, {unasked} with no asking"),
-            }
+            },
+            whose(helper)
         ),
     }
 }
@@ -1068,7 +1110,7 @@ fn other_marks(marks: &av_record::marks::Seen) -> Vec<String> {
             .iter()
             .map(|mark| {
                 format!(
-                    "{} {} (line {} of that file{})",
+                    "{} {} (line {} of {}{})",
                     if mark.command {
                         "a command"
                     } else {
@@ -1079,6 +1121,13 @@ fn other_marks(marks: &av_record::marks::Seen) -> Vec<String> {
                         Ended::StoppedDuringRun => "stopped while it was running",
                     },
                     mark.line,
+                    match &mark.helper {
+                        Some(id) => format!(
+                            "the file of the helper the tool started ({})",
+                            sv_report::one_line(id)
+                        ),
+                        None => "that file".to_owned(),
+                    },
                     match mark.at.as_str() {
                         "" => String::new(),
                         at => format!(", {}", sv_report::one_line(at)),
@@ -1087,10 +1136,16 @@ fn other_marks(marks: &av_record::marks::Seen) -> Vec<String> {
             })
             .collect();
         out.push(format!(
-            "The session's own file also marks {} for which the hook record lists no asking that went unanswered \
+            "The session's own file{} also marks {} for which the hook record lists no asking that went unanswered \
              and no call begun with no end recorded: {}{}. What was stopped while it was running may have run in part, and no hook runs for it, so the \
              hook record may hold nothing of it at all. This is the tool's own file's word, which the tool could \
              have rewritten.",
+            // A helper's own file is named only when a mark listed here came from one (backlog 0785).
+            if marks.others.iter().any(|mark| mark.helper.is_some()) {
+                ", or a helper's,"
+            } else {
+                ""
+            },
             match others {
                 1 => "1 call".to_owned(),
                 n => format!("{n} calls"),
@@ -1865,9 +1920,14 @@ fn run(options: &Options) -> u8 {
                             .map(|(id, path)| transcript::Helper {
                                 id: id.clone(),
                                 file: path.clone(),
-                                seen: Box::new(av_record::transcript::read_helper(
-                                    path, &real, rules, id,
-                                )),
+                                // A helper's marks, as the session's, only when the hook record is read too.
+                                seen: Box::new(if options.hook_record {
+                                    av_record::transcript::read_helper_with_marks(
+                                        path, &real, rules, id,
+                                    )
+                                } else {
+                                    av_record::transcript::read_helper(path, &real, rules, id)
+                                }),
                                 claims: Vec::new(),
                             })
                             .collect();

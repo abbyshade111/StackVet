@@ -61,6 +61,11 @@ pub struct NotRun {
     pub session: String,
     #[serde(skip)]
     pub print: String,
+    /// The helper the asking was for, by Claude Code's id, when the hook was told one (backlog 0785): an asking is
+    /// answered only by a run of the same helper's, and a mark is tied to it only from that helper's file. Not
+    /// written into a report.
+    #[serde(skip)]
+    pub helper: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
@@ -76,12 +81,13 @@ pub struct Seen {
     pub not_run_more: usize,
     /// The session and fingerprint of each asking counted in `not_run_more`, in order. Not written into a report.
     #[serde(skip)]
-    pub not_listed: Vec<(String, String)>,
+    pub not_listed: Vec<(String, Option<String>, String)>,
 }
 
 struct Asking {
     line: usize,
     session: String,
+    helper: Option<String>,
     tool: String,
     print: String,
     at: String,
@@ -124,9 +130,11 @@ pub fn of(bytes: &[u8]) -> Seen {
             text(value, "tool"),
             text(value, "print"),
         );
+        let helper = crate::hook_record::helper_of(value).map(str::to_owned);
         match value["event"].as_str() {
             Some(ASKED) => askings.push(Asking {
                 line: number,
+                helper: helper.clone(),
                 session,
                 tool,
                 print,
@@ -140,6 +148,7 @@ pub fn of(bytes: &[u8]) -> Seen {
                 let answered = askings.iter_mut().rev().find(|a| {
                     !a.ran
                         && a.session == session
+                        && a.helper == helper
                         && a.tool == tool
                         && !print.is_empty()
                         && a.print == print
@@ -195,6 +204,7 @@ pub fn of(bytes: &[u8]) -> Seen {
             }),
             session: asking.session.clone(),
             print: asking.print.clone(),
+            helper: asking.helper.clone(),
         });
     }
     seen.not_run_more = seen.not_run.len().saturating_sub(MOST_LINES);
@@ -202,7 +212,7 @@ pub fn of(bytes: &[u8]) -> Seen {
         .not_run
         .iter()
         .skip(MOST_LINES)
-        .map(|no| (no.session.clone(), no.print.clone()))
+        .map(|no| (no.session.clone(), no.helper.clone(), no.print.clone()))
         .collect();
     seen.not_run.truncate(MOST_LINES);
     seen

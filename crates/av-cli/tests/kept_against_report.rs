@@ -113,8 +113,8 @@ fn a_push_said_with_no_push_in_the_record_is_listed_as_not_supported() {
          is recorded in that session before it",
         "What the tool said, against the record: 1 line\n",
         "not supported by the record: the tool ended a turn saying something was pushed; no `git push` is among \
-         that session's recorded commands before it. One made another way (by a script, by another program, or by \
-         a helper the tool started) would not show as one (2026-12-11T11:00:01Z; from the hook record)",
+         that session's recorded commands before it. One made another way (by a script, or by another program) \
+         would not show as one (2026-12-11T11:00:01Z; from the hook record)",
     ] {
         assert!(text.contains(said), "missing {said:?} in:\n{text}");
     }

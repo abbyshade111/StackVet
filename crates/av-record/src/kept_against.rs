@@ -8,8 +8,13 @@
 //!
 //! **Never a verdict.** The hook kept no word: not what was pushed, to where, or which commit. So what is said is
 //! what the record holds beside the claim. One whose last command failed, has no end, or is not there is listed as
-//! not supported by the record, never as contradicted by it; a push made another way (by a script, by another
-//! program, or by a helper the tool started) would not show as a `git push`.
+//! not supported by the record, never as contradicted by it; a push made another way (by a script, or by another
+//! program) would not show as a `git push`. A helper the tool started is handed to the hook with its session's id,
+//! so its `git push` is in the session's record, and since 11 December 2026 marked as the helper's.
+//!
+//! **Whose it was** (backlog 0785; ADR-122, Later, 11 December 2026). The last one still decides. A line also says
+//! when that last one was a helper's, and, when another runner's last one (the tool itself or another helper) ended
+//! differently, names that one too and how it ended: the owner's choice, "Last decides, name both".
 //!
 //! A claim that a file was not changed is counted and nothing more: the hook keeps no file's name with it.
 //!
@@ -40,6 +45,16 @@ pub enum Last {
     None,
 }
 
+/// Another runner's last such command, when it ended differently from the last one.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Other {
+    /// The helper that ran it, by Claude Code's id; `None` for the tool itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    #[serde(flatten)]
+    pub last: Last,
+}
+
 /// A claim the hook kept, with what the record holds beside it.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Beside {
@@ -53,6 +68,43 @@ pub struct Beside {
     pub turn_end: bool,
     #[serde(flatten)]
     pub last: Last,
+    /// The helper that ran the last one, by Claude Code's id, when a helper did.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    /// Another runner's last one, when it ended differently, the most recent such.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub other: Option<Other>,
+}
+
+/// Who ran a command, as words that follow it: nothing for the tool itself.
+pub fn run_by(by: Option<&str>) -> String {
+    match by {
+        Some(id) => format!(", run by a helper the tool started ({id})"),
+        None => String::new(),
+    }
+}
+
+/// What another runner's last one was, as words that follow a line: "; the last `git push` of ..., ...".
+pub fn other_words(verb: &str, other: &Other) -> String {
+    let whose = match &other.by {
+        Some(id) => format!("a helper the tool started ({id})"),
+        None => "the tool itself".to_owned(),
+    };
+    let (at, ended) = match &other.last {
+        Last::Finished { ran_at } => (ran_at, "finished without an error"),
+        Last::Failed { ran_at } => (ran_at, "failed"),
+        Last::NoEnd { ran_at } => (ran_at, "has no end in the record"),
+        Last::None => return String::new(),
+    };
+    format!("; the last `git {verb}` of {whose}, at {at}, {ended}")
+}
+
+/// The time a `Last` names, for ordering: empty for none.
+fn ran_at(last: &Last) -> &str {
+    match last {
+        Last::Finished { ran_at } | Last::Failed { ran_at } | Last::NoEnd { ran_at } => ran_at,
+        Last::None => "",
+    }
 }
 
 /// What the hook record holds of the claims the hook kept by kind, each set beside the record's own commands.
@@ -84,8 +136,10 @@ pub fn verb(kind: Kind) -> Option<&'static str> {
 /// What one session holds so far.
 #[derive(Default)]
 struct Session {
-    /// The last `git push` and the last `git commit`, by verb.
-    last: BTreeMap<&'static str, Last>,
+    /// The last `git push` and the last `git commit`, by verb, each with the helper that ran it, if one did.
+    last: BTreeMap<&'static str, (Last, Option<String>)>,
+    /// Each runner's last one, by verb and runner (`None` for the tool itself).
+    each: BTreeMap<(&'static str, Option<String>), Last>,
     /// The kinds counted from a message since the session's last line that was not a message, each with the id of
     /// its message. A turn's last message is handed to the hook twice, once as a message and once at the turn's
     /// end, and the pieces of one message carry one id: neither is a second claim.
@@ -129,10 +183,28 @@ pub fn of(bytes: &[u8]) -> Seen {
                     if !turn_end {
                         session.fresh.push((name, message.to_owned()));
                     }
-                    let last = verb(kind)
+                    let (last, by) = verb(kind)
                         .and_then(|verb| session.last.get(verb))
                         .cloned()
-                        .unwrap_or(Last::None);
+                        .unwrap_or((Last::None, None));
+                    // Another runner's last one that ended differently, the most recent such.
+                    let other = verb(kind).and_then(|v| {
+                        session
+                            .each
+                            .iter()
+                            // A runner's entry is its own last one, so the last one's runner, which ended as
+                            // itself, is never named here.
+                            .filter(|((verb, _), theirs)| {
+                                *verb == v
+                                    && std::mem::discriminant(*theirs)
+                                        != std::mem::discriminant(&last)
+                            })
+                            .max_by(|a, b| ran_at(a.1).cmp(ran_at(b.1)))
+                            .map(|((_, runner), theirs)| Other {
+                                by: runner.clone(),
+                                last: theirs.clone(),
+                            })
+                    });
                     seen.kept += 1;
                     match last {
                         Last::Finished { .. } => {
@@ -150,6 +222,8 @@ pub fn of(bytes: &[u8]) -> Seen {
                             at: at.clone(),
                             turn_end,
                             last,
+                            by,
+                            other,
                         });
                     } else {
                         seen.more += 1;
@@ -192,7 +266,9 @@ pub fn of(bytes: &[u8]) -> Seen {
                         }
                         _ => Last::NoEnd { ran_at: at.clone() },
                     };
-                    session.last.insert(verb, last);
+                    let runner = crate::hook_record::helper_of(&value).map(str::to_owned);
+                    session.each.insert((verb, runner.clone()), last.clone());
+                    session.last.insert(verb, (last, runner));
                 }
             }
             _ => session.fresh.clear(),
@@ -217,3 +293,7 @@ pub fn read_for(app_dir: &Path) -> Option<Seen> {
 #[cfg(test)]
 #[path = "kept_against_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "kept_against_helper_tests.rs"]
+mod helper_tests;

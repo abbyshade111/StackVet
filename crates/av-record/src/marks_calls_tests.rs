@@ -27,6 +27,7 @@ fn call(session: &str, print: &str) -> NoEnd {
         what: "sleep 600".to_owned(),
         session: session.to_owned(),
         print: print.to_owned(),
+        helper: None,
     }
 }
 
@@ -38,6 +39,7 @@ fn mark(line: usize, session: &str, print: &str, how: Ended) -> Marked {
         print: print.to_owned(),
         command: true,
         how,
+        helper: None,
     }
 }
 
@@ -57,7 +59,13 @@ fn a_stop_mark_is_said_beside_the_call_it_is_for_and_is_no_longer_listed_apart()
         &[call("s", "sleep")],
         &file(vec![stopped.clone()]),
     );
-    assert_eq!(seen.calls, [Some(Says::StoppedDuringRun { line: 7 })]);
+    assert_eq!(
+        seen.calls,
+        [Some(Says::StoppedDuringRun {
+            line: 7,
+            helper: None
+        })]
+    );
     assert!(
         seen.others.is_empty() && seen.others_more == 0,
         "{:?}",
@@ -77,7 +85,13 @@ fn a_stop_mark_is_said_beside_the_call_it_is_for_and_is_no_longer_listed_apart()
         &[call("s", "sleep")],
         &file(vec![mark(3, "s", "sleep", Ended::Refused)]),
     );
-    assert_eq!(refused.calls, [Some(Says::Refused { line: 3 })]);
+    assert_eq!(
+        refused.calls,
+        [Some(Says::Refused {
+            line: 3,
+            helper: None
+        })]
+    );
 }
 
 #[test]
@@ -117,9 +131,15 @@ fn the_same_call_begun_twice_gets_its_marks_in_order_only_when_there_is_one_for_
     assert_eq!(
         both.calls,
         [
-            Some(Says::Refused { line: 4 }),
+            Some(Says::Refused {
+                line: 4,
+                helper: None
+            }),
             None,
-            Some(Says::StoppedDuringRun { line: 9 })
+            Some(Says::StoppedDuringRun {
+                line: 9,
+                helper: None
+            })
         ]
     );
     assert!(both.others.is_empty());
@@ -134,6 +154,7 @@ fn the_same_call_begun_twice_gets_its_marks_in_order_only_when_there_is_one_for_
         unasked: 2,
         refused: 0,
         stopped: 1,
+        helper: None,
     });
     assert_eq!(one.calls, [which.clone(), None, which]);
     assert!(
@@ -155,8 +176,20 @@ fn askings_are_served_first_and_a_call_that_also_went_unanswered_after_an_asking
             mark(7, "s", "sleep", Ended::StoppedDuringRun),
         ]),
     );
-    assert_eq!(apart.askings, [Some(Says::Refused { line: 2 })]);
-    assert_eq!(apart.calls, [Some(Says::StoppedDuringRun { line: 7 })]);
+    assert_eq!(
+        apart.askings,
+        [Some(Says::Refused {
+            line: 2,
+            helper: None
+        })]
+    );
+    assert_eq!(
+        apart.calls,
+        [Some(Says::StoppedDuringRun {
+            line: 7,
+            helper: None
+        })]
+    );
     assert!(apart.others.is_empty());
 
     // The same command, once asked about and unanswered, once begun with no asking: two marks, and no saying
@@ -175,7 +208,8 @@ fn askings_are_served_first_and_a_call_that_also_went_unanswered_after_an_asking
             askings: 1,
             unasked: 1,
             refused: 1,
-            stopped: 1
+            stopped: 1,
+            helper: None,
         })]
     );
     assert_eq!(
@@ -194,6 +228,7 @@ fn askings_are_served_first_and_a_call_that_also_went_unanswered_after_an_asking
         unasked: 1,
         refused: 1,
         stopped: 0,
+        helper: None,
     });
     assert_eq!((one.askings, one.calls), (vec![which.clone()], vec![which]));
     assert!(one.others.is_empty());
@@ -203,6 +238,12 @@ fn askings_are_served_first_and_a_call_that_also_went_unanswered_after_an_asking
         &[call("s", "ls")],
         &file(vec![mark(2, "s", "sleep", Ended::Refused)]),
     );
-    assert_eq!(alone.askings, [Some(Says::Refused { line: 2 })]);
+    assert_eq!(
+        alone.askings,
+        [Some(Says::Refused {
+            line: 2,
+            helper: None
+        })]
+    );
     assert_eq!(alone.calls, [None]);
 }
