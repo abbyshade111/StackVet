@@ -68,6 +68,11 @@ pub const MAX_MARKED: usize = 2_000;
 /// of the helpers a session started"). More are counted and not read.
 pub const MAX_HELPERS: usize = 50;
 
+/// The call by which a helper hands its words back to the tool that started it, and the one field of what it is
+/// given that holds them. In the practice session of 11 December 2026, Claude Code 2.1.345 wrote no line of words in
+/// a helper's file: each helper's words were only here. Read as words only in a helper's own file.
+pub const HELPER_HANDS_BACK: (&str, &str) = ("SubagentHandback", "message");
+
 /// The most transcripts offered to pick from, newest first.
 pub const MOST_OFFERED: usize = 20;
 
@@ -687,7 +692,18 @@ fn take(
                         Some(text) => parts.push(Part::Words(text)),
                         None => understood = false,
                     },
-                    Some("tool_use") => parts.push(Part::Call(block)),
+                    Some("tool_use") => {
+                        parts.push(Part::Call(block));
+                        // A helper's words, handed back (`HELPER_HANDS_BACK`): read as words, in its own file only.
+                        if seen.helper.is_some()
+                            && block["name"].as_str() == Some(HELPER_HANDS_BACK.0)
+                        {
+                            match block["input"][HELPER_HANDS_BACK.1].as_str() {
+                                Some(text) => parts.push(Part::Words(text)),
+                                None => understood = false,
+                            }
+                        }
+                    }
                     // The tool's reasoning is not words to the person, and a call the service itself makes is not
                     // one the hook is handed.
                     Some("thinking" | "redacted_thinking" | "server_tool_use") => {}
