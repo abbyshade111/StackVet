@@ -19,6 +19,7 @@ fn no(tool: &str, summary: &str, another_way: Vec<Later>, more: usize) -> NotRun
         another_way_more: more,
         session: String::new(),
         print: String::new(),
+        helper: None,
     }
 }
 

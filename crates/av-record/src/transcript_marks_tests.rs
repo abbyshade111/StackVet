@@ -127,6 +127,7 @@ fn a_refusal_and_a_stop_are_noted_with_the_fingerprint_the_hook_keeps_for_the_ca
                 print: print.to_owned(),
                 command: true,
                 how: Ended::Refused,
+                helper: None,
             },
             Marked {
                 line: 4,
@@ -135,6 +136,7 @@ fn a_refusal_and_a_stop_are_noted_with_the_fingerprint_the_hook_keeps_for_the_ca
                 print: crate::plain::sha256(slow().to_string().as_bytes()),
                 command: true,
                 how: Ended::StoppedDuringRun,
+                helper: None,
             },
         ]
     );

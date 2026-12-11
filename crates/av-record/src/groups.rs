@@ -129,18 +129,22 @@ pub fn with_kept(mut gathered: Vec<Gathered>, kept: &crate::kept_against::Seen) 
         .iter()
         .filter_map(|beside| {
             let verb = crate::kept_against::verb(beside.kind)?;
-            let holds = match &beside.last {
+            let by = crate::kept_against::run_by(beside.by.as_deref());
+            let mut holds = match &beside.last {
                 Last::Finished { .. } => return None,
-                Last::Failed { ran_at } => format!("the last `git {verb}` before it, at {ran_at}, failed"),
+                Last::Failed { ran_at } => format!("the last `git {verb}` before it, at {ran_at}{by}, failed"),
                 Last::NoEnd { ran_at } => format!(
-                    "the last `git {verb}` before it, at {ran_at}, has no end in the record: it was left running, \
-                     or the tool went to run it and nothing follows"
+                    "the last `git {verb}` before it, at {ran_at}{by}, has no end in the record: it was left \
+                     running, or the tool went to run it and nothing follows"
                 ),
                 Last::None => format!(
                     "no `git {verb}` is among that session's recorded commands before it. One made another way \
-                     (by a script, by another program, or by a helper the tool started) would not show as one"
+                     (by a script, or by another program) would not show as one"
                 ),
             };
+            if let Some(other) = &beside.other {
+                holds.push_str(&crate::kept_against::other_words(verb, other));
+            }
             Some(Line {
                 what: format!(
                     "the tool {} saying {}; {holds}",
@@ -945,6 +949,10 @@ mod said_tests;
 #[cfg(test)]
 #[path = "groups_helper_said_tests.rs"]
 mod helper_said_tests;
+
+#[cfg(test)]
+#[path = "groups_kept_helper_tests.rs"]
+mod kept_helper_tests;
 
 #[cfg(test)]
 #[path = "groups_helper_tests.rs"]

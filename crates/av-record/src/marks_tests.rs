@@ -28,6 +28,7 @@ fn mark(line: usize, session: &str, print: &str, how: Ended) -> Marked {
         print: print.to_owned(),
         command: true,
         how,
+        helper: None,
     }
 }
 
@@ -54,8 +55,14 @@ fn a_mark_is_tied_to_the_asking_for_the_same_call_in_the_same_session() {
     assert_eq!(
         seen.askings,
         [
-            Some(Says::Refused { line: 105 }),
-            Some(Says::StoppedDuringRun { line: 63 }),
+            Some(Says::Refused {
+                line: 105,
+                helper: None
+            }),
+            Some(Says::StoppedDuringRun {
+                line: 63,
+                helper: None
+            }),
             None,
         ]
     );
@@ -115,9 +122,15 @@ fn several_askings_for_one_call_take_their_marks_in_order_when_there_is_one_for_
     assert_eq!(
         seen.askings,
         [
-            Some(Says::Refused { line: 10 }),
+            Some(Says::Refused {
+                line: 10,
+                helper: None
+            }),
             None,
-            Some(Says::StoppedDuringRun { line: 20 }),
+            Some(Says::StoppedDuringRun {
+                line: 20,
+                helper: None
+            }),
         ]
     );
     assert!(seen.others.is_empty());
@@ -131,6 +144,7 @@ fn several_askings_and_another_number_of_marks_are_not_said_to_be_any_one_of_the
         askings: 3,
         refused: 1,
         stopped: 1,
+        helper: None,
     });
     let seen = set_against(
         &asked,
@@ -160,7 +174,8 @@ fn several_askings_and_another_number_of_marks_are_not_said_to_be_any_one_of_the
             unasked: 0,
             askings: 1,
             refused: 2,
-            stopped: 0
+            stopped: 0,
+            helper: None,
         })]
     );
 }
@@ -193,7 +208,13 @@ fn an_asking_that_is_only_counted_still_takes_its_mark() {
         ]),
     );
     assert_eq!(seen.askings.len(), asked::MOST_LINES);
-    assert_eq!(seen.askings[0], Some(Says::Refused { line: 5 }));
+    assert_eq!(
+        seen.askings[0],
+        Some(Says::Refused {
+            line: 5,
+            helper: None
+        })
+    );
     assert_eq!(seen.said(), 1);
     assert!(seen.others.is_empty(), "{:?}", seen.others);
 }
@@ -233,11 +254,19 @@ fn what_was_read_as_nothing_is_handed_on_and_no_mark_at_all_is_nothing_to_say() 
 #[test]
 fn a_mark_is_written_out_by_its_kind() {
     assert_eq!(
-        serde_json::to_value(Says::Refused { line: 105 }).unwrap(),
+        serde_json::to_value(Says::Refused {
+            line: 105,
+            helper: None
+        })
+        .unwrap(),
         json!({ "mark": "refused", "line": 105 })
     );
     assert_eq!(
-        serde_json::to_value(Says::StoppedDuringRun { line: 63 }).unwrap(),
+        serde_json::to_value(Says::StoppedDuringRun {
+            line: 63,
+            helper: None
+        })
+        .unwrap(),
         json!({ "mark": "stopped-during-run", "line": 63 })
     );
 }

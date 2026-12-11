@@ -35,10 +35,19 @@ pub const MOST_OTHERS: usize = 20;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "mark", rename_all = "kebab-case")]
 pub enum Says {
-    /// Refused by the person before it ran; `line` is where in the file.
-    Refused { line: usize },
+    /// Refused by the person before it ran; `line` is where in the file, and `helper` whose file it is when it is
+    /// a helper's (backlog 0785).
+    Refused {
+        line: usize,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        helper: Option<String>,
+    },
     /// Stopped while it ran, so it may have run in part.
-    StoppedDuringRun { line: usize },
+    StoppedDuringRun {
+        line: usize,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        helper: Option<String>,
+    },
     /// The call went unanswered in the session `askings` times after an asking and `unasked` times with no asking
     /// (begun, with no end recorded), and the file's marks cannot be given one to each: there is another number
     /// of them, or both kinds are there and nothing says which mark is whose.
@@ -47,6 +56,9 @@ pub enum Says {
         unasked: usize,
         refused: usize,
         stopped: usize,
+        /// Whose file the marks are in, when a helper's.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        helper: Option<String>,
     },
 }
 
@@ -90,9 +102,50 @@ impl Seen {
 
 fn says(mark: &Marked) -> Says {
     match mark.how {
-        Ended::Refused => Says::Refused { line: mark.line },
-        Ended::StoppedDuringRun => Says::StoppedDuringRun { line: mark.line },
+        Ended::Refused => Says::Refused {
+            line: mark.line,
+            helper: mark.helper.clone(),
+        },
+        Ended::StoppedDuringRun => Says::StoppedDuringRun {
+            line: mark.line,
+            helper: mark.helper.clone(),
+        },
     }
+}
+
+/// What ties a mark to a call: the session, the helper (or none), and the fingerprint (backlog 0785).
+fn mark_key(mark: &Marked) -> (&str, Option<&str>, &str) {
+    (
+        mark.session.as_str(),
+        mark.helper.as_deref(),
+        mark.print.as_str(),
+    )
+}
+
+/// What ties a call with no end to a mark: its session, its helper (or none), and its fingerprint.
+fn key_of(call: &NoEnd) -> (&str, Option<&str>, &str) {
+    (
+        call.session.as_str(),
+        call.helper.as_deref(),
+        call.print.as_str(),
+    )
+}
+
+/// `set_against`, with the marks of the session's own file and of each helper's file it started, read together
+/// (backlog 0785). A mark in a helper's file carries that helper's id, so it is tied only to that helper's calls.
+pub fn set_against_files(
+    asked: &asked::Seen,
+    no_end: &[NoEnd],
+    files: &[&transcript::Seen],
+) -> Seen {
+    let mut all = transcript::Seen::default();
+    for file in files {
+        all.marked.extend(file.marked.iter().cloned());
+        all.marks_not_known += file.marks_not_known;
+        all.marks_elsewhere += file.marks_elsewhere;
+        all.marks_not_kept += file.marks_not_kept;
+    }
+    set_against(asked, no_end, &all)
 }
 
 /// The marks `file` holds, set against the askings `asked` shows no run for, and then against the calls `no_end`
@@ -111,31 +164,24 @@ pub fn set_against(asked: &asked::Seen, no_end: &[NoEnd], file: &transcript::See
     let listed = asked
         .not_run
         .iter()
-        .map(|no| (no.session.as_str(), no.print.as_str()));
-    let unanswered: Vec<(&str, &str)> = listed
-        .chain(
-            asked
-                .not_listed
-                .iter()
-                .map(|(session, print)| (session.as_str(), print.as_str())),
-        )
-        .collect();
+        .map(|no| (no.session.as_str(), no.helper.as_deref(), no.print.as_str()));
+    let unanswered: Vec<(&str, Option<&str>, &str)> =
+        listed
+            .chain(asked.not_listed.iter().map(|(session, helper, print)| {
+                (session.as_str(), helper.as_deref(), print.as_str())
+            }))
+            .collect();
     let mut tied = vec![false; file.marked.len()];
     for (at, key) in unanswered.iter().enumerate() {
         // A fingerprint the record did not keep ties nothing, and each call is worked out once, at its first asking.
-        if key.1.is_empty() || unanswered[..at].contains(key) {
+        if key.2.is_empty() || unanswered[..at].contains(key) {
             continue;
         }
         let askings: Vec<usize> = (0..unanswered.len())
             .filter(|i| unanswered[*i] == *key)
             .collect();
         let marks: Vec<usize> = (0..file.marked.len())
-            .filter(|i| {
-                (
-                    file.marked[*i].session.as_str(),
-                    file.marked[*i].print.as_str(),
-                ) == *key
-            })
+            .filter(|i| mark_key(&file.marked[*i]) == *key)
             .collect();
         if marks.is_empty() {
             continue;
@@ -145,10 +191,7 @@ pub fn set_against(asked: &asked::Seen, no_end: &[NoEnd], file: &transcript::See
         }
         let count = |how: Ended| marks.iter().filter(|i| file.marked[**i].how == how).count();
         // The same call, begun with no asking and no end recorded, in the same session: a mark may be for it.
-        let unasked = no_end
-            .iter()
-            .filter(|call| (call.session.as_str(), call.print.as_str()) == *key)
-            .count();
+        let unasked = no_end.iter().filter(|call| key_of(call) == *key).count();
         for (nth, asking) in askings.iter().enumerate() {
             let Some(slot) = seen.askings.get_mut(*asking) else {
                 continue;
@@ -161,29 +204,23 @@ pub fn set_against(asked: &asked::Seen, no_end: &[NoEnd], file: &transcript::See
                     unasked,
                     refused: count(Ended::Refused),
                     stopped: count(Ended::StoppedDuringRun),
+                    helper: key.1.map(str::to_owned),
                 }
             });
         }
     }
     // The calls nobody was asked about, with what is left. A fingerprint the record did not keep ties nothing.
-    fn key_of(call: &NoEnd) -> (&str, &str) {
-        (call.session.as_str(), call.print.as_str())
-    }
+
     for (at, call) in no_end.iter().enumerate() {
         let key = key_of(call);
-        if key.1.is_empty() || no_end[..at].iter().any(|earlier| key_of(earlier) == key) {
+        if key.2.is_empty() || no_end[..at].iter().any(|earlier| key_of(earlier) == key) {
             continue;
         }
         let calls: Vec<usize> = (0..no_end.len())
             .filter(|i| key_of(&no_end[*i]) == key)
             .collect();
         let marks: Vec<usize> = (0..file.marked.len())
-            .filter(|i| {
-                (
-                    file.marked[*i].session.as_str(),
-                    file.marked[*i].print.as_str(),
-                ) == key
-            })
+            .filter(|i| mark_key(&file.marked[*i]) == key)
             .collect();
         if marks.is_empty() {
             continue;
@@ -201,6 +238,7 @@ pub fn set_against(asked: &asked::Seen, no_end: &[NoEnd], file: &transcript::See
                     unasked: calls.len(),
                     refused: count(Ended::Refused),
                     stopped: count(Ended::StoppedDuringRun),
+                    helper: key.1.map(str::to_owned),
                 }
             });
         }
@@ -227,3 +265,7 @@ mod tests;
 #[cfg(test)]
 #[path = "marks_calls_tests.rs"]
 mod calls_tests;
+
+#[cfg(test)]
+#[path = "marks_helper_tests.rs"]
+mod helper_tests;

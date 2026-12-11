@@ -123,6 +123,10 @@ pub struct NoEnd {
     pub session: String,
     #[serde(skip)]
     pub print: String,
+    /// The helper that made the call, by Claude Code's id, when the hook was told one did (backlog 0785): a call's
+    /// end, and a mark, are matched only within the same helper. Never written into a report.
+    #[serde(skip)]
+    pub helper: Option<String>,
 }
 
 /// A turn the tool ended saying the app's tests pass, where its own session's record shows otherwise.

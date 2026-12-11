@@ -77,6 +77,8 @@ mod hook_record_answered_tests;
 #[cfg(test)]
 mod hook_record_asked_tests;
 #[cfg(test)]
+mod hook_record_before_helper_tests;
+#[cfg(test)]
 mod hook_record_before_tests;
 #[cfg(test)]
 mod hook_record_claims_tests;

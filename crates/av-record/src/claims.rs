@@ -1507,8 +1507,7 @@ fn stands(claim: &Claim, at: usize, turn: Option<usize>, session: &Placed) -> (S
                     Standing::NotSupported,
                     format!(
                         "no `git {verb}` is among that session's recorded commands before it. One made another \
-                         way (by a script, by another program, or by a helper the tool started) would not show \
-                         as one"
+                         way (by a script, or by another program) would not show as one"
                     ),
                 )),
                 Some((_, fact)) if matches!(fact.did, Did::Ran { failed: true, .. }) => {
