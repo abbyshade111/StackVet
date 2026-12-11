@@ -158,8 +158,7 @@ asked about, which leaves nothing in the hook record at all, is listed by its li
 
 How far to rely on it: that file is the tool's own, and the tool could have rewritten it. So a mark changes no
 count, and counts neither for nor against the tool. The marks were seen in Claude Code 2.1.341 and are in no
-documentation we have read; one in any other form is counted and read as nothing (ADR-159, Later, 10 December
-2026, backlog 0798).
+documentation we have read; one in any other form is counted and read as nothing.
 
 A command the tool runs without asking never counts as the answer to an earlier asking. When the next thing after an
 asking is the same tool given something else, the report puts the two side by side and says so: either you said no
@@ -171,6 +170,8 @@ and the tool went on to that, or what it was given was changed after you were as
 - "The next thing the tool did" is the next line the record holds for that session. Only the same tool given the same
   thing is matched as "tried again"; the same end reached another way is left for the person to read (part 12, "Not
   built").
+- The marks in the session's own file: ADR-159, Later, 10 December 2026, "as built, `av` reads Claude Code's mark
+  that a call was refused or stopped" (backlog 0798), with what counts as a mark and what was tried.
 
 ## Six things it looks for
 
