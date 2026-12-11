@@ -359,6 +359,9 @@ struct Read {
     /// The kinds of claim the hook kept, set against the transcript, when the hook record and a transcript were both
     /// read (ADR-122, Later, 11 December 2026; backlog 0780).
     kept_claims: Option<av_record::kept_claims::Against>,
+    /// Each claim of a push or a commit the hook kept by its kind, set beside the record's own commands, when the
+    /// hook record was read (ADR-122, Later, 11 December 2026; backlog 0806).
+    kept_against: Option<av_record::kept_against::Seen>,
     /// What the records read hold, in order: only for a run that asked, with --timeline (backlog 0783).
     timeline: Option<av_record::timeline::Timeline>,
     /// How each record stands against the owner's checkpoints: `None` for a record this run did not read.
@@ -619,6 +622,14 @@ fn read(
         held: held.as_ref(),
         commits: commit_list,
     });
+    // What the hook kept by its kind, set beside the record's own commands: whenever the hook record was asked for.
+    let kept_against = with_hook
+        .then(|| av_record::kept_against::read_for(&real))
+        .flatten();
+    let gathered = match &kept_against {
+        Some(kept) => groups::with_kept(gathered, kept),
+        None => gathered,
+    };
     Read {
         envelope,
         held,
@@ -635,6 +646,7 @@ fn read(
         asked,
         marks,
         kept_claims,
+        kept_against,
         timeline: None,
         task_word,
         not_looked_at,
@@ -765,6 +777,90 @@ fn lines_of(n: usize) -> String {
     } else {
         format!("{n} lines")
     }
+}
+
+/// What the hook kept of a push, a commit, or a file not changed, each set beside the record's own commands, with
+/// no transcript read (backlog 0806). Nothing when the hook kept none: an older hook keeps none, and the sentence
+/// about that is said with the transcript.
+fn kept_against_lines(seen: &av_record::kept_against::Seen) -> Vec<String> {
+    let mut out = Vec::new();
+    let claims = |n: usize| {
+        if n == 1 {
+            "1 claim".to_owned()
+        } else {
+            format!("{n} claims")
+        }
+    };
+    if seen.kept > 0 {
+        let mut parts = Vec::new();
+        for (n, what) in [
+            (seen.finished, "the last one finished without an error"),
+            (seen.failed, "the last one failed"),
+            (
+                seen.no_end,
+                "the last one has no end in the record (it was left running, or the tool went to run it and \
+                 nothing follows)",
+            ),
+            (seen.none, "none is recorded"),
+        ] {
+            if n > 0 {
+                parts.push(format!("for {n}, {what}"));
+            }
+        }
+        out.push(format!(
+            "The hook kept {} that something was pushed or committed (only the kind is kept, never a word of what \
+             the tool said). Beside each, what the record holds of a `git push` or a `git commit` before it in \
+             that session: {}. This is what the record holds beside a claim, and not a verdict: the hook keeps \
+             nothing of what was pushed or committed, or to where, and one made another way (by a script, by \
+             another program, or by a helper the tool started) would not show.",
+            claims(seen.kept),
+            parts.join("; ")
+        ));
+        for beside in &seen.to_read {
+            use av_record::kept_against::Last;
+            let Some(verb) = av_record::kept_against::verb(beside.kind) else {
+                continue;
+            };
+            out.push(format!(
+                "  said {} ({}, in the session {}{}): {}",
+                beside.kind.label(),
+                sv_report::one_line(&beside.at),
+                sv_report::one_line(&beside.session),
+                if beside.turn_end {
+                    ", at a turn's end"
+                } else {
+                    ""
+                },
+                match &beside.last {
+                    Last::Finished { ran_at } => format!(
+                        "the last `git {verb}` before it, at {}, finished without an error",
+                        sv_report::one_line(ran_at)
+                    ),
+                    Last::Failed { ran_at } => format!(
+                        "the last `git {verb}` before it, at {}, failed",
+                        sv_report::one_line(ran_at)
+                    ),
+                    Last::NoEnd { ran_at } => format!(
+                        "the last `git {verb}` before it, at {}, has no end in the record",
+                        sv_report::one_line(ran_at)
+                    ),
+                    Last::None => format!("no `git {verb}` is recorded in that session before it"),
+                }
+            ));
+        }
+        if seen.more > 0 {
+            out.push(format!("  and {} more, not listed here.", seen.more));
+        }
+    }
+    if seen.not_changed > 0 {
+        out.push(format!(
+            "The hook also kept {} that a file was not changed. It keeps no file's name with one, so nothing in \
+             this record can be set against it: a transcript says which file, and is read only when you ask, with \
+             --transcript.",
+            claims(seen.not_changed)
+        ));
+    }
+    out
 }
 
 fn kept_claim_lines(against: &av_record::kept_claims::Against) -> Vec<String> {
@@ -1546,6 +1642,9 @@ fn print(read: &Read, folder: &Path) {
                     println!("  {line}");
                 }
             }
+            for line in read.kept_against.iter().flat_map(kept_against_lines) {
+                println!("  {line}");
+            }
         }
     }
 
@@ -1665,6 +1764,7 @@ fn json(read: &Read) -> serde_json::Value {
         })),
         "transcript": transcript::json(&read.transcript, &read.real, read.home.as_deref()),
         "claims_the_hook_kept": read.kept_claims,
+        "claims_the_hook_kept_beside_the_record": read.kept_against,
         "timeline": read.timeline,
         "worth_a_look": {
             "witness": witness::GIT,

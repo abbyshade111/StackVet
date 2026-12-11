@@ -393,6 +393,9 @@ Two things it reads are kept by something you install first:
   alone, never the words, the file's name, or the commit's. A transcript is the tool's own file, and the tool could
   rewrite it: with both `--hook-record` and `--transcript`, `av report` says when the hook kept such a claim in a
   session and the transcript read holds none of that kind. Nothing changes in your settings for this either.
+  With `--hook-record` alone, `av report` also says, for each "pushed" or "committed" the hook kept, what the
+  record holds before it of a `git push` or a `git commit` (finished, failed, no end, or none), and lists the ones
+  that did not finish cleanly as not supported by the record, never as contradicted.
 - **The pass-through's record** is kept by `av proxy`, put in front of a tool server's command in your AI coding
   tool's MCP settings: the command becomes `av`, and its arguments `proxy`, `--app`, the app's folder, `--`, and then
   the old command and its arguments, unchanged.

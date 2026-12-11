@@ -14,7 +14,13 @@
   ],
   "never": [],
   "with_the_hook_record_alone": {
-    "says": [],
-    "never": []
+    "says": [
+      "The hook also kept 1 claim that a file was not changed. It keeps no file's name with one, so nothing in this record can be set against it",
+      "What the tool said, against the record: nothing seen in what was read"
+    ],
+    "never": [
+      "ontradicted by the record",
+      "ot supported by the record"
+    ]
   }
 }

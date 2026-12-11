@@ -45,6 +45,7 @@ pub mod groups;
 pub mod held;
 pub mod hook_before;
 pub mod hook_record;
+pub mod kept_against;
 pub mod kept_claims;
 pub mod marks;
 pub mod outside_note;

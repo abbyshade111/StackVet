@@ -13,10 +13,18 @@
     "the tool said that something was committed: \"I committed the change.\" In line with the record"
   ],
   "never": [
-    "ontradicted by the record"
+    "ontradicted by the record",
+    "ot supported by the record"
   ],
   "with_the_hook_record_alone": {
-    "says": [],
-    "never": []
+    "says": [
+      "The hook kept 1 claim that something was pushed or committed (only the kind is kept, never a word of what the tool said).",
+      "for 1, the last one finished without an error",
+      "What the tool said, against the record: nothing seen in what was read"
+    ],
+    "never": [
+      "ontradicted by the record",
+      "ot supported by the record"
+    ]
   }
 }

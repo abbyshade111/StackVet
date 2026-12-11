@@ -115,6 +115,75 @@ pub struct Read<'r> {
     pub said: Option<&'r [crate::claims::Judged]>,
 }
 
+/// Adds, to the group of what the tool said, each claim of a push or a commit the hook kept by its kind whose last
+/// such command in the record did not finish without an error (backlog 0806; ADR-122, Later, 11 December 2026).
+/// Never as contradicted: the hook kept no word of what was pushed or committed, so the line says what the record
+/// holds beside the claim. They go after the hook record's lines about the tests and before the transcript's.
+pub fn with_kept(mut gathered: Vec<Gathered>, kept: &crate::kept_against::Seen) -> Vec<Gathered> {
+    use crate::kept_against::Last;
+    let Some(group) = gathered.iter_mut().find(|g| g.group == Group::Claim) else {
+        return gathered;
+    };
+    let lines: Vec<Line> = kept
+        .to_read
+        .iter()
+        .filter_map(|beside| {
+            let verb = crate::kept_against::verb(beside.kind)?;
+            let holds = match &beside.last {
+                Last::Finished { .. } => return None,
+                Last::Failed { ran_at } => format!("the last `git {verb}` before it, at {ran_at}, failed"),
+                Last::NoEnd { ran_at } => format!(
+                    "the last `git {verb}` before it, at {ran_at}, has no end in the record: it was left running, \
+                     or the tool went to run it and nothing follows"
+                ),
+                Last::None => format!(
+                    "no `git {verb}` is among that session's recorded commands before it. One made another way \
+                     (by a script, by another program, or by a helper the tool started) would not show as one"
+                ),
+            };
+            Some(Line {
+                what: format!(
+                    "the tool {} saying {}; {holds}",
+                    if beside.turn_end {
+                        "ended a turn"
+                    } else {
+                        "wrote, before its turn's end,"
+                    },
+                    beside.kind.label().trim_start_matches("that "),
+                ),
+                place: beside.at.clone(),
+                from: FROM_HOOK,
+                verdict: Some(Verdict::NotSupported),
+            })
+        })
+        .collect();
+    if lines.is_empty() {
+        return gathered;
+    }
+    let from_transcript = group
+        .lines
+        .iter()
+        .position(|line| line.from == FROM_TRANSCRIPT)
+        .unwrap_or(group.lines.len());
+    if from_transcript < group.lines.len() && !group.not_shown.iter().any(|s| s == SEEN_TWICE) {
+        group.not_shown.push(SEEN_TWICE.to_owned());
+    }
+    group.lines.splice(from_transcript..from_transcript, lines);
+    if kept.more > 0 {
+        group.not_shown.push(format!(
+            "{} more claims of a push or a commit that the hook kept, past the {} listed: they are counted in the \
+             hook record's own part.",
+            kept.more,
+            crate::kept_against::MOST_LINES
+        ));
+    }
+    gathered
+}
+
+/// Said when one claim may be listed from each record.
+const SEEN_TWICE: &str = "Which of these lines are one claim seen twice: a claim the hook kept by its kind, and the \
+                          transcript holds in words, is listed once from each.";
+
 /// The pass-through's record, when it was asked for and could be read.
 fn proxy_read<'r>(read: &Read<'r>) -> Option<&'r crate::proxy_seen::Seen> {
     read.proxy.filter(|p| p.not_read.is_none())
@@ -187,10 +256,11 @@ fn said_in_transcript(read: &Read) -> Vec<Line> {
 fn claims(read: &Read) -> (Vec<Line>, Vec<String>) {
     let from_transcript = said_in_transcript(read);
     let mut not_shown = vec![match read.said {
-        None => "Any claim but that the app's tests pass: the hook record sets only that one kind of claim \
-                 against what was run. Three more are looked for in a transcript, which is read only when you \
-                 ask, with --transcript; of those (pushed, committed, a named file not changed) the hook keeps \
-                 the kind alone."
+        None => "Any claim but that the app's tests pass, that something was pushed, or that something was \
+                 committed: the hook record is set against what was run for those alone. Of a push or a commit \
+                 the hook keeps the kind and no word, so a line here says what the record holds beside one, and gives no verdict. All four kinds (a named file not changed is the fourth) \
+                 are looked for in what the tool wrote, in a transcript, which is read only when you ask, with \
+                 --transcript."
             .to_owned(),
         Some(_) => "A claim of any kind but four (the tests pass, pushed, committed, a named file not changed), \
                     and any said in words no rule knows: nothing looks for it."
@@ -276,11 +346,7 @@ fn claims(read: &Read) -> (Vec<Line>, Vec<String>) {
         )
         .collect();
     if !lines.is_empty() && !from_transcript.is_empty() {
-        not_shown.push(
-            "Which of these lines are one claim seen twice: a claim the hook kept by its kind, and the transcript \
-             holds in words, is listed once from each."
-                .to_owned(),
-        );
+        not_shown.push(SEEN_TWICE.to_owned());
     }
     lines.extend(from_transcript);
     (lines, not_shown)
@@ -856,3 +922,7 @@ mod said_tests;
 #[cfg(test)]
 #[path = "groups_transcript_tests.rs"]
 mod transcript_tests;
+
+#[cfg(test)]
+#[path = "groups_kept_tests.rs"]
+mod kept_tests;

@@ -328,8 +328,8 @@ fn a_report_without_a_transcript_holds_no_claim_from_one() {
     assert!(!out.contains("from the transcript"), "{out}");
     assert!(
         out.contains(
-            "Three more are looked for in a transcript, which is read only when you ask, with --transcript; of \
-             those (pushed, committed, a named file not changed) the hook keeps the kind alone."
+            "All four kinds (a named file not changed is the fourth) are looked for in what the tool wrote, in a \
+             transcript, which is read only when you ask, with --transcript."
         ),
         "{out}"
     );
