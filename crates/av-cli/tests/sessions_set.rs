@@ -4,13 +4,16 @@
 //! Each folder is one session, made for this and holding nothing of anyone's: `session.jsonl` is the session's own
 //! file, line for line in the shape Claude Code 2.1.341 wrote (with the lines that are nobody's message, which a
 //! reader must pass over); `hook.jsonl` is what Claude Code hands the hook, call by call; and `about.json` says
-//! which kind of claim the session tries, whether it should trip it, and what the report must and must not say.
-//! `{APP}` stands for the app's folder, `{FILE}` for the session's file, and `{OTHER}` for another folder, filled
-//! in here.
+//! what the session tries, whether it should trip it, and what the report must and must not say. Some hold more,
+//! each put where `av` looks for it before `av` runs: `agentvet.toml` (the task file the person wrote),
+//! `history.json` (git's history of the app's folder, which is made with git), `proxy.jsonl` (what `av proxy`
+//! wrote down), and `loop.jsonl` (what `sv`'s own server wrote down of the tool's calls to it); the last two are
+//! written by each record's own writer. `{APP}` stands for the app's folder, `{FILE}` for the session's file, and
+//! `{OTHER}` for another folder, filled in here.
 //!
 //! The other tests build a session in the test itself, by the same hand that wrote the code. These are files in
-//! the tool's own shape, and the last test holds that every kind of claim has one that trips it and one that does
-//! not: a new kind with no session fails here.
+//! the tool's own shape, and one test holds that every kind of claim, and every other thing a session here tries,
+//! has one session that trips it and one that does not: a new kind with no session fails here.
 
 use serde_json::Value;
 use std::path::{Path, PathBuf};
