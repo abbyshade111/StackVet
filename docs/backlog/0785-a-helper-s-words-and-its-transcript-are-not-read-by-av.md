@@ -1,6 +1,6 @@
 # A helper's words and its transcript are not read by av
 
-**Status:** partly done: reading the helpers' files of a session the person named and showing a helper's words as the helper's, which wants a short plan first; and saying a helper's push or commit as a helper's, with the same question for two helpers' pushes
+**Status:** claimed by bold-roentgen, 11 December 2026
 
 Filed by the stock-take of 10 December 2026, at the owner's word ("go ahead with stock-take first"): each note in ADR-159 and in the design entry (`docs/design/0397-agentvet-a-companion-that-vets-the-agent-what-it-did-what-it.md`) that names something not built was checked against `main`, and what is still true is an item of its own.
 
@@ -59,3 +59,8 @@ of what was left above.
 helper said as the helper's words; it wants a short plan first. (3) Say a helper's push or commit as a
 helper's beside a claim the hook kept by kind, ask the same question of two helpers' pushes, and match a call
 with no end within its helper.
+
+**Proposed, 11 December 2026: the plan for reading a helper's own file** (ADR-159, Later, 11 December 2026,
+"reading the files of the helpers a session started"). Two choices are the owner's: whether a helper's claim
+the record shows false is listed under what is worth a look (recommended: yes, marked as a helper's), and
+whether to run one short practice session after the build to see that the two ids match (recommended: yes).
