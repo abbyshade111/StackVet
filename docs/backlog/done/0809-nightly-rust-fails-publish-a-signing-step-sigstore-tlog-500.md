@@ -1,6 +1,6 @@
 # Nightly: Rust fails: publish, a signing step (Sigstore tlog 500), 16 of 17 runs on 11 December
 
-**Status:** open
+**Status:** done, 11 December 2026
 
 Recorded by the nightly CI routine on 11 December 2026. This routine records; it does not fix.
 
@@ -36,3 +36,10 @@ passes again, check that the current `latest` image's attestations are present (
 oci://ghcr.io/abbyshade111/stackvet-sv:latest --owner abbyshade111`). If the 500s keep coming, consider retrying each
 signing step once, without lowering what it checks (an ADR, since it changes what the workflow runs). If they stop by
 themselves, close this as an outage.
+
+**Closed, 11 December 2026, as an outage that passed (the same fault as backlog 0807).** After the runs above, five
+more failed the same way, the last at 14:09 UTC (5027a14c3, run 48799337828), whose log answered 502 (Bad Gateway)
+rather than 500. Every Rust run on `main` since has passed, nine in a row from e256530bb (14:32 UTC) to a39ec68f2
+(18:27 UTC, run 48847490541), and `gh attestation verify oci://ghcr.io/abbyshade111/stackvet-sv:latest --owner
+abbyshade111` verified the newest image's SLSA provenance, signed by `rust.yml` on `main` for a39ec68f2. Whether
+Sigstore reported an incident was not looked up. No retry was added: it cleared by itself, and 0807 says the rest.

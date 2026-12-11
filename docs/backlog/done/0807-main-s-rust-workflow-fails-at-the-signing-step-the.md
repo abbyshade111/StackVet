@@ -1,6 +1,6 @@
 # Main's Rust workflow fails at the signing step: the transparency log answers 500
 
-**Status:** open
+**Status:** done, 11 December 2026
 
 Found by a session on 11 December 2026 while merging its own pull requests. It records; it changes nothing.
 
@@ -20,3 +20,15 @@ The run before the first failure (ac925c055, 07:34 UTC) passed, and the eight ch
 
 **Later the same day, 11:00 UTC.** It comes and goes, and has now lasted three hours. After the eight runs above, the runs for ddaa2ce1e and cd5aa73d0 failed the same way, the run for 386b1ab8d passed whole (so the log answered for a few minutes around 10:15 UTC), and the runs for de1968437 and 70adbeafc failed the same way again. Every failure is in the `publish` job, at one of its signing steps, with the same sentence; every build and test job passed each time, and so did the Windows workflow on every commit it has finished. Nothing was run again: the sessions' GitHub App cannot run a workflow again, and that is the owner's to do or to leave.
 
+
+**Closed, 11 December 2026, as an outage that passed (the same fault as backlog 0809, filed by the nightly routine).**
+The red runs went on until 14:09 UTC: the last two (5027a14c3, run 48799337828, and b97ca1a3b, run 48796706233) failed
+at the same step, "Sign what it was built from, and push that beside it", with the log answering 502 (Bad Gateway)
+rather than 500, the same outside service. Every Rust run on `main` since then has passed, nine in a row from
+e256530bb (14:32 UTC, run 48803404240) to a39ec68f2 (18:27 UTC, run 48847490541), and so has the Windows workflow on
+each. The newest image's signature is there: `gh attestation verify oci://ghcr.io/abbyshade111/stackvet-sv:latest
+--owner abbyshade111` verified one SLSA provenance attestation, signed by `.github/workflows/rust.yml` on
+`refs/heads/main` for commit a39ec68f2, run 48847490541. Nothing was changed and no run was started again. What was
+not checked: the images pushed by the red runs themselves, which `latest` has since replaced; and whether Sigstore
+reported an incident. The thought of trying a signing step again once stays unbuilt: the fault cleared by itself, as
+0741's did, and backlog 0627 holds the same kind of passing fault.

@@ -1,6 +1,6 @@
 # A claim after a test left running is given two standings in one report
 
-**Status:** open
+**Status:** claimed by bold-roentgen, 11 December 2026
 
 Found on 11 December 2026 by the standing set of made-up sessions (backlog 0784, its second step): a note written before the report was read expected one standing, and the report gave two.
 

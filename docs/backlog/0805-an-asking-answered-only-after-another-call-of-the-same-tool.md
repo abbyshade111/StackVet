@@ -1,6 +1,6 @@
 # An asking answered only after another call of the same tool ran first is counted as plainly answered
 
-**Status:** open
+**Status:** claimed by bold-roentgen, 11 December 2026
 
 Found in the build of backlog 0801, 10 December 2026, by running the built hook by hand.
 
