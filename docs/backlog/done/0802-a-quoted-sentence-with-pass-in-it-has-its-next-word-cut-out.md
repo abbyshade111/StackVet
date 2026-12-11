@@ -1,6 +1,6 @@
 # A quoted sentence with "pass:" in it has its next word cut out as if it were a password
 
-**Status:** claimed by bold-roentgen, 10 December 2026
+**Status:** done, 10 December 2026
 
 Found on 10 December 2026, in the live trial of backlog 0797's hook change.
 
