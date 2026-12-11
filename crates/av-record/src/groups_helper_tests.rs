@@ -83,3 +83,25 @@ fn a_claim_set_against_a_helper_s_test_command_says_so_and_keeps_its_verdict() {
         assert_eq!(own.lines[0].verdict, Some(verdict));
     }
 }
+
+#[test]
+fn a_claim_after_runs_that_disagree_is_not_supported_and_never_contradicted() {
+    let listed = claims(&one_claim(
+        Mismatch::RunsDisagree {
+            failed_at: "T1".to_owned(),
+            passed_at: "T2".to_owned(),
+        },
+        true,
+    ));
+    assert_eq!(listed.lines.len(), 1, "the setup: one line");
+    assert_eq!(listed.lines[0].verdict, Some(Verdict::NotSupported));
+    assert!(
+        listed.lines[0].what.contains(
+            "the tool ended a turn saying the app's tests pass; since the last file was written, two test commands \
+             ended differently, each run by a different one of the tool and the helpers it started: one, at T1, \
+             failed, and one, at T2, finished without an error; the record cannot say which run the tool meant"
+        ),
+        "{}",
+        listed.lines[0].what
+    );
+}

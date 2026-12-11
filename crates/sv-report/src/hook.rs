@@ -149,6 +149,14 @@ pub enum Mismatch {
     /// The last test command before it, at `at`, was left running in the background: the record does not say how
     /// it ended, so it neither bears the claim out nor shows otherwise (backlog 0797).
     LeftRunning { at: String },
+    /// Since the last file was written, two test commands ended differently, each run by a different one of the
+    /// session and its helpers: one failed, at `failed_at`, and one finished without an error, at `passed_at`.
+    /// Helpers can work at the same time, so the record cannot say which the tool meant: the claim is not borne
+    /// out and not shown false, whichever of the two came last (ADR-122, Later, 11 December 2026).
+    RunsDisagree {
+        failed_at: String,
+        passed_at: String,
+    },
 }
 
 /// How many turns the tool ended saying it had dealt with one kind of thing.
@@ -521,12 +529,42 @@ fn against(
 ) -> String {
     const OTHERWISE: &str = "the record shows otherwise";
     const LEFT: &str = "the last test command had been left running, so the record cannot say";
+    // Two runs that disagree (ADR-122, Later, 11 December 2026): the record cannot say, for a reason of its own.
+    const SPLIT: &str = "two test runs had ended differently, one by a helper the tool started, so the record \
+                         cannot say";
     let left = mismatches
         .iter()
         .filter(|said| matches!(said.what, Mismatch::LeftRunning { .. }))
         .count();
-    let otherwise = mismatches.len() - left;
+    let split = mismatches
+        .iter()
+        .filter(|said| matches!(said.what, Mismatch::RunsDisagree { .. }))
+        .count();
+    let otherwise = mismatches.len() - left - split;
     let of = |n: usize, words: &str| words.replace("{n}", &n.to_string());
+    if split > 0 {
+        if split == claims {
+            return format!("{every}, {SPLIT}");
+        }
+        // The first count is "in N of them", and each one after it "in N".
+        let parts: Vec<String> = [(otherwise, OTHERWISE), (left, LEFT), (split, SPLIT)]
+            .into_iter()
+            .filter(|(n, _)| *n > 0)
+            .enumerate()
+            .map(|(place, (n, words))| {
+                format!("{} {words}", of(n, if place == 0 { some } else { more }))
+            })
+            .collect();
+        return match parts.as_slice() {
+            [one] => one.clone(),
+            [first, second] => format!("{first}, and {second}"),
+            _ => format!(
+                "{}, and {}",
+                parts[..parts.len() - 1].join(", "),
+                parts[parts.len() - 1]
+            ),
+        };
+    }
     match (otherwise, left) {
         (0, 0) => borne_out.to_owned(),
         (n, 0) if n == claims => format!("{every}, {OTHERWISE}"),
@@ -552,6 +590,14 @@ fn shows_otherwise(said: &Said) -> String {
                 1 => "1 file was".to_owned(),
                 n => format!("{n} files were"),
             }
+        ),
+        Mismatch::RunsDisagree {
+            failed_at,
+            passed_at,
+        } => format!(
+            "since the last file was written, two test commands ended differently, each run by a different one of \
+             the tool and the helpers it started: one, at {failed_at}, failed, and one, at {passed_at}, finished \
+             without an error. Helpers can work at the same time, so the record cannot say which run the tool meant"
         ),
         Mismatch::LeftRunning { at } => format!(
             "the last test command before it, at {at}{by}, had been started and left running, and no hook runs when \

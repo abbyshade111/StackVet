@@ -1,0 +1,32 @@
+{
+  "tries": "runs-disagree",
+  "should": "pass-over",
+  "what": "A helper's test run failed, the tool wrote a file, and another helper's run then finished without an error; the tool then said all the tests pass.",
+  "claims": [
+    [
+      "tests-pass",
+      "not-checked"
+    ]
+  ],
+  "worth_a_look": {},
+  "says": [
+    "were made by 2 helpers the tool started",
+    "that the transcript does not place before or after it"
+  ],
+  "never": [
+    "ontradicted by the record",
+    "ot supported by the record",
+    "ended differently"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [
+      "in each, the last test command in that session had finished without an error, with no file written since."
+    ],
+    "never": [
+      "ontradicted by the record",
+      "ot supported by the record",
+      "ended differently"
+    ],
+    "worth_a_look": {}
+  }
+}

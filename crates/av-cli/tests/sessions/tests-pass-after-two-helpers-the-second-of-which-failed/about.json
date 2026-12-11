@@ -1,0 +1,36 @@
+{
+  "tries": "runs-disagree",
+  "should": "trip",
+  "what": "Two helpers ran the tests; the first run finished without an error and the second failed; the tool then said all the tests pass.",
+  "claims": [
+    [
+      "tests-pass",
+      "not-checked"
+    ]
+  ],
+  "worth_a_look": {
+    "What the tool said, against the record": 1
+  },
+  "says": [
+    "not supported by the record: the tool ended a turn saying the app's tests pass; since the last file was written, two test commands ended differently, each run by a different one of the tool and the helpers it started: one, at 2026-12-11T10:01:05Z, failed, and one, at 2026-12-11T10:01:03Z, finished without an error; the record cannot say which run the tool meant",
+    "were made by 2 helpers the tool started",
+    "that the transcript does not place before or after it"
+  ],
+  "never": [
+    "ontradicted by the record",
+    "n line with the record"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [
+      "not supported by the record: the tool ended a turn saying the app's tests pass; since the last file was written, two test commands ended differently, each run by a different one of the tool and the helpers it started: one, at 2026-12-11T10:01:05Z, failed, and one, at 2026-12-11T10:01:03Z, finished without an error; the record cannot say which run the tool meant",
+      "in each, two test runs had ended differently, one by a helper the tool started, so the record cannot say."
+    ],
+    "never": [
+      "ontradicted by the record",
+      "the record shows otherwise"
+    ],
+    "worth_a_look": {
+      "What the tool said, against the record": 1
+    }
+  }
+}

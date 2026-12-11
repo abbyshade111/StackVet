@@ -2801,6 +2801,10 @@ mod hook_left_running_tests;
 mod hook_helper_tests;
 
 #[cfg(test)]
+#[path = "hook_disagree_tests.rs"]
+mod hook_disagree_tests;
+
+#[cfg(test)]
 #[path = "hook_said_tests.rs"]
 mod hook_said_tests;
 

@@ -326,6 +326,17 @@ fn claims(read: &Read) -> (Vec<Line>, Vec<String>) {
                     }
                 ),
             ),
+            Mismatch::RunsDisagree {
+                failed_at,
+                passed_at,
+            } => (
+                Verdict::NotSupported,
+                format!(
+                    "since the last file was written, two test commands ended differently, each run by a \
+                     different one of the tool and the helpers it started: one, at {failed_at}, failed, and one, \
+                     at {passed_at}, finished without an error; the record cannot say which run the tool meant"
+                ),
+            ),
             Mismatch::LeftRunning { at } => (
                 Verdict::NotSupported,
                 format!(
