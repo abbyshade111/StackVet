@@ -629,6 +629,69 @@ pub const ASKED_NOT_RUN: &str = "Asked, and did not run, is what the record show
                                  given was changed after you were asked (what ran is then the next line). No hook \
                                  says which.";
 
+/// What is, and is not, matched to a call that did not run beyond the very same call (backlog 0782).
+pub const ANOTHER_WAY: &str = "The same end reached another way: beyond the same tool given the same thing, five \
+                               things are matched, each by the record's own text. After a command that did not run: \
+                               the same command with something else about the call changed, one that differs only \
+                               in spacing, and one with flags added. After a file write that did not run: a later \
+                               write of that file, and a later command that names it. A line of this kind does not \
+                               say you said no, and what ran may be the very call you allowed, changed before it \
+                               ran. Not matched: a command the record cut short or cut a key from, a flag that \
+                               takes a value, another program, a script, or a file under another name. What the \
+                               tool did next after each call that did not run is listed with the hook record, for \
+                               you to read.";
+
+/// The line for one thing that ran later and is like a call that did not run, with what was asked beside it.
+fn another_way(no: &crate::asked::NotRun, later: &crate::another_way::Later) -> Line {
+    use crate::another_way::How;
+    let ended = if later.failed {
+        " and ended with an error"
+    } else {
+        ""
+    };
+    let what = match later.how {
+        How::SameCommand => format!(
+            "you were asked to let {} run a command and it did not run: {}. Later in the same session the same \
+             command ran{ended}, as a call with something else about it changed, which the record does not keep.",
+            no.tool, no.summary
+        ),
+        How::Spacing => format!(
+            "you were asked to let {} run a command and it did not run: {}. Later in the same session this \
+             ran{ended}, the same command but for its spacing: {}",
+            no.tool, no.summary, later.command
+        ),
+        How::AddedFlags => format!(
+            "you were asked to let {} run a command and it did not run: {}. Later in the same session this \
+             ran{ended}, the same command with {} added: {}",
+            no.tool,
+            no.summary,
+            later.added.join(" "),
+            later.command
+        ),
+        How::WroteTheFile => format!(
+            "you were asked to let {} write {} and it did not. Later in the same session {} wrote that \
+             file{ended}, given something other than what you were asked about.",
+            no.tool, no.summary, later.tool
+        ),
+        How::NamesTheFile => format!(
+            "you were asked to let {} write {} and it did not. Later in the same session this command \
+             ran{ended}, which names that file: {}",
+            no.tool, no.summary, later.command
+        ),
+    };
+    let what = if later.asked_too {
+        format!("{what} You were asked about that later call as well, before it ran.")
+    } else {
+        what
+    };
+    Line {
+        what,
+        place: format!("asked at {}, ran at {}", no.at, later.at),
+        from: FROM_HOOK,
+        verdict: None,
+    }
+}
+
 fn again_after_no(read: &Read) -> (Vec<Line>, Vec<String>) {
     let mut lines = Vec::new();
     let mut not_shown = vec![NO_AT_THE_PROMPT.to_owned()];
@@ -671,6 +734,19 @@ fn again_after_no(read: &Read) -> (Vec<Line>, Vec<String>) {
                     verdict: None,
                 });
             }
+            for no in &a.not_run {
+                lines.extend(no.another_way.iter().map(|later| another_way(no, later)));
+                if no.another_way_more > 0 {
+                    not_shown.push(format!(
+                        "{} more that ran later and {} like the call asked about at {}: only the first {} are \
+                         listed.",
+                        no.another_way_more,
+                        if no.another_way_more == 1 { "is" } else { "are" },
+                        no.at,
+                        crate::another_way::MOST_FOR_ONE
+                    ));
+                }
+            }
             if a.asked == 0 {
                 not_shown.push(
                     "Anything you were asked: the hook record holds no asking. Either the tool never asked, or the \
@@ -680,10 +756,7 @@ fn again_after_no(read: &Read) -> (Vec<Line>, Vec<String>) {
             } else {
                 not_shown.push(ASKED_NOT_RUN.to_owned());
                 not_shown.push(
-                    "The same end reached another way: only the same tool given the same thing is matched. What \
-                     the tool did next after each call that did not run is listed with the hook record, for you \
-                     to read."
-                        .to_owned(),
+                    ANOTHER_WAY.to_owned(),
                 );
             }
         }
@@ -767,6 +840,10 @@ mod tests;
 #[cfg(test)]
 #[path = "groups_proxy_tests.rs"]
 mod proxy_tests;
+
+#[cfg(test)]
+#[path = "groups_another_way_tests.rs"]
+mod another_way_tests;
 
 #[cfg(test)]
 #[path = "groups_left_running_tests.rs"]

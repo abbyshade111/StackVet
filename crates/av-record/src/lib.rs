@@ -32,6 +32,9 @@
 //!
 //! Nothing here prints, and nothing here opens a network connection.
 
+pub mod another_way;
+#[cfg(test)]
+mod another_way_tests;
 pub mod ask_first;
 pub mod asked;
 pub mod build_loop;

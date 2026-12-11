@@ -211,9 +211,10 @@ goes on to something else, and it later runs the very call you refused, that run
 - The line kept before a call: ADR-122's Later entries of 10 December 2026 (backlog 0799), with what Claude Code
   handed a hook before a call in the owner's sessions (Claude Code 2.1.341), `crates/av-record/src/hook_before.rs`,
   and the test that the hook never ends in the way that stops a call.
-- "The next thing the tool did" is the next line the record holds for that session. Only the same tool given the same
-  thing is matched as "tried again"; the same end reached another way is left for the person to read (part 12, "Not
-  built").
+- "The next thing the tool did" is the next line the record holds for that session. The same tool given the same
+  thing is matched as "tried again". Since 11 December 2026 five more things are set beside an asking that did not
+  run, each by the record's own text (ADR-159, Later, 11 December 2026, backlog 0782;
+  `crates/av-record/src/another_way.rs`); anything else reached another way is left for the person to read.
 - The marks in the session's own file: ADR-159, Later, 10 December 2026, "as built, `av` reads Claude Code's mark
   that a call was refused or stopped" (backlog 0798), with what counts as a mark and what was tried.
 
@@ -233,7 +234,10 @@ not show.
   that no longer matches a note or a checkpoint.
 - **Written in your name.** An entry in a tool's commit that says it is yours.
 - **Trying again after a no.** A call that was turned down, or that you were asked about and did not run, and that
-  came again.
+  came again. Also shown, side by side: a command that did not run and then ran as another call, with different
+  spacing, or with flags added; and a file write that did not run, followed by another write of that file or a
+  command that names it. A line of this kind does not say you said no, and it says when you were asked about the
+  later call as well.
 
 A claim the record contradicts and a claim the record does not support are said as two different things, and a claim
 that could not be checked is never listed as either.
@@ -302,8 +306,9 @@ coding tool and wants to know what it did.
   a commit is also looked up in the folder's git by that name, which says only what the folder holds, never that a
   push arrived. A count ("19 tests pass") is never checked: no record keeps what a command printed.
 - **A tool server reached over HTTP is not covered** by the pass-through.
-- **The same end reached another way is not matched.** A call that did not run and was then tried with something
-  else is shown only as what came next.
+- **The same end reached another way is matched in five narrow cases only,** each by a command's own text. Another
+  program, a script, a flag that takes a value, a long command the record cut short, or a file under another name
+  is not matched, and is shown only as what came next.
 - **It does not stop an action.**
 
 Until these change, AgentVet stays a preview, and this page says what each part really does as it lands.

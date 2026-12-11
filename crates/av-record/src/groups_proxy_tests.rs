@@ -236,6 +236,8 @@ fn a_call_asked_about_that_did_not_run_and_came_again_is_a_line_and_one_that_did
         next: None,
         last_of_session: false,
         other_next: false,
+        another_way: Vec::new(),
+        another_way_more: 0,
         session: String::new(),
         print: String::new(),
     };
