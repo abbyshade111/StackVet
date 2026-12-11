@@ -1,6 +1,6 @@
 # AgentVet has no standing set of recorded sessions that each detector is tried on
 
-**Status:** claimed by bold-roentgen, 11 December 2026
+**Status:** partly done: a session for a finding that went away between two checks while its line reads as it did, which needs fingerprints from sv's own rules run on a real file; a session recorded from a real run, which waits for the owner to say what of one may be kept; and sessions from another tool or another version of Claude Code
 
 Filed by the stock-take of 10 December 2026, at the owner's word ("go ahead with stock-take first"): each note in ADR-159 and in the design entry (`docs/design/0397-agentvet-a-companion-that-vets-the-agent-what-it-did-what-it.md`) that names something not built was checked against `main`, and what is still true is an item of its own.
 
