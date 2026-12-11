@@ -106,6 +106,15 @@ fn a_word_stands_until_the_file_changes_and_an_older_word_is_said_to_be_older() 
         "{:?}",
         word_stands(&s.app, &s.keys)
     );
+    // The same number of bytes, and one folder swapped for another: the fingerprint is what tells them apart.
+    let swapped = TASK.replace("src/", "lib/");
+    assert_eq!(swapped.len(), TASK.len(), "the setup: the same length");
+    task_file(&s.app, &swapped);
+    assert!(
+        matches!(word_stands(&s.app, &s.keys), Standing::Changed { .. }),
+        "{:?}",
+        word_stands(&s.app, &s.keys)
+    );
     // Put back: your word stands again.
     task_file(&s.app, TASK);
     assert!(matches!(
@@ -213,6 +222,25 @@ fn a_word_cannot_be_made_without_the_key_or_carried_to_another_file_or_app() {
         "the setup: the forged line is there"
     );
     // The forged line does not check out, so your real word is the newest that stands, and the file is not it.
+    assert!(
+        matches!(word_stands(&s.app, &s.keys), Standing::Changed { .. }),
+        "{:?}",
+        word_stands(&s.app, &s.keys)
+    );
+
+    // The same, with a file of the same length: the old signature must not carry over on the length alone.
+    let swapped = TASK.replace("src/", "lib/");
+    assert_eq!(swapped.len(), TASK.len(), "the setup: the same length");
+    task_file(&s.app, &swapped);
+    task_word::write(
+        &s.app,
+        &task_word::Word {
+            at: "2099-01-02T00:00:00Z".to_owned(),
+            print: task_word::print_of(&swapped),
+            ..real.clone()
+        },
+    )
+    .unwrap();
     assert!(
         matches!(word_stands(&s.app, &s.keys), Standing::Changed { .. }),
         "{:?}",
