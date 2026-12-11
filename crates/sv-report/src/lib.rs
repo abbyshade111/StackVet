@@ -296,6 +296,11 @@ pub struct RequirementLine {
     pub status: Status,
     /// Rule ids of the findings that cite this requirement and make it need attention.
     pub findings: Vec<String>,
+    /// The fingerprint of each finding in `findings`, in the same order, so a program can tell which findings these
+    /// are and not only their rules (backlog 0754). An empty string for a finding that has none. Left out of
+    /// `report.json` when `findings` is empty.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub finding_fingerprints: Vec<String>,
     /// Rule ids of the information-only findings that cite it (`Finding::withholds_credit` false):
     /// shown beside whatever the status is, never deciding it.
     pub information: Vec<String>,
@@ -3200,6 +3205,8 @@ pub fn build(inputs: Inputs<'_>) -> Report {
         // made into it (BACKLOG, family-hub item 6). Every other finding still decides it.
         let (findings, information): (Vec<&Finding>, Vec<&Finding>) =
             about(&findings_about, id, &inputs.findings).partition(|f| f.withholds_credit());
+        let finding_fingerprints: Vec<String> =
+            findings.iter().map(|f| f.fingerprint.clone()).collect();
         let findings: Vec<String> = findings.iter().map(|f| f.rule_id.clone()).collect();
         let mut information: Vec<String> = information.iter().map(|f| f.rule_id.clone()).collect();
         information.sort();
@@ -3350,6 +3357,7 @@ pub fn build(inputs: Inputs<'_>) -> Report {
                 .unwrap_or(0),
             status,
             findings,
+            finding_fingerprints,
             information,
             checked_by,
             tested_by,
