@@ -15,9 +15,13 @@ fn a_folder_and_the_two_options_are_read_in_any_order() {
             hook_record: true,
             proxy_record: false,
             transcript: None,
+            timeline: false,
             json: true,
         })
     );
+    // Nor is a timeline made unless asked for, and asking for one reads no record by itself.
+    let asked = parse(&words(&["app", "--timeline"])).unwrap();
+    assert!(asked.timeline && !asked.hook_record && !asked.proxy_record);
     // The hook record is never read unless asked for.
     assert!(!parse(&words(&["app"])).unwrap().hook_record);
     // Nor the pass-through's.
