@@ -24,7 +24,7 @@
 //! The record is a file the tool could rewrite, and a hook the tool could take out. Every word of it shown is the
 //! tool's text.
 
-use crate::hook_record::{ASKED, MAX_BYTES, RAN};
+use crate::hook_record::{ASKED, BEFORE, MAX_BYTES, RAN};
 use serde_json::Value;
 use std::io::Read as _;
 use std::path::Path;
@@ -105,9 +105,12 @@ fn said(value: &Value) -> Option<String> {
 
 /// What the hook record's `bytes` show of the permissions asked for.
 pub fn of(bytes: &[u8]) -> Seen {
+    // A line kept before a call (backlog 0799) is passed over: it comes before the asking, says nothing of whether
+    // the call ran, and is not "the next thing the tool did". What is said of an asking is as it was.
     let lines: Vec<Value> = String::from_utf8_lossy(bytes)
         .lines()
         .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
+        .filter(|value| value["event"] != BEFORE)
         .collect();
     let text = |value: &Value, key: &str| value[key].as_str().unwrap_or_default().to_owned();
     let mut askings: Vec<Asking> = Vec::new();

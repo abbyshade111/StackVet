@@ -47,6 +47,21 @@ pub const SAYS: &str = "MessageDisplay";
 /// nothing, so the record is not a list of everything the tool said.
 pub const SAID: &str = "Said";
 
+/// The event Claude Code hands a hook when the tool goes to make a call, before the person is asked about it and
+/// before it runs (backlog 0799; ADR-122, Later, 10 December 2026).
+pub const STARTS: &str = "PreToolUse";
+
+/// A line's `event` for a call the tool went to make: one of `TOOLS`, with what a command's or a file write's line
+/// holds. Claude Code runs this hook before it asks the person, so the line does not say the call started. When no
+/// line follows it for the same call, the call was stopped partway, or refused before it ran, or cut off.
+pub const BEFORE: &str = "Before";
+
+/// What `sv connect claude --hook` sets the hook before a call to run for: the tools in `TOOLS` and no other, in
+/// the form Claude Code's settings take, so the hook is not run before each file the tool reads.
+pub fn before_matcher() -> String {
+    TOOLS.join("|")
+}
+
 /// Tools of the AI coding tool's own that reach the person through the permission event and ask no permission:
 /// Claude Code's question to the person. Nothing is kept for one.
 pub const NOT_A_PERMISSION: [&str; 1] = ["AskUserQuestion"];
@@ -181,35 +196,59 @@ pub fn line_of(
             line["tool"] = json!(tool);
             // The same fingerprint an asked line carries, so the two can be set side by side.
             line["print"] = json!(print_of(&input["tool_input"]));
-            if matches!(tool, "Bash" | "PowerShell") {
-                let command = input["tool_input"]["command"].as_str()?;
-                let (redacted, _) = sv_check::secrets::redact_text(rules, command);
-                let one_line: String = redacted
-                    .chars()
-                    .map(|c| if c.is_control() { ' ' } else { c })
-                    .collect();
-                line["command"] = json!(sv_check::text::cut_with_count(
-                    one_line.trim(),
-                    COMMAND_CHARS
-                ));
-                // Claude Code runs this hook when a command is only started in the background, or moved there:
-                // the one thing kept of its answer is that the command was left running (backlog 0797).
-                if event == "PostToolUse" && was_left_running(input) {
-                    line[LEFT_RUNNING] = json!(true);
-                }
-            } else {
-                let file = input["tool_input"]["file_path"].as_str()?;
-                let file = Path::new(file);
-                let shown = file
-                    .strip_prefix(app)
-                    .map(|p| p.display().to_string())
-                    .unwrap_or_else(|_| file.display().to_string());
-                line["file"] = json!(shown);
+            let (name, given) = given_to(tool, input, app, rules)?;
+            line[name] = json!(given);
+            // Claude Code runs this hook when a command is only started in the background, or moved there:
+            // the one thing kept of its answer is that the command was left running (backlog 0797).
+            if name == "command" && event == "PostToolUse" && was_left_running(input) {
+                line[LEFT_RUNNING] = json!(true);
             }
+        }
+        STARTS => {
+            // The tool went to run a command or write a file (backlog 0799). The line holds what the line after
+            // the call will hold, and no more, so the two can be set side by side by their fingerprint. No other
+            // tool gets a line here: the record is not a list of every file the tool read.
+            let tool = input["tool_name"].as_str().filter(|t| TOOLS.contains(t))?;
+            line["event"] = json!(BEFORE);
+            line["tool"] = json!(tool);
+            line["print"] = json!(print_of(&input["tool_input"]));
+            let (name, given) = given_to(tool, input, app, rules)?;
+            line[name] = json!(given);
         }
         _ => return None,
     }
     Some(line)
+}
+
+/// What a line keeps of what one of `TOOLS` was given, and under which name: a command, cut short, on one line,
+/// and with any key cut; or the path of the file to be written, from the app's folder when it is inside it. Never
+/// what was to be written.
+fn given_to(
+    tool: &str,
+    input: &Value,
+    app: &Path,
+    rules: &sv_check::secrets::SecretRules,
+) -> Option<(&'static str, String)> {
+    if matches!(tool, "Bash" | "PowerShell") {
+        let command = input["tool_input"]["command"].as_str()?;
+        let (redacted, _) = sv_check::secrets::redact_text(rules, command);
+        let one_line: String = redacted
+            .chars()
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .collect();
+        Some((
+            "command",
+            sv_check::text::cut_with_count(one_line.trim(), COMMAND_CHARS),
+        ))
+    } else {
+        let file = Path::new(input["tool_input"]["file_path"].as_str()?);
+        Some((
+            "file",
+            file.strip_prefix(app)
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|_| file.display().to_string()),
+        ))
+    }
 }
 
 /// Whether what the hook was handed says the command was left running in the background: Claude Code's answer
@@ -969,6 +1008,8 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
     // turn's end, or one from before it.
     let mut waiting: std::collections::HashMap<String, Vec<Waiting>> =
         std::collections::HashMap::new();
+    // The calls the tool went to make, each until a line after the call ends it (backlog 0799).
+    let mut calls = crate::hook_before::Calls::default();
     let mut lines = 0;
     for raw in String::from_utf8_lossy(&bytes).lines() {
         if raw.trim().is_empty() {
@@ -979,6 +1020,7 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
             seen.broken_at.get_or_insert(lines);
             continue;
         };
+        calls.note(lines, &value);
         if seen.broken_at.is_none() {
             let stored = value
                 .get("chain")
@@ -1008,6 +1050,8 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
             .as_array()
             .is_some_and(|claims| claims.iter().any(|c| c == TESTS_PASS));
         match value["event"].as_str() {
+            // A line kept before a call says nothing was done yet: nothing below reads it (backlog 0799).
+            Some(BEFORE) => continue,
             Some(SAID) => {
                 // Read against the session as it stands now, when the tool said it; counted once it is known not
                 // to be the turn's last message.
@@ -1102,6 +1146,7 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
     for (_, held) in waiting {
         count_mid_turn(&mut seen, held);
     }
+    calls.tell(&mut seen);
     seen.tip = chains.last().map(|chain| Tip {
         lines: chains.len(),
         chain: chain.clone(),
