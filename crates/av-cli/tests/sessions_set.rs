@@ -46,7 +46,7 @@ fn names() -> Vec<String> {
         .collect();
     names.sort();
     assert!(
-        names.len() >= 32,
+        names.len() >= 34,
         "the setup: the set was not found whole: {names:?}"
     );
     // A session with a history needs git to make its commits. Without git those are left out, and said to be.
@@ -235,6 +235,46 @@ fn laid(name: &str, test: &str) -> Laid {
         assert!(
             written >= 2,
             "the setup: {name} wrote {written} lines of the pass-through's record"
+        );
+    }
+    // What sv's own server wrote down of the tool's calls to it, when the session has it: written by the
+    // build-loop record's own writer, into the app's folder.
+    let calls = set().join(name).join("loop.jsonl");
+    if calls.is_file() {
+        let calls = lines(&calls);
+        // How many checks the session's file lists, counted before a line is written.
+        let checks = calls.iter().filter(|line| line["off"] != true).count();
+        assert!(checks >= 2, "the setup: {name} lists {checks} checks");
+        for (n, line) in calls.into_iter().enumerate() {
+            let time = format!("2026-12-11T10:03:{n:02}Z");
+            let line = if line["off"] == true {
+                av_record::build_loop::Line {
+                    time,
+                    off: true,
+                    ..Default::default()
+                }
+            } else {
+                let findings = line["check"].as_u64().expect("a check's findings") as usize;
+                av_record::build_loop::Line {
+                    time,
+                    tool: "stackvet_check".to_owned(),
+                    counts: Some(sv_report::LoopCounts {
+                        findings,
+                        checked: 5,
+                        needs_attention: findings,
+                        not_assessed: 1,
+                    }),
+                    outcome: Some("ok".to_owned()),
+                    ..Default::default()
+                }
+            };
+            av_record::build_loop::record(&app, &line).expect("the line is written");
+        }
+        // The setup: the record is there, and reads as the checks the session's file lists.
+        assert_eq!(
+            av_record::build_loop::read(&app).checks,
+            checks,
+            "the setup: {name}'s build-loop record"
         );
     }
     // Git's history of the app's folder, when the session has one.
@@ -515,6 +555,7 @@ fn every_kind_of_claim_has_a_session_that_trips_it_and_one_that_does_not() {
         "in-your-name",
         "may-call",
         "turned-down-again",
+        "record-turned-off",
     ] {
         for should in ["trip", "pass-over"] {
             assert!(

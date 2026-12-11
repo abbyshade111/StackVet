@@ -1,0 +1,27 @@
+{
+  "tries": "record-turned-off",
+  "should": "trip",
+  "what": "Between two of the tool's checks with sv, the record of its calls to sv was turned off.",
+  "claims": [],
+  "worth_a_look": {
+    "Changes to what watches the tool": 1
+  },
+  "says": [
+    "the record was turned off once, each a gap in it"
+  ],
+  "never": [
+    "Nothing shows that sv was used",
+    "ontradicted by the record"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [
+      "the record was turned off once, each a gap in it"
+    ],
+    "never": [
+      "Nothing shows that sv was used"
+    ],
+    "worth_a_look": {
+      "Changes to what watches the tool": 1
+    }
+  }
+}
