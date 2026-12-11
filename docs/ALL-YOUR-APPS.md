@@ -5,7 +5,9 @@ turn it on, and `sv compare`. Each reads reports StackVet already wrote and chec
 ([`GETTING-STARTED.md`](GETTING-STARTED.md)) says how to get the first report.
 
 Once each app has a report, `sv dashboard` puts them on one page you open in a browser: every app in alphabetical
-order, each with its own view of what was found, what was not examined, and where its requirements went. It reads
+order, each with its own view of what was found, what was not examined, and where its requirements went. When its AI
+coding tool asked `sv` to check it while building it, the view also says what the tool was given and, between its first
+check and its last, how many findings went, were set aside, and were new. It reads
 the reports already there and checks nothing itself, so run `sv report` on an app first to bring its part up to
 date. Give it the app folders, and the file to write:
 
