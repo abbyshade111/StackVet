@@ -363,14 +363,16 @@ pub fn lines(read: &Transcript, app: &Path, home: Option<&Path>) -> Vec<String> 
         ),
     });
     // The rules are the secrets scan's, made for code and settings. In a sentence they also take a word such as
-    // "pass:" or "token:" for a credential's name and cut what follows it, so the count is not a count of keys.
+    // "token:" or "secret:" for a credential's name and cut what follows it, so the count is not a count of keys.
+    // One such cut is not made: an ordinary word or a short count after "the tests pass:" (backlog 0802).
     out.push(match seen.keys_cut {
         0 => "Cut from the tool's words as a key, before anything else was done with them: nothing.".to_owned(),
         n => format!(
             "Cut from the tool's words before anything else was done with them: {}. Each is a key, or words written \
              the way a key is: the rules are the secrets scan's, made for code and settings, so in a sentence what \
-             follows a word such as \"pass:\" or \"token:\" is cut too. A cut that was not needed is the safer \
-             mistake, and this is not a count of keys the tool showed.",
+             follows a word such as \"token:\" or \"secret:\" is cut too. (After \"the tests pass:\", an ordinary \
+             word such as \"both\" or a short count is left, and anything else is cut.) A cut that was not needed \
+             is the safer mistake, and this is not a count of keys the tool showed.",
             count(n, "place", "places")
         ),
     });

@@ -148,15 +148,12 @@ fn colons_of_a_sentence(text: &str) -> Vec<usize> {
     found
 }
 
-/// The next "pass", in any case, at or after `from`, that does not run on into a longer word.
+/// The next "pass", in any case, at or after `from`. One that runs on into a longer word ("password") has no colon
+/// after it, and is passed over where the colon is looked for.
 fn find_pass(text: &str, from: usize) -> Option<usize> {
     let bytes = text.as_bytes();
-    (from..bytes.len().saturating_sub(3)).find(|at| {
-        bytes[*at..*at + 4].eq_ignore_ascii_case(b"pass")
-            && !bytes
-                .get(at + 4)
-                .is_some_and(|next| next.is_ascii_alphanumeric() || *next == b'_')
-    })
+    (from..bytes.len().saturating_sub(3))
+        .find(|at| bytes[*at..*at + 4].eq_ignore_ascii_case(b"pass"))
 }
 
 /// Whether `before`, the text up to "pass", ends with something that passes and a space: "the tests ", "all 19 ".

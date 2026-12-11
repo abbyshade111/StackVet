@@ -81,6 +81,10 @@ fn everything_else_the_rules_cut_is_still_cut_just_as_it_was() {
         "the pass: both".to_owned(),
         "root pass: both".to_owned(),
         "tests-pass: both".to_owned(),
+        // What passes is part of a longer name.
+        "the db-tests pass: both".to_owned(),
+        "x.tests pass: both".to_owned(),
+        "db_tests pass: both".to_owned(),
         "the tests password: both".to_owned(),
         "the tests passwd: both".to_owned(),
         // Not written as a sentence is.
@@ -134,10 +138,17 @@ fn a_key_in_the_same_sentence_is_still_cut_and_counted() {
 
 #[test]
 fn a_sentence_that_already_holds_the_mark_used_here_is_cut_as_the_rules_cut_it() {
-    // The colon is hidden from the rules behind a character no sentence should hold. One that does hold it is not
-    // touched at all.
-    let said = format!("The tests pass: both{}.", HIDDEN);
-    assert_eq!(cut_keys(rules(), &said), as_the_rules_cut_it(&said));
+    // The colon is hidden from the rules behind a character no sentence should hold, and put back after. A
+    // sentence that holds that character already is not touched at all: putting colons back would write one where
+    // the tool wrote none.
+    let said = format!("The tests pass: both. Odd{HIDDEN} one.");
+    let before = as_the_rules_cut_it(&said);
+    assert!(
+        before.0.contains("[redacted: b") && before.0.contains(HIDDEN),
+        "the setup: {}",
+        before.0
+    );
+    assert_eq!(cut_keys(rules(), &said), before);
 }
 
 #[test]
