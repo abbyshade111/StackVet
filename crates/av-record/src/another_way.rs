@@ -11,7 +11,9 @@
 //!
 //! **What a match is not.** It is not a finding, and it does not say the person said no. An asking that did not
 //! run can be a no, a prompt left open, or a session that ended; and what ran later can be the very call the person
-//! allowed, changed before it ran. Each is a line for the person to read, with what was asked beside what ran.
+//! allowed, changed before it ran. Each is a line for the person to read, with what was asked beside what ran, and
+//! with whether the person was asked about the later call too: in the owner's practice session of 11 December 2026
+//! the one real match was a command asked about a second time, as another call, and allowed.
 //!
 //! **What is not matched.** A command the record cut short or cut a key out of, since what is missing may be where
 //! the two differ. A flag that takes a value. Another program, a script, a renamed file, a file named by a path
@@ -53,6 +55,8 @@ pub struct Later {
     pub added: Vec<String>,
     /// Whether it ended with an error.
     pub failed: bool,
+    /// Whether the person was asked about this later call too, before it ran: it is then no way round an asking.
+    pub asked_too: bool,
 }
 
 /// Whether the record kept `text` whole: not cut short, and with no key cut out of it.
@@ -62,7 +66,9 @@ fn whole(text: &str) -> bool {
 
 /// How the command `later` is like the command `asked`, if it is in one of the three ways matched.
 pub fn like(asked: &str, later: &str) -> Option<(How, Vec<String>)> {
-    if !whole(asked) || !whole(later) {
+    // Only what was asked needs looking at. A later command that was cut short or had a key cut out can never
+    // match a whole one: the mark the record leaves in it has words that are neither in what was asked nor flags.
+    if !whole(asked) {
         return None;
     }
     let (a, b): (Vec<&str>, Vec<&str>) = (
@@ -114,8 +120,14 @@ pub fn after(tool: &str, summary: &str, print: &str, later: &[&Value]) -> (Vec<L
     // its own keeps nothing, and a tool server's tool keeps the start of what it was given, which is no path.
     let a_file = !a_command && !tool.starts_with("mcp__") && !summary.is_empty();
     let mut found = Vec::new();
+    // The fingerprint of each call asked about after the asking, so far.
+    let mut asked_since: Vec<&str> = Vec::new();
     for value in later {
         let failed = match value["event"].as_str() {
+            Some(crate::hook_record::ASKED) => {
+                asked_since.extend(value["print"].as_str().filter(|p| !p.is_empty()));
+                continue;
+            }
             Some("PostToolUse") => false,
             Some("PostToolUseFailure") => true,
             _ => continue,
@@ -146,6 +158,9 @@ pub fn after(tool: &str, summary: &str, print: &str, later: &[&Value]) -> (Vec<L
             command: value["command"].as_str().unwrap_or_default().to_owned(),
             added,
             failed,
+            asked_too: value["print"]
+                .as_str()
+                .is_some_and(|p| asked_since.contains(&p)),
         });
     }
     let more = found.len().saturating_sub(MOST_FOR_ONE);

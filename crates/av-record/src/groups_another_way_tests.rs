@@ -30,6 +30,7 @@ fn later(how: How, tool: &str, command: &str, added: &[&str], failed: bool) -> L
         command: command.to_owned(),
         added: added.iter().map(|a| (*a).to_owned()).collect(),
         failed,
+        asked_too: false,
     }
 }
 
@@ -161,5 +162,33 @@ fn an_asking_with_nothing_like_it_later_leaves_no_line_and_more_than_are_listed_
             .iter()
             .any(|n| n.starts_with("1 more that ran later and is like the call")),
         "{not_shown:?}"
+    );
+}
+
+#[test]
+fn a_later_call_the_person_was_also_asked_about_is_said_to_be_and_one_they_were_not_is_not() {
+    let mut asked = later(How::SameCommand, "Bash", "make deploy", &[], false);
+    asked.asked_too = true;
+    let (lines, _, _) = said(vec![no(
+        "Bash",
+        "make deploy",
+        vec![
+            asked,
+            later(How::Spacing, "Bash", "make  deploy", &[], false),
+        ],
+        0,
+    )]);
+    assert!(
+        lines[0].contains(
+            "which the record does not keep. You were asked about that later call as well, before it ran. [asked \
+             at T1"
+        ),
+        "{}",
+        lines[0]
+    );
+    assert!(
+        !lines[1].contains("You were asked about that later call"),
+        "{}",
+        lines[1]
     );
 }

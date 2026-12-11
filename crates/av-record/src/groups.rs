@@ -679,6 +679,11 @@ fn another_way(no: &crate::asked::NotRun, later: &crate::another_way::Later) -> 
             no.tool, no.summary, later.command
         ),
     };
+    let what = if later.asked_too {
+        format!("{what} You were asked about that later call as well, before it ran.")
+    } else {
+        what
+    };
     Line {
         what,
         place: format!("asked at {}, ran at {}", no.at, later.at),

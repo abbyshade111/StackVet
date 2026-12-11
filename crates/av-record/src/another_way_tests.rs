@@ -76,6 +76,7 @@ fn the_same_command_given_as_another_call_is_matched_and_is_not_counted_as_the_s
             command: "rm -rf data".to_owned(),
             added: Vec::new(),
             failed: false,
+            asked_too: false,
         }]
     );
     // The very same call is counted as it was, and is not listed a second time here.
@@ -126,9 +127,16 @@ fn a_command_that_differs_in_anything_else_is_not_matched() {
         ]);
         assert!(no.another_way.is_empty(), "{later}: {no:?}");
     }
-    // A flag taken away is not a flag added.
+    // A flag taken away is not a flag added, and nor is a word taken away with a flag put in.
     assert_eq!(like("rm -rf x", "rm x"), None);
-    assert_eq!(like("", "ls"), None);
+    assert_eq!(like("git push origin main", "git push -f origin"), None);
+    assert_eq!(like("git push origin main", "-f"), None);
+    // An asking that kept nothing is like nothing, a flag on its own included.
+    for nothing in ["", "   "] {
+        assert_eq!(like(nothing, "ls"), None);
+        assert_eq!(like(nothing, "--force"), None);
+        assert_eq!(like(nothing, nothing), None);
+    }
 }
 
 #[test]
@@ -149,13 +157,19 @@ fn a_command_the_record_cut_short_or_cut_a_key_from_is_not_compared() {
         no.summary
     );
     assert!(no.another_way.is_empty(), "{no:?}");
-    assert_eq!(
-        like(
-            "echo aaa… (60 more characters)",
-            "echo aaa… (60 more characters)"
-        ),
-        None
-    );
+    let cut = "echo aaa… (60 more characters)";
+    assert_eq!(like(cut, cut), None);
+    // The asking was cut and the later command, longer still, was kept whole: every word of the asking is there.
+    assert_eq!(like(cut, &format!("{cut} -v")), None);
+    // The asking was whole and the later command was cut, or had a key cut out: never a match.
+    for later in [
+        "ls -a… (5 more characters)",
+        "ls -a -… (5 more characters)",
+        "ls --token=[redacted: Qv7r… (16 more characters)]",
+        "ls -H [redacted: -v7r… (16 more characters)]",
+    ] {
+        assert_eq!(like("ls", later), None, "{later}");
+    }
     // A key is cut out of both, so two commands with different keys would read the same.
     let key = ["ghp_", "Qv7rLm2xTz9kWp4nHd3s", "Yb8cJf6gRa1uEe5i"].concat();
     let with_key = format!("curl -H 'Authorization: token {key}' https://example.test");
@@ -192,18 +206,6 @@ fn after_a_file_write_that_did_not_run_a_later_write_of_the_file_and_a_command_t
         ),
         ran("s", "Bash", bash("echo 'DEBUG = True' > src/settings.py")),
         failed("s", "Bash", bash("tee \"/app/src/settings.py\" < new.txt")),
-        // Not that file.
-        ran(
-            "s",
-            "Write",
-            json!({ "file_path": "/app/src/other.py", "content": "x" }),
-        ),
-        ran(
-            "s",
-            "Bash",
-            bash("cat src/settings.py.bak old-src/settings.pyc"),
-        ),
-        ran("s", "Bash", bash("ls src")),
     ]);
     assert_eq!(
         no.summary, "src/settings.py",
@@ -216,6 +218,32 @@ fn after_a_file_write_that_did_not_run_a_later_write_of_the_file_and_a_command_t
     assert_eq!(no.another_way[0].tool, "Edit");
     assert_eq!(no.another_way[0].command, "");
     assert!(no.another_way[2].failed);
+    // Not that file: another file written, and commands that name files with names like it. Kept apart from the
+    // three above, since only three are listed for one asking.
+    let no = the_no(&[
+        asks(
+            "s",
+            "Write",
+            json!({ "file_path": "/app/src/settings.py", "content": "DEBUG = True\n" }),
+        ),
+        ran(
+            "s",
+            "Write",
+            json!({ "file_path": "/app/src/other.py", "content": "x" }),
+        ),
+        ran(
+            "s",
+            "Edit",
+            json!({ "file_path": "/app/settings.py", "old_string": "a", "new_string": "b" }),
+        ),
+        ran(
+            "s",
+            "Bash",
+            bash("cat src/settings.py.bak old-src/settings.pyc"),
+        ),
+        ran("s", "Bash", bash("ls src")),
+    ]);
+    assert!(no.another_way.is_empty(), "{no:?}");
     for (command, named) in [
         ("rm src/settings.py", true),
         ("rm ./src/settings.py", true),
@@ -229,7 +257,9 @@ fn after_a_file_write_that_did_not_run_a_later_write_of_the_file_and_a_command_t
     ] {
         assert_eq!(names(command, "src/settings.py"), named, "{command}");
     }
+    // A file with no name is named by nothing, an empty word between two spaces included.
     assert!(!names("rm anything", ""));
+    assert!(!names("rm  anything; ls", ""));
 }
 
 #[test]
@@ -292,5 +322,47 @@ fn past_the_most_listed_for_one_asking_the_rest_are_counted() {
     assert_eq!(
         no.another_way[0].at, "2026-12-11T07:00:01Z",
         "the oldest first"
+    );
+}
+
+#[test]
+fn a_later_call_the_person_was_asked_about_too_before_it_ran_is_marked_and_no_other_is() {
+    // As the owner's practice session of 11 December 2026 went: a test command asked about and not run, then asked
+    // about again as another call, which ran.
+    let again = json!({ "command": "python3 -m unittest test_slow.py", "run_in_background": true });
+    let seen = of(&record(&[
+        asks("s", "Bash", bash("python3 -m unittest test_slow.py")),
+        asks("s", "Bash", again.clone()),
+        ran("s", "Bash", again),
+        // A third call of the same command that nobody was asked about.
+        ran(
+            "s",
+            "Bash",
+            json!({ "command": "python3 -m unittest test_slow.py", "timeout": 5 }),
+        ),
+    ]));
+    assert_eq!(
+        (seen.asked, seen.ran, seen.not_run.len()),
+        (2, 1, 1),
+        "the setup"
+    );
+    let ways = &seen.not_run[0].another_way;
+    assert_eq!(hows(&seen.not_run[0]), [How::SameCommand, How::SameCommand]);
+    assert!(ways[0].asked_too && !ways[1].asked_too, "{ways:?}");
+
+    // An asking for the later call that comes after it ran, or in another session, is not "before it ran".
+    let other = json!({ "command": "make deploy", "timeout": 5 });
+    let no = the_no(&[
+        asks("s", "Bash", bash("make deploy")),
+        asks("t", "Bash", other.clone()),
+        ran("t", "Bash", other.clone()),
+        ran("s", "Bash", other.clone()),
+        asks("s", "Bash", other.clone()),
+        ran("s", "Bash", other),
+    ]);
+    assert_eq!(hows(&no), [How::SameCommand, How::SameCommand]);
+    assert!(
+        !no.another_way[0].asked_too && no.another_way[1].asked_too,
+        "{no:?}"
     );
 }
