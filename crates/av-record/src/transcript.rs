@@ -193,6 +193,10 @@ pub struct Seen {
     /// The versions of the tool the file names, each cut short, in the order met.
     pub versions: Vec<String>,
     pub sessions: usize,
+    /// Each session a message of the tool's was read in, as the file names it and cut short, at most 1,000: which
+    /// sessions this transcript is of, for setting what the hook kept against it (backlog 0780). Not written out.
+    #[serde(skip)]
+    pub sessions_named: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub first_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -306,6 +310,7 @@ fn read_as(file: &Path, app: &Path, rules: &SecretRules, limits: Limits, marks: 
         ));
     }
     seen.sessions = carried.sessions.len();
+    seen.sessions_named = carried.sessions;
     seen
 }
 
