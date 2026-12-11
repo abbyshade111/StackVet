@@ -126,34 +126,48 @@ pub enum Read {
     Held(Box<Envelope>),
 }
 
-/// The envelope of the app at `folder`. Never read through a link, and never past `MAX_BYTES`.
-pub fn read(folder: &Path) -> Read {
+/// The envelope's own text for the app at `folder`, exactly as the file holds it: `Ok(None)` when there is no such
+/// file, and why when one is there and is not read. Never read through a link, and never past `MAX_BYTES`. The
+/// report and the owner's word for the file (`task_word`) both start from this, so what is signed is what is read.
+pub fn text(folder: &Path) -> Result<Option<String>, String> {
     let path = folder.join(FILE);
     let meta = match std::fs::symlink_metadata(&path) {
         Ok(meta) => meta,
-        Err(_) => return Read::NotThere,
+        Err(_) => return Ok(None),
     };
     if meta.file_type().is_symlink() {
-        return Read::Unreadable(format!(
+        return Err(format!(
             "{FILE} is a link to somewhere else, and av does not read through one"
         ));
     }
     if !meta.is_file() {
-        return Read::Unreadable(format!("{FILE} is not an ordinary file"));
+        return Err(format!("{FILE} is not an ordinary file"));
     }
     if meta.len() > MAX_BYTES {
-        return Read::Unreadable(format!(
+        return Err(format!(
             "{FILE} is larger than {} KB, more than av reads as an envelope",
             MAX_BYTES / 1024
         ));
     }
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(why) => return Read::Unreadable(format!("{FILE} could not be read: {why}")),
-    };
-    match parse(&text) {
-        Ok(envelope) => Read::Held(Box::new(envelope)),
+    std::fs::read_to_string(&path)
+        .map(Some)
+        .map_err(|why| format!("{FILE} could not be read: {why}"))
+}
+
+/// The envelope of the app at `folder`. Never read through a link, and never past `MAX_BYTES`.
+pub fn read(folder: &Path) -> Read {
+    of_text(text(folder))
+}
+
+/// What a reading of the file's text comes to.
+pub fn of_text(text: Result<Option<String>, String>) -> Read {
+    match text {
+        Ok(None) => Read::NotThere,
         Err(why) => Read::Unreadable(why),
+        Ok(Some(text)) => match parse(&text) {
+            Ok(envelope) => Read::Held(Box::new(envelope)),
+            Err(why) => Read::Unreadable(why),
+        },
     }
 }
 
