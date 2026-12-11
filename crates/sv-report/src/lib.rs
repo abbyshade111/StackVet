@@ -2756,6 +2756,10 @@ mod hook_claims_tests;
 mod hook_kinds_tests;
 
 #[cfg(test)]
+#[path = "hook_left_running_tests.rs"]
+mod hook_left_running_tests;
+
+#[cfg(test)]
 #[path = "hook_said_tests.rs"]
 mod hook_said_tests;
 

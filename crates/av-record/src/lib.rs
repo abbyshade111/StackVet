@@ -64,6 +64,8 @@ mod hook_record_head_tests;
 #[cfg(test)]
 mod hook_record_kinds_tests;
 #[cfg(test)]
+mod hook_record_left_running_tests;
+#[cfg(test)]
 mod hook_record_misread_tests;
 #[cfg(test)]
 mod hook_record_quoted_tests;

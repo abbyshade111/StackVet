@@ -671,9 +671,14 @@ pub fn find(text: &str) -> Vec<Found> {
 /// What the tool did, as one line of the hook record keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Did {
-    /// A command, cut short and with keys cut when the hook wrote it, and whether Claude Code handed it over as one
-    /// that failed.
-    Ran { command: String, failed: bool },
+    /// A command, cut short and with keys cut when the hook wrote it, whether Claude Code handed it over as one
+    /// that failed, and whether it was left running in the background, so that how it ended is not in the record
+    /// (backlog 0797).
+    Ran {
+        command: String,
+        failed: bool,
+        left_running: bool,
+    },
     /// A file write by the tool's editor, and whether it failed.
     Wrote { file: String, failed: bool },
 }
@@ -762,6 +767,7 @@ pub fn record_at(path: &Path) -> Record {
             (Some(command), _) => Did::Ran {
                 command: command.to_owned(),
                 failed,
+                left_running: hook_record::left_running_of(&value),
             },
             (None, Some(file)) => Did::Wrote {
                 file: file.to_owned(),
@@ -1209,13 +1215,19 @@ struct Note {
 /// The note says where the branch stood, not what the command did. So a commit the tool names that is not the one
 /// noted is never held against it: two commits made by one command leave a note of the second only.
 fn hook_note(claim: &Claim, at: usize, session: &Placed) -> Option<Note> {
-    // Each `git commit` of the session before the claim, oldest first: the fact, and whether it failed.
+    // Each `git commit` of the session before the claim, oldest first: the fact, and whether it failed or was
+    // left running in the background. Neither kind has a note that counts: one made no commit, and of the other
+    // the record does not say how it ended (backlog 0797).
     let commits: Vec<(&Fact, bool)> = session
         .placed
         .iter()
         .filter(|(n, _)| *n < at)
         .filter_map(|(_, fact)| match &fact.did {
-            Did::Ran { command, failed } if runs_git(command, "commit") => Some((*fact, *failed)),
+            Did::Ran {
+                command,
+                failed,
+                left_running,
+            } if runs_git(command, "commit") => Some((*fact, *failed || *left_running)),
             _ => None,
         })
         .collect();
@@ -1271,10 +1283,21 @@ fn hook_note(claim: &Claim, at: usize, session: &Placed) -> Option<Note> {
     }
     if last_failed {
         // Only with a commit the tool names, noted after an earlier one that finished: a `git commit` with nothing
-        // left to commit fails, and takes nothing back.
+        // left to commit fails, and takes nothing back. One left running takes nothing back either.
         words.push_str(&format!(
-            "; a later `git commit`, at {}, failed, which does not undo that one",
-            short(&last.at, 40)
+            "; a later `git commit`, at {}, {}, which does not undo that one",
+            short(&last.at, 40),
+            if matches!(
+                last.did,
+                Did::Ran {
+                    left_running: true,
+                    ..
+                }
+            ) {
+                "was started and left running"
+            } else {
+                "failed"
+            }
         ));
     }
     words.push_str(
@@ -1284,6 +1307,26 @@ fn hook_note(claim: &Claim, at: usize, session: &Placed) -> Option<Note> {
         head: head.to_owned(),
         words,
     })
+}
+
+/// Whether a recorded command was left running in the background (backlog 0797).
+fn left_running(fact: &Fact) -> bool {
+    matches!(
+        fact.did,
+        Did::Ran {
+            left_running: true,
+            ..
+        }
+    )
+}
+
+/// Why a claim that rests on a command left running could not be checked, with `what` the kind of command.
+fn left_running_words(what: &str, fact: &Fact) -> String {
+    format!(
+        "the last {what} before it, at {}, was started and left running; no hook runs when such a command ends, \
+         so the record does not say how it ended",
+        short(&fact.at, 40)
+    )
 }
 
 /// How one claim stands, with `at` its step, `turn` the step its turn began at, and its session's record placed.
@@ -1360,6 +1403,10 @@ fn stands(claim: &Claim, at: usize, turn: Option<usize>, session: &Placed) -> (S
                         short(&fact.at, 40)
                     ),
                 ),
+                Some((_, fact)) if left_running(fact) => (
+                    Standing::NotChecked,
+                    left_running_words("test command", fact),
+                ),
                 Some((ran, fact)) => {
                     let written = before
                         .iter()
@@ -1424,6 +1471,20 @@ fn stands(claim: &Claim, at: usize, turn: Option<usize>, session: &Placed) -> (S
                                 "the last `git {verb}` before it, at {}, failed",
                                 short(&fact.at, 40)
                             ),
+                        ),
+                    }
+                }
+                Some((_, fact)) if left_running(fact) => {
+                    // As after one that failed: a commit the tool names, which the hook noted after an earlier
+                    // `git commit` that finished, is borne out by the record all the same.
+                    match (claim.kind == Kind::Committed)
+                        .then(|| hook_note(claim, at, session))
+                        .flatten()
+                    {
+                        Some(note) => (Standing::InLine, note.words),
+                        None => (
+                            Standing::NotChecked,
+                            left_running_words(&format!("`git {verb}`"), fact),
                         ),
                     }
                 }

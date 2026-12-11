@@ -164,6 +164,35 @@ fn the_line_of_a_command_that_commits_gains_the_commit_s_full_name_and_nothing_e
 }
 
 #[test]
+fn a_commit_left_running_in_the_background_gains_no_note_though_git_could_answer() {
+    // Backlog 0797: the hook runs when such a command is started, so the commit may not be made yet, and a note
+    // of where the branch stood would be read as the commit it made.
+    if no_git() {
+        return;
+    }
+    let (app, head) = checkout("left-running");
+    let mut ended = ran(&app, "git commit -m fix");
+    note_head(&mut ended, &app);
+    assert_eq!(ended[HEAD], json!(head), "the setup: git can answer here");
+
+    let handed = json!({
+        "hook_event_name": "PostToolUse",
+        "session_id": "session-one",
+        "tool_name": "Bash",
+        "tool_input": { "command": "git commit -m fix", "run_in_background": true },
+        "tool_response": { "backgroundTaskId": "b1" },
+    });
+    let mut left = line_of(&handed, &app, "2026-12-10T10:00:00Z", rules()).expect("a line");
+    assert_eq!(left[hook_record::LEFT_RUNNING], json!(true), "the setup");
+    let before = left.clone();
+    note_head(&mut left, &app);
+    assert_eq!(left, before, "nothing was added");
+    assert_eq!(head_of(&left), None);
+    // A note someone wrote onto such a line is still only text: a reader takes it as the line gives it.
+    std::fs::remove_dir_all(&app).ok();
+}
+
+#[test]
 fn no_other_line_gains_a_note_though_git_could_answer() {
     if no_git() {
         return;

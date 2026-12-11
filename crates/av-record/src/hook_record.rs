@@ -192,6 +192,11 @@ pub fn line_of(
                     one_line.trim(),
                     COMMAND_CHARS
                 ));
+                // Claude Code runs this hook when a command is only started in the background, or moved there:
+                // the one thing kept of its answer is that the command was left running (backlog 0797).
+                if event == "PostToolUse" && was_left_running(input) {
+                    line[LEFT_RUNNING] = json!(true);
+                }
             } else {
                 let file = input["tool_input"]["file_path"].as_str()?;
                 let file = Path::new(file);
@@ -205,6 +210,27 @@ pub fn line_of(
         _ => return None,
     }
     Some(line)
+}
+
+/// Whether what the hook was handed says the command was left running in the background: Claude Code's answer
+/// names a background task, or the tool asked for the command to run there. Seen in the owner's session of 10
+/// December 2026 (Claude Code 2.1.341): such a command's answer has a `backgroundTaskId`, one that ran to its end
+/// has none, and the tool's own request is `run_in_background`. Nothing else of the answer is read, and nothing of
+/// it is kept: not the task's id, not where its output goes, not a word the command printed.
+fn was_left_running(handed: &Value) -> bool {
+    handed["tool_response"]["backgroundTaskId"]
+        .as_str()
+        .is_some_and(|id| !id.is_empty())
+        || handed["tool_input"]["run_in_background"].as_bool() == Some(true)
+}
+
+/// Whether a line of the record is a command's and says the command was left running, for a reader. Only an exact
+/// yes on a command's line: the record is a file on the person's computer, and what is in it could be anything.
+pub fn left_running_of(line: &Value) -> bool {
+    line["event"].as_str() == Some("PostToolUse")
+        && matches!(line["tool"].as_str(), Some("Bash" | "PowerShell"))
+        && line["command"].is_string()
+        && line[LEFT_RUNNING].as_bool() == Some(true)
 }
 
 fn one_line(text: &str) -> String {
@@ -244,6 +270,11 @@ pub(crate) fn chain_of(previous: &str, body: &str) -> String {
     crate::plain::sha256(format!("{previous}\n{body}").as_bytes())
 }
 
+/// The name, on a command's line, for the one thing kept of what Claude Code answered: that the command was left
+/// running in the background, so the hook ran when it was started and not when it ended (backlog 0797; ADR-122,
+/// Later, 10 December 2026). A yes, or the field is not there.
+pub const LEFT_RUNNING: &str = "left_running";
+
 /// The name, on the line of a command that commits, for the commit the app's folder stood at when the hook looked
 /// (backlog 0777; ADR-122, Later, 10 December 2026).
 pub const HEAD: &str = "head";
@@ -267,7 +298,8 @@ pub fn commits(line: &Value) -> bool {
 /// cannot say (no commit yet, not a checkout, no git here), the line is left as it was: the hook never fails over
 /// this. The note says where the branch stood when the hook looked, not what the command did.
 pub fn note_head(line: &mut Value, app: &Path) {
-    if !commits(line) {
+    // A `git commit` left running may not have committed yet when the hook looks: no note for it (backlog 0797).
+    if !commits(line) || left_running_of(line) {
         return;
     }
     if let Some(head) = sv_check::git::head_commit(app).filter(|head| is_full_name(head)) {
@@ -1036,16 +1068,23 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
                 let command = value["command"].as_str().unwrap_or_default();
                 if runs_tests(command) {
                     seen.tests += 1;
-                    let failed = event == "PostToolUseFailure";
+                    let ended = if event == "PostToolUseFailure" {
+                        Ended::Failed
+                    } else if left_running_of(&value) {
+                        Ended::NotRecorded
+                    } else {
+                        Ended::WithoutAnError
+                    };
                     sessions.insert(
                         session,
                         Session {
-                            last_test: Some((at.clone().unwrap_or_default(), failed)),
+                            last_test: Some((at.clone().unwrap_or_default(), ended)),
                             written_after: 0,
                         },
                     );
                     seen.last_test = Some((at.unwrap_or_default(), command.to_owned()));
-                    seen.last_test_failed = failed;
+                    seen.last_test_failed = ended == Ended::Failed;
+                    seen.last_test_left_running = ended == Ended::NotRecorded;
                     seen.written_after_last_test = 0;
                 }
             }
@@ -1077,10 +1116,22 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
     seen
 }
 
-/// A session's last test command, as `read` follows it.
+/// How a recorded command ended, as far as the hook was told.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ended {
+    /// Claude Code ran the hook that follows a tool that worked, for a command that ran to its end.
+    WithoutAnError,
+    /// It ran the hook that follows a tool that failed.
+    Failed,
+    /// The command was left running in the background: the hook ran when it was started, and none runs when it
+    /// ends (backlog 0797).
+    NotRecorded,
+}
+
+/// A session's last test command, as `read` follows it: when, and how it ended.
 #[derive(Default)]
 struct Session {
-    last_test: Option<(String, bool)>,
+    last_test: Option<(String, Ended)>,
     written_after: usize,
 }
 
@@ -1091,8 +1142,8 @@ struct Waiting {
     what: Option<sv_report::hook::Mismatch>,
 }
 
-/// What a session's record shows against a claim, made now, that the app's tests pass; `None` when the last test
-/// command finished without an error and no file was written since.
+/// What a session's record shows against a claim, made now, that the app's tests pass, or why it cannot bear the
+/// claim out; `None` when the last test command finished without an error and no file was written since.
 fn mismatch_of(session: Option<&Session>) -> Option<sv_report::hook::Mismatch> {
     use sv_report::hook::Mismatch;
     match session {
@@ -1101,11 +1152,16 @@ fn mismatch_of(session: Option<&Session>) -> Option<sv_report::hook::Mismatch> {
             last_test: None, ..
         }) => Some(Mismatch::NoTestRan),
         Some(Session {
-            last_test: Some((when, true)),
+            last_test: Some((when, Ended::Failed)),
             ..
         }) => Some(Mismatch::LastTestFailed { at: when.clone() }),
+        // Whatever was written since: how the run ended is not known, so nothing more can be said of it.
         Some(Session {
-            last_test: Some((when, false)),
+            last_test: Some((when, Ended::NotRecorded)),
+            ..
+        }) => Some(Mismatch::LeftRunning { at: when.clone() }),
+        Some(Session {
+            last_test: Some((when, Ended::WithoutAnError)),
             written_after,
         }) if *written_after > 0 => Some(Mismatch::WrittenSince {
             at: when.clone(),
