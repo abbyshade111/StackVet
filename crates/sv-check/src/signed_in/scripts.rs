@@ -243,7 +243,7 @@ pub(super) fn script_checks(
             format!(
                 "{} opened for the signed-in user and was refused to somebody not signed in, with neither the user's \
                  sign-in name nor a record they saved in it. A script given only to the signed-in user may hold \
-                 something of theirs, and what is not shown.",
+                 something of theirs that was not looked for, so it is not credited.",
                 refused.join(", ")
             ),
         ));
