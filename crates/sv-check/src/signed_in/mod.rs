@@ -70,6 +70,7 @@ mod cross_site;
 mod email_role;
 mod flows;
 mod forgery;
+mod image_metadata;
 mod images;
 mod input_limits;
 mod limit;
@@ -2089,7 +2090,32 @@ fn late_checks(http: &mut Counted<'_>, late: Late<'_>, mut out: Outcome) -> Outc
         );
     }
 
-    // 9g''. An image huge in pixels (V5.2.6): level 3 only (ADR-161), and last of the uploads, since an app that opens
+    // 9g''. A photo's location and camera (V14.2.8): level 3 only (ADR-161).
+    if level >= 3 {
+        asked!(
+            out,
+            http,
+            "image_metadata_checks",
+            &["V14.2.8"],
+            each_upload::on_each_upload(
+                &users.upload,
+                |_| true,
+                &mut out,
+                |route, out| {
+                    image_metadata::image_metadata_checks(
+                        http,
+                        users,
+                        route,
+                        accounts,
+                        confirm.as_deref(),
+                        out,
+                    )
+                }
+            )
+        );
+    }
+
+    // 9g'''. An image huge in pixels (V5.2.6): level 3 only (ADR-161), and last of the uploads, since an app that opens
     //       it may slow down or stop, and what is asked after it then says so rather than an upload check being lost.
     if level >= 3 {
         asked!(

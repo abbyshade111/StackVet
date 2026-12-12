@@ -662,6 +662,9 @@ pub(super) struct Flaws {
     pub(super) archive_links_kept: bool,
     /// Takes an image whose header says it is past the pixels it allows (V5.2.6).
     pub(super) pixel_flood_ok: bool,
+    /// Keeps a photo's Exif (its camera, and where it was taken) in what it serves back, where it removes it otherwise
+    /// (V14.2.8).
+    pub(super) metadata_kept: bool,
     /// Crashes on an image whose header says it is past the pixels it allows, answering 500 (V5.2.6).
     pub(super) pixel_flood_crashes: bool,
     /// Unpacks a zip without counting its files (V5.2.3).
@@ -2819,6 +2822,17 @@ impl FakeApp {
                         return Some(self.upload_refused(422, "this image is too large in pixels"));
                     }
                 }
+                // A photo carrying Exif (V14.2.8): kept without it, unless the flaw, once every other check below
+                // has passed.
+                let photo_stripped = match (start, end) {
+                    (Some(start), Some(end))
+                        if file_name.ends_with(".jpg") && !self.flaws.metadata_kept =>
+                    {
+                        super::images::without_exif(raw.get(start..end).unwrap_or_default())
+                            .map(|kept| String::from_utf8_lossy(&kept).into_owned())
+                    }
+                    _ => None,
+                };
                 if let (Some(start), Some(end)) = (start, end)
                     && holds_link(file_name, raw.get(start..end).unwrap_or_default())
                     && !self.flaws.archive_links_kept
@@ -2966,7 +2980,8 @@ impl FakeApp {
                     name
                 };
                 self.upload_times.insert(name.clone(), self.clock);
-                self.uploads.insert(name, contents);
+                self.uploads
+                    .insert(name, photo_stripped.unwrap_or(contents));
                 Self::respond(201, vec![], "stored")
             }
             ("GET", path) if self.escaped.contains_key(path.trim_start_matches('/')) => {

@@ -1,6 +1,6 @@
 # New checks and probes for the ASVS requirements StackVet says nothing about
 
-**Status:** partly done: parts 9, 10 (V3.5.7, V3.5.8, and V14.2.5 in part), and 11 (V8.3.2 and V7.5.3), as the owner chose on 20 November 2026; part 4 stays on hold at the owner's word (the work on branch claude/0625-4); parts 1, 2, 3, 5, 6, 7, 8, and 12 are done
+**Status:** partly done: parts 10 (V3.5.7, V3.5.8, and V14.2.5 in part) and 11 (V8.3.2 and V7.5.3), as the owner chose on 20 November 2026; part 4 stays on hold at the owner's word (the work on branch claude/0625-4); parts 1, 2, 3, 5, 6, 7, 8, 9, and 12 are done
 
 Filed at the owner's request, 20 October 2026, from DESIGN, "What could be added for the ASVS requirements StackVet
 says nothing about (20 October 2026)", which has each requirement's proposal and why. Severity: low (each adds
@@ -132,7 +132,11 @@ for backlog 0507.
    already tries, so each is a new file sent through the same route, with a record.
    **Proposed, 11 December 2026:** ADR-161, with the owner's word of that day that the level 3 probes of parts 9,
    10, and 11 run only when stackvet.toml holds the app to level 3.
-   **Part status:** claimed by bold-roentgen, 11 December 2026
+   **Built, 11 December 2026,** in three pull requests (ADR-161, accepted; its as-built entries hold each probe's
+   breaks): V5.2.5, a zip or tar holding a link (#2749); V5.2.6, an image whose header says 30,000 by 30,000 pixels
+   (#2750); and V14.2.8, a JPEG photo carrying a made-up camera and place, fetched back. Each runs only at level 3 and
+   is credited in part at most.
+   **Part status:** done, 11 December 2026
 10. **Response and caching probes** (V4.2.2, V14.2.5, V3.5.8, V3.5.7): Content-Length against the body; a private page
     with `.css` added and a missing static file answered with the main page; cross-site embedding headers on a private
     resource; script files compared signed in and signed out. Small to medium each.

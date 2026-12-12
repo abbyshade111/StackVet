@@ -336,6 +336,8 @@ RUST_CHECKS = {
     "probe.archive-link-accepted": ("signed-in", ["V5.2.5"]),
     # An image huge in pixels, at level 3 only (backlog 0625, part 9; ADR-161).
     "probe.image-pixel-flood-accepted": ("signed-in", ["V5.2.6"]),
+    # A photo's location and camera, at level 3 only (backlog 0625, part 9; ADR-161).
+    "probe.upload-metadata-kept": ("signed-in", ["V14.2.8"]),
     "probe.file-contents-unchecked": ("signed-in", ["V5.2.2"]),
     "probe.uploaded-file-executed": ("signed-in", ["V5.3.1"]),
     "probe.uploaded-file-rendered": ("signed-in", ["V3.2.1"]),
@@ -890,6 +892,7 @@ RUST_IN_PART |= {
     "probe.app-token-signature-not-checked",
     "probe.archive-link-accepted",
     "probe.image-pixel-flood-accepted",
+    "probe.upload-metadata-kept",
     "probe.archive-unchecked",
     "probe.breached-password-accepted",
     "probe.clear-site-data",
