@@ -147,6 +147,9 @@ for backlog 0507.
     V4.2.2 is not built: web frameworks set Content-Length themselves, so the probe would almost never find anything.
     **Proposed, 12 December 2026:** ADR-162, three probes run only at level 3 (ADR-161), each built in a pull request
     of its own: V14.2.5 in part, then V3.5.8, then V3.5.7.
+    **V14.2.5 in part built, 12 December 2026:** a private page asked for as the signed-in user at `/account.css` and
+    `/account/sv-probe.css`; the person's page in reply is a finding, a refusal at both is credited in part (ADR-162,
+    accepted for it). V3.5.8 and V3.5.7 are next.
     **Part status:** claimed by bold-roentgen, 12 December 2026
 11. **Signed-in flow probes** (V1.2.10, V2.4.2, V6.3.5, V7.5.3, V8.3.2, V6.7.2): formula-starting values in a
     spreadsheet export; a declared flow submitted at machine speed; the suspicious sign-in notice in the mail catcher;
