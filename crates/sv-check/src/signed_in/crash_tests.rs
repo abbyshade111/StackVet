@@ -551,14 +551,15 @@ fn scenarios() -> Vec<Scenario> {
                 true,
             )
         },
-        // A private page served at an address ending in `.css`, at level 3, so that probe is held to the guard
-        // (ADR-162).
+        // A private page served at an address ending in `.css`, and to another site's request, at level 3, so those
+        // probes are held to the guard (ADR-162).
         Scenario {
             level: 3,
             ..Scenario::new(
-                "a private page served as a style sheet",
+                "a private page served as a style sheet and to another site",
                 Flaws {
                     css_page_served: true,
+                    embeddable: true,
                     ..Default::default()
                 },
                 users(),

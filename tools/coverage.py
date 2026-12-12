@@ -340,6 +340,8 @@ RUST_CHECKS = {
     "probe.upload-metadata-kept": ("signed-in", ["V14.2.8"]),
     # A private page with `.css` added, at level 3 only (backlog 0625, part 10; ADR-162).
     "probe.private-page-as-static-file": ("signed-in", ["V14.2.5"]),
+    # A private page asked for as another site's image, at level 3 only (backlog 0625, part 10; ADR-162).
+    "probe.private-page-embeddable": ("signed-in", ["V3.5.8"]),
     "probe.file-contents-unchecked": ("signed-in", ["V5.2.2"]),
     "probe.uploaded-file-executed": ("signed-in", ["V5.3.1"]),
     "probe.uploaded-file-rendered": ("signed-in", ["V3.2.1"]),
@@ -896,6 +898,7 @@ RUST_IN_PART |= {
     "probe.image-pixel-flood-accepted",
     "probe.upload-metadata-kept",
     "probe.private-page-as-static-file",
+    "probe.private-page-embeddable",
     "probe.archive-unchecked",
     "probe.breached-password-accepted",
     "probe.clear-site-data",

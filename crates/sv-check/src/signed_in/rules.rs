@@ -299,6 +299,20 @@ pub(super) const PRIVATE_PAGE_AS_STATIC_FILE: Rule = Rule {
           front from caching by extension alone: cache only what the app marks cacheable.",
 };
 
+/// A private page another site can load as the signed-in person (V3.5.8, ADR-162).
+pub(super) const PRIVATE_PAGE_EMBEDDABLE: Rule = Rule {
+    rule_id: "probe.private-page-embeddable",
+    // V3.5.8 names two defenses: refusing a cross-site request read from its `Sec-Fetch-*` headers, or
+    // `Cross-Origin-Resource-Policy: same-origin` on the answer. A page served with neither is the finding.
+    requirement_ids: &["V3.5.8"],
+    cwe: &["CWE-346"],
+    impact: "Another site can load a person's private page, or a private file, with their cookies, as an image or a \
+             script, and in some browsers and with some kinds of file learn from it what it holds.",
+    fix: "Send `Cross-Origin-Resource-Policy: same-origin` on every answer that holds somebody's own data, or refuse a \
+          request whose `Sec-Fetch-Site` is `cross-site` unless it is a link being followed (`Sec-Fetch-Mode: \
+          navigate`). Most frameworks have a setting or a small piece of middleware for either.",
+};
+
 /// A photo's location or camera kept in what the app serves back (V14.2.8, ADR-161).
 pub(super) const UPLOAD_METADATA: Rule = Rule {
     rule_id: "probe.upload-metadata-kept",
