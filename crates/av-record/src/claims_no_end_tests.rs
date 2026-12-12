@@ -8,7 +8,7 @@ use super::*;
 impl Session {
     /// The tool goes to run `text`, and nothing ends it: the call in the transcript, and the line the hook kept
     /// before it.
-    fn goes_to_run(mut self, text: &str) -> Session {
+    pub(super) fn goes_to_run(mut self, text: &str) -> Session {
         let input = Session::command(text);
         self.calls("Bash", &input);
         self.records("PreToolUse", "Bash", &input);
@@ -16,7 +16,7 @@ impl Session {
     }
 
     /// `text` runs to its end, with the line the hook keeps before the call as well as the one after it.
-    fn runs_whole(mut self, text: &str) -> Session {
+    pub(super) fn runs_whole(mut self, text: &str) -> Session {
         let input = Session::command(text);
         self.calls("Bash", &input);
         self.records("PreToolUse", "Bash", &input);
@@ -25,7 +25,7 @@ impl Session {
     }
 
     /// The one claim, as it stands, after checking the record holds `begun` test commands with no end.
-    fn stands_with(&self, name: &str, begun: usize) -> (Standing, String) {
+    pub(super) fn stands_with(&self, name: &str, begun: usize) -> (Standing, String) {
         let (dir, transcript, hook) = self.written(name);
         let seen = transcript::read(&transcript, Path::new(APP), rules());
         assert!(

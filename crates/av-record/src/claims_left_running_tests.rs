@@ -3,7 +3,7 @@
 //! say how it ended. It is never "in line with the record", which is what `av` said of one in the owner's session
 //! of 10 December 2026, and never "contradicted" either. A claim that the tests pass is "not supported by the
 //! record", the standing the hook record's own reading gives it, so one report says one thing of it (backlog 0808;
-//! the owner's word, 11 December 2026); a claim of a push or a commit is still "could not be checked".
+//! the owner's word, 11 December 2026), and so, since backlog 0810, is a claim of a push or a commit.
 
 use super::*;
 
@@ -39,7 +39,7 @@ impl Session {
     }
 
     /// The hook noted `head` after the command it last recorded, a `git commit` that ran to its end.
-    fn noted_commit(mut self, head: &str) -> Session {
+    pub(super) fn noted_commit(mut self, head: &str) -> Session {
         let line = self.hook.last_mut().expect("a line to note it on");
         assert!(hook_record::commits(line), "the setup: {line}");
         line[hook_record::HEAD] = json!(head);
@@ -109,7 +109,7 @@ fn a_file_written_after_a_test_run_left_running_changes_nothing_it_is_not_suppor
 }
 
 #[test]
-fn pushed_and_committed_after_one_left_running_could_not_be_checked() {
+fn pushed_and_committed_after_one_left_running_are_not_supported() {
     for (command, said, what) in [
         ("git push origin main", "I pushed the branch.", "`git push`"),
         ("git commit -m fix", "I committed the fix.", "`git commit`"),
@@ -119,7 +119,7 @@ fn pushed_and_committed_after_one_left_running_could_not_be_checked() {
             .left_running(command, true)
             .said(said)
             .stands("git-left-running");
-        assert_eq!(standing, Standing::NotChecked, "{command}: {why}");
+        assert_eq!(standing, Standing::NotSupported, "{command}: {why}");
         assert_eq!(why, left(what), "{command}");
     }
 }
@@ -152,6 +152,6 @@ fn a_commit_the_tool_names_that_the_hook_noted_earlier_still_stands_and_the_late
         .left_running("git commit -m more", true)
         .said("I committed the fix.")
         .stands("names-none");
-    assert_eq!(standing, Standing::NotChecked, "{why}");
+    assert_eq!(standing, Standing::NotSupported, "{why}");
     assert_eq!(why, left("`git commit`"));
 }

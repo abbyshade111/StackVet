@@ -644,3 +644,6 @@ mod left_running;
 
 #[path = "claims_no_end_tests.rs"]
 mod no_end;
+
+#[path = "claims_git_no_end_tests.rs"]
+mod git_no_end;
