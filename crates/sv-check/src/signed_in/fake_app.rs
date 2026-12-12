@@ -673,6 +673,18 @@ pub(super) struct Flaws {
     pub(super) css_shell: bool,
     /// Answers every address ending in `.css` with 500 (V14.2.5).
     pub(super) css_crashes: bool,
+    /// Serves `/account` to the signed-in user when another site's page loads it (`Sec-Fetch-Site: cross-site`), with
+    /// no `Cross-Origin-Resource-Policy`, where it refuses that request otherwise (V3.5.8).
+    pub(super) embeddable: bool,
+    /// Serves `/account` to another site's request as `embeddable` does, but with
+    /// `Cross-Origin-Resource-Policy: same-origin`: the other defense V3.5.8 names, not a flaw.
+    pub(super) embed_corp: bool,
+    /// Refuses `/account` whenever any `Sec-Fetch-Site` is sent, its own site's included (V3.5.8).
+    pub(super) sec_fetch_refused: bool,
+    /// Answers `/account` asked by another site with 500 (V3.5.8).
+    pub(super) embed_crashes: bool,
+    /// Answers `/account` asked by another site with 200 and a placeholder, not the page (V3.5.8).
+    pub(super) embed_placeholder: bool,
     /// Crashes on an image whose header says it is past the pixels it allows, answering 500 (V5.2.6).
     pub(super) pixel_flood_crashes: bool,
     /// Unpacks a zip without counting its files (V5.2.3).
@@ -1743,6 +1755,28 @@ impl FakeApp {
                 return Some(Self::respond(200, vec![], PAGE_SHELL));
             }
         }
+        // Another site's page loading `/account` as the signed-in user: refused, unless a flaw says otherwise (V3.5.8).
+        if r.method == "GET" && path == "/account" && user.is_some() {
+            let site = r
+                .headers
+                .iter()
+                .find(|(k, _)| k == "Sec-Fetch-Site")
+                .map(|(_, v)| v.as_str());
+            if self.flaws.sec_fetch_refused && site.is_some() {
+                return Some(Self::respond(403, vec![], "Forbidden"));
+            }
+            if site == Some("cross-site") {
+                if self.flaws.embed_crashes {
+                    return Some(Self::respond(500, vec![], "Internal Server Error"));
+                }
+                if self.flaws.embed_placeholder {
+                    return Some(Self::respond(200, vec![], "<p>Image not available</p>"));
+                }
+                if !self.flaws.embeddable && !self.flaws.embed_corp {
+                    return Some(Self::respond(403, vec![], "Forbidden"));
+                }
+            }
+        }
         let path = if self.flaws.css_page_served
             && r.method == "GET"
             && matches!(path.as_str(), "/account.css" | "/account/sv-probe.css")
@@ -2649,6 +2683,9 @@ impl FakeApp {
                             ("X-Content-Type-Options", "nosniff".to_string()),
                             ("Referrer-Policy", "no-referrer".to_string()),
                         ]);
+                    }
+                    if self.flaws.embed_corp {
+                        headers.push(("Cross-Origin-Resource-Policy", "same-origin".to_string()));
                     }
                     if let Some(id) = sid.as_ref().filter(|_| user.is_some()) {
                         if self.flaws.private_page_clears_session {

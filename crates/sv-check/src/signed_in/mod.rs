@@ -69,6 +69,7 @@ mod control;
 mod cross_site;
 mod css_page;
 mod email_role;
+mod embed;
 mod flows;
 mod forgery;
 mod image_metadata;
@@ -1530,8 +1531,9 @@ fn run_checks(
     //     site read it does harm, which the anonymous question to the health path never reaches.
     quiet!(cross_site::private_pages(http, users, &a, &mut out));
 
-    // 3¾. Each private page asked for as a style sheet, as A (V14.2.5 in part, ADR-162): level 3 only (ADR-161). The
-    //     pages are those shown opening for A and refused to a stranger in step 2.
+    // 3¾. Each private page asked for as a style sheet, as A (V14.2.5 in part, ADR-162), then as another site's image
+    //     would ask for it: level 3 only (ADR-161). The pages are those shown opening for A and refused to a stranger
+    //     in step 2.
     if level >= 3 {
         let pages: Vec<String> = users
             .private
@@ -1545,6 +1547,14 @@ fn run_checks(
             "css_page_checks",
             &["V14.2.5"],
             css_page::css_page_checks(http, &pages, &a, &mut out)
+        );
+        // 3⅞. The same pages asked for as another site's image would be (V3.5.8, ADR-162).
+        asked!(
+            out,
+            http,
+            "embed_checks",
+            &["V3.5.8"],
+            embed::embed_checks(http, &pages, &a, &mut out)
         );
     }
 

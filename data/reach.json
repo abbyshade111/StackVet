@@ -228,6 +228,9 @@
    "tools",
    "opt-in"
   ],
+  "V3.5.8": [
+   "signed-in"
+  ],
   "V3.7.2": [
    "static",
    "tools",
@@ -1856,6 +1859,14 @@
     "run": "The running app",
     "looks_for": "JSONP wraps data in a call to a function the asker names, which any other site can load with a script tag \u2014 and with the visitor's cookies, so it reads what they can read.",
     "finding_only": true
+   }
+  ],
+  "V3.5.8": [
+   {
+    "id": "probe.private-page-embeddable",
+    "run": "Signed in",
+    "looks_for": "Another site can load a person's private page, or a private file, with their cookies, as an image or a script, and in some browsers and with some kinds of file learn from it what it holds.",
+    "finding_only": false
    }
   ],
   "V3.6.1": [
