@@ -162,19 +162,31 @@ impl Kind {
     }
 }
 
+/// The kind of `among` that an entry of `accepts` names, read as `accepts` is: case and a leading dot ignored.
+fn named_by(entry: &str, among: &[&'static Kind]) -> Option<&'static Kind> {
+    let entry = entry.trim().to_ascii_lowercase();
+    let entry = entry.strip_prefix('.').unwrap_or(&entry);
+    among.iter().copied().find(|k| k.names.contains(&entry))
+}
+
+/// The image V5.2.6's probe sends (ADR-161): the first GIF, PNG, or JPEG on `accepts`, in the owner's order, or a GIF
+/// when `accepts` is absent, as for the other upload checks. `None` when `accepts` names none of those.
+pub(in crate::signed_in) fn first_image(accepts: Option<&[String]>) -> Option<&'static Kind> {
+    let Some(accepts) = accepts else {
+        return Some(&GIF);
+    };
+    accepts
+        .iter()
+        .find_map(|entry| named_by(entry, &[&GIF, &PNG, &JPEG]))
+}
+
 /// The kind the upload checks send for what `accepts` says: the first entry `sv` can make, or a GIF when `accepts` is
 /// absent. `Err` says why none can be sent: the list is empty, or `sv` makes none of what it names.
 pub(in crate::signed_in) fn chosen(accepts: Option<&[String]>) -> Result<&'static Kind, String> {
     let Some(accepts) = accepts else {
         return Ok(&GIF);
     };
-    let named = |entry: &String| {
-        let entry = entry.trim().to_ascii_lowercase();
-        let entry = entry.strip_prefix('.').unwrap_or(&entry).to_owned();
-        KINDS
-            .into_iter()
-            .find(|k| k.names.contains(&entry.as_str()))
-    };
+    let named = |entry: &String| named_by(entry, &KINDS);
     if let Some(kind) = accepts.iter().find_map(named) {
         return Ok(kind);
     }

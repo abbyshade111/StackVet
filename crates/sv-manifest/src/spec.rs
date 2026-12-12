@@ -261,6 +261,8 @@ health = "/"              # a path that returns 200 once the app is up
 #   `max-bytes` is the largest file you say the app accepts, which is what it is held to.
 #   If the app takes only some kinds of file, add `accepts = ["html"]` (extensions or media types, in your order):
 #   every file `sv` sends is the first of those it can make (gif, png, jpg, html, pdf, txt, csv, json), a GIF without it.
+#   At level 3 (`[app] level = 3`) it also sends an image whose header says 30,000 by 30,000 pixels, of the first
+#   image kind on `accepts` (gif, png, or jpg), after a real one-pixel image of that kind.
 #   If the app unpacks compressed files, add `unpacks-archives = ["zip", "gzip", "tar", "7z"]` (only those it
 #   unpacks; `tar` and `7z` are stored, uncompressed), `max-unpacked-bytes` (the most one may unpack to), and
 #   `max-files` (the most files one zip may hold): `sv` sends one just over each, after its other uploads, at most
