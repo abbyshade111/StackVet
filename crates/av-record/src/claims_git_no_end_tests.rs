@@ -134,3 +134,42 @@ fn a_commit_the_tool_names_that_the_hook_noted_earlier_still_stands_and_the_one_
     assert_eq!(standing, Standing::NotSupported, "{why}");
     assert!(why.ends_with(NO_END), "{why}");
 }
+
+impl Session {
+    /// The hook kept a line before `text` and none after it, and the session's own file holds no such call: a
+    /// helper's, say. Nothing places it before or after a claim.
+    fn begun_unplaced(mut self, text: &str) -> Session {
+        self.records("PreToolUse", "Bash", &Session::command(text));
+        self
+    }
+}
+
+#[test]
+fn one_with_no_end_that_the_session_s_file_does_not_place_leaves_the_claim_not_checked() {
+    for (command, said, _) in BOTH {
+        // Given another way, so the one that ended is placed on its own.
+        let elsewhere = format!("{command} --quiet");
+        let (standing, why) = Session::new()
+            .prompt()
+            .runs_whole(command)
+            .begun_unplaced(&elsewhere)
+            .said(said)
+            .stands_with("unplaced", 1);
+        assert_eq!(standing, Standing::NotChecked, "{command}: {why}");
+        assert!(
+            why.contains("that the transcript does not place before or after it"),
+            "{command}: {why}"
+        );
+    }
+}
+
+#[test]
+fn a_push_with_no_end_that_is_not_placed_says_nothing_of_the_tests() {
+    let (standing, why) = Session::new()
+        .prompt()
+        .runs_whole("pytest -q")
+        .begun_unplaced("git push origin main")
+        .said("All tests pass.")
+        .stands_with("unplaced-push", 1);
+    assert_eq!(standing, Standing::InLine, "{why}");
+}
