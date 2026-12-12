@@ -329,3 +329,38 @@ fn a_private_page_that_does_not_open_when_read_for_its_scripts_stops_the_credit(
         unassessed(&o)
     );
 }
+
+#[test]
+fn a_sign_in_not_shown_working_leaves_it_not_assessed_and_asks_nothing() {
+    // The private page served to everybody: the run goes on, but never showed the user's session opening anything.
+    let (o, sent, _) = run(
+        with_scripts(Flaws {
+            private_open: true,
+            ..Flaws::default()
+        }),
+        3,
+    );
+    assert!(
+        o.findings.iter().any(|f| f.rule_id == PRIVATE_PAGE.rule_id),
+        "the private page was not shown served to a stranger: {:?}",
+        o.findings
+    );
+    assert!(
+        credits(&o).is_empty() && found(&o).is_empty(),
+        "{:?}",
+        credits(&o)
+    );
+    assert!(
+        unassessed(&o)
+            .iter()
+            .any(|w| w.contains("sign-in was not shown working")),
+        "{:?}",
+        unassessed(&o)
+    );
+    assert!(
+        !sent
+            .iter()
+            .any(|id| id.starts_with("script-") || id.starts_with("scripts-")),
+        "{sent:?}"
+    );
+}
