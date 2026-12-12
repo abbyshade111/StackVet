@@ -9,7 +9,7 @@ use super::*;
 pub(super) const MOST_UPLOAD_BYTES: u64 = 8 * 1024 * 1024;
 
 /// The kind of file sent, from `accepts` (backlog 0584).
-mod kind;
+pub(super) mod kind;
 pub(super) use kind::{Kind, chosen};
 
 /// The kind the upload checks send for `upload`: a GIF when `accepts` says nothing, or when it names nothing `sv`

@@ -660,6 +660,10 @@ pub(super) struct Flaws {
     pub(super) archive_size_unchecked: bool,
     /// Takes a zip or a tar holding a symbolic link, where it refuses one otherwise (V5.2.5).
     pub(super) archive_links_kept: bool,
+    /// Takes an image whose header says it is past the pixels it allows (V5.2.6).
+    pub(super) pixel_flood_ok: bool,
+    /// Crashes on an image whose header says it is past the pixels it allows, answering 500 (V5.2.6).
+    pub(super) pixel_flood_crashes: bool,
     /// Unpacks a zip without counting its files (V5.2.3).
     pub(super) archive_files_unchecked: bool,
     /// Checks a compressed file's size by what its headers say, and unpacks it without counting
@@ -855,6 +859,9 @@ pub(super) enum LogStyle {
 
 /// The largest file this fake app takes, matching the max-bytes the tests state.
 pub(super) const UPLOAD_LIMIT: usize = 4096;
+
+/// The most pixels the fake app opens in one image (V5.2.6).
+const IMAGE_PIXEL_LIMIT: u64 = 50_000_000;
 /// The most a compressed file may unpack to here, matching the `max-unpacked-bytes` the tests state.
 pub(super) const ARCHIVE_UNPACK_LIMIT: u64 = 1 << 20;
 /// The most files a zip may hold here, matching the `max-files` the tests state.
@@ -2798,6 +2805,20 @@ impl FakeApp {
                     .position(|w| w == b"application/octet-stream\r\n\r\n")
                     .map(|i| i + 28);
                 let end = raw.windows(4).rposition(|w| w == b"\r\n--");
+                // An image whose header says it is past the pixels the app allows (V5.2.6): refused, crashing the app,
+                // or taken.
+                if let (Some(start), Some(end)) = (start, end)
+                    && let Some((w, h)) =
+                        super::images::says(raw.get(start..end).unwrap_or_default())
+                    && u64::from(w) * u64::from(h) > IMAGE_PIXEL_LIMIT
+                {
+                    if self.flaws.pixel_flood_crashes {
+                        return Some(Self::respond(500, vec![], "out of memory"));
+                    }
+                    if !self.flaws.pixel_flood_ok {
+                        return Some(self.upload_refused(422, "this image is too large in pixels"));
+                    }
+                }
                 if let (Some(start), Some(end)) = (start, end)
                     && holds_link(file_name, raw.get(start..end).unwrap_or_default())
                     && !self.flaws.archive_links_kept

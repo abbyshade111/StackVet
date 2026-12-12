@@ -156,8 +156,8 @@ fn deflate_stored(data: &[u8]) -> Vec<u8> {
     out
 }
 
-/// The CRC-32 that zip and gzip carry, of `data`.
-fn crc32(data: &[u8]) -> u32 {
+/// The CRC-32 that zip and gzip carry, of `data`; PNG's chunks carry it too (`images`).
+pub(super) fn crc32(data: &[u8]) -> u32 {
     let mut crc = !0u32;
     for &byte in data {
         crc ^= u32::from(byte);

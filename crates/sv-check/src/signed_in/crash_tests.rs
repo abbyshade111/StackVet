@@ -541,6 +541,7 @@ fn scenarios() -> Vec<Scenario> {
                     archive_size_unchecked: true,
                     archive_files_unchecked: true,
                     archive_links_kept: true,
+                    pixel_flood_ok: true,
                     session_not_verified: true,
                     ..Default::default()
                 },

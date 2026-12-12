@@ -270,6 +270,19 @@ pub(super) const ARCHIVE_LINK: Rule = Rule {
           links, allow only links to a list of files you name, and check where each points before following it.",
 };
 
+/// An image whose header says it is huge in pixels, taken (V5.2.6, ADR-161).
+pub(super) const IMAGE_PIXEL_FLOOD: Rule = Rule {
+    rule_id: "probe.image-pixel-flood-accepted",
+    requirement_ids: &["V5.2.6"],
+    cwe: &["CWE-400", "CWE-409"],
+    impact: "An image file of a kilobyte can say it is 30,000 by 30,000 pixels. When the app, or a library it uses to \
+             make a thumbnail or check the picture, opens it, it may set aside room for 900 million pixels, gigabytes \
+             of memory, and slow down or stop for everybody.",
+    fix: "Read the width and the height from the image's header before opening it, and refuse it past a most you \
+          choose, such as 10,000 pixels each way or 50 million in all. Many image libraries have such a limit; check \
+          that yours is on, and set it lower than its default if you can.",
+};
+
 pub(super) const CONTENT_MISMATCH: Rule = Rule {
     rule_id: "probe.file-contents-unchecked",
     requirement_ids: &["V5.2.2"],

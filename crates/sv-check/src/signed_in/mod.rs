@@ -70,12 +70,14 @@ mod cross_site;
 mod email_role;
 mod flows;
 mod forgery;
+mod images;
 mod input_limits;
 mod limit;
 mod oauth_client;
 mod once;
 mod owner_field;
 mod passwords;
+mod pixel_flood;
 pub mod recording;
 mod redirects;
 mod refused;
@@ -1023,6 +1025,7 @@ const RESTS_ON_A_REFUSAL: &[(&str, &[&str])] = &[
     (UPLOAD_NOT_SCANNED.rule_id, &["upload-eicar"]),
     (ARCHIVE_UNCHECKED.rule_id, &["upload-archive-"]),
     (ARCHIVE_LINK.rule_id, &["upload-link-"]),
+    (IMAGE_PIXEL_FLOOD.rule_id, &["upload-pixels"]),
     // Credits that rest on a refusal or an answer, named by the requests the check read (ADR-082,
     // backlog 229 part 1). A credit that reads its answers from a helper names every request it made.
     (ADMIN_ACTION.rule_id, &["admin-action-"]),
@@ -2074,6 +2077,32 @@ fn late_checks(http: &mut Counted<'_>, late: Late<'_>, mut out: Outcome) -> Outc
                 &mut out,
                 |route, out| {
                     archive_links::archive_link_checks(
+                        http,
+                        users,
+                        route,
+                        accounts,
+                        confirm.as_deref(),
+                        out,
+                    )
+                }
+            )
+        );
+    }
+
+    // 9g''. An image huge in pixels (V5.2.6): level 3 only (ADR-161), and last of the uploads, since an app that opens
+    //       it may slow down or stop, and what is asked after it then says so rather than an upload check being lost.
+    if level >= 3 {
+        asked!(
+            out,
+            http,
+            "pixel_flood_checks",
+            &["V5.2.6"],
+            each_upload::on_each_upload(
+                &users.upload,
+                |_| true,
+                &mut out,
+                |route, out| {
+                    pixel_flood::pixel_flood_checks(
                         http,
                         users,
                         route,
