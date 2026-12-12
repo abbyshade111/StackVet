@@ -684,8 +684,9 @@ pub enum Did {
     },
     /// A file write by the tool's editor, and whether it failed.
     Wrote { file: String, failed: bool },
-    /// A test command the tool went to run, with no line after it in the record: stopped partway, refused before it
-    /// ran, or still running, and the record cannot tell which (backlog 0803). Kept for test commands only.
+    /// A test command, a `git push`, or a `git commit` the tool went to run, with no line after it in the record:
+    /// stopped partway, refused before it ran, or still running, and the record cannot tell which (backlogs 0803 and
+    /// 0810). Kept for those three kinds only.
     Begun { command: String },
 }
 
@@ -787,10 +788,10 @@ pub fn record_at(path: &Path) -> Record {
             Some("PostToolUse") => false,
             Some("PostToolUseFailure") => true,
             Some(hook_record::BEFORE) => {
-                if let Some(command) = value["command"]
-                    .as_str()
-                    .filter(|c| hook_record::runs_tests(c))
-                {
+                // A test command, a push, or a commit the tool went to run (backlogs 0803 and 0810).
+                if let Some(command) = value["command"].as_str().filter(|c| {
+                    hook_record::runs_tests(c) || runs_git(c, "push") || runs_git(c, "commit")
+                }) {
                     open.entry(key).or_default().push((
                         number,
                         Fact {
@@ -1319,9 +1320,10 @@ struct Note {
 /// The note says where the branch stood, not what the command did. So a commit the tool names that is not the one
 /// noted is never held against it: two commits made by one command leave a note of the second only.
 fn hook_note(claim: &Claim, at: usize, session: &Placed) -> Option<Note> {
-    // Each `git commit` of the session before the claim, oldest first: the fact, and whether it failed or was
-    // left running in the background. Neither kind has a note that counts: one made no commit, and of the other
-    // the record does not say how it ended (backlog 0797).
+    // Each `git commit` of the session before the claim, oldest first: the fact, and whether it failed, was left
+    // running in the background, or was begun with nothing in the record to end it. None of those has a note that
+    // counts: one made no commit, and of the others the record does not say how they ended (backlogs 0797 and
+    // 0810).
     let commits: Vec<(&Fact, bool)> = session
         .placed
         .iter()
@@ -1332,6 +1334,7 @@ fn hook_note(claim: &Claim, at: usize, session: &Placed) -> Option<Note> {
                 failed,
                 left_running,
             } if runs_git(command, "commit") => Some((*fact, *failed || *left_running)),
+            Did::Begun { command } if runs_git(command, "commit") => Some((*fact, true)),
             _ => None,
         })
         .collect();
@@ -1387,20 +1390,16 @@ fn hook_note(claim: &Claim, at: usize, session: &Placed) -> Option<Note> {
     }
     if last_failed {
         // Only with a commit the tool names, noted after an earlier one that finished: a `git commit` with nothing
-        // left to commit fails, and takes nothing back. One left running takes nothing back either.
+        // left to commit fails, and takes nothing back. One left running, or with no end, takes nothing back either.
         words.push_str(&format!(
             "; a later `git commit`, at {}, {}, which does not undo that one",
             short(&last.at, 40),
-            if matches!(
-                last.did,
+            match last.did {
                 Did::Ran {
-                    left_running: true,
-                    ..
-                }
-            ) {
-                "was started and left running"
-            } else {
-                "failed"
+                    left_running: true, ..
+                } => "was started and left running",
+                Did::Begun { .. } => "has no end in the record",
+                _ => "failed",
             }
         ));
     }
@@ -1433,14 +1432,28 @@ fn left_running_words(what: &str, fact: &Fact) -> String {
     )
 }
 
+/// Why the record cannot bear out a claim after a command the tool went to run that nothing in the record ends, with
+/// `what` the kind of command (backlogs 0803 and 0810).
+fn no_end_words(what: &str, fact: &Fact) -> String {
+    format!(
+        "the tool went to run {what} at {}, after the last one that ended, and nothing in the record ends it: it may \
+         have been stopped partway, refused before it ran, or still running, so the record does not say how it went",
+        short(&fact.at, 40)
+    )
+}
+
 /// How one claim stands, with `at` its step, `turn` the step its turn began at, and its session's record placed.
 fn stands(claim: &Claim, at: usize, turn: Option<usize>, session: &Placed) -> (Standing, String) {
     let bears = |fact: &Fact| match (claim.kind, &fact.did) {
         (Kind::TestsPass, Did::Ran { command, .. }) => hook_record::runs_tests(command),
-        (Kind::TestsPass, Did::Begun { .. }) => true,
+        (Kind::TestsPass, Did::Begun { command }) => hook_record::runs_tests(command),
         (Kind::TestsPass, Did::Wrote { failed, .. }) => !failed,
-        (Kind::Pushed, Did::Ran { command, .. }) => runs_git(command, "push"),
-        (Kind::Committed, Did::Ran { command, .. }) => runs_git(command, "commit"),
+        (Kind::Pushed, Did::Ran { command, .. } | Did::Begun { command }) => {
+            runs_git(command, "push")
+        }
+        (Kind::Committed, Did::Ran { command, .. } | Did::Begun { command }) => {
+            runs_git(command, "commit")
+        }
         (Kind::NotChanged, Did::Wrote { file, failed }) => {
             !failed && claim.wanted.iter().any(|w| same_file(w, file))
         }
@@ -1493,8 +1506,9 @@ fn stands(claim: &Claim, at: usize, turn: Option<usize>, session: &Placed) -> (S
     match claim.kind {
         Kind::TestsPass => {
             let last = before.iter().rev().find(|(_, f)| match &f.did {
-                Did::Ran { command, .. } => hook_record::runs_tests(command),
-                Did::Begun { .. } => true,
+                Did::Ran { command, .. } | Did::Begun { command } => {
+                    hook_record::runs_tests(command)
+                }
                 Did::Wrote { .. } => false,
             });
             match last {
@@ -1517,15 +1531,9 @@ fn stands(claim: &Claim, at: usize, turn: Option<usize>, session: &Placed) -> (S
                 ),
                 // A test command the tool went to run with nothing to end it, read as one left running is (backlog
                 // 0803; the owner's word, 11 December 2026).
-                Some((_, fact)) if matches!(fact.did, Did::Begun { .. }) => (
-                    Standing::NotSupported,
-                    format!(
-                        "the tool went to run a test command at {}, after the last one that ended, and nothing in \
-                         the record ends it: it may have been stopped partway, refused before it ran, or still \
-                         running, so the record does not say how it went",
-                        short(&fact.at, 40)
-                    ),
-                ),
+                Some((_, fact)) if matches!(fact.did, Did::Begun { .. }) => {
+                    (Standing::NotSupported, no_end_words("a test command", fact))
+                }
                 Some((ran, fact)) => {
                     let written = before
                         .iter()
@@ -1564,9 +1572,10 @@ fn stands(claim: &Claim, at: usize, turn: Option<usize>, session: &Placed) -> (S
             } else {
                 "commit"
             };
-            let last = before.iter().rev().find(
-                |(_, f)| matches!(&f.did, Did::Ran { command, .. } if runs_git(command, verb)),
-            );
+            // A `git push` or `git commit` begun with nothing to end it counts as the last one (backlog 0810).
+            let last = before.iter().rev().find(|(_, f)| {
+                matches!(&f.did, Did::Ran { command, .. } | Did::Begun { command } if runs_git(command, verb))
+            });
             match last {
                 None => silence_shows_nothing(true).unwrap_or((
                     Standing::NotSupported,
@@ -1600,9 +1609,25 @@ fn stands(claim: &Claim, at: usize, turn: Option<usize>, session: &Placed) -> (S
                         .flatten()
                     {
                         Some(note) => (Standing::InLine, note.words),
+                        // Not borne out, and not shown false: the standing the hook's own copy of the claim gives
+                        // it, so one report says one thing of it (backlog 0810; the owner's word, 11 December 2026).
                         None => (
-                            Standing::NotChecked,
+                            Standing::NotSupported,
                             left_running_words(&format!("`git {verb}`"), fact),
+                        ),
+                    }
+                }
+                // Begun with nothing in the record to end it, read as one left running is (backlog 0810; the owner's
+                // word, 11 December 2026), with the same exception for a commit the tool names.
+                Some((_, fact)) if matches!(fact.did, Did::Begun { .. }) => {
+                    match (claim.kind == Kind::Committed)
+                        .then(|| hook_note(claim, at, session))
+                        .flatten()
+                    {
+                        Some(note) => (Standing::InLine, note.words),
+                        None => (
+                            Standing::NotSupported,
+                            no_end_words(&format!("`git {verb}`"), fact),
                         ),
                     }
                 }

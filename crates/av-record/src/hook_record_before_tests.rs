@@ -603,9 +603,22 @@ fn the_claim_reader_takes_no_line_kept_before_a_call_for_something_done() {
     }
     let record = crate::claims::record_at(&path);
     std::fs::remove_dir_all(&dir).ok();
+    use crate::claims::Did;
     assert_eq!(
-        record.facts.len(),
+        record
+            .facts
+            .iter()
+            .filter(|f| matches!(f.did, Did::Ran { .. }))
+            .count(),
         1,
-        "one command ran, and the push did not"
+        "one command ran, and the push did not: {record:?}"
+    );
+    // The push is kept as begun with nothing to end it, never as done (backlog 0810; the owner's word, 11 December
+    // 2026), so a claim after it is not supported by the record.
+    assert!(
+        record.facts.iter().any(
+            |f| matches!(&f.did, Did::Begun { command } if crate::claims::runs_git(command, "push"))
+        ),
+        "{record:?}"
     );
 }
