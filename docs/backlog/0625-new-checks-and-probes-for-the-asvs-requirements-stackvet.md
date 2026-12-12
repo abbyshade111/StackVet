@@ -1,6 +1,6 @@
 # New checks and probes for the ASVS requirements StackVet says nothing about
 
-**Status:** partly done: parts 10 (V3.5.7, V3.5.8, and V14.2.5 in part) and 11 (V8.3.2 and V7.5.3), as the owner chose on 20 November 2026; part 4 stays on hold at the owner's word (the work on branch claude/0625-4); parts 1, 2, 3, 5, 6, 7, 8, 9, and 12 are done
+**Status:** partly done: part 11 (V8.3.2 and V7.5.3), as the owner chose on 20 November 2026; part 4 stays on hold at the owner's word (the work on branch claude/0625-4); parts 1, 2, 3, 5, 6, 7, 8, 9, 10, and 12 are done
 
 Filed at the owner's request, 20 October 2026, from DESIGN, "What could be added for the ASVS requirements StackVet
 says nothing about (20 October 2026)", which has each requirement's proposal and why. Severity: low (each adds
@@ -167,7 +167,10 @@ for backlog 0507.
     naming the route, and so a record. V1.2.10, V2.4.2, V6.3.5, and V6.7.2 wait: human timing is hard to credit
     honestly, few apps have WebAuthn, the suspicious-sign-in notice needs more of the mail catcher, and formula
     injection matters only to apps that export spreadsheets.
-    **Part status:** open
+    **Proposed, 12 December 2026:** ADR-163, two probes run only at level 3 (ADR-161), each with its own
+    `stackvet.toml` entry and each built in a pull request of its own: V8.3.2 (`grant-admin` and `revoke-admin`), then
+    V7.5.3 (`sensitive`).
+    **Part status:** claimed by bold-roentgen, 12 December 2026
 12. **Static, finding only** (V6.5.8, V11.6.2, V6.3.6, V3.2.3): a one-time code checked against a time from the request;
     weak key-exchange parameters; email used as a sign-in factor; DOM-clobbering patterns. Small to medium.
     Built in four pull requests, each rule only ever a finding, so no record (the plan's Phase E): weak key-exchange
