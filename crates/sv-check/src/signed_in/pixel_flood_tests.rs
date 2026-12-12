@@ -273,3 +273,36 @@ fn the_images_are_laid_out_as_their_kinds_say() {
         assert!(jpeg.starts_with(&[0xff, 0xd8, 0xff, 0xe0]) && jpeg.ends_with(&[0xff, 0xd9]));
     }
 }
+
+#[test]
+fn an_app_that_refuses_even_the_small_image_is_not_assessed_not_credited() {
+    // An app that takes only HTML pages, whose `accepts` names a GIF after them: the ordinary file is a page, which it
+    // takes, and the image is a GIF, which it refuses whatever its size.
+    let o = run_at_level(
+        Flaws {
+            only_html_pages: true,
+            ..Flaws::default()
+        },
+        &route(Some(&["html", "gif"]), UPLOAD_LIMIT as u64),
+        3,
+    );
+    let u = unassessed(&o);
+    assert!(
+        u.iter()
+            .any(|w| w.starts_with("A real small GIF, one pixel each way, was not accepted")),
+        "{u:?}"
+    );
+    assert!(
+        credits(&o).is_empty() && found(&o).is_empty(),
+        "{:?}",
+        credits(&o)
+    );
+    // The setup: the ordinary file of the other upload checks, a page, was taken.
+    assert!(
+        o.steps
+            .iter()
+            .any(|s| s == "uploaded an ordinary HTML page to /upload"),
+        "{:?}",
+        o.steps
+    );
+}
