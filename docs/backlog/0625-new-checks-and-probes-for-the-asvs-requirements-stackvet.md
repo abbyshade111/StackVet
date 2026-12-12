@@ -145,7 +145,9 @@ for backlog 0507.
     page's address with `.css` added with the private page. Whether a cache in front would keep that answer is the
     hosting account's setting, which `sv run` cannot see and ConfigVet will read (ADR-157, Later, 20 November 2026).
     V4.2.2 is not built: web frameworks set Content-Length themselves, so the probe would almost never find anything.
-    **Part status:** open
+    **Proposed, 12 December 2026:** ADR-162, three probes run only at level 3 (ADR-161), each built in a pull request
+    of its own: V14.2.5 in part, then V3.5.8, then V3.5.7.
+    **Part status:** claimed by bold-roentgen, 12 December 2026
 11. **Signed-in flow probes** (V1.2.10, V2.4.2, V6.3.5, V7.5.3, V8.3.2, V6.7.2): formula-starting values in a
     spreadsheet export; a declared flow submitted at machine speed; the suspicious sign-in notice in the mail catcher;
     owner-named sensitive actions without a fresh sign-in; a role taken away while a session is open; WebAuthn
