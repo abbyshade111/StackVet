@@ -130,7 +130,9 @@ for backlog 0507.
    kept. Small to medium.
    **To build, at the owner's word of 20 November 2026,** all three: they reuse the upload routes every run
    already tries, so each is a new file sent through the same route, with a record.
-   **Part status:** open
+   **Proposed, 11 December 2026:** ADR-161, with the owner's word of that day that the level 3 probes of parts 9,
+   10, and 11 run only when stackvet.toml holds the app to level 3.
+   **Part status:** claimed by bold-roentgen, 11 December 2026
 10. **Response and caching probes** (V4.2.2, V14.2.5, V3.5.8, V3.5.7): Content-Length against the body; a private page
     with `.css` added and a missing static file answered with the main page; cross-site embedding headers on a private
     resource; script files compared signed in and signed out. Small to medium each.
