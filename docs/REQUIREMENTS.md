@@ -41,7 +41,7 @@ decided per app, from its `stackvet.toml` and its code.
 
 ## OWASP ASVS 5.0
 
-345 requirements: 154 can be checked, 68 can only be found failing, 11 where a check helps but a person decides, 99 the owner answers, and 13 with no check yet.
+345 requirements: 155 can be checked, 68 can only be found failing, 11 where a check helps but a person decides, 99 the owner answers, and 12 with no check yet.
 
 ### Level 1 (70 requirements, 49 can be checked, 14 can only be found failing)
 
@@ -460,7 +460,7 @@ decided per app, from its `stackvet.toml` and its code.
 | **V17.3.1** Verify that the signaling server is able to continue processing legitimate incoming signaling messages during a flood attack. This should be achieved by implementing rate limiting at the signaling level. | The owner answers | Asked of the owner: a design question |
 | **V17.3.2** Verify that the signaling server is able to continue processing legitimate signaling messages when encountering malformed signaling message that could cause a denial of service condition. This could include implementing input validation, safely handling integer overflows, preventing buffer overflows, and employing other robust error-handling techniques. | No check yet | – |
 
-### Level 3 (92 requirements, 19 can be checked, 16 can only be found failing)
+### Level 3 (92 requirements, 20 can be checked, 16 can only be found failing)
 
 #### V1 Encoding and Sanitization
 
@@ -487,7 +487,7 @@ decided per app, from its `stackvet.toml` and its code.
 | **V3.4.7** Verify that the Content-Security-Policy header field specifies a location to report violations. | Can be checked | The running app: `probe.csp-no-report`, if it fails: A Content-Security-Policy with nowhere to report blocks an attack silently: nobody learns it was tried, or that the policy is breaking a real page. |
 | **V3.4.8** Verify that all HTTP responses that initiate a document rendering (such as responses with Content-Type text/html), include the Cross‑Origin‑Opener‑Policy header field with the same-origin directive or the same-origin-allow-popups directive as required. This prevents attacks that abuse shared access to Window objects, such as tabnabbing and frame counting. | Can be checked | The running app: `probe.opener-policy-missing`, if it fails: Without it, a page the app's page opens — or one that opened it — keeps a handle to its window, which cross-window attacks use to steer it or to learn about it. |
 | **V3.5.6** Verify that JSONP functionality is not enabled anywhere across the application to avoid Cross-Site Script Inclusion (XSSI) attacks. | Can only be found failing | The running app: `probe.jsonp-enabled`, if it fails: JSONP wraps data in a call to a function the asker names, which any other site can load with a script tag — and with the visitor's cookies, so it reads what they can read. (found failing only) |
-| **V3.5.7** Verify that data requiring authorization is not included in script resource responses, like JavaScript files, to prevent Cross-Site Script Inclusion (XSSI) attacks. | No check yet | – |
+| **V3.5.7** Verify that data requiring authorization is not included in script resource responses, like JavaScript files, to prevent Cross-Site Script Inclusion (XSSI) attacks. | Can be checked | Signed in: `probe.script-holds-private-data`, if it fails: Another site's page can load the script with `<script src>`, and the browser sends the person's cookies with it. The script then runs on that site's page, which can read what it holds: the person's own details, or what they saved. (only ever in part) |
 | **V3.5.8** Verify that authenticated resources (such as images, videos, scripts, and other documents) can be loaded or embedded on behalf of the user only when intended. This can be accomplished by strict validation of the Sec-Fetch-* HTTP request header fields to ensure that the request did not originate from an inappropriate cross-origin call, or by setting a restrictive Cross-Origin-Resource-Policy HTTP response header field to instruct the browser to block returned content. | Can be checked | Signed in: `probe.private-page-embeddable`, if it fails: Another site can load a person's private page, or a private file, with their cookies, as an image or a script, and in some browsers and with some kinds of file learn from it what it holds. (only ever in part) |
 | **V3.6.1** Verify that client-side assets, such as JavaScript libraries, CSS, or web fonts, are only hosted externally (e.g., on a Content Delivery Network) if the resource is static and versioned and Subresource Integrity (SRI) is used to validate the integrity of the asset. If this is not possible, there should be a documented security decision to justify this for each resource. | Can only be found failing | Outside tools: semgrep, 1 rule, its rules look for: a script or stylesheet loaded from another site with no integrity hash (Subresource Integrity) (found failing only) |
 | **V3.7.3** Verify that the application shows a notification when the user is being redirected to a URL outside of the application's control, with an option to cancel the navigation. | The owner answers | Asked of the owner: a design question |

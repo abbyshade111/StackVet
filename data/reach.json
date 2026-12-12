@@ -228,6 +228,9 @@
    "tools",
    "opt-in"
   ],
+  "V3.5.7": [
+   "signed-in"
+  ],
   "V3.5.8": [
    "signed-in"
   ],
@@ -1859,6 +1862,14 @@
     "run": "The running app",
     "looks_for": "JSONP wraps data in a call to a function the asker names, which any other site can load with a script tag \u2014 and with the visitor's cookies, so it reads what they can read.",
     "finding_only": true
+   }
+  ],
+  "V3.5.7": [
+   {
+    "id": "probe.script-holds-private-data",
+    "run": "Signed in",
+    "looks_for": "Another site's page can load the script with `<script src>`, and the browser sends the person's cookies with it. The script then runs on that site's page, which can read what it holds: the person's own details, or what they saved.",
+    "finding_only": false
    }
   ],
   "V3.5.8": [
