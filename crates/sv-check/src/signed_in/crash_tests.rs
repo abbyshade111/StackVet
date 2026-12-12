@@ -342,6 +342,18 @@ fn scenarios() -> Vec<Scenario> {
         max_files: Some(ARCHIVE_FILE_LIMIT),
         accepts: None,
     }];
+    let mut photos = users();
+    photos.upload = vec![sv_manifest::UploadSection {
+        path: "/upload".into(),
+        field: "file".into(),
+        form: [("csrf_token".to_owned(), "{csrf}".to_owned())].into(),
+        serves_at: Some("/files/{name}".into()),
+        max_bytes: Some(UPLOAD_LIMIT as u64),
+        unpacks_archives: Some(Vec::new()),
+        max_unpacked_bytes: None,
+        max_files: None,
+        accepts: Some(vec!["jpg".to_owned()]),
+    }];
     vec![
         // ADR-055: a list that holds the first common word and not the other two.
         Scenario::new(
@@ -526,6 +538,19 @@ fn scenarios() -> Vec<Scenario> {
             with_signup(),
             false,
         ),
+        // A route that takes photos, at level 3, so the photo's metadata probe is held to the guard (ADR-161).
+        Scenario {
+            level: 3,
+            ..Scenario::new(
+                "a photo's location and camera kept",
+                Flaws {
+                    metadata_kept: true,
+                    ..Default::default()
+                },
+                photos,
+                true,
+            )
+        },
         // At level 3, so the level 3 upload probes are held to the guard too (ADR-161).
         Scenario {
             level: 3,

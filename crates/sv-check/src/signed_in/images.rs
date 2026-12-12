@@ -158,3 +158,107 @@ pub(super) fn says(data: &[u8]) -> Option<(u32, u32)> {
     }
     None
 }
+
+/// What V14.2.8's photo says of itself (ADR-161), all made up: a camera's make and model, and where it was taken, as a
+/// latitude, a longitude, and a place's name. Each is text a fetched-back answer keeps: the answers `sv` reads are text
+/// in which every byte that is not ASCII is replaced, so the latitude's and the longitude's three numbers are each
+/// written as eight letters (a numerator and a denominator, four bytes each) that read as these words.
+pub(super) const MAKE: &str = "sv-probe-camera-make";
+pub(super) const MODEL: &str = "sv-probe-camera-model";
+pub(super) const LATITUDE: &[u8; 24] = b"sv-probe-latitude-000000";
+pub(super) const LONGITUDE: &[u8; 24] = b"sv-probe-longitude-00000";
+pub(super) const PLACE: &str = "sv-probe-place-taken";
+
+/// The one-pixel JPEG with an Exif segment after its JFIF one: the camera's make and model, and its location (GPS: north
+/// and east of the made-up latitude and longitude, and the place's name).
+pub(super) fn with_metadata() -> Vec<u8> {
+    let jpeg = small("jpg").expect("a JPEG");
+    let tiff = exif_tiff();
+    let mut app1 = vec![0xff, 0xe1];
+    app1.extend(((2 + 6 + tiff.len()) as u16).to_be_bytes());
+    app1.extend(b"Exif\0\0");
+    app1.extend(tiff);
+    // After the start of image (2 bytes) and the JFIF segment (18).
+    [&jpeg[..20], &app1, &jpeg[20..]].concat()
+}
+
+/// Exif's TIFF structure, little-endian: the first directory holds the make, the model, and where the location's
+/// directory is; that directory holds the GPS version, the latitude and the longitude with their north and east, and
+/// the place's name.
+fn exif_tiff() -> Vec<u8> {
+    const ASCII: u16 = 2;
+    const LONG: u16 = 4;
+    const RATIONAL: u16 = 5;
+    const UNDEFINED: u16 = 7;
+    const BYTE: u16 = 1;
+    fn entry(out: &mut Vec<u8>, tag: u16, kind: u16, count: usize, value: [u8; 4]) {
+        out.extend(tag.to_le_bytes());
+        out.extend(kind.to_le_bytes());
+        out.extend((count as u32).to_le_bytes());
+        out.extend(value);
+    }
+    let at = |n: usize| (n as u32).to_le_bytes();
+    let make = [MAKE.as_bytes(), b"\0"].concat();
+    let model = [MODEL.as_bytes(), b"\0"].concat();
+    let place = [b"ASCII\0\0\0".as_slice(), PLACE.as_bytes()].concat();
+    // Where each piece goes: the header (8), the first directory (2 + 3 entries + 4), its make and model, then, at an
+    // even place, the location's directory (2 + 6 entries + 4), its latitude, longitude, and place.
+    let first = 8;
+    let make_at = first + 2 + 3 * 12 + 4;
+    let model_at = make_at + make.len();
+    let gps = (model_at + model.len()).next_multiple_of(2);
+    let lat_at = gps + 2 + 6 * 12 + 4;
+    let lon_at = lat_at + LATITUDE.len();
+    let place_at = lon_at + LONGITUDE.len();
+    let mut out = b"II*\0".to_vec();
+    out.extend(at(first));
+    out.extend(3u16.to_le_bytes());
+    entry(&mut out, 0x010f, ASCII, make.len(), at(make_at));
+    entry(&mut out, 0x0110, ASCII, model.len(), at(model_at));
+    entry(&mut out, 0x8825, LONG, 1, at(gps));
+    out.extend([0; 4]);
+    out.extend(&make);
+    out.extend(&model);
+    out.resize(gps, 0);
+    out.extend(6u16.to_le_bytes());
+    entry(&mut out, 0x0000, BYTE, 4, [2, 3, 0, 0]);
+    entry(&mut out, 0x0001, ASCII, 2, *b"N\0\0\0");
+    entry(&mut out, 0x0002, RATIONAL, 3, at(lat_at));
+    entry(&mut out, 0x0003, ASCII, 2, *b"E\0\0\0");
+    entry(&mut out, 0x0004, RATIONAL, 3, at(lon_at));
+    entry(&mut out, 0x001c, UNDEFINED, place.len(), at(place_at));
+    out.extend([0; 4]);
+    out.extend(LATITUDE);
+    out.extend(LONGITUDE);
+    out.extend(&place);
+    out
+}
+
+/// A JPEG's bytes with every Exif segment taken out, or `None` when it is not a JPEG laid out as one or holds none:
+/// what the stand-in app does to a photo before it keeps it.
+#[cfg(test)]
+pub(super) fn without_exif(data: &[u8]) -> Option<Vec<u8>> {
+    if !data.starts_with(&[0xff, 0xd8]) {
+        return None;
+    }
+    let mut out = data[..2].to_vec();
+    let mut at = 2;
+    let mut found = false;
+    while let (Some(&0xff), Some(&marker)) = (data.get(at), data.get(at + 1)) {
+        let len = usize::from(u16::from_be_bytes(
+            data.get(at + 2..at + 4)?.try_into().ok()?,
+        ));
+        let segment = data.get(at..at + 2 + len)?;
+        if marker == 0xe1 && segment.get(4..10) == Some(b"Exif\0\0") {
+            found = true;
+        } else {
+            out.extend(segment);
+        }
+        at += 2 + len;
+        if marker == 0xda {
+            out.extend(&data[at..]);
+            return found.then_some(out);
+        }
+    }
+    None
+}

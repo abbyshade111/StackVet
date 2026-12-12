@@ -41,7 +41,7 @@ decided per app, from its `stackvet.toml` and its code.
 
 ## OWASP ASVS 5.0
 
-345 requirements: 151 can be checked, 68 can only be found failing, 11 where a check helps but a person decides, 99 the owner answers, and 16 with no check yet.
+345 requirements: 152 can be checked, 68 can only be found failing, 11 where a check helps but a person decides, 99 the owner answers, and 15 with no check yet.
 
 ### Level 1 (70 requirements, 49 can be checked, 14 can only be found failing)
 
@@ -460,7 +460,7 @@ decided per app, from its `stackvet.toml` and its code.
 | **V17.3.1** Verify that the signaling server is able to continue processing legitimate incoming signaling messages during a flood attack. This should be achieved by implementing rate limiting at the signaling level. | The owner answers | Asked of the owner: a design question |
 | **V17.3.2** Verify that the signaling server is able to continue processing legitimate signaling messages when encountering malformed signaling message that could cause a denial of service condition. This could include implementing input validation, safely handling integer overflows, preventing buffer overflows, and employing other robust error-handling techniques. | No check yet | – |
 
-### Level 3 (92 requirements, 16 can be checked, 16 can only be found failing)
+### Level 3 (92 requirements, 17 can be checked, 16 can only be found failing)
 
 #### V1 Encoding and Sanitization
 
@@ -603,7 +603,7 @@ decided per app, from its `stackvet.toml` and its code.
 | **V14.2.5** Verify that caching mechanisms are configured to only cache responses which have the expected content type for that resource and do not contain sensitive, dynamic content. The web server should return a 404 or 302 response when a non-existent file is accessed rather than returning a different, valid file. This should prevent Web Cache Deception attacks. | No check yet | – |
 | **V14.2.6** Verify that the application only returns the minimum required sensitive data for the application's functionality. For example, only returning some of the digits of a credit card number and not the full number. If the complete data is required, it should be masked in the user interface unless the user specifically views it. | The owner answers | Asked of the owner: a design question |
 | **V14.2.7** Verify that sensitive information is subject to data retention classification, ensuring that outdated or unnecessary data is deleted automatically, on a defined schedule, or as the situation requires. | The owner answers | Asked of the owner: a design question |
-| **V14.2.8** Verify that sensitive information is removed from the metadata of user-submitted files unless storage is consented to by the user. | No check yet | – |
+| **V14.2.8** Verify that sensitive information is removed from the metadata of user-submitted files unless storage is consented to by the user. | Can be checked | Signed in: `probe.upload-metadata-kept`, if it fails: A photo taken on a phone usually says where it was taken, often to a few meters, and with what. An app that serves it back as it was sent can tell whoever sees it where the person who uploaded it lives or works. (only ever in part) |
 
 #### V15 Secure Coding and Architecture
 

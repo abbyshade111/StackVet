@@ -283,6 +283,19 @@ pub(super) const IMAGE_PIXEL_FLOOD: Rule = Rule {
           that yours is on, and set it lower than its default if you can.",
 };
 
+/// A photo's location or camera kept in what the app serves back (V14.2.8, ADR-161).
+pub(super) const UPLOAD_METADATA: Rule = Rule {
+    rule_id: "probe.upload-metadata-kept",
+    requirement_ids: &["V14.2.8"],
+    cwe: &["CWE-212"],
+    impact: "A photo taken on a phone usually says where it was taken, often to a few meters, and with what. An app \
+             that serves it back as it was sent can tell whoever sees it where the person who uploaded it lives or \
+             works.",
+    fix: "Remove the metadata from images when they are uploaded: re-save the picture without its Exif, or remove the \
+          GPS and camera fields, before you keep it. If people may choose to keep it, ask them first, and keep it only \
+          for those who said yes.",
+};
+
 pub(super) const CONTENT_MISMATCH: Rule = Rule {
     rule_id: "probe.file-contents-unchecked",
     requirement_ids: &["V5.2.2"],

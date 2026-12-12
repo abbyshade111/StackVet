@@ -169,6 +169,11 @@ fn named_by(entry: &str, among: &[&'static Kind]) -> Option<&'static Kind> {
     among.iter().copied().find(|k| k.names.contains(&entry))
 }
 
+/// Whether `accepts` names a JPEG (`jpg`, `jpeg`, or `image/jpeg`), the kind V14.2.8's photo is (ADR-161).
+pub(in crate::signed_in) fn takes_jpeg(accepts: Option<&[String]>) -> bool {
+    accepts.is_some_and(|a| a.iter().any(|entry| named_by(entry, &[&JPEG]).is_some()))
+}
+
 /// The image V5.2.6's probe sends (ADR-161): the first GIF, PNG, or JPEG on `accepts`, in the owner's order, or a GIF
 /// when `accepts` is absent, as for the other upload checks. `None` when `accepts` names none of those.
 pub(in crate::signed_in) fn first_image(accepts: Option<&[String]>) -> Option<&'static Kind> {
