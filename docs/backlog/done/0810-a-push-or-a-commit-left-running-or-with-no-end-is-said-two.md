@@ -1,6 +1,6 @@
 # A push or a commit left running, or with no end, is said two ways when the session's own file is read
 
-**Status:** claimed by bold-roentgen, 11 December 2026
+**Status:** done, 11 December 2026
 
 Found on 11 December 2026 while building backlog 0803 and 0808, which did this for a claim that the tests pass and
 not for a push or a commit: the owner was asked about the tests only.
@@ -21,3 +21,8 @@ against an earlier push that finished. The kept claim already reads it as having
 is "not supported by the record", listed, and never contradicted. Keep the line `hook_note` adds for a commit the
 tool names, which the hook noted after an earlier commit that finished. This changes what a report concludes of a
 claim, so **the owner is asked first**, and it wants a dated entry on ADR-159.
+
+**Built, 11 December 2026,** at the owner's word of the same day (ADR-159, Later, 11 December 2026: "the owner's
+answers on a push or a commit left running or with no end", and the as-built entry after it): a push or a commit left
+running, or begun with nothing in the record to end it, leaves a claim of it "not supported by the record", listed,
+from the session's own file as from the hook's copy.
