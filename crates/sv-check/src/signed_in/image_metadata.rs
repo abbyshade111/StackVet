@@ -8,6 +8,10 @@
 //!
 //! The answers `sv` reads are text, with every byte that is not ASCII replaced, and cut at `KEPT_CHARS`; so each value
 //! the photo carries is ASCII text (`images`), and a photo that came back longer than the cut is not judged.
+//!
+//! The credit rests on a whole JPEG served back with a 2xx answer, which a crash or no answer never is; a refused or
+//! crashed upload is not assessed. So it is not in `RESTS_ON_A_REFUSAL`, and the crash guard's photo scenario shows a
+//! crash on either request credits nothing.
 
 use super::images::{LATITUDE, LONGITUDE, MAKE, MODEL, PLACE, with_metadata};
 use super::uploads::kind::takes_jpeg;

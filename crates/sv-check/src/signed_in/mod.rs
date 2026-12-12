@@ -1027,10 +1027,6 @@ const RESTS_ON_A_REFUSAL: &[(&str, &[&str])] = &[
     (ARCHIVE_UNCHECKED.rule_id, &["upload-archive-"]),
     (ARCHIVE_LINK.rule_id, &["upload-link-"]),
     (IMAGE_PIXEL_FLOOD.rule_id, &["upload-pixels"]),
-    (
-        UPLOAD_METADATA.rule_id,
-        &["upload-metadata", "upload-metadata-served"],
-    ),
     // Credits that rest on a refusal or an answer, named by the requests the check read (ADR-082,
     // backlog 229 part 1). A credit that reads its answers from a helper names every request it made.
     (ADMIN_ACTION.rule_id, &["admin-action-"]),
