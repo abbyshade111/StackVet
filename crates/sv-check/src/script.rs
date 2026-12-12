@@ -37,6 +37,9 @@ pub struct Plan<'a> {
     pub accounts: Option<&'a Accounts>,
     /// The token the app's MCP server was told to accept, when it takes one.
     pub mcp_token: Option<&'a str>,
+    /// The ASVS level stackvet.toml holds the app to (`target_level`, ADR-130): the level 3 probes run only at 3
+    /// (ADR-161).
+    pub level: u8,
 }
 
 /// Which copy of the app a way to it reaches.
@@ -319,7 +322,7 @@ fn signed_in(
         users,
         accounts,
         seeded,
-        (plan.policy, plan.slow),
+        (plan.policy, plan.slow, plan.level),
         spent,
         plan.oauth_client,
     );
@@ -590,6 +593,7 @@ mod tests {
             slow: false,
             accounts: None,
             mcp_token: None,
+            level: 2,
         };
         let out = run(&harness, &plan, &[]);
         assert_eq!(
@@ -625,6 +629,7 @@ mod tests {
             slow: false,
             accounts: Some(&accounts),
             mcp_token: Some("t"),
+            level: 2,
         };
         let out = run(&harness, &plan, &[]);
         let calls = harness.calls.borrow();
@@ -740,6 +745,7 @@ mod tests {
             slow: false,
             accounts: None,
             mcp_token: None,
+            level: 2,
         };
         let out = run(&harness, &plan, &[]);
         let sent = harness.sent.borrow();
@@ -787,6 +793,7 @@ mod tests {
             slow: false,
             accounts: None,
             mcp_token: None,
+            level: 2,
         };
         let _ = run(&harness, &plan, &[]);
         assert!(
@@ -821,6 +828,7 @@ mod tests {
             slow: false,
             accounts: None,
             mcp_token: None,
+            level: 2,
         };
         let out = run(&harness, &plan, &[]);
         let calls = harness.calls.borrow();

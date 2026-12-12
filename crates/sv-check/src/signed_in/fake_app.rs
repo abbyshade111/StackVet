@@ -658,6 +658,8 @@ pub(super) struct Flaws {
     pub(super) refuses_text: bool,
     /// Unpacks a compressed file without adding up what it unpacks to (V5.2.3).
     pub(super) archive_size_unchecked: bool,
+    /// Takes a zip or a tar holding a symbolic link, where it refuses one otherwise (V5.2.5).
+    pub(super) archive_links_kept: bool,
     /// Unpacks a zip without counting its files (V5.2.3).
     pub(super) archive_files_unchecked: bool,
     /// Checks a compressed file's size by what its headers say, and unpacks it without counting
@@ -887,6 +889,42 @@ fn archive_says(name: &str, data: &[u8]) -> Option<(u64, u64)> {
         at += 46 + (u16_at(at + 28)? + u16_at(at + 30)? + u16_at(at + 32)?) as usize;
     }
     Some((total, count))
+}
+
+/// Whether a zip or a tar holds a symbolic link, read as an app that checks before unpacking reads it (V5.2.5): a zip's
+/// central directory, each entry made on Unix (3) with a link's mode in the high half of its external attributes; a
+/// tar's headers, one of type `2`.
+fn holds_link(name: &str, data: &[u8]) -> bool {
+    let u16_at = |i: usize| {
+        Some(usize::from(u16::from_le_bytes(
+            data.get(i..i + 2)?.try_into().ok()?,
+        )))
+    };
+    let u32_at = |i: usize| Some(u32::from_le_bytes(data.get(i..i + 4)?.try_into().ok()?));
+    if name.ends_with(".tar") {
+        return data
+            .chunks(512)
+            .take_while(|h| h.len() == 512 && h.iter().any(|&b| b != 0))
+            .any(|h| h[156] == b'2');
+    }
+    if !name.ends_with(".zip") {
+        return false;
+    }
+    let walk = || -> Option<bool> {
+        let end = data.len().checked_sub(22)?;
+        let count = u16_at(end + 10)?;
+        let mut at = usize::try_from(u32_at(end + 16)?).ok()?;
+        for _ in 0..count {
+            let made_on = data.get(at + 5)?;
+            let mode = u32_at(at + 38)? >> 16;
+            if *made_on == 3 && mode & 0o170_000 == 0o120_000 {
+                return Some(true);
+            }
+            at += 46 + u16_at(at + 28)? + u16_at(at + 30)? + u16_at(at + 32)?;
+        }
+        Some(false)
+    };
+    walk().unwrap_or(false)
 }
 
 /// What a compressed file really unpacks to, counted as an app that counts while it unpacks would
@@ -2761,6 +2799,12 @@ impl FakeApp {
                     .map(|i| i + 28);
                 let end = raw.windows(4).rposition(|w| w == b"\r\n--");
                 if let (Some(start), Some(end)) = (start, end)
+                    && holds_link(file_name, raw.get(start..end).unwrap_or_default())
+                    && !self.flaws.archive_links_kept
+                {
+                    return Some(self.upload_refused(422, "this archive holds a link"));
+                }
+                if let (Some(start), Some(end)) = (start, end)
                     && let Some((unpacked, files)) =
                         archive_says(file_name, raw.get(start..end).unwrap_or_default())
                 {
@@ -3842,6 +3886,31 @@ pub(super) fn run_seeded(mut app: FakeApp, users: &UsersSection) -> (Outcome, Fa
     }
     let o = run(&mut app, users, &acc, true, &Default::default());
     (o, app)
+}
+
+/// As `run_against`, with the run holding the app to `level` (ADR-161): the level 3 probes run only at 3.
+pub(super) fn run_at_level(flaws: Flaws, users: &UsersSection, level: u8) -> Outcome {
+    run_app_at_level(&mut FakeApp::new(flaws), users, level)
+}
+
+/// As `run_at_level`, with an app a test has set up beyond its flaws, which it keeps to read afterwards.
+pub(super) fn run_app_at_level(app: &mut FakeApp, users: &UsersSection, level: u8) -> Outcome {
+    let acc = accounts();
+    app.users
+        .insert(acc.a.user.clone(), (acc.a.password.clone(), false));
+    app.users
+        .insert(acc.b.user.clone(), (acc.b.password.clone(), false));
+    let admin = acc.admin.clone().unwrap();
+    app.users.insert(admin.user, (admin.password, true));
+    super::run_within(
+        app,
+        users,
+        &acc,
+        true,
+        (&Default::default(), false, level),
+        &std::cell::Cell::new(0),
+        None,
+    )
 }
 
 /// A run with no seeded admin, for the fixtures that sign up rather than being seeded.

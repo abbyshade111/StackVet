@@ -264,7 +264,7 @@ health = "/"              # a path that returns 200 once the app is up
 #   If the app unpacks compressed files, add `unpacks-archives = ["zip", "gzip", "tar", "7z"]` (only those it
 #   unpacks; `tar` and `7z` are stored, uncompressed), `max-unpacked-bytes` (the most one may unpack to), and
 #   `max-files` (the most files one zip may hold): `sv` sends one just over each, after its other uploads, at most
-#   1 GiB unpacked.
+#   1 GiB unpacked. At level 3 (`[app] level = 3`) it also sends a zip or tar holding a link to a file inside it.
 # reset = { request = { path = "/forgot", form = { email = "{user}", csrf_token = "{csrf}" } }, use = { path = "/reset", form = { token = "{code}", password = "{new_password}", csrf_token = "{csrf}" } } }
 #   A forgotten-password reset. The run gives the app a mail server that keeps what it is sent, at
 #   SMTP_HOST and SMTP_PORT (no encryption, any user name and password accepted); `{code}` is the

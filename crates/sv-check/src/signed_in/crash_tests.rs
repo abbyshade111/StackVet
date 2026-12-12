@@ -86,6 +86,8 @@ struct Scenario {
     limits: (Option<u64>, Option<u64>),
     /// How long the fake app's tokens last, when it hands out tokens rather than session ids.
     jwt: Option<u64>,
+    /// The ASVS level the run holds the app to: 2, but for a scenario of the level 3 probes (ADR-161).
+    level: u8,
 }
 
 impl Scenario {
@@ -99,6 +101,7 @@ impl Scenario {
             slow: false,
             limits: (None, None),
             jwt: None,
+            level: 2,
         }
     }
 
@@ -146,13 +149,14 @@ impl Scenario {
             sent: BTreeSet::new(),
             log: Vec::new(),
         };
-        let out = run_with(
+        let out = run_within(
             &mut http,
             &self.users,
             &acc,
             self.seeded,
-            &self.policy,
-            self.slow,
+            (&self.policy, self.slow, self.level),
+            &std::cell::Cell::new(0),
+            None,
         );
         (out, http)
     }
@@ -522,23 +526,28 @@ fn scenarios() -> Vec<Scenario> {
             with_signup(),
             false,
         ),
-        Scenario::new(
-            "a private WebSocket, uploads, and any session cookie",
-            Flaws {
-                ws_open: true,
-                oversized_upload_ok: true,
-                unchecked_contents_ok: true,
-                svg_scripts_kept: true,
-                no_malware_scan: true,
-                upload_path_traversal: true,
-                archive_size_unchecked: true,
-                archive_files_unchecked: true,
-                session_not_verified: true,
-                ..Default::default()
-            },
-            sockets_and_files,
-            true,
-        ),
+        // At level 3, so the level 3 upload probes are held to the guard too (ADR-161).
+        Scenario {
+            level: 3,
+            ..Scenario::new(
+                "a private WebSocket, uploads, and any session cookie",
+                Flaws {
+                    ws_open: true,
+                    oversized_upload_ok: true,
+                    unchecked_contents_ok: true,
+                    svg_scripts_kept: true,
+                    no_malware_scan: true,
+                    upload_path_traversal: true,
+                    archive_size_unchecked: true,
+                    archive_files_unchecked: true,
+                    archive_links_kept: true,
+                    session_not_verified: true,
+                    ..Default::default()
+                },
+                sockets_and_files,
+                true,
+            )
+        },
         Scenario {
             jwt: Some(30),
             ..Scenario::new(

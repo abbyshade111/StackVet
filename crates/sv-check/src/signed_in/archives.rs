@@ -222,6 +222,10 @@ struct Entry {
     data: Vec<u8>,
     crc: u32,
     size: u32,
+    /// A symbolic link, whose data is the name it points to (V5.2.5, ADR-161): written as Info-ZIP writes one on a
+    /// Unix computer, the made-by system 3 and the file's Unix mode, a link's, in the high half of its external
+    /// attributes.
+    link: bool,
 }
 
 /// A zip file of `entries`, each with its local header, its data, and its line in the central
@@ -235,7 +239,8 @@ fn zip(entries: &[Entry]) -> Vec<u8> {
             let mut h = Vec::new();
             h.extend(signature.to_le_bytes());
             if central {
-                h.extend(20u16.to_le_bytes()); // made by
+                // Made by: version 2.0, and on Unix (3) for a link, so its mode is read.
+                h.extend((if e.link { 0x0314u16 } else { 20 }).to_le_bytes());
             }
             h.extend(20u16.to_le_bytes()); // needed to unpack
             h.extend(0u16.to_le_bytes()); // flags
@@ -251,7 +256,8 @@ fn zip(entries: &[Entry]) -> Vec<u8> {
                 h.extend(0u16.to_le_bytes()); // comment
                 h.extend(0u16.to_le_bytes()); // disk
                 h.extend(0u16.to_le_bytes()); // internal attributes
-                h.extend(0u32.to_le_bytes()); // external attributes
+                // External attributes: for a link, its Unix mode (`S_IFLNK`, 0o120000, and 0o777) in the high half.
+                h.extend((if e.link { 0o120_777u32 << 16 } else { 0 }).to_le_bytes());
                 h.extend(at.to_le_bytes());
             }
             h.extend(e.name.as_bytes());
@@ -289,6 +295,7 @@ pub fn ordinary(format: &str) -> Vec<u8> {
             data: ORDINARY_TEXT.to_vec(),
             crc,
             size,
+            link: false,
         }]),
     }
 }
@@ -313,6 +320,7 @@ pub fn unpacks_to(format: &str, n: u64) -> Vec<u8> {
             data: deflated,
             crc,
             size: n as u32,
+            link: false,
         }]),
     }
 }
@@ -321,27 +329,82 @@ pub fn unpacks_to(format: &str, n: u64) -> Vec<u8> {
 /// (name, mode, sizes, and the checksum of the header itself), the data padded to whole 512-byte blocks,
 /// and the two empty blocks that end an archive. Written by hand, as the zip and gzip writers are.
 pub fn tar(name: &str, data: &[u8]) -> Vec<u8> {
-    let mut header = [0u8; 512];
-    header[..name.len()].copy_from_slice(name.as_bytes());
-    header[100..107].copy_from_slice(b"0000644");
-    header[108..115].copy_from_slice(b"0000000");
-    header[116..123].copy_from_slice(b"0000000");
-    header[124..135].copy_from_slice(format!("{:011o}", data.len()).as_bytes());
-    header[136..147].copy_from_slice(b"00000000000");
-    header[156] = b'0';
-    header[257..263].copy_from_slice(b"ustar\0");
-    header[263..265].copy_from_slice(b"00");
-    // The checksum is the sum of every byte of the header, with the checksum field itself as spaces.
-    header[148..156].copy_from_slice(b"        ");
-    let sum: u32 = header.iter().map(|&b| u32::from(b)).sum();
-    header[148..154].copy_from_slice(format!("{sum:06o}").as_bytes());
-    header[154] = 0;
-    header[155] = b' ';
-    let mut out = header.to_vec();
-    out.extend_from_slice(data);
-    let padded = data.len().div_ceil(512) * 512;
-    out.resize(512 + padded + 1024, 0);
+    tar_of(&[(name, data, None)])
+}
+
+/// A plain `.tar` of `entries`, each a name, its data, and for a symbolic link the name it points to (V5.2.5,
+/// ADR-161): a link has type `2`, no data, and its target in the header's link-name field, as `tar` writes one.
+fn tar_of(entries: &[(&str, &[u8], Option<&str>)]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for &(name, data, link) in entries {
+        let data: &[u8] = if link.is_some() { &[] } else { data };
+        let mut header = [0u8; 512];
+        header[..name.len()].copy_from_slice(name.as_bytes());
+        header[100..107].copy_from_slice(if link.is_some() {
+            b"0000777"
+        } else {
+            b"0000644"
+        });
+        header[108..115].copy_from_slice(b"0000000");
+        header[116..123].copy_from_slice(b"0000000");
+        header[124..135].copy_from_slice(format!("{:011o}", data.len()).as_bytes());
+        header[136..147].copy_from_slice(b"00000000000");
+        header[156] = if link.is_some() { b'2' } else { b'0' };
+        if let Some(target) = link {
+            header[157..157 + target.len()].copy_from_slice(target.as_bytes());
+        }
+        header[257..263].copy_from_slice(b"ustar\0");
+        header[263..265].copy_from_slice(b"00");
+        // The checksum is the sum of every byte of the header, with the checksum field itself as spaces.
+        header[148..156].copy_from_slice(b"        ");
+        let sum: u32 = header.iter().map(|&b| u32::from(b)).sum();
+        header[148..154].copy_from_slice(format!("{sum:06o}").as_bytes());
+        header[154] = 0;
+        header[155] = b' ';
+        out.extend_from_slice(&header);
+        out.extend_from_slice(data);
+        out.resize(out.len() + data.len().div_ceil(512) * 512 - data.len(), 0);
+    }
+    out.resize(out.len() + 1024, 0);
     out
+}
+
+/// The ordinary file an archive holding a link holds, and the link beside it, which points to that file's own name
+/// (V5.2.5, ADR-161).
+pub(super) const LINKED: &str = "sv-probe.txt";
+pub(super) const LINK: &str = "sv-probe-link.txt";
+
+/// An archive of `format` holding the ordinary text file and a symbolic link beside it to that file's own name, so a
+/// link that is followed reaches nothing outside the archive (V5.2.5, ADR-161). `None` for a format that holds no link
+/// here: a gzip holds one file, and a 7z holding a link is not written.
+pub fn with_link(format: &str) -> Option<Vec<u8>> {
+    let crc = crc32(ORDINARY_TEXT);
+    let size = ORDINARY_TEXT.len() as u32;
+    match format {
+        "tar" => Some(tar_of(&[
+            (LINKED, ORDINARY_TEXT, None),
+            (LINK, &[], Some(LINKED)),
+        ])),
+        "zip" => Some(zip(&[
+            Entry {
+                name: LINKED.to_owned(),
+                method: 0,
+                data: ORDINARY_TEXT.to_vec(),
+                crc,
+                size,
+                link: false,
+            },
+            Entry {
+                name: LINK.to_owned(),
+                method: 0,
+                data: LINKED.as_bytes().to_vec(),
+                crc: crc32(LINKED.as_bytes()),
+                size: LINKED.len() as u32,
+                link: true,
+            },
+        ])),
+        _ => None,
+    }
 }
 
 /// A `.7z` holding one file called `name` with `data`, stored without compression (backlog 0242, ADR-089): the
@@ -423,6 +486,7 @@ pub fn stating_less(n: u64, stated: u32) -> Vec<u8> {
         data: deflate_zeros(n),
         crc: crc32_of_zeros(n),
         size: stated,
+        link: false,
     }])
 }
 
@@ -439,6 +503,7 @@ pub fn holding_files(n: u64) -> Vec<u8> {
             data: Vec::new(),
             crc: 0,
             size: 0,
+            link: false,
         })
         .collect();
     zip(&entries)

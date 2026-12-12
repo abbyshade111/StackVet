@@ -599,6 +599,9 @@ pub struct RunPlan {
     pub test_limit: Duration,
     /// Install the app's packages before the run (ADR-052). Off unless stackvet.toml says so.
     pub install: bool,
+    /// The ASVS level stackvet.toml holds the app to (`target_level`, ADR-130), for the probes that run only at
+    /// level 3 (ADR-161).
+    pub level: u8,
 }
 
 /// The port the app is told to listen on. Fixed rather than chosen: nothing is published to the
@@ -682,6 +685,7 @@ impl RunPlan {
                 _ => TEST_LIMIT,
             },
             install: run.install.unwrap_or(false),
+            level: manifest.target_level(),
         })
     }
 }
@@ -794,6 +798,10 @@ fn run_env(manifest: &Manifest) -> Result<Vec<(String, String)>, CannotRun> {
 #[cfg(test)]
 #[path = "env_tests.rs"]
 mod env_tests;
+
+#[cfg(test)]
+#[path = "level_tests.rs"]
+mod level_tests;
 
 /// An empty string in a manifest is the template's placeholder, not an answer.
 fn non_empty(field: &Option<String>) -> Option<String> {

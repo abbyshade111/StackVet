@@ -260,6 +260,9 @@
   "V5.2.3": [
    "signed-in"
   ],
+  "V5.2.5": [
+   "signed-in"
+  ],
   "V5.3.1": [
    "signed-in"
   ],
@@ -2028,6 +2031,14 @@
     "run": "Outside tools",
     "looks_for": "compressed data unpacked with no limit on its uncompressed size",
     "finding_only": true
+   }
+  ],
+  "V5.2.5": [
+   {
+    "id": "probe.archive-link-accepted",
+    "run": "Signed in",
+    "looks_for": "A link inside an archive can point anywhere on the server. An app that unpacks one and then reads or serves what it unpacked can be made to read or serve a file it was never meant to, such as its own settings or another person's upload.",
+    "finding_only": false
    }
   ],
   "V5.3.1": [
