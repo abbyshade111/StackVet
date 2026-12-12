@@ -283,6 +283,22 @@ pub(super) const IMAGE_PIXEL_FLOOD: Rule = Rule {
           that yours is on, and set it lower than its default if you can.",
 };
 
+/// A private page served at its address with a style sheet's name added (V14.2.5 in part, ADR-162).
+pub(super) const PRIVATE_PAGE_AS_STATIC_FILE: Rule = Rule {
+    rule_id: "probe.private-page-as-static-file",
+    // V14.2.5 asks for a 404 or a 302 when a file that does not exist is asked for, so a cache that keeps
+    // files by their address never keeps a private page. Only the app's half is read here; the cache's
+    // setting is the hosting account's.
+    requirement_ids: &["V14.2.5"],
+    cwe: &["CWE-524"],
+    impact: "A cache in front of the app that keeps files ending in `.css` may keep a person's private page when \
+             they are led to open its address with `.css` added, and hand it to whoever asks for that address \
+             next.",
+    fix: "Answer an address that is not a real file with 404, or redirect it, rather than with the page it starts \
+          with: route private pages exactly, without trailing path parts or file extensions. And keep the cache in \
+          front from caching by extension alone: cache only what the app marks cacheable.",
+};
+
 /// A photo's location or camera kept in what the app serves back (V14.2.8, ADR-161).
 pub(super) const UPLOAD_METADATA: Rule = Rule {
     rule_id: "probe.upload-metadata-kept",

@@ -210,7 +210,7 @@ source files, and in two tests:
 | [ADR-159](ADR-159.md) | AgentVet, a companion that vets the agent, on `sv`'s engine with a binary of its own, reporting what the record shows and deciding nothing (accepted, 21 November 2026) |
 | [ADR-160](ADR-160.md) | `sv audit --out` writes its comparison as `audit.json`, in `report.json`'s own shape (accepted, 10 December 2026) |
 | [ADR-161](ADR-161.md) | Three upload probes for level 3 (an archive holding a link, an image huge in pixels, an image's location data), and level 3 probes run only at level 3 (accepted, 11 December 2026) |
-| [ADR-162](ADR-162.md) | Three response probes for level 3 (a private page with `.css` added, a private page embedded by another site, and script files signed in and signed out) (proposed, 12 December 2026) |
+| [ADR-162](ADR-162.md) | Three response probes for level 3 (a private page with `.css` added, a private page embedded by another site, and script files signed in and signed out) (accepted, 12 December 2026) |
 
 ## Names in the records
 

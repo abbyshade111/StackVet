@@ -182,6 +182,8 @@ health = "/"              # a path that returns 200 once the app is up
 #                           # List a search page with a term (`"/search?q=test"`) and any JSON API
 #                           # (`"/api/recipes"`): the checks for SQL injection and for other sites
 #                           # reading the app ask only the pages listed here.
+#                           # At level 3, each is also asked with `.css` added (`/account.css`), to see
+#                           # the app does not serve the page there for a cache to keep.
 # redirects = ["/go"]      # the app's own pages that send the browser on to an address they are given
 #                           # (a "continue to" link); each is given an address outside the app. The
 #                           # sign-in page's own return address is asked without being listed; any
