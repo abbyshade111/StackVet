@@ -152,8 +152,12 @@ for backlog 0507.
     accepted for it).
     **V3.5.8 built, 12 December 2026:** a private page asked for as the signed-in user the way another site's image
     would be, after the same request from the app's own page; served with no `Cross-Origin-Resource-Policy` is a Low
-    finding, refused or kept to its site is credited in part (ADR-162, accepted for it). V3.5.7 is next.
-    **Part status:** claimed by bold-roentgen, 12 December 2026
+    finding, refused or kept to its site is credited in part (ADR-162, accepted for it).
+    **V3.5.7 built, 12 December 2026:** the scripts the front page and the private pages load from the app's own site
+    asked for as the signed-in user and as somebody not signed in; the user's copy holding what they saved, or their
+    sign-in name where the stranger's does not, is a Medium finding, every script the same both ways is credited in
+    part (ADR-162, accepted). The part is done.
+    **Part status:** done, 12 December 2026
 11. **Signed-in flow probes** (V1.2.10, V2.4.2, V6.3.5, V7.5.3, V8.3.2, V6.7.2): formula-starting values in a
     spreadsheet export; a declared flow submitted at machine speed; the suspicious sign-in notice in the mail catcher;
     owner-named sensitive actions without a fresh sign-in; a role taken away while a session is open; WebAuthn
