@@ -1,6 +1,6 @@
 # A push or a commit left running, or with no end, is said two ways when the session's own file is read
 
-**Status:** open
+**Status:** claimed by bold-roentgen, 11 December 2026
 
 Found on 11 December 2026 while building backlog 0803 and 0808, which did this for a claim that the tests pass and
 not for a push or a commit: the owner was asked about the tests only.
