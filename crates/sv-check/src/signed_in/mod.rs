@@ -87,6 +87,7 @@ mod refused;
 mod reset;
 mod rules;
 mod saved_page;
+mod scripts;
 mod sessions;
 mod sessions_end;
 mod signin;
@@ -1555,6 +1556,23 @@ fn run_checks(
             "embed_checks",
             &["V3.5.8"],
             embed::embed_checks(http, &pages, &a, &mut out)
+        );
+        // 3⅞'. The scripts the front page and those pages load, as A and as nobody (V3.5.7, ADR-162), after step 3
+        //      saved the record whose text is looked for.
+        asked!(
+            out,
+            http,
+            "script_checks",
+            &["V3.5.7"],
+            scripts::script_checks(
+                http,
+                &pages,
+                signed_in_works,
+                &accounts.a.user,
+                owned_read.as_ref().map(|_| OWNED_MARKER),
+                &a,
+                &mut out
+            )
         );
     }
 

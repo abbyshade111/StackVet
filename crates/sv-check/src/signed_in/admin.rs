@@ -778,6 +778,9 @@ pub(super) fn admin_action_checks(
     }
 }
 
+/// The text the `owned` record is saved with: found anywhere later, it is that record's text.
+pub(super) const OWNED_MARKER: &str = "sv-probe-private-4c7e";
+
 /// Returns the path of A's record when A could read it, for the logout check to reuse.
 pub(super) fn owned_checks(
     http: &mut dyn Http,
@@ -822,7 +825,7 @@ pub(super) fn owned_checks(
         ));
         return None;
     };
-    let marker = "sv-probe-private-4c7e";
+    let marker = OWNED_MARKER;
     let mut session = a.session.clone();
     let values = Values {
         marker,

@@ -556,10 +556,12 @@ fn scenarios() -> Vec<Scenario> {
         Scenario {
             level: 3,
             ..Scenario::new(
-                "a private page served as a style sheet and to another site",
+                "a private page served as a style sheet and to another site, and a script naming the user",
                 Flaws {
                     css_page_served: true,
                     embeddable: true,
+                    scripts: true,
+                    script_holds_name: true,
                     ..Default::default()
                 },
                 users(),

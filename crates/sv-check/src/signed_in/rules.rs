@@ -313,6 +313,20 @@ pub(super) const PRIVATE_PAGE_EMBEDDABLE: Rule = Rule {
           navigate`). Most frameworks have a setting or a small piece of middleware for either.",
 };
 
+/// A script the app's pages load that holds the signed-in person's own data (V3.5.7, ADR-162).
+pub(super) const SCRIPT_HOLDS_PRIVATE_DATA: Rule = Rule {
+    rule_id: "probe.script-holds-private-data",
+    // V3.5.7: data requiring authorization not included in script resource responses (cross-site script inclusion).
+    // Read as a script that holds the person's own name, or what they saved, for them and not for a stranger.
+    requirement_ids: &["V3.5.7"],
+    cwe: &["CWE-200"],
+    impact: "Another site's page can load the script with `<script src>`, and the browser sends the person's cookies \
+             with it. The script then runs on that site's page, which can read what it holds: the person's own \
+             details, or what they saved.",
+    fix: "Keep a person's own data out of script files: serve it from an address that answers JSON, asked for by the \
+          app's own page with `fetch`, which another site cannot read. Scripts should be the same for everybody.",
+};
+
 /// A photo's location or camera kept in what the app serves back (V14.2.8, ADR-161).
 pub(super) const UPLOAD_METADATA: Rule = Rule {
     rule_id: "probe.upload-metadata-kept",

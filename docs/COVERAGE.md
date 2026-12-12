@@ -53,7 +53,7 @@ What each kind of check needs before it can run:
 
 | Framework | Requirements | Can settle | Can be credited | Supporting only | The owner answers | No check yet |
 |---|---|---|---|---|---|---|
-| OWASP ASVS 5.0 | 345 | 222 (64%) | 154 (45%) | 11 | 99 | 13 |
+| OWASP ASVS 5.0 | 345 | 223 (65%) | 155 (45%) | 11 | 99 | 12 |
 | OWASP AISVS 1.0 | 191 | 46 (24%) | 27 (14%) | 0 | 16 | 129 |
 | AISVS Appendix C | 68 | 3 (4%) | 2 (3%) | 0 | 3 | 62 |
 | Secure by Design checklist 0.5.0 | 36 | 0 (0%) | 0 (0%) | 12 | 24 | 0 |
@@ -66,11 +66,11 @@ A requirement reached by more than one kind of check is counted under each.
 |---|---|---|---|---|---|---|---|---|---|---|
 | L1 | 70 | 63 | 49 | 19 | 1 | 6 | 43 | 20 | 13 | 3 |
 | L2 | 183 | 124 | 86 | 35 | 0 | 23 | 63 | 25 | 23 | 2 |
-| L3 | 92 | 35 | 19 | 9 | 0 | 9 | 9 | 6 | 3 | 3 |
+| L3 | 92 | 36 | 20 | 9 | 0 | 9 | 10 | 6 | 3 | 3 |
 
-68 of the 222 ASVS requirements that can be settled can only ever be marked *needs attention*: a check can show the control missing, and finding nothing does not show it present, so a clean run credits none of them. They are counted under *Can settle* and not under *Can be credited*, and the kinds of check above count every requirement a check can settle either way.
+68 of the 223 ASVS requirements that can be settled can only ever be marked *needs attention*: a check can show the control missing, and finding nothing does not show it present, so a clean run credits none of them. They are counted under *Can settle* and not under *Can be credited*, and the kinds of check above count every requirement a check can settle either way.
 
-83 of the 154 ASVS requirements that can be credited can only ever be *checked in part*: every check that credits them tries part of what they ask, so the most a clean run gives them is *checked in part*, never *checked*.
+84 of the 155 ASVS requirements that can be credited can only ever be *checked in part*: every check that credits them tries part of what they ask, so the most a clean run gives them is *checked in part*, never *checked*.
 
 With nothing beyond plain `sv check`, 63 ASVS requirements can be settled. 27 can be settled only by an outside tool, almost all by semgrep and CodeQL, and only for the languages their rules are written for. Of those, 6 only CodeQL reaches (V1.2.2, V1.2.9, V1.4.2, V15.3.5, V15.3.6, V16.4.1), and CodeQL runs only when stackvet.toml turns it on (`[tools] codeql = true`), for a use its license allows; without it, they stay not verified.
 
@@ -96,7 +96,7 @@ Every rule a pack loads reads files `sv` hands semgrep: the app's code files, te
 |---|---|---|---|---|---|---|
 | V1 Encoding and Sanitization | 30 | 23 | 17 | 0 | 6 | 1 |
 | V2 Validation and Business Logic | 13 | 4 | 3 | 2 | 6 | 1 |
-| V3 Web Frontend Security | 31 | 26 | 21 | 0 | 4 | 1 |
+| V3 Web Frontend Security | 31 | 27 | 22 | 0 | 4 | 0 |
 | V4 API and Web Service | 16 | 10 | 5 | 0 | 5 | 1 |
 | V5 File Handling | 13 | 10 | 10 | 1 | 2 | 0 |
 | V6 Authentication | 47 | 28 | 16 | 2 | 13 | 4 |
@@ -182,7 +182,7 @@ Every rule a pack loads reads files `sv` hands semgrep: the app's code files, te
 | V17.1.1 | L2 | Reads the code: `config.turn-relay-reaches-reserved-addresses` |
 | V17.1.2 | L3 | Reads the code: `config.turn-relay-unlimited` |
 
-### Settled by asking the running app (145)
+### Settled by asking the running app (146)
 
 | Requirement | Level | Checks |
 |---|---|---|
@@ -212,6 +212,7 @@ Every rule a pack loads reads files `sv` hands semgrep: the app's code files, te
 | V3.5.2 | L1 | Signed in: `probe.preflight-skipped` |
 | V3.5.3 | L1 | Signed in: `probe.sign-out-on-get` (sv only ever as a finding: `probe.sign-out-on-get`) |
 | V3.5.6 | L3 | The running app: `probe.jsonp-enabled` (sv only ever as a finding: `probe.jsonp-enabled`) |
+| V3.5.7 | L3 | Signed in: `probe.script-holds-private-data` |
 | V3.5.8 | L3 | Signed in: `probe.private-page-embeddable` |
 | V3.7.2 | L2 | Reads the code: `ast.open-redirect`; Signed in: `probe.open-redirect`; Outside tools: `brakeman`, `semgrep`; Outside tools you turn on: `codeql-javascript`, `codeql-python`, `codeql-ruby` (sv only ever as a finding: `probe.open-redirect`) |
 | V4.1.1 | L1 | The running app: `probe.content-type` |

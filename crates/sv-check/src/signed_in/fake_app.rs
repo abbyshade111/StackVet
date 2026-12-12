@@ -685,6 +685,22 @@ pub(super) struct Flaws {
     pub(super) embed_crashes: bool,
     /// Answers `/account` asked by another site with 200 and a placeholder, not the page (V3.5.8).
     pub(super) embed_placeholder: bool,
+    /// Gives the front page and `/account` scripts (V3.5.7): the front page `assets/front.js`, beside it, and
+    /// `/account` one on another site and `/assets/account.js`, each the same for everybody. Not a flaw.
+    pub(super) scripts: bool,
+    /// Under `scripts`, `/assets/account.js` holds the signed-in user's email, and `null` for a stranger (V3.5.7).
+    pub(super) script_holds_name: bool,
+    /// Under `scripts`, `/assets/account.js` holds the signed-in user's notes, and none for a stranger (V3.5.7).
+    pub(super) script_holds_notes: bool,
+    /// Under `scripts`, `/assets/account.js` says whether the asker is signed in, and nothing of theirs (V3.5.7).
+    pub(super) script_differs: bool,
+    /// Under `scripts`, `/assets/account.js` is refused to a stranger with 401, and holds nothing of the user's.
+    pub(super) script_signed_in_only: bool,
+    /// Under `scripts`, `/assets/account.js` answers 500 to a stranger (V3.5.7).
+    pub(super) script_crashes: bool,
+    /// Under `scripts` and `script_holds_name`, answers 500 to `/account` when it is read for the scripts it loads (a
+    /// request whose id starts `scripts-page`), having opened before: the script that names the user is not seen.
+    pub(super) scripts_page_crashes: bool,
     /// Crashes on an image whose header says it is past the pixels it allows, answering 500 (V5.2.6).
     pub(super) pixel_flood_crashes: bool,
     /// Unpacks a zip without counting its files (V5.2.3).
@@ -1777,6 +1793,61 @@ impl FakeApp {
                 }
             }
         }
+        // The front page and the scripts the pages load (V3.5.7).
+        if self.flaws.scripts && r.method == "GET" {
+            let script = |body: &str| {
+                Self::respond(
+                    200,
+                    vec![("Content-Type", "text/javascript".to_string())],
+                    body,
+                )
+            };
+            match path.as_str() {
+                "/account"
+                    if self.flaws.scripts_page_crashes && r.id.starts_with("scripts-page") =>
+                {
+                    return Some(Self::respond(500, vec![], "Internal Server Error"));
+                }
+                "/" => {
+                    return Some(Self::respond(
+                        200,
+                        vec![],
+                        "<p>Notes</p><script src=\"assets/front.js\"></script>",
+                    ));
+                }
+                "/assets/front.js" => return Some(script("window.app = 'notes';")),
+                "/assets/account.js" => {
+                    if self.flaws.script_crashes && user.is_none() {
+                        return Some(Self::respond(500, vec![], "Internal Server Error"));
+                    }
+                    if self.flaws.script_signed_in_only && user.is_none() {
+                        return Some(Self::respond(401, vec![], "sign in first"));
+                    }
+                    let mut body = "window.account = {};".to_owned();
+                    if self.flaws.script_holds_name {
+                        body += &format!(
+                            "window.me = {};",
+                            user.as_ref()
+                                .map_or("null".to_owned(), |u| format!("{{\"email\":\"{u}\"}}"))
+                        );
+                    }
+                    if self.flaws.script_holds_notes {
+                        let mine: Vec<String> = self
+                            .notes
+                            .iter()
+                            .filter(|(owner, _)| Some(owner) == user.as_ref())
+                            .map(|(_, text)| format!("{text:?}"))
+                            .collect();
+                        body += &format!("window.notes = [{}];", mine.join(","));
+                    }
+                    if self.flaws.script_differs {
+                        body += &format!("window.signedIn = {};", user.is_some());
+                    }
+                    return Some(script(&body));
+                }
+                _ => {}
+            }
+        }
         let path = if self.flaws.css_page_served
             && r.method == "GET"
             && matches!(path.as_str(), "/account.css" | "/account/sv-probe.css")
@@ -2697,16 +2768,23 @@ impl FakeApp {
                                 .push(("Set-Cookie", format!("sid={id}; {}", self.cookie_attrs())));
                         }
                     }
-                    let body = if self.flaws.no_sign_out_link {
-                        "your account<script>const OUT = '/logout';</script>".to_string()
+                    let scripts = if self.flaws.scripts {
+                        "<script src=\"https://cdn.example.test/lib.js\"></script>\
+                         <script src=\"/assets/account.js\"></script>"
                     } else {
-                        format!(
-                            "your account<form method='post' action='/logout'>\
+                        ""
+                    };
+                    let body = scripts.to_owned()
+                        + &if self.flaws.no_sign_out_link {
+                            "your account<script>const OUT = '/logout';</script>".to_string()
+                        } else {
+                            format!(
+                                "your account<form method='post' action='/logout'>\
                              <input name='csrf_token' value='{}'>\
                              <button>Sign out</button></form>",
-                            self.page_token()
-                        )
-                    };
+                                self.page_token()
+                            )
+                        };
                     Self::respond(200, headers, &body)
                 } else if self.flaws.identity_header_unknown_user
                     && r.headers.iter().any(|(k, _)| {
