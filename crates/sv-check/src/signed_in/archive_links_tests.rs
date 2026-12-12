@@ -213,3 +213,47 @@ fn the_archives_hold_a_link_where_a_reader_looks_for_one() {
     // A gzip and a 7z hold none here.
     assert!(with_link("gzip").is_none() && with_link("7z").is_none());
 }
+
+#[test]
+fn a_refusal_that_was_a_full_quota_is_not_credited() {
+    let users = unpacking(Some(vec![Zip, Tar]));
+    let fresh = |quota: Option<usize>| {
+        let mut app = FakeApp::new(Flaws::default());
+        app.upload_quota = quota;
+        app
+    };
+    // The setup: a correct app is credited for both formats when nothing fills it, and at level 2, where this check
+    // does not run, it holds the files every other check left.
+    let mut app = fresh(None);
+    let o = run_app_at_level(&mut app, &users, 3);
+    assert_eq!(credits(&o).len(), 2, "{:?}", unassessed(&o));
+    let mut app = fresh(None);
+    run_app_at_level(&mut app, &users, 2);
+    let before = app.uploads.len();
+    // Room for one file more, this check's ordinary tar (the formats go in name order): the tar holding a link is
+    // refused, and so is the ordinary file after it, and then the ordinary zip, so nothing is credited.
+    let mut app = fresh(Some(before + 1));
+    let o = run_app_at_level(&mut app, &users, 3);
+    let at = o
+        .steps
+        .iter()
+        .position(|s| s.starts_with("signed in as A-ARCHIVE-LINKS"))
+        .expect("the setup: this check signed in");
+    assert_eq!(
+        o.steps.get(at + 1).map(String::as_str),
+        Some("uploaded an ordinary small tar to /upload"),
+        "the setup: this check's ordinary tar was taken: {:?}",
+        &o.steps[at..]
+    );
+    assert!(credits(&o).is_empty(), "{:?}", credits(&o));
+    let u = unassessed(&o);
+    assert!(
+        u.iter().any(|w| w.contains("but so was an ordinary GIF")),
+        "{u:?}"
+    );
+    assert!(
+        u.iter()
+            .any(|w| w.starts_with("An ordinary small zip was not accepted")),
+        "{u:?}"
+    );
+}

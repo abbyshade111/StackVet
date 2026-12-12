@@ -3890,7 +3890,11 @@ pub(super) fn run_seeded(mut app: FakeApp, users: &UsersSection) -> (Outcome, Fa
 
 /// As `run_against`, with the run holding the app to `level` (ADR-161): the level 3 probes run only at 3.
 pub(super) fn run_at_level(flaws: Flaws, users: &UsersSection, level: u8) -> Outcome {
-    let mut app = FakeApp::new(flaws);
+    run_app_at_level(&mut FakeApp::new(flaws), users, level)
+}
+
+/// As `run_at_level`, with an app a test has set up beyond its flaws, which it keeps to read afterwards.
+pub(super) fn run_app_at_level(app: &mut FakeApp, users: &UsersSection, level: u8) -> Outcome {
     let acc = accounts();
     app.users
         .insert(acc.a.user.clone(), (acc.a.password.clone(), false));
@@ -3899,7 +3903,7 @@ pub(super) fn run_at_level(flaws: Flaws, users: &UsersSection, level: u8) -> Out
     let admin = acc.admin.clone().unwrap();
     app.users.insert(admin.user, (admin.password, true));
     super::run_within(
-        &mut app,
+        app,
         users,
         &acc,
         true,
