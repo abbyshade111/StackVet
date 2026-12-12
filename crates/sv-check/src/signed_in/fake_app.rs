@@ -665,6 +665,14 @@ pub(super) struct Flaws {
     /// Keeps a photo's Exif (its camera, and where it was taken) in what it serves back, where it removes it otherwise
     /// (V14.2.8).
     pub(super) metadata_kept: bool,
+    /// Answers `/account.css` and `/account/sv-probe.css` with `/account`, as a router that ignores a trailing path part
+    /// or extension does (V14.2.5).
+    pub(super) css_page_served: bool,
+    /// Answers every address ending in `.css` that is not a file with the page shell and 200, as a single-page app's
+    /// catch-all does (V14.2.5).
+    pub(super) css_shell: bool,
+    /// Answers every address ending in `.css` with 500 (V14.2.5).
+    pub(super) css_crashes: bool,
     /// Crashes on an image whose header says it is past the pixels it allows, answering 500 (V5.2.6).
     pub(super) pixel_flood_crashes: bool,
     /// Unpacks a zip without counting its files (V5.2.3).
@@ -1726,6 +1734,22 @@ impl FakeApp {
         let (path, query) = match r.path.split_once('?') {
             Some((p, q)) => (p.to_owned(), pairs(q)),
             None => (r.path.clone(), BTreeMap::new()),
+        };
+        if r.method == "GET" && path.ends_with(".css") {
+            if self.flaws.css_crashes {
+                return Some(Self::respond(500, vec![], "Internal Server Error"));
+            }
+            if self.flaws.css_shell {
+                return Some(Self::respond(200, vec![], PAGE_SHELL));
+            }
+        }
+        let path = if self.flaws.css_page_served
+            && r.method == "GET"
+            && matches!(path.as_str(), "/account.css" | "/account/sv-probe.css")
+        {
+            "/account".to_owned()
+        } else {
+            path
         };
         let path = if self.flaws.page_shell && r.method == "GET" {
             match path.as_str() {

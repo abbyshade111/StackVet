@@ -338,6 +338,8 @@ RUST_CHECKS = {
     "probe.image-pixel-flood-accepted": ("signed-in", ["V5.2.6"]),
     # A photo's location and camera, at level 3 only (backlog 0625, part 9; ADR-161).
     "probe.upload-metadata-kept": ("signed-in", ["V14.2.8"]),
+    # A private page with `.css` added, at level 3 only (backlog 0625, part 10; ADR-162).
+    "probe.private-page-as-static-file": ("signed-in", ["V14.2.5"]),
     "probe.file-contents-unchecked": ("signed-in", ["V5.2.2"]),
     "probe.uploaded-file-executed": ("signed-in", ["V5.3.1"]),
     "probe.uploaded-file-rendered": ("signed-in", ["V3.2.1"]),
@@ -893,6 +895,7 @@ RUST_IN_PART |= {
     "probe.archive-link-accepted",
     "probe.image-pixel-flood-accepted",
     "probe.upload-metadata-kept",
+    "probe.private-page-as-static-file",
     "probe.archive-unchecked",
     "probe.breached-password-accepted",
     "probe.clear-site-data",

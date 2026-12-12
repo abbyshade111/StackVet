@@ -67,6 +67,7 @@ mod business_limit;
 mod codes;
 mod control;
 mod cross_site;
+mod css_page;
 mod email_role;
 mod flows;
 mod forgery;
@@ -1528,6 +1529,24 @@ fn run_checks(
     // 3½. Another site's Origin on the private pages, as A (ADR-055): the place a page that lets any
     //     site read it does harm, which the anonymous question to the health path never reaches.
     quiet!(cross_site::private_pages(http, users, &a, &mut out));
+
+    // 3¾. Each private page asked for as a style sheet, as A (V14.2.5 in part, ADR-162): level 3 only (ADR-161). The
+    //     pages are those shown opening for A and refused to a stranger in step 2.
+    if level >= 3 {
+        let pages: Vec<String> = users
+            .private
+            .iter()
+            .filter(|p| signed_in_works && !served_anonymously.contains(p))
+            .cloned()
+            .collect();
+        asked!(
+            out,
+            http,
+            "css_page_checks",
+            &["V14.2.5"],
+            css_page::css_page_checks(http, &pages, &a, &mut out)
+        );
+    }
 
     // 4. The session cookie, and whether signing in made a new one, once it is shown which cookies
     //    carry the session.

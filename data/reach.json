@@ -520,6 +520,9 @@
   "V13.4.4": [
    "running"
   ],
+  "V14.2.5": [
+   "signed-in"
+  ],
   "V14.2.8": [
    "signed-in"
   ],
@@ -3805,6 +3808,14 @@
     "run": "Signed in",
     "looks_for": "A signed-in page sends the person's own account details to another website, such as an analytics or advertising service, where they are collected outside the app's control and its privacy promises.",
     "finding_only": true
+   }
+  ],
+  "V14.2.5": [
+   {
+    "id": "probe.private-page-as-static-file",
+    "run": "Signed in",
+    "looks_for": "A cache in front of the app that keeps files ending in `.css` may keep a person's private page when they are led to open its address with `.css` added, and hand it to whoever asks for that address next.",
+    "finding_only": false
    }
   ],
   "V14.2.8": [
