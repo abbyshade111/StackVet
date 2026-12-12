@@ -258,6 +258,18 @@ pub(super) const ARCHIVE_UNCHECKED: Rule = Rule {
           since the sizes an archive states can be false.",
 };
 
+/// An archive holding a symbolic link, taken (V5.2.5, ADR-161).
+pub(super) const ARCHIVE_LINK: Rule = Rule {
+    rule_id: "probe.archive-link-accepted",
+    requirement_ids: &["V5.2.5"],
+    cwe: &["CWE-59"],
+    impact: "A link inside an archive can point anywhere on the server. An app that unpacks one and then reads or \
+             serves what it unpacked can be made to read or serve a file it was never meant to, such as its own \
+             settings or another person's upload.",
+    fix: "Refuse an archive that holds a symbolic link, or skip each link while unpacking. If the app really needs \
+          links, allow only links to a list of files you name, and check where each points before following it.",
+};
+
 pub(super) const CONTENT_MISMATCH: Rule = Rule {
     rule_id: "probe.file-contents-unchecked",
     requirement_ids: &["V5.2.2"],

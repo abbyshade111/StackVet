@@ -1009,6 +1009,7 @@ impl DockerBackend {
                 slow: plan.slow,
                 accounts: accounts.as_ref(),
                 mcp_token: mcp_token.as_deref(),
+                level: plan.level,
             },
             probes,
         );

@@ -332,6 +332,8 @@ RUST_CHECKS = {
     "probe.no-sign-out-link": ("signed-in", ["V7.4.4"]),
     "probe.oversized-file-accepted": ("signed-in", ["V5.2.1"]),
     "probe.archive-unchecked": ("signed-in", ["V5.2.3"]),
+    # An archive holding a link, at level 3 only (backlog 0625, part 9; ADR-161).
+    "probe.archive-link-accepted": ("signed-in", ["V5.2.5"]),
     "probe.file-contents-unchecked": ("signed-in", ["V5.2.2"]),
     "probe.uploaded-file-executed": ("signed-in", ["V5.3.1"]),
     "probe.uploaded-file-rendered": ("signed-in", ["V3.2.1"]),
@@ -884,6 +886,7 @@ RUST_IN_PART |= {
     "probe.app-token-alg-none",
     "probe.app-token-expired-accepted",
     "probe.app-token-signature-not-checked",
+    "probe.archive-link-accepted",
     "probe.archive-unchecked",
     "probe.breached-password-accepted",
     "probe.clear-site-data",

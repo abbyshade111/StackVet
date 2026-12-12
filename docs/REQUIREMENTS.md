@@ -41,7 +41,7 @@ decided per app, from its `stackvet.toml` and its code.
 
 ## OWASP ASVS 5.0
 
-345 requirements: 149 can be checked, 68 can only be found failing, 11 where a check helps but a person decides, 99 the owner answers, and 18 with no check yet.
+345 requirements: 150 can be checked, 68 can only be found failing, 11 where a check helps but a person decides, 99 the owner answers, and 17 with no check yet.
 
 ### Level 1 (70 requirements, 49 can be checked, 14 can only be found failing)
 
@@ -460,7 +460,7 @@ decided per app, from its `stackvet.toml` and its code.
 | **V17.3.1** Verify that the signaling server is able to continue processing legitimate incoming signaling messages during a flood attack. This should be achieved by implementing rate limiting at the signaling level. | The owner answers | Asked of the owner: a design question |
 | **V17.3.2** Verify that the signaling server is able to continue processing legitimate signaling messages when encountering malformed signaling message that could cause a denial of service condition. This could include implementing input validation, safely handling integer overflows, preventing buffer overflows, and employing other robust error-handling techniques. | No check yet | – |
 
-### Level 3 (92 requirements, 14 can be checked, 16 can only be found failing)
+### Level 3 (92 requirements, 15 can be checked, 16 can only be found failing)
 
 #### V1 Encoding and Sanitization
 
@@ -510,7 +510,7 @@ decided per app, from its `stackvet.toml` and its code.
 | Requirement | Coverage | Checks |
 |---|---|---|
 | **V5.2.4** Verify that a file size quota and maximum number of files per user are enforced to ensure that a single user cannot fill up the storage with too many files, or excessively large files. | The owner answers | Asked of the owner: a design question |
-| **V5.2.5** Verify that the application does not allow uploading compressed files containing symlinks unless this is specifically required (in which case it will be necessary to enforce an allowlist of the files that can be symlinked to). | No check yet | – |
+| **V5.2.5** Verify that the application does not allow uploading compressed files containing symlinks unless this is specifically required (in which case it will be necessary to enforce an allowlist of the files that can be symlinked to). | Can be checked | Signed in: `probe.archive-link-accepted`, if it fails: A link inside an archive can point anywhere on the server. An app that unpacks one and then reads or serves what it unpacked can be made to read or serve a file it was never meant to, such as its own settings or another person's upload. (only ever in part) |
 | **V5.2.6** Verify that the application rejects uploaded images with a pixel size larger than the maximum allowed, to prevent pixel flood attacks. | No check yet | – |
 | **V5.3.3** Verify that server-side file processing, such as file decompression, ignores user-provided path information to prevent vulnerabilities such as zip slip. | Can be checked | Outside tools: semgrep, 1 rule, its rules look for: archive extraction that trusts the paths inside the archive (zip slip)<br>Outside tools you turn on: codeql-javascript, 1 rule, its rules look for: archive extraction that trusts the paths inside the archive (zip slip)<br>Outside tools you turn on: codeql-python, 1 rule, its rules look for: archive extraction that trusts the paths inside the archive (zip slip) |
 

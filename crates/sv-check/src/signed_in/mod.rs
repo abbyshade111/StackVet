@@ -60,6 +60,7 @@ use sv_manifest::{RequestTemplate, UploadSection, UsersSection};
 mod account_changes;
 mod activation;
 mod admin;
+mod archive_links;
 mod archives;
 mod burst;
 mod business_limit;
@@ -554,7 +555,8 @@ pub fn run_with(
         users,
         accounts,
         seeded,
-        (policy, slow),
+        // With no run's plan, no level 3 probe runs (ADR-161): the level is not known.
+        (policy, slow, 2),
         &std::cell::Cell::new(0),
         None,
     )
@@ -717,7 +719,7 @@ pub fn run_within(
     users: &UsersSection,
     accounts: &Accounts,
     seeded: bool,
-    (policy, slow): (&sv_manifest::PolicySection, bool),
+    (policy, slow, level): (&sv_manifest::PolicySection, bool, u8),
     spent: &std::cell::Cell<u64>,
     oauth_client: Option<&sv_manifest::OauthClientSection>,
 ) -> Outcome {
@@ -735,7 +737,7 @@ pub fn run_within(
         users,
         accounts,
         seeded,
-        (policy, slow),
+        (policy, slow, level),
         oauth_client,
     );
     patient.settle(&mut out);
@@ -1020,6 +1022,7 @@ const RESTS_ON_A_REFUSAL: &[(&str, &[&str])] = &[
     (UPLOAD_PATH_TRAVERSAL.rule_id, &["upload-traversal"]),
     (UPLOAD_NOT_SCANNED.rule_id, &["upload-eicar"]),
     (ARCHIVE_UNCHECKED.rule_id, &["upload-archive-"]),
+    (ARCHIVE_LINK.rule_id, &["upload-link-"]),
     // Credits that rest on a refusal or an answer, named by the requests the check read (ADR-082,
     // backlog 229 part 1). A credit that reads its answers from a helper names every request it made.
     (ADMIN_ACTION.rule_id, &["admin-action-"]),
@@ -1188,7 +1191,7 @@ fn run_checks(
     users: &UsersSection,
     accounts: &Accounts,
     seeded: bool,
-    (policy, slow): (&sv_manifest::PolicySection, bool),
+    (policy, slow, level): (&sv_manifest::PolicySection, bool, u8),
     oauth_client: Option<&sv_manifest::OauthClientSection>,
 ) -> Outcome {
     let mut counted = Counted {
@@ -1808,6 +1811,7 @@ fn run_checks(
             accounts,
             policy,
             slow,
+            level,
             confirm: &confirm,
             confirm_path,
             signed_in_works,
@@ -1917,6 +1921,8 @@ struct Late<'a> {
     accounts: &'a Accounts,
     policy: &'a sv_manifest::PolicySection,
     slow: bool,
+    /// The ASVS level the run holds the app to: the level 3 probes run only at 3 (ADR-161).
+    level: u8,
     confirm: &'a Option<String>,
     confirm_path: Option<String>,
     signed_in_works: bool,
@@ -1934,6 +1940,7 @@ fn late_checks(http: &mut Counted<'_>, late: Late<'_>, mut out: Outcome) -> Outc
         accounts,
         policy,
         slow,
+        level,
         confirm,
         confirm_path,
         signed_in_works,
@@ -2050,6 +2057,34 @@ fn late_checks(http: &mut Counted<'_>, late: Late<'_>, mut out: Outcome) -> Outc
             }
         )
     );
+    // 9g'. A compressed file holding a link (V5.2.5): level 3 only, so asked only when stackvet.toml holds the app to
+    //      level 3 (ADR-161); after the other archives, for the same reason as theirs.
+    if level >= 3 {
+        asked!(
+            out,
+            http,
+            "archive_link_checks",
+            &["V5.2.5"],
+            each_upload::on_each_upload(
+                &users.upload,
+                |route| route
+                    .unpacks_archives
+                    .as_ref()
+                    .is_none_or(|f| !f.is_empty()),
+                &mut out,
+                |route, out| {
+                    archive_links::archive_link_checks(
+                        http,
+                        users,
+                        route,
+                        accounts,
+                        confirm.as_deref(),
+                        out,
+                    )
+                }
+            )
+        );
+    }
 
     // 9h. Ending sessions (backlog 0492, ADR-125): each ends the first user's sessions, so after every check that uses
     //     A's session; and before the password change below, which may change A's own password.
