@@ -31,16 +31,56 @@ const ERRORS_KEPT: usize = 64 * 1024;
 /// is `rm`'s, as the exit code of `exchange_script`, whose last command it is, always was: a request through the
 /// session reads exactly as one through an exec of its own.
 pub(crate) fn loop_script(mark: &str) -> String {
+    // A third word on the first line, the length of a WebSocket handshake, says the request carries messages after
+    // it, which wait for the server's `101` (`websocket_send`); with two words the request is sent as it always was.
+    let websocket = websocket_send(
+        "\"$f\"",
+        "\"$split\"",
+        "\"$host\"",
+        "\"$port\"",
+        " < /dev/null",
+    );
     format!(
-        "while IFS=' ' read -r host port; do \
+        "while IFS=' ' read -r host port split; do \
            IFS= read -r body || break; \
            f=$(mktemp) || break; \
            printf '%s' \"$body\" | base64 -d > \"$f\"; \
            if [ \"$host\" = - ]; then cat \"$f\"; \
+           elif [ -n \"$split\" ]; then {websocket}; \
            else timeout 15 nc -w 5 \"$host\" \"$port\" -e sh -c \"cat $f; cat 1>&2\" 2>&1 < /dev/null; fi; \
            rm -f \"$f\"; code=$?; \
            printf '\\n%s%s\\n' '{mark}' \"$code\"; \
          done"
+    )
+}
+
+/// What `nc -e` runs, with the socket as its input and output, for a WebSocket handshake that carries messages
+/// (backlog 0625, part 4; ADR-149). A server may read bytes that come with the handshake as a second HTTP request, as
+/// aiohttp did when this was first tried, so the handshake (`$D/h`) goes alone; the answer's head is read a line at a
+/// time to its blank line, and handed on as it came; and only when it is a `101` do the messages (`$D/m`) follow.
+/// Two seconds later the client says goodbye with a close frame (`$D/c`), and the server's own goodbye ends the
+/// exchange, rather than the 15-second limit. Anything but a `101` is read for three seconds more, for its body.
+/// Given to `sh -c` inside single quotes, so it holds none.
+pub(crate) const WEBSOCKET_TALK: &str = "cat \"$D/h\"; cr=$(printf \"\\r\"); first=; \
+    while IFS= read -r l; do printf \"%s\\n\" \"$l\" >&2; [ -n \"$first\" ] || first=$l; \
+    if [ \"$l\" = \"$cr\" ] || [ -z \"$l\" ]; then break; fi; done; \
+    case $first in \"HTTP/1.\"?\" 101 \"*) cat \"$D/m\"; (sleep 2; cat \"$D/c\") 2>/dev/null & cat 1>&2 ;; \
+    *) timeout 3 cat 1>&2 ;; esac";
+
+/// The shell that sends the request in `file`, a WebSocket handshake of `split` bytes and the messages after it,
+/// through `WEBSOCKET_TALK`. The close frame is masked with the frames' own key (`sv_check::signaling`), as RFC 6455
+/// asks of a client, and carries no payload.
+pub(crate) fn websocket_send(
+    file: &str,
+    split: &str,
+    host: &str,
+    port: &str,
+    input: &str,
+) -> String {
+    format!(
+        "t='{WEBSOCKET_TALK}'; s={split}; d=$(mktemp -d) && head -c \"$s\" {file} > \"$d/h\" && \
+         tail -c +$((s + 1)) {file} > \"$d/m\" && printf '\\210\\200\\067\\372\\041\\075' > \"$d/c\" && \
+         D=\"$d\" timeout 15 nc -w 5 {host} {port} -e sh -c \"$t\" 2>&1{input}; rm -rf \"$d\""
     )
 }
 
@@ -114,7 +154,7 @@ impl Session {
         let every_byte: Vec<u8> = (0..=255u8)
             .chain(b"\n\r\n'\"$`\\ end".iter().copied())
             .collect();
-        match session.exchange("-", 0, &every_byte, CHECK_LIMIT) {
+        match session.exchange("-", 0, &every_byte, None, CHECK_LIMIT) {
             Ok((0, back)) if back == every_byte => Some(session),
             _ => None,
         }
@@ -126,8 +166,9 @@ impl Session {
         host: &str,
         port: u16,
         request: &[u8],
+        split: Option<usize>,
     ) -> Result<(i32, String), Failed> {
-        self.exchange(host, port, request, ANSWER_LIMIT)
+        self.exchange(host, port, request, split, ANSWER_LIMIT)
             .map(|(code, out)| (code, String::from_utf8_lossy(&out).into_owned()))
     }
 
@@ -136,11 +177,15 @@ impl Session {
         host: &str,
         port: impl std::fmt::Display,
         request: &[u8],
+        split: Option<usize>,
         limit: Duration,
     ) -> Result<(i32, Vec<u8>), Failed> {
         let line =
             sv_check::encoding::base64(request, sv_check::encoding::Alphabet::Standard, true);
-        let framed = format!("{host} {port}\n{line}\n");
+        let framed = match split {
+            Some(split) => format!("{host} {port} {split}\n{line}\n"),
+            None => format!("{host} {port}\n{line}\n"),
+        };
         if self.stdin.write_all(framed.as_bytes()).is_err() || self.stdin.flush().is_err() {
             return Err(Failed::NotSent);
         }

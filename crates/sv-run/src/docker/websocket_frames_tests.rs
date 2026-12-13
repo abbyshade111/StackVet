@@ -1,5 +1,8 @@
 //! Backlog 0625, part 4, ADR-149: a WebSocket handshake that carries messages is written as a client writes one, the
 //! frames straight after the headers; a handshake with no messages, and every other request, are written as before.
+//! Through the real sidecar, against a real server that does not read what comes with the handshake, the messages go
+//! only after its `101`, in each of the sidecar's ways of sending; and a server that stops is told from one that
+//! does not.
 
 use super::*;
 use sv_check::probes::ProbeRequest;
@@ -62,124 +65,223 @@ fn a_handshake_with_no_messages_and_an_ordinary_request_are_as_before() {
     assert!(post.contains("Content-Length: 3\r\n\r\na=1"), "{post}");
 }
 
-/// A small signaling server, written with aiohttp, whose WebSocket parser is its own and not `sv`'s: it answers
-/// `{"type":"ping"}` with `{"type":"pong"}`, and drops what it cannot read. With `FRAGILE=1` it stops altogether on a
+/// A signaling server in Node, with a WebSocket reader of its own (not `sv`'s): it answers `{"type":"ping"}` with
+/// `{"type":"pong"}` and drops what it cannot read. Like aiohttp, it does not read bytes that came with the handshake,
+/// so a client that sends its messages before the `101` is never answered. With `FRAGILE=1` it stops altogether on a
 /// message it cannot read, as a signaling server without a guard does.
 const SERVER: &str = r#"
-import asyncio, json, os, sys
-from aiohttp import web, WSMsgType
-fragile = os.environ.get("FRAGILE") == "1"
-async def ws(request):
-    s = web.WebSocketResponse(max_msg_size=0)
-    await s.prepare(request)
-    async for m in s:
-        if m.type != WSMsgType.TEXT:
-            continue
-        try:
-            body = json.loads(m.data)
-            if body.get("type") == "ping":
-                await s.send_str('{"type":"pong"}')
-        except Exception:
-            if fragile:
-                os._exit(1)
-    return s
-app = web.Application()
-app.router.add_get("/ws", ws)
-web.run_app(app, host="127.0.0.1", port=int(sys.argv[1]), print=None)
+const http = require('http'), crypto = require('crypto');
+const fragile = process.env.FRAGILE === '1';
+const s = http.createServer((q, r) => { r.writeHead(404); r.end('not here'); });
+s.on('upgrade', (req, sock, head) => {
+  const accept = crypto.createHash('sha1')
+    .update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+  sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
+    'Sec-WebSocket-Accept: ' + accept + '\r\n\r\n');
+  let buf = Buffer.alloc(0);
+  sock.on('data', d => {
+    buf = Buffer.concat([buf, d]);
+    for (;;) {
+      if (buf.length < 2) return;
+      const op = buf[0] & 15; let len = buf[1] & 127, at = 2;
+      if (len === 126) { if (buf.length < 4) return; len = buf.readUInt16BE(2); at = 4; }
+      else if (len === 127) { if (buf.length < 10) return; len = Number(buf.readBigUInt64BE(2)); at = 10; }
+      if (buf.length < at + 4 + len) return;
+      const mask = buf.subarray(at, at + 4);
+      const p = Buffer.from(buf.subarray(at + 4, at + 4 + len)).map((b, i) => b ^ mask[i % 4]);
+      buf = buf.subarray(at + 4 + len);
+      if (op === 8) { sock.end(Buffer.from([0x88, 0])); return; }
+      if (op !== 1) continue;
+      try {
+        if (JSON.parse(p.toString()).type === 'ping') {
+          const o = Buffer.from('{"type":"pong"}');
+          sock.write(Buffer.concat([Buffer.from([0x81, o.length]), o]));
+        }
+      } catch (e) { if (fragile) process.exit(1); }
+    }
+  });
+});
+s.listen(8080);
 "#;
 
-/// Sends `raw` to the server and reads what comes back within a second.
-fn exchange(port: u16, raw: &[u8]) -> Option<String> {
-    use std::io::{Read, Write};
-    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).ok()?;
-    stream
-        .set_read_timeout(Some(std::time::Duration::from_millis(1000)))
-        .ok()?;
-    stream.write_all(raw).ok()?;
-    let mut got = Vec::new();
-    let mut buf = [0u8; 8192];
-    while let Ok(n) = stream.read(&mut buf) {
-        if n == 0 {
-            break;
-        }
-        got.extend_from_slice(&buf[..n]);
-    }
-    Some(String::from_utf8_lossy(&got).into_owned())
-}
-
-/// Starts the server, sends each of the probe's three connections in turn, and gives back what each answer said.
-fn against_real_server(fragile: bool) -> Option<Vec<String>> {
-    let ready = std::process::Command::new("python3")
-        .args(["-c", "import aiohttp"])
-        .output()
-        .ok()?;
-    if !ready.status.success() {
-        return None;
-    }
-    let dir = sv_check::test_support::scratch("signaling-server");
-    let script = dir.join("server.py");
-    std::fs::write(&script, SERVER).unwrap();
-    let port = std::net::TcpListener::bind(("127.0.0.1", 0))
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    // Not `-I`: the script is this test's own, and aiohttp may be among the user's own packages, which `-I` leaves out,
-    // as the check above does not.
-    let mut child = std::process::Command::new("python3")
-        .arg(&script)
-        .arg(port.to_string())
-        .env("FRAGILE", if fragile { "1" } else { "0" })
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .ok()?;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    while std::net::TcpStream::connect(("127.0.0.1", port)).is_err()
-        && std::time::Instant::now() < deadline
-    {
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
-    let signaling = sv_manifest::Signaling {
+fn signaling() -> sv_manifest::Signaling {
+    sv_manifest::Signaling {
         path: "/ws".into(),
         message: "{\"type\":\"ping\"}".into(),
         answer: "pong".into(),
-    };
-    let answers = sv_check::signaling::requests(Some(&signaling))
-        .iter()
-        .map(|r| exchange(port, &request_bytes(r, "127.0.0.1").unwrap()).unwrap_or_default())
-        .collect();
-    let _ = child.kill();
-    let _ = child.wait();
-    std::fs::remove_dir_all(&dir).ok();
-    Some(answers)
+    }
+}
+
+/// What one server gave: the three connections through the session, the first through an exec of its own, and the
+/// first sent the old way, whole.
+struct Seen {
+    in_session: Vec<Option<sv_check::probes::ProbeResponse>>,
+    on_its_own: Option<sv_check::probes::ProbeResponse>,
+    whole: String,
+    sessions: usize,
 }
 
 #[test]
-fn a_real_websocket_server_reads_the_frames_and_one_that_stops_is_told_from_one_that_does_not() {
-    let Some(sturdy) = against_real_server(false) else {
-        println!(
-            "no Python with aiohttp here, so no real WebSocket server was run; the frames are held to RFC 6455's example"
-        );
+fn through_the_real_sidecar_the_messages_wait_for_the_101_and_a_server_that_stops_is_told_from_one_that_does_not()
+ {
+    let backend = DockerBackend::new();
+    if backend.available().is_err() {
+        println!("no container backend here; this needs one");
         return;
+    }
+    let network = format!("sv-ws-{}-{}", std::process::id(), crate::random_hex(3));
+    let sturdy = format!("{network}-sturdy");
+    let fragile = format!("{network}-fragile");
+    let sidecar = format!("{network}-probe");
+    let _ = backend.docker(&["network", "create", "--internal", &network]);
+    let start = |name: &str, how: &str| {
+        backend.docker(&[
+            "run",
+            "-d",
+            "--rm",
+            "--name",
+            name,
+            "--network",
+            &network,
+            "-e",
+            how,
+            PROVIDER_IMAGE,
+            "node",
+            "-e",
+            SERVER,
+        ])
     };
-    // The setup: the server took the handshake and answered the normal message.
-    assert!(sturdy[0].starts_with("HTTP/1.1 101"), "{}", sturdy[0]);
+    let started = [start(&sturdy, "FRAGILE=0"), start(&fragile, "FRAGILE=1")];
+    let probe_started = backend.docker(&[
+        "run",
+        "-d",
+        "--rm",
+        "--name",
+        &sidecar,
+        "--network",
+        &network,
+        "--tmpfs",
+        PROBE_TMPFS,
+        PROBE_IMAGE,
+        "sleep",
+        "300",
+    ]);
+    let up = started.iter().all(|s| matches!(s, Ok((0, _)))) && matches!(probe_started, Ok((0, _)));
+    let asked = sv_check::signaling::requests(Some(&signaling()));
+    let seen = up.then(|| {
+        let ping = sv_check::probes::ProbeRequest {
+            id: "up".into(),
+            ..asked[0].clone()
+        };
+        let plain = sv_check::probes::ProbeRequest {
+            id: "up".into(),
+            method: "GET".into(),
+            path: "/".into(),
+            headers: Vec::new(),
+            body: None,
+        };
+        // Each server answers before anything is judged: at most 20 seconds, the old way, so no session starts yet.
+        for server in [&sturdy, &fragile] {
+            let answered = (0..20).any(|_| {
+                let answered = backend
+                    .probe(&Via::FreshContainer(&network), server, 8080, &plain)
+                    .is_some_and(|r| r.status == 404);
+                if !answered {
+                    std::thread::sleep(std::time::Duration::from_secs(1));
+                }
+                answered
+            });
+            assert!(answered, "the test server {server} never answered");
+        }
+        let via = Via::Sidecar(&sidecar);
+        let mut seen = Vec::new();
+        for server in [&sturdy, &fragile] {
+            // The old way: the handshake and the message as one write. The server never reads the message.
+            let raw = request_bytes(&ping, server).expect("written");
+            let whole = backend
+                .inside_fence_with_input(&via, &["sh", "-c", &exchange_script(server, 8080)], &raw)
+                .map(|(_, out)| out)
+                .unwrap_or_default();
+            // Sent at the same moment, the messages could not wait: none goes that way.
+            let together = backend.probe_together(&via, server, 8080, &asked[..1]);
+            assert!(together.is_none(), "{together:?}");
+            // The one-off exec, as when no session will start.
+            let on_its_own = backend.probe(&Via::FreshContainer(&network), server, 8080, &asked[0]);
+            // The run's own way: the three connections in turn, in one batch with an ordinary request either side.
+            let mut batch = vec![plain.clone()];
+            batch.extend(asked.iter().cloned());
+            batch.push(plain.clone());
+            let answers = backend
+                .probe_in_turn(&via, server, 8080, &batch)
+                .expect("sent");
+            seen.push(Seen {
+                in_session: answers[1..4].to_vec(),
+                on_its_own,
+                whole,
+                sessions: backend
+                    .sessions_started
+                    .load(std::sync::atomic::Ordering::Relaxed),
+            });
+        }
+        seen
+    });
+    let _ = backend.docker(&["rm", "-f", &sturdy, &fragile, &sidecar]);
+    let _ = backend.docker(&["network", "rm", &network]);
+    let seen = seen.unwrap_or_else(|| {
+        panic!("the test containers did not start: {started:?} {probe_started:?}")
+    });
+    let (sturdy, fragile) = (&seen[0], &seen[1]);
+
+    // The setup: the server is one that the old way fails against, so the test can tell waiting from not.
+    assert!(sturdy.whole.starts_with("HTTP/1.1 101"), "{}", sturdy.whole);
     assert!(
-        sturdy[0].contains("pong"),
-        "the normal message was read: {}",
-        sturdy[0]
+        !sturdy.whole.contains("pong"),
+        "sent whole, the message is never read: {}",
+        sturdy.whole
+    );
+    // Waiting for the 101, through an exec of its own and through the session the batch used.
+    let first = sturdy.on_its_own.as_ref().expect("answered on its own");
+    assert!(
+        first.status == 101 && first.body.contains("pong"),
+        "{first:?}"
     );
     assert!(
-        sturdy[2].contains("pong"),
-        "and again after the malformed ones: {}",
-        sturdy[2]
+        sturdy.sessions >= 1,
+        "the batch's WebSocket requests went through the session"
     );
-    let fragile = against_real_server(true).expect("the same server, made fragile");
-    assert!(fragile[0].contains("pong"), "{}", fragile[0]);
+    let ids: Vec<_> = sturdy
+        .in_session
+        .iter()
+        .map(|r| r.as_ref().map(|r| r.id.as_str()))
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            Some("signaling-before"),
+            Some("signaling-malformed"),
+            Some("signaling-after")
+        ]
+    );
+    let responses: Vec<_> = sturdy.in_session.iter().flatten().cloned().collect();
+    assert!(responses[2].body.contains("pong"), "{:?}", responses[2]);
+    let (findings, verified, not_assessed) =
+        sv_check::signaling::evaluate(&responses, Some(&signaling()), &[], None);
     assert!(
-        !fragile[2].contains("pong"),
-        "a server that stopped answers nothing: {}",
-        fragile[2]
+        findings.is_empty() && not_assessed.is_empty(),
+        "{findings:?} {not_assessed:?}"
     );
+    assert_eq!(verified.len(), 1, "the sturdy server is credited in part");
+
+    // The fragile server answered before, and nothing after the malformed messages stopped it.
+    let fragile_responses: Vec<_> = fragile.in_session.iter().flatten().cloned().collect();
+    assert!(
+        fragile_responses
+            .first()
+            .is_some_and(|r| r.id == "signaling-before" && r.body.contains("pong")),
+        "{fragile_responses:?}"
+    );
+    let (findings, verified, _) =
+        sv_check::signaling::evaluate(&fragile_responses, Some(&signaling()), &[], None);
+    assert_eq!(findings.len(), 1, "{fragile_responses:?}");
+    assert!(verified.is_empty());
 }

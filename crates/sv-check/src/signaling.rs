@@ -8,8 +8,13 @@
 //! Three connections go to the copy of the app `sv` started, one after another: the normal message alone, whose answer
 //! must hold the word, or nothing is concluded; malformed messages, after which the server may close the connection, a
 //! fair answer to a client sending nonsense; and the normal message again. No answer to the last, after the first was
-//! answered, is a finding. Answered again is credited in part: a few kinds of malformed message, one client, one
-//! message after.
+//! answered, is a finding, unless the run lost the container the questions are sent from, when the silence is not the
+//! app's and nothing is concluded. Answered again is credited in part: a few kinds of malformed message, one client,
+//! one message after.
+//!
+//! Each connection's messages go only after the server's `101`, in every way the sidecar sends a request
+//! (`sv-run`'s `exec_session::WEBSOCKET_TALK`): sent with the handshake, a server may read them as a second request
+//! and never see them.
 
 use crate::finding::{Confidence, Finding, Location, Severity};
 use crate::probes::{ProbeRequest, ProbeResponse};
@@ -100,11 +105,13 @@ fn answered(responses: &[ProbeResponse], id: &str, word: &str) -> bool {
         .is_some_and(|r| r.status == 101 && r.body.contains(word))
 }
 
-/// What the signaling probe showed: findings, credits, and what was not assessed, with why.
+/// What the signaling probe showed: findings, credits, and what was not assessed, with why. `sidecar_lost` is the
+/// run's own word that the container the questions are sent from went (`sv-run`'s `RunOutcome::sidecar_lost`).
 pub fn evaluate(
     responses: &[ProbeResponse],
     signaling: Option<&Signaling>,
     verified_so_far: &[Verified],
+    sidecar_lost: Option<&str>,
 ) -> (Vec<Finding>, Vec<Verified>, Vec<(String, String)>) {
     let (mut findings, mut verified, mut not_assessed) = (Vec::new(), Vec::new(), Vec::new());
     // Left out, nothing is said: most apps have no WebRTC, and V17.3.2 stays not verified for one that does.
@@ -119,6 +126,14 @@ pub fn evaluate(
                 "The normal message sent to {path} was not answered with \"{word}\" before anything else was sent, so \
                  what happens after malformed ones could not be seen. Check `signaling` under `[stack.run]`: the path, \
                  a message the app answers, and a word its answer holds."
+            ),
+        ));
+    } else if let Some(lost) = sidecar_lost.filter(|_| !responses.iter().any(|r| r.id == AFTER)) {
+        not_assessed.push((
+            "V17.3.2".to_owned(),
+            format!(
+                "The normal message sent to {path} was answered with \"{word}\", and after the malformed messages it \
+                 got no answer at all, but {lost}; the silence may not be the app's, so nothing is concluded."
             ),
         ));
     } else if answered(responses, AFTER, word) {
@@ -148,7 +163,7 @@ pub fn evaluate(
             help_uri: None,
             rule_id: STOPPED.into(),
             title: "The signaling server stops answering after malformed messages".into(),
-            severity: Severity::High,
+            severity: Severity::Medium,
             confidence: Confidence::Medium,
             location: Location::running_app(),
             secret: None,

@@ -59,7 +59,7 @@ fn many_requests_go_through_one_session_each_answered_whole_and_in_turn() {
     ];
     for request in &requests {
         let back = session
-            .exchange("-", 0, request, ANSWER_LIMIT)
+            .exchange("-", 0, request, None, ANSWER_LIMIT)
             .expect("an answer");
         assert_eq!(back.0, 0);
         assert_eq!(&back.1, request, "{} bytes", request.len());
@@ -77,7 +77,7 @@ fn a_session_that_ends_says_so_and_does_not_hang() {
     // Stopped from outside, as removing the sidecar stops an exec into it.
     session.stop();
     let started = Instant::now();
-    let failed = session.exchange("-", 0, b"anything", ANSWER_LIMIT);
+    let failed = session.exchange("-", 0, b"anything", None, ANSWER_LIMIT);
     assert!(
         matches!(failed, Err(Failed::NotSent) | Err(Failed::Lost { .. })),
         "{failed:?}"

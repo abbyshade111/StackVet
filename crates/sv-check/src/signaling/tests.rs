@@ -78,17 +78,19 @@ fn answered_after_malformed_messages_is_credited_in_part_and_not_answered_is_a_f
             answer(AFTER, 101, after),
         ]
     };
-    let (findings, verified, not_assessed) = evaluate(&up("{\"type\":\"pong\"}"), Some(&s), &[]);
+    let (findings, verified, not_assessed) =
+        evaluate(&up("{\"type\":\"pong\"}"), Some(&s), &[], None);
     assert!(findings.is_empty() && not_assessed.is_empty());
     assert_eq!(verified.len(), 1);
     assert!(verified[0].in_part && verified[0].requirement_ids == ["V17.3.2"]);
-    let (findings, verified, _) = evaluate(&up(""), Some(&s), &[]);
+    let (findings, verified, _) = evaluate(&up(""), Some(&s), &[], None);
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].rule_id, STOPPED);
+    assert_eq!(findings[0].severity, crate::finding::Severity::Medium);
     assert!(verified.is_empty());
     // The server gone altogether after the malformed ones is the same finding.
     let gone = vec![answer(BEFORE, 101, "pong"), answer(MALFORMED, 101, "")];
-    assert_eq!(evaluate(&gone, Some(&s), &[]).0.len(), 1);
+    assert_eq!(evaluate(&gone, Some(&s), &[], None).0.len(), 1);
 }
 
 #[test]
@@ -96,7 +98,7 @@ fn without_the_control_nothing_is_concluded_and_without_the_entry_nothing_is_sai
     let s = signaling();
     for before in [answer(BEFORE, 101, "hello"), answer(BEFORE, 404, "pong")] {
         let responses = vec![before, answer(AFTER, 101, "")];
-        let (findings, verified, not_assessed) = evaluate(&responses, Some(&s), &[]);
+        let (findings, verified, not_assessed) = evaluate(&responses, Some(&s), &[], None);
         assert!(findings.is_empty() && verified.is_empty());
         assert_eq!(not_assessed.len(), 1);
         assert!(
@@ -105,6 +107,24 @@ fn without_the_control_nothing_is_concluded_and_without_the_entry_nothing_is_sai
             not_assessed[0].1
         );
     }
-    let (findings, verified, not_assessed) = evaluate(&[], None, &[]);
+    let (findings, verified, not_assessed) = evaluate(&[], None, &[], None);
     assert!(findings.is_empty() && verified.is_empty() && not_assessed.is_empty());
+}
+
+#[test]
+fn no_answer_after_the_malformed_ones_in_a_run_that_lost_its_sidecar_concludes_nothing() {
+    let s = signaling();
+    let lost = "the container the questions are sent from was gone when `signaling-after` was sent";
+    let gone = vec![answer(BEFORE, 101, "pong"), answer(MALFORMED, 101, "")];
+    let (findings, verified, not_assessed) = evaluate(&gone, Some(&s), &[], Some(lost));
+    assert!(findings.is_empty() && verified.is_empty(), "{findings:?}");
+    assert_eq!(not_assessed.len(), 1);
+    assert!(not_assessed[0].1.contains(lost), "{}", not_assessed[0].1);
+    // An answer that did come, without the word, is the app's own, whatever happened to the sidecar later.
+    let answered = vec![
+        answer(BEFORE, 101, "pong"),
+        answer(MALFORMED, 101, ""),
+        answer(AFTER, 101, "error"),
+    ];
+    assert_eq!(evaluate(&answered, Some(&s), &[], Some(lost)).0.len(), 1);
 }

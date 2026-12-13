@@ -341,7 +341,12 @@ pub fn running_app_evidence(
     findings.extend(api_findings);
     verified.extend(api_verified);
     let (signaling_findings, signaling_verified, signaling_not_assessed) =
-        sv_check::signaling::evaluate(&outcome.probe_responses, plan.signaling.as_ref(), &verified);
+        sv_check::signaling::evaluate(
+            &outcome.probe_responses,
+            plan.signaling.as_ref(),
+            &verified,
+            outcome.sidecar_lost.as_deref(),
+        );
     findings.extend(signaling_findings);
     verified.extend(signaling_verified);
     not_assessed.extend(signaling_not_assessed);
