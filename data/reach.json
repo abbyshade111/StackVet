@@ -4259,7 +4259,7 @@
    {
     "id": "probe.signaling-stops-after-malformed",
     "run": "The running app",
-    "looks_for": "The WebRTC signaling WebSocket that stackvet.toml names, sent malformed messages (not JSON, the wrong shape, a number too large, an empty message, and one of 70,000 characters) on one connection, and then on a fresh connection the normal...",
+    "looks_for": "The WebRTC signaling WebSocket that stackvet.toml names (`signaling` under `[stack.run]`, with a message the app answers and a word in the answer), sent malformed messages (not JSON, the wrong shape, a number too large, an empty message,...",
     "finding_only": false
    }
   ],

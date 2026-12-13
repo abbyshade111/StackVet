@@ -3286,6 +3286,9 @@ mod authorization_server_tests {
 #[path = "sensitive_tests.rs"]
 mod sensitive_tests;
 #[cfg(test)]
+#[path = "signaling_tests.rs"]
+mod signaling_tests;
+#[cfg(test)]
 #[path = "upload_list_tests.rs"]
 mod upload_list_tests;
 
