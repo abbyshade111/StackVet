@@ -36,6 +36,10 @@ pub(super) struct FakeApp {
     held: std::collections::BTreeSet<String>,
     /// Sessions used as an admin's, which keep the role under `role_kept_in_session` (V8.3.2, ADR-163).
     admin_sessions: std::collections::BTreeSet<String>,
+    /// What each user's sensitive actions recorded, as `/account/transfers` lists them (V7.5.3, ADR-163).
+    transfers: Vec<(String, String)>,
+    /// Sessions that gave the password at `/account/confirm-password`, which `/account/share` asks for (V7.5.3).
+    confirmed_sessions: std::collections::BTreeSet<String>,
     /// The sign-in page's token for each visit, one per session it starts (backlog 0537).
     session_tokens: std::collections::BTreeSet<String>,
     /// Seconds a signed-in session may last, when this app limits that at all.
@@ -640,6 +644,25 @@ pub(super) struct Flaws {
     pub(super) revoke_crashes: bool,
     /// The request to give the role crashes (500), having given it (V8.3.2).
     pub(super) grant_crashes: bool,
+    /// `/account/transfer` takes the transfer whatever password is sent with it, or none (V7.5.3, ADR-163).
+    pub(super) transfer_skips_password: bool,
+    /// `/account/transfer` crashes (500) and takes nothing (V7.5.3).
+    pub(super) transfer_crashes: bool,
+    /// `/account/transfer` answers as if it took and takes nothing (V7.5.3).
+    pub(super) transfer_does_nothing: bool,
+    /// `/account/transfers` crashes (500) for everybody (V7.5.3).
+    pub(super) transfers_page_crashes: bool,
+    /// `/account/confirm-password` marks the session confirmed whatever password is sent (V7.5.3).
+    pub(super) confirm_skips_password: bool,
+    /// `/account/confirm-password` crashes (500) every time, having still confirmed a session that gave the right
+    /// password (V7.5.3).
+    pub(super) confirm_crashes: bool,
+    /// `/account/share` goes through for a session that never confirmed the password (V7.5.3).
+    pub(super) share_without_confirm: bool,
+    /// A wrong password at `/account/transfer` signs the person out, as some apps do (V7.5.3).
+    pub(super) wrong_password_signs_out: bool,
+    /// The sign-in before the wrong-password try of the first sensitive action crashes (500), signing nobody in (V7.5.3).
+    pub(super) sensitive_sign_in_crashes: bool,
     /// Refuses (403) a sign-up whose `invite_code` is not [`invite_code`], as an app that reads its invite code from
     /// its environment does (backlog 0536).
     pub(super) signup_needs_invite: bool,
@@ -1036,6 +1059,22 @@ impl FakeApp {
             app.users.insert("admin".into(), ("admin".into(), true));
         }
         app
+    }
+
+    /// What the sensitive actions recorded, in order (V7.5.3).
+    pub(super) fn transfer_notes(&self) -> Vec<String> {
+        self.transfers
+            .iter()
+            .map(|(_, note)| note.clone())
+            .collect()
+    }
+
+    /// Whose the sensitive actions' records are, in order (V7.5.3).
+    pub(super) fn transfer_owners(&self) -> Vec<String> {
+        self.transfers
+            .iter()
+            .map(|(owner, _)| owner.clone())
+            .collect()
     }
 
     fn new_id(&mut self) -> String {
@@ -1469,6 +1508,9 @@ impl Http for FakeApp {
     fn send(&mut self, r: &ProbeRequest) -> Option<ProbeResponse> {
         if let Some((_, ms)) = self.slow_ms.iter().find(|(id, _)| *id == r.id) {
             std::thread::sleep(std::time::Duration::from_millis(*ms));
+        }
+        if self.flaws.sensitive_sign_in_crashes && r.id == "login-sensitive-0-wrong" {
+            return Some(Self::respond(500, vec![], "Internal Server Error"));
         }
         let answer = self.answer(r)?;
         if self.flaws.account_page_blank
@@ -2898,6 +2940,86 @@ impl FakeApp {
                 }
                 Self::respond(303, vec![("Location", "/admin".into())], "")
             }
+            // A sensitive action that asks for the password with it, and the page listing what it did (V7.5.3, ADR-163).
+            ("POST", "/account/transfer") => {
+                let Some(who) = user else {
+                    return Some(Self::respond(303, vec![("Location", "/login".into())], ""));
+                };
+                if self.flaws.transfer_crashes {
+                    return Some(Self::respond(500, vec![], "Internal Server Error"));
+                }
+                let f = form(r);
+                let stored = self.users.get(&who)?.0.clone();
+                let right = f
+                    .get("password")
+                    .is_some_and(|p| self.password_matches(&stored, p));
+                if !right && !self.flaws.transfer_skips_password {
+                    if self.flaws.wrong_password_signs_out {
+                        self.sessions.retain(|_, u| *u != who);
+                    }
+                    return Some(Self::respond(403, vec![], "the password is needed"));
+                }
+                if !self.flaws.transfer_does_nothing {
+                    let note = f.get("note").cloned().unwrap_or_default();
+                    self.transfers.push((who, note));
+                }
+                Self::respond(303, vec![("Location", "/account/transfers".into())], "")
+            }
+            ("GET", "/account/transfers") => {
+                let Some(who) = user else {
+                    return Some(Self::respond(302, vec![("Location", "/login".into())], ""));
+                };
+                if self.flaws.transfers_page_crashes {
+                    return Some(Self::respond(500, vec![], "Internal Server Error"));
+                }
+                let mine: Vec<&str> = self
+                    .transfers
+                    .iter()
+                    .filter(|(owner, _)| *owner == who)
+                    .map(|(_, note)| note.as_str())
+                    .collect();
+                Self::respond(
+                    200,
+                    vec![],
+                    &format!("<ul><li>{}</li></ul>", mine.join("</li><li>")),
+                )
+            }
+            // The password asked for on a page of its own, which then allows `/account/share` for the session (V7.5.3).
+            ("POST", "/account/confirm-password") => {
+                let Some(who) = user else {
+                    return Some(Self::respond(303, vec![("Location", "/login".into())], ""));
+                };
+                let stored = self.users.get(&who)?.0.clone();
+                let right = form(r)
+                    .get("password")
+                    .is_some_and(|p| self.password_matches(&stored, p));
+                if !right && !self.flaws.confirm_skips_password {
+                    if self.flaws.confirm_crashes {
+                        return Some(Self::respond(500, vec![], "Internal Server Error"));
+                    }
+                    return Some(Self::respond(403, vec![], "wrong password"));
+                }
+                self.confirmed_sessions
+                    .insert(sid.clone().unwrap_or_default());
+                if self.flaws.confirm_crashes {
+                    return Some(Self::respond(500, vec![], "Internal Server Error"));
+                }
+                Self::respond(303, vec![("Location", "/account".into())], "")
+            }
+            ("POST", "/account/share") => {
+                let Some(who) = user else {
+                    return Some(Self::respond(303, vec![("Location", "/login".into())], ""));
+                };
+                let confirmed = sid
+                    .as_ref()
+                    .is_some_and(|s| self.confirmed_sessions.contains(s));
+                if !confirmed && !self.flaws.share_without_confirm {
+                    return Some(Self::respond(403, vec![], "confirm your password first"));
+                }
+                let note = form(r).get("note").cloned().unwrap_or_default();
+                self.transfers.push((who, note));
+                Self::respond(303, vec![("Location", "/account/transfers".into())], "")
+            }
             // An admin gives a user the admin role, or takes it away, the user named in the form (V8.3.2, ADR-163).
             ("POST", "/admin/roles") => {
                 if !is_admin {
@@ -3906,6 +4028,8 @@ pub(super) fn users() -> UsersSection {
         // Not in the shared fixture either: the role is given to B and taken away, so its tests add them (`with_roles`).
         grant_admin: None,
         revoke_admin: None,
+        // Left out too: its tests add it (`with_transfer`), so the account it acts on is theirs to choose.
+        sensitive: Vec::new(),
         activation: None,
         seed: Some("seed".into()),
         signup: None,
@@ -4168,6 +4292,54 @@ pub(super) fn credited_in_part(o: &Outcome, id: &str) -> bool {
 pub(super) fn credited_in_full(o: &Outcome, id: &str) -> bool {
     let mut credits = o.verified.iter().filter(|v| v.check_id == id).peekable();
     credits.peek().is_some() && credits.all(|v| !v.in_part)
+}
+
+/// `users` with this app's sensitive action, the transfer, which asks for the password with it (V7.5.3, ADR-163).
+pub(super) fn with_transfer(mut users: UsersSection) -> UsersSection {
+    users.sensitive = vec![sensitive_action(
+        "/account/transfer",
+        &[("password", "{password}"), ("note", "{marker}")],
+        None,
+    )];
+    users
+}
+
+/// `users` with the share, which asks for the password on a page of its own first.
+pub(super) fn with_share(mut users: UsersSection) -> UsersSection {
+    let confirm = RequestTemplate {
+        method: "POST".into(),
+        path: "/account/confirm-password".into(),
+        form: [("password", "{password}")]
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect(),
+        json: BTreeMap::new(),
+    };
+    users.sensitive = vec![sensitive_action(
+        "/account/share",
+        &[("note", "{marker}")],
+        Some(confirm),
+    )];
+    users
+}
+
+/// A sensitive action of this app, `check`ed at `/account/transfers`, with `confirm` when given.
+pub(super) fn sensitive_action(
+    path: &str,
+    fields: &[(&str, &str)],
+    confirm: Option<RequestTemplate>,
+) -> sv_manifest::SensitiveAction {
+    sv_manifest::SensitiveAction {
+        method: "POST".into(),
+        path: path.into(),
+        form: fields
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect(),
+        json: BTreeMap::new(),
+        check: "/account/transfers".into(),
+        confirm,
+    }
 }
 
 /// `users` with the requests this app gives a user the admin role through, and takes it away (V8.3.2, ADR-163).

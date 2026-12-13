@@ -375,6 +375,9 @@
   "V7.5.2": [
    "signed-in"
   ],
+  "V7.5.3": [
+   "signed-in"
+  ],
   "V7.6.2": [
    "signed-in"
   ],
@@ -2631,6 +2634,14 @@
     "run": "Signed in",
     "looks_for": "A person who ends their other sessions, after losing a phone or signing in somewhere public, is still signed in there.",
     "finding_only": true
+   }
+  ],
+  "V7.5.3": [
+   {
+    "id": "probe.sensitive-action-without-sign-in",
+    "run": "Signed in",
+    "looks_for": "Whoever has the person's session, from a computer left signed in or a stolen cookie, can take the action without knowing the password.",
+    "finding_only": false
    }
   ],
   "V7.6.2": [

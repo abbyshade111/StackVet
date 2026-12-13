@@ -1,6 +1,6 @@
 # New checks and probes for the ASVS requirements StackVet says nothing about
 
-**Status:** partly done: part 11 (V8.3.2 and V7.5.3), as the owner chose on 20 November 2026; part 4 stays on hold at the owner's word (the work on branch claude/0625-4); parts 1, 2, 3, 5, 6, 7, 8, 9, 10, and 12 are done
+**Status:** partly done: part 4 stays on hold at the owner's word (the work on branch claude/0625-4); parts 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, and 12 are done
 
 Filed at the owner's request, 20 October 2026, from DESIGN, "What could be added for the ASVS requirements StackVet
 says nothing about (20 October 2026)", which has each requirement's proposal and why. Severity: low (each adds
@@ -174,7 +174,12 @@ for backlog 0507.
     second test user an admin, that user signs in and opens an admin page, the admin takes the role away, and the same
     session asks again. Refused, with a new sign-in refused too, is credited in part; still served is a Medium finding,
     `probe.role-kept-after-revoke` (ADR-163, accepted for it). V7.5.3 is next.
-    **Part status:** claimed by bold-roentgen, 12 December 2026
+    **V7.5.3 built, 12 December 2026:** `[[stack.run.users.sensitive]]`, each action the owner counts as highly
+    sensitive, with `{password}`, `{marker}`, a `check` page, and an optional `confirm`. Each is sent with a wrong
+    password, then the right one, each from a sign-in of its own shown working first; taken with a wrong password, or
+    with none asked for, is a Medium finding, `probe.sensitive-action-without-sign-in`, and refused beside the right
+    password taking is credited in part (ADR-163, accepted). The part is done.
+    **Part status:** done, 12 December 2026
 12. **Static, finding only** (V6.5.8, V11.6.2, V6.3.6, V3.2.3): a one-time code checked against a time from the request;
     weak key-exchange parameters; email used as a sign-in factor; DOM-clobbering patterns. Small to medium.
     Built in four pull requests, each rule only ever a finding, so no record (the plan's Phase E): weak key-exchange

@@ -41,7 +41,7 @@ decided per app, from its `stackvet.toml` and its code.
 
 ## OWASP ASVS 5.0
 
-345 requirements: 156 can be checked, 68 can only be found failing, 11 where a check helps but a person decides, 99 the owner answers, and 11 with no check yet.
+345 requirements: 157 can be checked, 68 can only be found failing, 11 where a check helps but a person decides, 99 the owner answers, and 10 with no check yet.
 
 ### Level 1 (70 requirements, 49 can be checked, 14 can only be found failing)
 
@@ -460,7 +460,7 @@ decided per app, from its `stackvet.toml` and its code.
 | **V17.3.1** Verify that the signaling server is able to continue processing legitimate incoming signaling messages during a flood attack. This should be achieved by implementing rate limiting at the signaling level. | The owner answers | Asked of the owner: a design question |
 | **V17.3.2** Verify that the signaling server is able to continue processing legitimate signaling messages when encountering malformed signaling message that could cause a denial of service condition. This could include implementing input validation, safely handling integer overflows, preventing buffer overflows, and employing other robust error-handling techniques. | No check yet | – |
 
-### Level 3 (92 requirements, 21 can be checked, 16 can only be found failing)
+### Level 3 (92 requirements, 22 can be checked, 16 can only be found failing)
 
 #### V1 Encoding and Sanitization
 
@@ -535,7 +535,7 @@ decided per app, from its `stackvet.toml` and its code.
 
 | Requirement | Coverage | Checks |
 |---|---|---|
-| **V7.5.3** Verify that the application requires further authentication with at least one factor or secondary verification before performing highly sensitive transactions or operations. | No check yet | – |
+| **V7.5.3** Verify that the application requires further authentication with at least one factor or secondary verification before performing highly sensitive transactions or operations. | Can be checked | Signed in: `probe.sensitive-action-without-sign-in`, if it fails: Whoever has the person's session, from a computer left signed in or a stolen cookie, can take the action without knowing the password. (only ever in part) |
 
 #### V8 Authorization
 
