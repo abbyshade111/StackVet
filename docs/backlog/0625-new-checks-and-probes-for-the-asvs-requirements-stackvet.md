@@ -170,6 +170,10 @@ for backlog 0507.
     **Proposed, 12 December 2026:** ADR-163, two probes run only at level 3 (ADR-161), each with its own
     `stackvet.toml` entry and each built in a pull request of its own: V8.3.2 (`grant-admin` and `revoke-admin`), then
     V7.5.3 (`sensitive`).
+    **V8.3.2 built, 12 December 2026:** `grant-admin` and `revoke-admin` under `[stack.run.users]`. The admin makes the
+    second test user an admin, that user signs in and opens an admin page, the admin takes the role away, and the same
+    session asks again. Refused, with a new sign-in refused too, is credited in part; still served is a Medium finding,
+    `probe.role-kept-after-revoke` (ADR-163, accepted for it). V7.5.3 is next.
     **Part status:** claimed by bold-roentgen, 12 December 2026
 12. **Static, finding only** (V6.5.8, V11.6.2, V6.3.6, V3.2.3): a one-time code checked against a time from the request;
     weak key-exchange parameters; email used as a sign-in factor; DOM-clobbering patterns. Small to medium.
