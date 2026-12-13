@@ -19,6 +19,7 @@ fn tool_commit(files: &[(char, &str)], added: &[(&str, &str)], removed: &[(&str,
         files: files.iter().map(|(s, p)| (*s, p.to_string())).collect(),
         added: pairs(added),
         removed: pairs(removed),
+        time: None,
     }
 }
 

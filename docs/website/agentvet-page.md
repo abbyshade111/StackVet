@@ -65,10 +65,13 @@ does not show a record that was replaced whole. Two things do:
 No file contents, command output, or prompts are kept, and never an answer's text. What a tool ran or was given is
 cut short, with any key cut out.
 
-**In order, when you ask.** `av report --timeline` lists what the hook record and the pass-through's record hold,
-oldest first, one line each: the time, what happened, and which record says so. It reads only the records you
-asked that run to read. Times are to the second, so two things in the same second from different records are in
-an order nobody knows, and the list says so.
+**In order, when you ask.** `av report --timeline` lists, oldest first, one line each, what StackVet's record of
+the tool's calls holds, the commits the tool made, the hook record and the pass-through's record when you asked
+that run to read them, and, with `--transcript`, each claim the tool made, by its kind and how it stands, never its
+words. Each line gives the time, what happened, which record says so, and how far that record can be relied on:
+recorded by the harness, a checker's own record, git's history, or the tool's own word. Times are to the second,
+so two things in the same second from different records are in an order nobody knows. A commit's time is the one
+the commit gives itself, which whoever made it can set, and the list says so.
 
 **A report you can keep, when you ask.** `av report <folder> --out <another folder>` also writes the report into
 that folder: `report.json`, the same as `--json` prints; `report.sarif`, each line under the six kinds of thing, for
@@ -101,8 +104,8 @@ says which file.
 - A push or a commit the hook kept, set beside the record's own commands: ADR-122, Later, 11 December 2026, "as
   built, a claim the hook kept by its kind is set beside the commands in the record" (backlog 0806),
   `crates/av-record/src/kept_against.rs`. Not yet seen on a real session.
-- The timeline: ADR-159, Later, 11 December 2026 (backlog 0783, its first step), with what it leaves out: the
-  build-loop record, git's history, a transcript's messages, and each line's tier.
+- The timeline: ADR-159, Later, 11 December 2026 (backlog 0783, its first step), and its rest, "Later, 13
+  December 2026: the owner's answers, and as built, the rest of the timeline". Not yet tried on a real session.
 - What is never kept: ADR-122 and its Later entry of 22 November 2026, and part 6 ("Never an answer's text"). For a
   tool server's tool, the summary is the start of what it was given, which can be text meant for a file; the page
   does not say otherwise.

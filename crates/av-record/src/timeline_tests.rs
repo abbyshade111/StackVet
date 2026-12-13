@@ -4,7 +4,7 @@
 
 use crate::hook_record::{SAYS, line_of};
 use crate::passthrough;
-use crate::timeline::{Event, From, MOST_LINES, Timeline, of, of_hook_line, of_proxy_line};
+use crate::timeline::{Event, From, MOST_LINES, Tier, Timeline, of, of_hook_line, of_proxy_line};
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -205,6 +205,7 @@ fn the_two_records_are_set_in_one_order_by_time_and_a_record_s_own_order_is_kept
         Event {
             at: "2026-12-11T07:00:02Z".to_owned(),
             from: From::Proxy,
+            tier: Tier::Harness,
             session: String::new(),
             what: "the pass-through started in front of a tool server".to_owned(),
         }

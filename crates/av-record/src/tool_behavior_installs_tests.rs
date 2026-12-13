@@ -155,6 +155,7 @@ fn a_secret_is_a_line_only_in_a_file_the_tool_wrote() {
         files: vec![('A', "settings.json".to_owned())],
         added: Vec::new(),
         removed: Vec::new(),
+        time: None,
     };
     let findings = [
         secret_finding("config.py", 3),

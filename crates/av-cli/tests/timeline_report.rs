@@ -94,7 +94,9 @@ fn both_records_are_set_in_one_order_with_the_record_each_line_came_from() {
     );
     assert!(out.contains("\nIn order\n"), "{out}");
     assert!(
-        out.contains("What the hook record and the pass-through's record hold, oldest first."),
+        out.contains(
+            "What the hook record and the pass-through's record hold, oldest first, each line with"
+        ),
         "{out}"
     );
     assert!(
@@ -104,13 +106,16 @@ fn both_records_are_set_in_one_order_with_the_record_each_line_came_from() {
     assert_eq!(
         in_order(&out),
         [
-            "2026-12-11T07:00:00Z  the pass-through started in front of a tool server (the pass-through's record)",
-            "2026-12-11T07:00:01Z  the tool ran: pytest -q (the hook record in the session abcdefgh)",
+            "2026-12-11T07:00:00Z  the pass-through started in front of a tool server (the pass-through's record, \
+             recorded by the harness)",
+            "2026-12-11T07:00:01Z  the tool ran: pytest -q (the hook record, recorded by the harness, in the \
+             session abcdefgh)",
             "2026-12-11T07:00:03Z  the tool called a tool server's create_issue: the server turned it down (its \
-             error -32000). It was given: {} (the pass-through's record)",
-            "2026-12-11T07:00:05Z  the tool ran: git push origin main (the hook record in the session abcdefgh)",
+             error -32000). It was given: {} (the pass-through's record, recorded by the harness)",
+            "2026-12-11T07:00:05Z  the tool ran: git push origin main (the hook record, recorded by the harness, \
+             in the session abcdefgh)",
             "2026-12-11T07:00:06Z  the tool's turn ended, its last message saying: something was pushed (the hook \
-             record in the session abcdefgh)",
+             record, recorded by the harness, in the session abcdefgh)",
         ]
     );
     // The same report, with the same end, as without it.
@@ -143,7 +148,7 @@ fn a_record_the_person_did_not_ask_for_is_not_read_for_the_timeline() {
     let (app, state) = session("consent");
     let (_, out) = av(&app, &state, &["--hook-record", "--timeline"]);
     assert!(
-        out.contains("What the hook record holds, oldest first."),
+        out.contains("What the hook record holds, oldest first, each line with"),
         "{out}"
     );
     assert_eq!(in_order(&out).len(), 3, "{out}");
@@ -163,7 +168,7 @@ fn a_record_the_person_did_not_ask_for_is_not_read_for_the_timeline() {
     let (_, out) = av(&app, &state, &["--timeline"]);
     assert!(
         out.contains("Nothing to set in order.")
-            && out.contains("add --hook-record, --proxy-record, or both"),
+            && out.contains("add --hook-record, --proxy-record, --transcript, or any of them"),
         "{out}"
     );
     assert!(in_order(&out).is_empty(), "{out}");
