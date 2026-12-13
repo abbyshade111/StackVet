@@ -1,6 +1,6 @@
 # The claim reader has not been tried on a real session with file edits
 
-**Status:** partly done: part 4 (the command-line tool, PowerShell, another version of Claude Code)
+**Status:** on hold: a session with the claude command-line tool and one on Windows in PowerShell: the owner's Mac has neither the command-line tool nor PowerShell (part 4)
 
 Left by backlog 0768, part 3 (ADR-159, Later, 9 December 2026, "as built, the claims found in a transcript",
 "Tried, and not tried"). The reader places each recorded command and file write before or after a claim by a
