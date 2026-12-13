@@ -1310,6 +1310,9 @@ fn running_app(
                     // have involved signing in at all.
                     let how = if requirements.starts_with('C') {
                         "by asking the running app's AI feature through a test model"
+                    } else if requirements == "V17.3.2" {
+                        // The signaling probe asks signed out (ADR-149).
+                        "by sending messages to the running app's signaling WebSocket"
                     } else {
                         "by asking the running app as a signed-in user"
                     };

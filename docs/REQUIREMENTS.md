@@ -41,7 +41,7 @@ decided per app, from its `stackvet.toml` and its code.
 
 ## OWASP ASVS 5.0
 
-345 requirements: 157 can be checked, 68 can only be found failing, 11 where a check helps but a person decides, 99 the owner answers, and 10 with no check yet.
+345 requirements: 158 can be checked, 68 can only be found failing, 11 where a check helps but a person decides, 99 the owner answers, and 9 with no check yet.
 
 ### Level 1 (70 requirements, 49 can be checked, 14 can only be found failing)
 
@@ -190,7 +190,7 @@ decided per app, from its `stackvet.toml` and its code.
 | **V15.2.1** Verify that the application only contains components which have not breached the documented update and remediation time frames. | Can be checked | Known vulnerabilities: `advisories`, looks for: Every package the app ships, compared with a local copy of the OSV database of known vulnerabilities<br>Outside tools: brakeman, 2 rules, its rules look for: an end-of-life Rails version: a component past its update and remediation time frames; an end-of-life Ruby version: a component past its update and remediation time frames |
 | **V15.3.1** Verify that the application only returns the required subset of fields from a data object. For example, it should not return an entire data object, as some individual fields should not be accessible to users. | Can only be found failing | Signed in: `probe.record-returns-secret-fields`, if it fails: A record handed back to the browser carries fields nobody outside the server should ever see. Whatever is in them has already left. (found failing only) |
 
-### Level 2 (183 requirements, 86 can be checked, 38 can only be found failing)
+### Level 2 (183 requirements, 87 can be checked, 38 can only be found failing)
 
 #### V1 Encoding and Sanitization
 
@@ -458,7 +458,7 @@ decided per app, from its `stackvet.toml` and its code.
 | **V17.2.3** Verify that Secure Real-time Transport Protocol (SRTP) authentication is checked at the media server to prevent Real-time Transport Protocol (RTP) injection attacks from leading to either a Denial of Service condition or audio or video media insertion into media streams. | The owner answers | Asked of the owner: a design question; `sv` shows where to look (`locate.media-server`) |
 | **V17.2.4** Verify that the media server is able to continue processing incoming media traffic when encountering malformed Secure Real-time Transport Protocol (SRTP) packets. | The owner answers | Asked of the owner: a design question; `sv` shows where to look (`locate.media-server`) |
 | **V17.3.1** Verify that the signaling server is able to continue processing legitimate incoming signaling messages during a flood attack. This should be achieved by implementing rate limiting at the signaling level. | The owner answers | Asked of the owner: a design question |
-| **V17.3.2** Verify that the signaling server is able to continue processing legitimate signaling messages when encountering malformed signaling message that could cause a denial of service condition. This could include implementing input validation, safely handling integer overflows, preventing buffer overflows, and employing other robust error-handling techniques. | No check yet | – |
+| **V17.3.2** Verify that the signaling server is able to continue processing legitimate signaling messages when encountering malformed signaling message that could cause a denial of service condition. This could include implementing input validation, safely handling integer overflows, preventing buffer overflows, and employing other robust error-handling techniques. | Can be checked | The running app: `probe.signaling-stops-after-malformed`, looks for: The WebRTC signaling WebSocket that stackvet.toml names, sent malformed messages (not JSON, the wrong shape, a number too large, an empty message, and one of 70,000 characters) on one connection, and then on a fresh connection the normal message it answers when all is well, which must still be answered; a few kinds of message, from one client (only ever in part) |
 
 ### Level 3 (92 requirements, 22 can be checked, 16 can only be found failing)
 

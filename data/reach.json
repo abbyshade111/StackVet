@@ -606,6 +606,9 @@
   ],
   "V17.1.2": [
    "static"
+  ],
+  "V17.3.2": [
+   "running"
   ]
  },
  "tools_languages": {
@@ -4249,6 +4252,14 @@
     "id": "config.turn-relay-unlimited",
     "run": "Reads the code",
     "looks_for": "A TURN relay's own settings setting `user-quota` and `total-quota` above 0, so one user cannot open connections without limit; the file is read, not the running relay",
+    "finding_only": false
+   }
+  ],
+  "V17.3.2": [
+   {
+    "id": "probe.signaling-stops-after-malformed",
+    "run": "The running app",
+    "looks_for": "The WebRTC signaling WebSocket that stackvet.toml names, sent malformed messages (not JSON, the wrong shape, a number too large, an empty message, and one of 70,000 characters) on one connection, and then on a fresh connection the normal...",
     "finding_only": false
    }
   ],
