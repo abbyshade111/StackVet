@@ -851,6 +851,11 @@ pub struct UsersSection {
     /// ADR-163). The user is left as it began: an ordinary account.
     #[serde(default)]
     pub revoke_admin: Option<RequestTemplate>,
+    /// The actions the owner counts as highly sensitive, each to ask for the password again (V7.5.3, ADR-163): one
+    /// `[stack.run.users.sensitive]` table, or several as `[[stack.run.users.sensitive]]`. Asked only at level 3, each
+    /// sent with a wrong password and then the right one, the `check` page read after each.
+    #[serde(default, deserialize_with = "one_or_more_sensitive")]
+    pub sensitive: Vec<SensitiveAction>,
     /// Changes the signed-in user's phone number (ADR-105). Only ever used on an account made for
     /// it through `signup`.
     #[serde(default)]
@@ -1033,6 +1038,76 @@ pub const UPLOAD_FIELDS: &[&str] = &[
     "max-unpacked-bytes",
     "max-files",
 ];
+
+/// The fields of a `sensitive` entry, as stackvet.toml writes them, for the walk over the types that words the
+/// manifest's errors.
+pub const SENSITIVE_FIELDS: &[&str] = &["method", "path", "form", "json", "check", "confirm"];
+
+/// `sensitive` as one table or a list of them, as `upload` is.
+fn one_or_more_sensitive<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<SensitiveAction>, D::Error> {
+    struct OneOrMore;
+    impl<'de> serde::de::Visitor<'de> for OneOrMore {
+        type Value = Vec<SensitiveAction>;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("a sensitive-action table, or a list of them")
+        }
+        fn visit_map<A: serde::de::MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+            SensitiveAction::deserialize(serde::de::value::MapAccessDeserializer::new(map))
+                .map(|one| vec![one])
+        }
+        fn visit_seq<A: serde::de::SeqAccess<'de>>(self, seq: A) -> Result<Self::Value, A::Error> {
+            Vec::<SensitiveAction>::deserialize(serde::de::value::SeqAccessDeserializer::new(seq))
+        }
+    }
+    deserializer.deserialize_struct("SensitiveAction", SENSITIVE_FIELDS, OneOrMore)
+}
+
+/// An action the owner counts as highly sensitive, such as sending money or deleting a shared project (V7.5.3,
+/// ADR-163). `{password}` goes where the app asks for the password again, and `{marker}` in a field whose value then
+/// shows on `check`, a private page, once the action has taken. An app that asks for the password on a page of its own
+/// first, and then allows the action for a while, names that request as `confirm`, with `{password}` in it.
+#[derive(Debug, Clone, Deserialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct SensitiveAction {
+    #[serde(default = "post")]
+    pub method: String,
+    pub path: String,
+    #[serde(default)]
+    pub form: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub json: std::collections::BTreeMap<String, String>,
+    /// The private page where the action's `{marker}` shows once it has taken.
+    pub check: String,
+    /// The request that asks for the password first, when the action itself does not.
+    #[serde(default)]
+    pub confirm: Option<RequestTemplate>,
+}
+
+impl SensitiveAction {
+    /// The action itself, as the probes send any other request.
+    pub fn request(&self) -> RequestTemplate {
+        RequestTemplate {
+            method: self.method.clone(),
+            path: self.path.clone(),
+            form: self.form.clone(),
+            json: self.json.clone(),
+        }
+    }
+
+    /// Whether the password is asked for again anywhere the action sends it: in the action, or in `confirm`.
+    pub fn asks_password(&self) -> bool {
+        let carries = |t: &RequestTemplate| {
+            t.path.contains("{password}")
+                || t.form
+                    .values()
+                    .chain(t.json.values())
+                    .any(|v| v.contains("{password}"))
+        };
+        carries(&self.request()) || self.confirm.as_ref().is_some_and(carries)
+    }
+}
 
 /// `upload` as one table or a list of them (backlog 0232, part D): a file written with one keeps working. Asked for as
 /// a table, so the walk over the types that words the manifest's errors sees the upload section as before; TOML
@@ -3192,6 +3267,9 @@ mod authorization_server_tests {
     }
 }
 
+#[cfg(test)]
+#[path = "sensitive_tests.rs"]
+mod sensitive_tests;
 #[cfg(test)]
 #[path = "upload_list_tests.rs"]
 mod upload_list_tests;

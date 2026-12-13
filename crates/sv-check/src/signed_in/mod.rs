@@ -89,6 +89,7 @@ mod role_revoke;
 mod rules;
 mod saved_page;
 mod scripts;
+mod sensitive;
 mod sessions;
 mod sessions_end;
 mod signin;
@@ -1872,6 +1873,19 @@ fn run_checks(
         },
         out,
     );
+
+    // 9i. A highly sensitive action asks for the password again (V7.5.3): level 3 only (ADR-161, ADR-163). With an
+    //     account made for it when there is a sign-up; with A's own otherwise, here, before the password change below,
+    //     the last point where A's password is still the one the run knows.
+    if level >= 3 {
+        asked!(
+            out,
+            http,
+            "sensitive_checks",
+            &["V7.5.3"],
+            sensitive::sensitive_checks(http, users, accounts, confirm.as_deref(), &mut out)
+        );
+    }
 
     // 10. Last of all, because it changes a password: with an account made for it when there is a
     //    sign-up, and with A's own when there is not.

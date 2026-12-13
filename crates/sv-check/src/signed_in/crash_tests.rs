@@ -552,21 +552,37 @@ fn scenarios() -> Vec<Scenario> {
             )
         },
         // A private page served at an address ending in `.css`, and to another site's request, at level 3, so those
-        // probes are held to the guard (ADR-162), with an admin role an open session keeps (ADR-163).
+        // probes are held to the guard (ADR-162), with an admin role an open session keeps and a sensitive action taken
+        // with a wrong password (ADR-163).
         Scenario {
             level: 3,
             ..Scenario::new(
-                "a private page served as a style sheet and to another site, a script naming the user, and a role \
-                 kept by an open session",
+                "a private page served as a style sheet and to another site, a script naming the user, a role kept \
+                 by an open session, and a transfer taken with a wrong password",
                 Flaws {
                     css_page_served: true,
                     embeddable: true,
                     scripts: true,
                     script_holds_name: true,
                     role_kept_in_session: true,
+                    transfer_skips_password: true,
                     ..Default::default()
                 },
-                with_roles(users()),
+                with_roles(with_transfer(users())),
+                true,
+            )
+        },
+        // A sensitive action whose password is asked on a page of its own, which takes any password, at level 3, so
+        // a crash on that page is held to the guard too (ADR-163).
+        Scenario {
+            level: 3,
+            ..Scenario::new(
+                "a share allowed after a password page that takes any password",
+                Flaws {
+                    confirm_skips_password: true,
+                    ..Default::default()
+                },
+                with_share(users()),
                 true,
             )
         },

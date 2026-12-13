@@ -53,7 +53,7 @@ What each kind of check needs before it can run:
 
 | Framework | Requirements | Can settle | Can be credited | Supporting only | The owner answers | No check yet |
 |---|---|---|---|---|---|---|
-| OWASP ASVS 5.0 | 345 | 224 (65%) | 156 (45%) | 11 | 99 | 11 |
+| OWASP ASVS 5.0 | 345 | 225 (65%) | 157 (46%) | 11 | 99 | 10 |
 | OWASP AISVS 1.0 | 191 | 46 (24%) | 27 (14%) | 0 | 16 | 129 |
 | AISVS Appendix C | 68 | 3 (4%) | 2 (3%) | 0 | 3 | 62 |
 | Secure by Design checklist 0.5.0 | 36 | 0 (0%) | 0 (0%) | 12 | 24 | 0 |
@@ -66,11 +66,11 @@ A requirement reached by more than one kind of check is counted under each.
 |---|---|---|---|---|---|---|---|---|---|---|
 | L1 | 70 | 63 | 49 | 19 | 1 | 6 | 43 | 20 | 13 | 3 |
 | L2 | 183 | 124 | 86 | 35 | 0 | 23 | 63 | 25 | 23 | 2 |
-| L3 | 92 | 37 | 21 | 9 | 0 | 9 | 11 | 6 | 3 | 3 |
+| L3 | 92 | 38 | 22 | 9 | 0 | 9 | 12 | 6 | 3 | 3 |
 
-68 of the 224 ASVS requirements that can be settled can only ever be marked *needs attention*: a check can show the control missing, and finding nothing does not show it present, so a clean run credits none of them. They are counted under *Can settle* and not under *Can be credited*, and the kinds of check above count every requirement a check can settle either way.
+68 of the 225 ASVS requirements that can be settled can only ever be marked *needs attention*: a check can show the control missing, and finding nothing does not show it present, so a clean run credits none of them. They are counted under *Can settle* and not under *Can be credited*, and the kinds of check above count every requirement a check can settle either way.
 
-85 of the 156 ASVS requirements that can be credited can only ever be *checked in part*: every check that credits them tries part of what they ask, so the most a clean run gives them is *checked in part*, never *checked*.
+86 of the 157 ASVS requirements that can be credited can only ever be *checked in part*: every check that credits them tries part of what they ask, so the most a clean run gives them is *checked in part*, never *checked*.
 
 With nothing beyond plain `sv check`, 63 ASVS requirements can be settled. 27 can be settled only by an outside tool, almost all by semgrep and CodeQL, and only for the languages their rules are written for. Of those, 6 only CodeQL reaches (V1.2.2, V1.2.9, V1.4.2, V15.3.5, V15.3.6, V16.4.1), and CodeQL runs only when stackvet.toml turns it on (`[tools] codeql = true`), for a use its license allows; without it, they stay not verified.
 
@@ -100,7 +100,7 @@ Every rule a pack loads reads files `sv` hands semgrep: the app's code files, te
 | V4 API and Web Service | 16 | 10 | 5 | 0 | 5 | 1 |
 | V5 File Handling | 13 | 10 | 10 | 1 | 2 | 0 |
 | V6 Authentication | 47 | 28 | 16 | 2 | 13 | 4 |
-| V7 Session Management | 19 | 15 | 13 | 0 | 3 | 1 |
+| V7 Session Management | 19 | 16 | 14 | 0 | 3 | 0 |
 | V8 Authorization | 13 | 5 | 3 | 1 | 7 | 0 |
 | V9 Self-contained Tokens | 7 | 6 | 4 | 0 | 1 | 0 |
 | V10 OAuth and OIDC | 36 | 25 | 23 | 0 | 11 | 0 |
@@ -182,7 +182,7 @@ Every rule a pack loads reads files `sv` hands semgrep: the app's code files, te
 | V17.1.1 | L2 | Reads the code: `config.turn-relay-reaches-reserved-addresses` |
 | V17.1.2 | L3 | Reads the code: `config.turn-relay-unlimited` |
 
-### Settled by asking the running app (147)
+### Settled by asking the running app (148)
 
 | Requirement | Level | Checks |
 |---|---|---|
@@ -268,6 +268,7 @@ Every rule a pack loads reads files `sv` hands semgrep: the app's code files, te
 | V7.4.5 | L2 | Signed in: `probe.admin-end-sessions-ignored` |
 | V7.5.1 | L2 | Signed in: `probe.email-change-without-password`, `probe.phone-change-without-password`, `probe.two-factor-change-without-password`, `probe.recovery-change-without-password` |
 | V7.5.2 | L2 | Signed in: `probe.sessions-ended-without-password`, `probe.other-sessions-not-ended` (sv only ever as a finding: `probe.other-sessions-not-ended`) |
+| V7.5.3 | L3 | Signed in: `probe.sensitive-action-without-sign-in` |
 | V7.6.2 | L2 | Signed in: `probe.oidc-sign-in-from-another-session` |
 | V8.2.1 | L1 | Reads the code: `config.firebase-rules-open`, `config.supabase-table-without-rls`, `config.supabase-policy-allows-all`; Signed in: `probe.private-page-anonymous`, `probe.admin-page-ordinary-user`, `probe.admin-action-ordinary-user` (sv only ever as a finding: `config.firebase-rules-open`, `config.supabase-policy-allows-all`, `config.supabase-table-without-rls`) |
 | V8.2.2 | L1 | Reads the code: `config.firebase-rules-open`, `config.supabase-table-without-rls`, `config.supabase-policy-allows-all`; Signed in: `probe.owner-field-trusted`, `probe.other-users-data` (sv only ever as a finding: `config.firebase-rules-open`, `config.supabase-policy-allows-all`, `config.supabase-table-without-rls`, `probe.owner-field-trusted`) |

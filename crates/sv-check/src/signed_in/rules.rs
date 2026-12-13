@@ -342,6 +342,20 @@ pub(super) const ROLE_KEPT_AFTER_REVOKE: Rule = Rule {
           does without the role.",
 };
 
+/// An action the owner counts as highly sensitive, taken without the password asked for again (V7.5.3, ADR-163).
+pub(super) const SENSITIVE_WITHOUT_SIGN_IN: Rule = Rule {
+    rule_id: "probe.sensitive-action-without-sign-in",
+    // V7.5.3: further authentication with at least one factor before highly sensitive transactions or operations. Read
+    // as an action the owner names taking with a wrong password, or with none asked for.
+    requirement_ids: &["V7.5.3"],
+    cwe: &["CWE-306"],
+    impact: "Whoever has the person's session, from a computer left signed in or a stolen cookie, can take the action \
+             without knowing the password.",
+    fix: "Ask for the password again, or a code from the person's second factor, just before the action, and check it \
+          on the server: refuse the action when it is wrong or missing. A confirmation that lasts a while is fine if \
+          it starts from the password given for it, not from the sign-in.",
+};
+
 /// A photo's location or camera kept in what the app serves back (V14.2.8, ADR-161).
 pub(super) const UPLOAD_METADATA: Rule = Rule {
     rule_id: "probe.upload-metadata-kept",
