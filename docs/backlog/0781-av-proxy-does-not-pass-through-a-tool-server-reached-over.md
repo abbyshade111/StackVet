@@ -1,6 +1,6 @@
 # av proxy does not pass through a tool server reached over HTTP
 
-**Status:** on hold: the owner's go-ahead for the trial: a real tool server over HTTP on the practice computer, with Claude Code pointed at av proxy --to in a real session
+**Status:** claimed by bold-roentgen, 13 December 2026
 
 Filed by the stock-take of 10 December 2026, at the owner's word ("go ahead with stock-take first"): each note in ADR-159 and in the design entry (`docs/design/0397-agentvet-a-companion-that-vets-the-agent-what-it-did-what-it.md`) that names something not built was checked against `main`, and what is still true is an item of its own.
 
@@ -34,3 +34,10 @@ say: ADR-159, "Later, 11 December 2026: as built, the pass-through for a tool se
 its own tests against a stand-in tool server. **What is left:** the trial the proposal names, a real tool server over
 HTTP on the practice computer with Claude Code pointed at the pass-through in a real session, which needs the
 owner's go-ahead. The item is done when that trial has been run and its findings written down.
+
+**Taken off hold for the trial, 13 December 2026, at the owner's word** ("I'm ready to do the trial for 0781
+whenever", and "I'm okay with the download as well"). The set-up the owner agreed to: one Claude Code session made
+for the trial, never one of the owner's, on a small model; the MCP project's example server,
+`@modelcontextprotocol/server-everything` 2.4.1, run inside Docker's `node` image so nothing is installed on the
+Mac; a throwaway practice folder; and the owner at the keyboard once, to allow the new tool server. What is tried
+and what is found go into ADR-159 apart, and the item is done when they are written down.
