@@ -17,6 +17,7 @@ fn a_folder_and_the_two_options_are_read_in_any_order() {
             transcript: None,
             timeline: false,
             json: true,
+            out: None,
         })
     );
     // Nor is a timeline made unless asked for, and asking for one reads no record by itself.

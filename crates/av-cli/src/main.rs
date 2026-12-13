@@ -9,7 +9,8 @@
 //! (backlog 0716, part 2). Only with `--transcript` it reads one transcript, for that run, and lists each claim it
 //! finds in it with how the claim stands against the hook record (backlog 0768). It also reads the task envelope, `agentvet.toml`, when the folder has one, and says what it holds and what
 //! it leaves as a question, and lists what the records show the tool did that falls outside it or touched a file
-//! that guards oversight (backlog 0715). It writes nothing and opens no network connection.
+//! that guards oversight (backlog 0715). It opens no network connection, and writes nothing unless asked: with `--out`,
+//! a sealed report folder outside the app's folder (`written`, `seal`; backlog 0783). `av verify` checks that seal.
 //!
 //! Exit codes follow `sv`'s (ADR-029): 0 when the report was made; 2 when there was nothing to read, so nothing was
 //! said about the tool; 3 when `av` itself failed and there is no result.
@@ -32,17 +33,22 @@ macro_rules! eprintln {
 mod checkpoint;
 mod proxy;
 mod proxy_http;
+mod seal;
 mod transcript;
+mod written;
 
 const MADE: u8 = 0;
 const NOTHING_READ: u8 = 2;
 const FAILED: u8 = 3;
+/// `av verify`: the seal does not hold, or there is none (as `cv verify` says it).
+const DOES_NOT_HOLD: u8 = 1;
 
 const USAGE: &str = "\
 av: AgentVet says what the record shows an AI coding tool did.
 
 Usage:
-  av report <folder> [--hook-record] [--proxy-record] [--transcript [<file>]] [--timeline] [--json]
+  av report <folder> [--hook-record] [--proxy-record] [--transcript [<file>]] [--timeline] [--json] [--out <folder>]
+  av verify <report folder>
   av proxy [--app <folder>] -- <the tool server's command>
   av proxy [--app <folder>] --to <the tool server's address on this computer> --port <port>
   av checkpoint <folder> [--task-file]
@@ -65,8 +71,11 @@ each from the folder beside it, the same way, and lists a helper's claims as the
 With both --hook-record and --transcript it reads one thing more from the transcript: beside Claude Code's answer to a
 call, which call it answers and two marks that say you refused the call or stopped it while it ran, and none of the
 answer's words. It says them beside the permissions you were asked for, as the tool's own file's word.
-Without --transcript it reads none. It decides nothing, writes nothing, and opens no
-network connection. --json prints the same as JSON.
+Without --transcript it reads none. It decides nothing and opens no network connection. --json prints the same as
+JSON. It writes nothing unless you ask: with --out <folder> it also writes report.json (the same as --json prints),
+report.sarif (each line under the six kinds of thing, for editors and other tools), and report.md (the same as the
+terminal shows) into that folder, which must be outside the app's folder, and seals them as sv seals its reports.
+av verify <report folder> says whether av on this computer wrote that report and nothing has changed it since.
 
 av proxy sits between an agent and a tool server that speaks MCP over standard input and output: put it in front of
 the server's command in the agent's settings. It starts that server, relays everything each way unchanged, and writes
@@ -99,12 +108,15 @@ struct Options {
     /// Whether to list what the records read hold, in order (backlog 0783).
     timeline: bool,
     json: bool,
+    /// A folder to write the report into, sealed, when the person asked for one (backlog 0783).
+    out: Option<PathBuf>,
 }
 
 fn parse(args: &[String]) -> Result<Options, String> {
     let mut folder = None;
     let (mut hook_record, mut proxy_record, mut json, mut timeline) = (false, false, false, false);
     let mut transcript = None;
+    let mut out = None;
     let mut rest = args.iter().peekable();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
@@ -112,6 +124,13 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--proxy-record" => proxy_record = true,
             "--json" => json = true,
             "--timeline" => timeline = true,
+            "--out" if out.is_some() => {
+                return Err("one report folder at a time; --out was given twice".to_owned());
+            }
+            "--out" => match rest.next_if(|next| !next.starts_with("--")) {
+                Some(folder) => out = Some(PathBuf::from(folder)),
+                None => return Err("--out needs a folder to write the report into".to_owned()),
+            },
             "--transcript" if transcript.is_some() => {
                 return Err("one transcript at a time; --transcript was given twice".to_owned());
             }
@@ -148,6 +167,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         transcript,
         timeline,
         json,
+        out,
     })
 }
 
@@ -353,6 +373,13 @@ fn main() -> ExitCode {
             }
         },
         Some("checkpoint") => ExitCode::from(run_checkpoint(&args[1..])),
+        Some("verify") => match &args[1..] {
+            [folder] if !folder.starts_with("--") => ExitCode::from(verify(Path::new(folder))),
+            _ => {
+                eprintln!("av: av verify takes one report folder\n\n{USAGE}");
+                ExitCode::from(FAILED)
+            }
+        },
         Some("proxy") => match parse_proxy(&args[1..]) {
             Ok((app, server)) => match match server {
                 ProxyTo::Command(server) => proxy::run(&app, &server),
@@ -1770,93 +1797,105 @@ fn group_lines(all: &[groups::Gathered]) -> Vec<String> {
     out
 }
 
-fn print(read: &Read, folder: &Path) {
-    println!(
+/// The report as the terminal shows it, and as `report.md` holds it (backlog 0783): one text for both, so the page
+/// can never say something the terminal did not.
+fn page(read: &Read, folder: &Path) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::new();
+    macro_rules! say {
+        () => {
+            out.push('\n')
+        };
+        ($($t:tt)*) => {{
+            let _ = writeln!(out, $($t)*);
+        }};
+    }
+    say!(
         "What the record shows the AI coding tool did in {}",
         folder.display()
     );
-    println!(
+    say!(
         "av decides nothing about the tool. It says what each record shows, and what it could not see."
     );
 
-    println!();
-    println!("The task (agentvet.toml)");
+    say!();
+    say!("The task (agentvet.toml)");
     for line in envelope_lines(&read.envelope, &read.task_word) {
-        println!("  {line}");
+        say!("  {line}");
     }
     if let Some(held) = &read.held {
         for line in held_lines(held) {
-            println!("  {line}");
+            say!("  {line}");
         }
     }
 
-    println!();
-    println!("The tool's calls to sv (the build-loop record)");
-    println!("  How far to rely on it: {}", witness::BUILD_LOOP);
-    println!("  {}", sv_report::build_loop_said(&read.build_loop));
+    say!();
+    say!("The tool's calls to sv (the build-loop record)");
+    say!("  How far to rely on it: {}", witness::BUILD_LOOP);
+    say!("  {}", sv_report::build_loop_said(&read.build_loop));
     for line in findings_lines(&read.build_loop) {
-        println!("  {line}");
+        say!("  {line}");
     }
 
-    println!();
-    println!("What the tool ran and wrote (the hook record)");
+    say!();
+    say!("What the tool ran and wrote (the hook record)");
     match &read.hook {
-        None => println!("  Not read: it is read only when you ask, with --hook-record."),
+        None => say!("  Not read: it is read only when you ask, with --hook-record."),
         Some(seen) => {
-            println!("  How far to rely on it: {}", witness::HOOK);
+            say!("  How far to rely on it: {}", witness::HOOK);
             let (lines, command) = sv_report::hook::sentences(seen, &[]);
             for line in lines {
                 let line = match command {
                     Some(c) => line.replace(sv_report::hook::COMMAND, &sv_report::one_line(c)),
                     None => line,
                 };
-                println!("  {line}");
+                say!("  {line}");
             }
             for line in no_end_lines(seen, read.marks.as_ref()) {
-                println!("  {line}");
+                say!("  {line}");
             }
             if let Some(asked) = &read.asked {
                 for line in asked_lines(asked, read.marks.as_ref()) {
-                    println!("  {line}");
+                    say!("  {line}");
                 }
             }
             for line in read.kept_against.iter().flat_map(kept_against_lines) {
-                println!("  {line}");
+                say!("  {line}");
             }
         }
     }
 
-    println!();
-    println!("The tool's calls to other tools (the pass-through's record)");
+    say!();
+    say!("The tool's calls to other tools (the pass-through's record)");
     match &read.proxy {
-        None => println!("  Not read: it is read only when you ask, with --proxy-record."),
+        None => say!("  Not read: it is read only when you ask, with --proxy-record."),
         Some(seen) => {
             if seen.not_read.is_none() {
-                println!("  How far to rely on it: {}", witness::PROXY);
+                say!("  How far to rely on it: {}", witness::PROXY);
             }
             for line in proxy_lines(seen) {
-                println!("  {line}");
+                say!("  {line}");
             }
         }
     }
 
-    println!();
-    println!("What the tool wrote to you (a transcript)");
+    say!();
+    say!("What the tool wrote to you (a transcript)");
     for line in transcript::lines(&read.transcript, &read.real, read.home.as_deref()) {
-        println!("  {line}");
+        say!("  {line}");
     }
     for line in read.kept_claims.iter().flat_map(kept_claim_lines) {
-        println!("  {line}");
+        say!("  {line}");
     }
 
-    println!();
-    println!("What is worth a look (from git, and the hook record when it was read)");
-    println!("  How far to rely on it: {}", witness::GIT);
+    say!();
+    say!("What is worth a look (from git, and the hook record when it was read)");
+    say!("  How far to rely on it: {}", witness::GIT);
     for line in sv_report::tool_behavior::sentences(&read.behavior) {
-        println!("  {line}");
+        say!("  {line}");
     }
     for seen in &read.behavior.seen {
-        println!(
+        say!(
             "  {}: {} ({})",
             seen.kind.label(),
             sv_report::one_line(&seen.what),
@@ -1864,41 +1903,42 @@ fn print(read: &Read, folder: &Path) {
         );
     }
 
-    println!();
-    println!("What sv noted outside the folder");
+    say!();
+    say!("What sv noted outside the folder");
     for line in noted_lines(&read.noted) {
-        println!("  {line}");
+        say!("  {line}");
     }
 
-    println!();
-    println!("What you signed for (checkpoints)");
+    say!();
+    say!("What you signed for (checkpoints)");
     for line in checkpoint_lines(&read.checkpoints) {
-        println!("  {line}");
+        say!("  {line}");
     }
 
-    println!();
-    println!("By kind of thing");
-    println!(
+    say!();
+    say!("By kind of thing");
+    say!(
         "  The same lines under the six things av looks for. A line is for you to read, and an empty kind is not a \
          clean one: each says what it could not show."
     );
     for line in group_lines(&read.groups) {
-        println!("  {line}");
+        say!("  {line}");
     }
 
     if let Some(timeline) = &read.timeline {
-        println!();
-        println!("In order");
+        say!();
+        say!("In order");
         for line in timeline_lines(timeline) {
-            println!("  {line}");
+            say!("  {line}");
         }
     }
 
-    println!();
-    println!("Not looked at");
+    say!();
+    say!("Not looked at");
     for gap in &read.not_looked_at {
-        println!("  {gap}");
+        say!("  {gap}");
     }
+    out
 }
 
 fn json(read: &Read) -> serde_json::Value {
@@ -1962,6 +2002,15 @@ fn json(read: &Read) -> serde_json::Value {
 fn run(options: &Options) -> u8 {
     if !options.folder.is_dir() {
         eprintln!("av: {} is not a folder", options.folder.display());
+        return FAILED;
+    }
+    // A folder the report cannot be written into is said before anything is read (backlog 0783).
+    if let Some(why) = options
+        .out
+        .as_deref()
+        .and_then(|out| written::refused(out, &options.folder))
+    {
+        eprintln!("av: {why}");
         return FAILED;
     }
     // The transcript, only for a run that asked for one (ADR-159, decision 7: consent is for one run). The folder is
@@ -2055,38 +2104,87 @@ fn run(options: &Options) -> u8 {
     read.timeline = options.timeline.then(|| {
         av_record::timeline::read_for(&options.folder, options.hook_record, options.proxy_record)
     });
+    let mut text = page(&read, &options.folder);
+    if !read.anything() {
+        text.push('\n');
+        text.push_str(&nothing_said(options));
+        text.push('\n');
+    }
+    let data = match serde_json::to_string_pretty(&json(&read)) {
+        Ok(data) => data,
+        Err(why) => {
+            eprintln!("av: the report could not be written as JSON: {why}");
+            return FAILED;
+        }
+    };
     if options.json {
-        match serde_json::to_string_pretty(&json(&read)) {
-            Ok(text) => println!("{text}"),
+        println!("{data}");
+    } else {
+        println!("{}", text.trim_end_matches('\n'));
+    }
+    if let Some(out) = &options.out {
+        let files = [
+            ("report.json", format!("{data}\n").into_bytes()),
+            (
+                "report.sarif",
+                written::sarif(&read.groups, &read.not_looked_at, &options.folder).into_bytes(),
+            ),
+            ("report.md", written::page(&text).into_bytes()),
+        ];
+        match written::write_sealed(out, &files, seal::keys()) {
+            Ok(()) => eprintln!("av: wrote the report into {}", out.display()),
             Err(why) => {
-                eprintln!("av: the report could not be written as JSON: {why}");
+                eprintln!("av: the report was not written: {why}");
                 return FAILED;
             }
         }
-    } else {
-        print(&read, &options.folder);
     }
-    if read.anything() {
-        MADE
-    } else {
-        if !options.json {
-            println!();
-            println!(
-                "Nothing here is about the tool: no call to sv was written down, no commit names a tool{}{}. That \
-                 is not a sign that no tool worked here.",
-                if options.hook_record {
-                    ", the hook record holds nothing"
-                } else {
-                    ""
-                },
-                if options.proxy_record {
-                    ", the pass-through's record holds no call"
-                } else {
-                    ""
-                }
-            );
+    if read.anything() { MADE } else { NOTHING_READ }
+}
+
+/// What a report says when no record held anything about the tool.
+fn nothing_said(options: &Options) -> String {
+    format!(
+        "Nothing here is about the tool: no call to sv was written down, no commit names a tool{}{}. That is not a \
+         sign that no tool worked here.",
+        if options.hook_record {
+            ", the hook record holds nothing"
+        } else {
+            ""
+        },
+        if options.proxy_record {
+            ", the pass-through's record holds no call"
+        } else {
+            ""
         }
-        NOTHING_READ
+    )
+}
+
+/// `av verify <folder>`: whether `av` on this computer wrote the report there and nothing has changed it since
+/// (backlog 0783). 0 when it holds, 1 when it does not, 3 when there is no folder to look at, as `cv verify`.
+fn verify(folder: &Path) -> u8 {
+    if !folder.is_dir() {
+        eprintln!("av: {} is not a folder", folder.display());
+        return FAILED;
+    }
+    match seal::verify(folder) {
+        Ok(sv_check::report_seal::Place::Here) => {
+            println!(
+                "av wrote this report on this computer, in this folder, and nothing has changed it since."
+            );
+            MADE
+        }
+        Ok(sv_check::report_seal::Place::Elsewhere) => {
+            println!(
+                "av wrote this report on this computer, in another folder, and it was copied or moved here; \
+                 nothing has changed it since."
+            );
+            MADE
+        }
+        Err(why) => {
+            println!("av cannot show it wrote this report: {why}.");
+            DOES_NOT_HOLD
+        }
     }
 }
 

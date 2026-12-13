@@ -24,15 +24,16 @@ read: many of them are things a tool is right to do.
 claim in what the tool said.
 
 ```
-av report <folder> [--hook-record] [--proxy-record] [--transcript [<file>]] [--timeline] [--json]
+av report <folder> [--hook-record] [--proxy-record] [--transcript [<file>]] [--timeline] [--json] [--out <folder>]
+av verify <report folder>
 av proxy [--app <folder>] -- <the tool server's command>
 av proxy [--app <folder>] --to <the tool server's address on this computer> --port <port>
 av checkpoint <folder>
 av checkpoint <folder> --task-file
 ```
 
-- ADR-159, decisions 1, 3, and 4, and the usage text in `crates/av-cli/src/main.rs`: "It decides nothing, writes
-  nothing". "Four kinds of claim": that the app's tests pass, from the hook record (ADR-122; ADR-159, "As built",
+- ADR-159, decisions 1, 3, and 4, and the usage text in `crates/av-cli/src/main.rs`: "It decides nothing and
+  opens no network connection", and "It writes nothing unless you ask". "Four kinds of claim": that the app's tests pass, from the hook record (ADR-122; ADR-159, "As built",
   part 5), and that one and three more (pushed, committed, a named file not changed) from a transcript, which is read
   only with `--transcript` (ADR-159, Later, 9 December 2026, "as built, the claims found in a transcript").
 - "Tried on one computer": the owner's trials of 21 and 22 November 2026, a Mac, Claude Code's desktop app, `sv`
@@ -68,6 +69,12 @@ cut short, with any key cut out.
 oldest first, one line each: the time, what happened, and which record says so. It reads only the records you
 asked that run to read. Times are to the second, so two things in the same second from different records are in
 an order nobody knows, and the list says so.
+
+**A report you can keep, when you ask.** `av report <folder> --out <another folder>` also writes the report into
+that folder: `report.json`, the same as `--json` prints; `report.sarif`, each line under the six kinds of thing, for
+editors and other tools; and `report.md`, the same as the terminal shows. The folder must be outside the app's,
+where the tool works, and `av` seals what it wrote as StackVet seals its reports. `av verify <that folder>` says
+whether `av` on this computer wrote it and nothing has changed it since.
 
 **Of what the tool said it did, the hook keeps the kind and never the words:** that the tests pass, that something
 was pushed, that something was committed, or that a file was not changed. A transcript is the tool's own file, and
@@ -319,8 +326,8 @@ ones StackVet already keeps, and StackVet's own report still reads them as it di
 unchanged: something not looked at is never a pass and never a failure, and a key is shown by its first four
 characters and its length, never whole.
 
-- **It opens no network connection that leaves your computer.** `av report` reads files on your computer and writes
-  nothing. `av proxy` starts one program, the tool server you name, and what that server connects to is the server's
+- **It opens no network connection that leaves your computer.** `av report` reads files on your computer, and writes
+  nothing unless you ask it to with `--out`, and then only into the folder you name. `av proxy` starts one program, the tool server you name, and what that server connects to is the server's
   own. `av proxy --to` connects only to the address on your computer that you name.
 - **It runs on your computer, not in StackVet's container.** It starts the tool server, reads records in your own
   folders, and takes your key's passphrase at your terminal.
