@@ -1,6 +1,6 @@
 # av report writes no SARIF and no seal, and shows no timeline of a session
 
-**Status:** claimed by bold-roentgen, 13 December 2026
+**Status:** partly done: the timeline (11 December 2026) holds the hook record and the pass-through's record only, and leaves out the build-loop record, git's history, a transcript's messages, and each line's tier
 
 Filed by the stock-take of 10 December 2026, at the owner's word ("go ahead with stock-take first"): each note in ADR-159 and in the design entry (`docs/design/0397-agentvet-a-companion-that-vets-the-agent-what-it-did-what-it.md`) that names something not built was checked against `main`, and what is still true is an item of its own.
 
@@ -24,3 +24,9 @@ claim builds the first two. The rest of the timeline stays open under this item 
 report folder is a decision (ADR-159), so the claim carries a proposal with five choices, ADR-159, "Later, 13
 December 2026, proposed: `av report --out` writes a sealed report folder with SARIF", and **the owner is asked
 first.** No code is written until the owner has made them.
+
+**Built, 13 December 2026: SARIF and the seal.** `av report <folder> --out <report folder>` writes `report.json`,
+`report.sarif`, and `report.md` into a folder outside the app's and seals them, and `av verify` checks the seal, as
+the owner's five choices say (ADR-159, "Later, 13 December 2026: the owner's answers, and as built"). Its SARIF has
+no location for a line that names no file of the app, so GitHub's code scanning would refuse it; the record says
+so. **What is left:** the rest of the timeline, as the status line says.
