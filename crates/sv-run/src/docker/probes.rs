@@ -26,6 +26,42 @@ pub(super) fn exchange_script(host: &str, port: u16) -> String {
     )
 }
 
+/// `exchange_script` for a WebSocket handshake that carries messages, `split` bytes long: the handshake goes alone,
+/// and the messages only after the server's `101` (`crate::exec_session::WEBSOCKET_TALK`; backlog 0625, part 4;
+/// ADR-149).
+pub(super) fn websocket_exchange_script(host: &str, port: u16, split: usize) -> String {
+    let send = crate::exec_session::websocket_send(
+        "\"$f\"",
+        &split.to_string(),
+        host,
+        &port.to_string(),
+        "",
+    );
+    format!("f=$(mktemp) && cat > \"$f\" && {send}; rm -f \"$f\"")
+}
+
+/// Whether `request` is a WebSocket handshake that carries messages after it (ADR-149).
+fn carries_messages(request: &sv_check::probes::ProbeRequest) -> bool {
+    request.body.is_some()
+        && request.headers.iter().any(|(name, value)| {
+            name.eq_ignore_ascii_case("upgrade") && value.eq_ignore_ascii_case("websocket")
+        })
+}
+
+/// Where the handshake ends in `raw`, as `request_bytes` wrote `request`, when it carries messages after it: what is
+/// sent before the server's `101`. `None` for every other request, which is sent whole, as before.
+pub(super) fn handshake_length(
+    request: &sv_check::probes::ProbeRequest,
+    raw: &[u8],
+) -> Option<usize> {
+    if !carries_messages(request) {
+        return None;
+    }
+    raw.windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .map(|at| at + 4)
+}
+
 /// What starts each copy's answer in the output of `at_once_script`, before a part made fresh for each
 /// call (`at_once_mark`). Printed on a line of its own before each, so an answer that never came still
 /// has its place.
@@ -186,6 +222,23 @@ pub(super) fn request_bytes(
         .headers
         .iter()
         .any(|(name, _)| name.eq_ignore_ascii_case("host"));
+    // A WebSocket handshake that carries messages is written as a client writes one: HTTP/1.1, its own `Connection`,
+    // and the frames straight after the headers, with no `Content-Length` (ADR-149). Every other request is as before.
+    if carries_messages(request)
+        && let Some(frames) = &request.body
+    {
+        let mut raw = format!("{} {} HTTP/1.1\r\n", request.method, request.path);
+        if !own_host {
+            raw.push_str(&format!("Host: {host}\r\n"));
+        }
+        for (name, value) in &request.headers {
+            raw.push_str(&format!("{name}: {value}\r\n"));
+        }
+        let mut raw = raw.into_bytes();
+        raw.extend_from_slice(b"\r\n");
+        raw.extend_from_slice(frames);
+        return Some(raw);
+    }
     let mut raw = if own_host {
         format!(
             "{} {} HTTP/1.0\r\nConnection: close\r\n",
@@ -380,12 +433,16 @@ impl DockerBackend {
         request: &sv_check::probes::ProbeRequest,
     ) -> Option<sv_check::probes::ProbeResponse> {
         let raw = request_bytes(request, app)?;
+        let split = handshake_length(request, &raw);
         let started = std::time::Instant::now();
-        let sent = match self.in_session(via, app, port, &raw) {
+        let sent = match self.in_session(via, app, port, &raw, split) {
             Some(Ok(answered)) => Ok(answered),
             Some(Err(said)) => Err(said),
             None => {
-                let script = exchange_script(app, port);
+                let script = match split {
+                    Some(split) => websocket_exchange_script(app, port, split),
+                    None => exchange_script(app, port),
+                };
                 self.inside_fence_with_input(via, &["sh", "-c", &script], &raw)
                     .map_err(Lost::from)
             }
@@ -448,6 +505,7 @@ impl DockerBackend {
         host: &str,
         port: u16,
         raw: &[u8],
+        split: Option<usize>,
     ) -> Option<Result<(i32, String), Lost>> {
         let Via::Sidecar(sidecar) = via else {
             return None;
@@ -491,7 +549,7 @@ impl DockerBackend {
             }
         }
         let (_, open) = session.as_mut()?;
-        match open.send(host, port, raw) {
+        match open.send(host, port, raw, split) {
             Ok(answered) => {
                 self.answered_in_session
                     .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -526,6 +584,32 @@ impl DockerBackend {
         port: u16,
         requests: &[sv_check::probes::ProbeRequest],
     ) -> Option<Vec<Option<sv_check::probes::ProbeResponse>>> {
+        // A WebSocket handshake that carries messages must wait for the server's `101` before they go, which the
+        // script below does not do: each such request is sent on its own, through `probe`, in its place in the
+        // order, and the requests between them in one call each, as before (backlog 0625, part 4; ADR-149). A call
+        // that gets nothing back has its requests sent one at a time, as the caller would.
+        if requests.iter().any(carries_messages) {
+            let mut answers = Vec::with_capacity(requests.len());
+            let mut from = 0;
+            while from < requests.len() {
+                if carries_messages(&requests[from]) {
+                    answers.push(self.probe(via, app, port, &requests[from]));
+                    from += 1;
+                    continue;
+                }
+                let to = requests[from..]
+                    .iter()
+                    .position(carries_messages)
+                    .map_or(requests.len(), |n| from + n);
+                let between = &requests[from..to];
+                match self.probe_in_turn(via, app, port, between) {
+                    Some(got) => answers.extend(got),
+                    None => answers.extend(between.iter().map(|r| self.probe(via, app, port, r))),
+                }
+                from = to;
+            }
+            return Some(answers);
+        }
         let (input, sizes, which) = together_input(requests, app)?;
         let mark = at_once_mark();
         let script = in_turn_script(app, port, &sizes, &which, &mark);
@@ -560,6 +644,11 @@ impl DockerBackend {
         port: u16,
         requests: &[sv_check::probes::ProbeRequest],
     ) -> Option<Vec<Option<sv_check::probes::ProbeResponse>>> {
+        // Sent at the same moment, a WebSocket handshake's messages could not wait for its `101`: none is sent this
+        // way, and the caller says the requests could not go together (ADR-149). No check sends one so yet.
+        if requests.iter().any(carries_messages) {
+            return None;
+        }
         let (input, sizes, which) = together_input(requests, app)?;
         let mark = at_once_mark();
         let script = at_once_script(app, port, &sizes, &which, &mark);

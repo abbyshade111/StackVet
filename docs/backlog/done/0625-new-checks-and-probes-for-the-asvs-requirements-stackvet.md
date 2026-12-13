@@ -1,6 +1,6 @@
 # New checks and probes for the ASVS requirements StackVet says nothing about
 
-**Status:** partly done: part 4, taken off hold at the owner's word on 13 December 2026 and claimed; parts 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, and 12 are done
+**Status:** done, 13 December 2026
 
 Filed at the owner's request, 20 October 2026, from DESIGN, "What could be added for the ASVS requirements StackVet
 says nothing about (20 October 2026)", which has each requirement's proposal and why. Severity: low (each adds
@@ -60,7 +60,15 @@ for backlog 0507.
    brought up to `main` and finished on a new branch. Two changes from that work: the finding is Medium, as this
    part's line says, not High; and a third connection with no answer, in a run that lost its sidecar, is not
    assessed, never a finding.
-   **Part status:** claimed by bold-roentgen, 13 December 2026
+   **Built, 13 December 2026:** the sidecar sends a WebSocket handshake that carries messages alone and the messages
+   only after a `101`, in each of its three ways of sending one after another (the exec session, an exec of its own,
+   and a batch, which now sends each such request on its own in its place); sent all at the same moment, none goes.
+   After the messages, two seconds for answers and then a goodbye (a close frame), so a connection ends at once rather
+   than at the 15-second limit. `signaling = { path, message, answer }` under `[stack.run]`; answered after the
+   malformed messages is credited in part, no answer is a Medium finding, `probe.signaling-stops-after-malformed`
+   (ADR-149, accepted). A Docker test runs the real sidecar against a server that does not read what comes with the
+   handshake. The part is done.
+   **Part status:** done, 13 December 2026
 5. **Access tokens with too little scope, and for another person with the same email** (V10.3.2, V10.3.3, L2): probe,
    from the stand-in provider. Medium.
    V10.3.3 built 24 October 2026 (ADR-148): the test provider mints an access token for a different person who has

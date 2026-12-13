@@ -363,6 +363,8 @@ RUST_CHECKS = {
     "probe.graphql-introspection": ("running", ["V4.3.2"]),
     "probe.graphql-no-amount-limit": ("running", ["V4.3.1"]),
     "probe.websocket-origin-unchecked": ("running", ["V4.4.2"]),
+    # Malformed messages to the WebRTC signaling WebSocket, and a normal one after them (backlog 0625, part 4; ADR-149).
+    "probe.signaling-stops-after-malformed": ("running", ["V17.3.2"]),
     "probe.validation-only-in-the-browser": ("signed-in", ["V2.2.2"]),
     "probe.session-token-unverified": ("signed-in", ["V7.2.1"]),
     "probe.app-token-signature-not-checked": ("signed-in", ["V9.1.1"]),
@@ -690,6 +692,7 @@ def framework(path):
 # read it from: checks that only ever credit a requirement, and the configuration checks built
 # differently. Every other check's words are read from the code or data where the check is defined.
 DESCRIBED = {
+    "probe.signaling-stops-after-malformed": "The WebRTC signaling WebSocket that stackvet.toml names (`signaling` under `[stack.run]`, with a message the app answers and a word in the answer), sent malformed messages (not JSON, the wrong shape, a number too large, an empty message, and one of 70,000 characters) on one connection, and then on a fresh connection the normal message it answers when all is well, which must still be answered; a few kinds of message, from one client",
     "config.authorization-code-long-lived": "django-oauth-toolkit's `AUTHORIZATION_CODE_EXPIRE_SECONDS` or node-oidc-provider's `ttl.AuthorizationCode` (60 seconds when left at the default) at a minute or less, which meets every level; a setting, not the server's behavior",
     "config.refresh-token-never-expires": "django-oauth-toolkit's `REFRESH_TOKEN_EXPIRE_SECONDS` set, with rotation off, or node-oidc-provider's default rotation, which stops once a refresh token has lived a year; a setting, not the server's behavior",
     "probe.authorization-server-weak-client-auth": "The authorization server's own published details (`/.well-known/oauth-authorization-server`, `/.well-known/openid-configuration`) listing only key-based client authentication (`private_key_jwt`, mutual TLS) for the token address; what it says it accepts, not what each client is set to",
@@ -909,6 +912,7 @@ RUST_IN_PART |= {
     "probe.script-holds-private-data",
     "probe.role-kept-after-revoke",
     "probe.sensitive-action-without-sign-in",
+    "probe.signaling-stops-after-malformed",
     "probe.archive-unchecked",
     "probe.breached-password-accepted",
     "probe.clear-site-data",

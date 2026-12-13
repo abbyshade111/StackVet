@@ -53,7 +53,7 @@ What each kind of check needs before it can run:
 
 | Framework | Requirements | Can settle | Can be credited | Supporting only | The owner answers | No check yet |
 |---|---|---|---|---|---|---|
-| OWASP ASVS 5.0 | 345 | 225 (65%) | 157 (46%) | 11 | 99 | 10 |
+| OWASP ASVS 5.0 | 345 | 226 (66%) | 158 (46%) | 11 | 99 | 9 |
 | OWASP AISVS 1.0 | 191 | 46 (24%) | 27 (14%) | 0 | 16 | 129 |
 | AISVS Appendix C | 68 | 3 (4%) | 2 (3%) | 0 | 3 | 62 |
 | Secure by Design checklist 0.5.0 | 36 | 0 (0%) | 0 (0%) | 12 | 24 | 0 |
@@ -65,12 +65,12 @@ A requirement reached by more than one kind of check is counted under each.
 | Level | Requirements | Can settle | Can be credited | Reads the code | Known vulnerabilities | The running app | Signed in | Outside tools | Outside tools you turn on | Your own live site |
 |---|---|---|---|---|---|---|---|---|---|---|
 | L1 | 70 | 63 | 49 | 19 | 1 | 6 | 43 | 20 | 13 | 3 |
-| L2 | 183 | 124 | 86 | 35 | 0 | 23 | 63 | 25 | 23 | 2 |
+| L2 | 183 | 125 | 87 | 35 | 0 | 24 | 63 | 25 | 23 | 2 |
 | L3 | 92 | 38 | 22 | 9 | 0 | 9 | 12 | 6 | 3 | 3 |
 
-68 of the 225 ASVS requirements that can be settled can only ever be marked *needs attention*: a check can show the control missing, and finding nothing does not show it present, so a clean run credits none of them. They are counted under *Can settle* and not under *Can be credited*, and the kinds of check above count every requirement a check can settle either way.
+68 of the 226 ASVS requirements that can be settled can only ever be marked *needs attention*: a check can show the control missing, and finding nothing does not show it present, so a clean run credits none of them. They are counted under *Can settle* and not under *Can be credited*, and the kinds of check above count every requirement a check can settle either way.
 
-86 of the 157 ASVS requirements that can be credited can only ever be *checked in part*: every check that credits them tries part of what they ask, so the most a clean run gives them is *checked in part*, never *checked*.
+87 of the 158 ASVS requirements that can be credited can only ever be *checked in part*: every check that credits them tries part of what they ask, so the most a clean run gives them is *checked in part*, never *checked*.
 
 With nothing beyond plain `sv check`, 63 ASVS requirements can be settled. 27 can be settled only by an outside tool, almost all by semgrep and CodeQL, and only for the languages their rules are written for. Of those, 6 only CodeQL reaches (V1.2.2, V1.2.9, V1.4.2, V15.3.5, V15.3.6, V16.4.1), and CodeQL runs only when stackvet.toml turns it on (`[tools] codeql = true`), for a use its license allows; without it, they stay not verified.
 
@@ -110,7 +110,7 @@ Every rule a pack loads reads files `sv` hands semgrep: the app's code files, te
 | V14 Data Protection | 13 | 6 | 4 | 2 | 5 | 0 |
 | V15 Secure Coding and Architecture | 21 | 13 | 7 | 0 | 8 | 0 |
 | V16 Security Logging and Error Handling | 17 | 13 | 11 | 1 | 3 | 0 |
-| V17 WebRTC | 12 | 2 | 2 | 0 | 9 | 1 |
+| V17 WebRTC | 12 | 3 | 3 | 0 | 9 | 0 |
 
 ## ASVS 5.0 requirement by requirement
 
@@ -182,7 +182,7 @@ Every rule a pack loads reads files `sv` hands semgrep: the app's code files, te
 | V17.1.1 | L2 | Reads the code: `config.turn-relay-reaches-reserved-addresses` |
 | V17.1.2 | L3 | Reads the code: `config.turn-relay-unlimited` |
 
-### Settled by asking the running app (148)
+### Settled by asking the running app (149)
 
 | Requirement | Level | Checks |
 |---|---|---|
@@ -334,6 +334,7 @@ Every rule a pack loads reads files `sv` hands semgrep: the app's code files, te
 | V16.5.1 | L2 | The running app: `probe.error-detail-leak`, `probe.ai-service-error-shown` (sv only ever as a finding: `probe.ai-service-error-shown`) |
 | V16.5.2 | L2 | The running app: `probe.ai-service-failure-handled` |
 | V16.5.3 | L2 | Reads the code: `ast.check-passes-on-error`; Signed in: `probe.crashed-on-ordinary-request` (sv only ever as a finding: `ast.check-passes-on-error`, `probe.crashed-on-ordinary-request`) |
+| V17.3.2 | L2 | The running app: `probe.signaling-stops-after-malformed` |
 
 ### Settled by known-vulnerability data (1)
 

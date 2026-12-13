@@ -854,7 +854,14 @@ mod tests {
             message.contains("`answer` is not a field of [[finding-review]] number 2."),
             "{message}"
         );
-        assert!(message.contains("Did you mean [design.<key>]"), "{message}");
+        // Every section that takes an `answer` is suggested; `signaling` under `[stack.run]` took one too (ADR-149).
+        let suggested = message
+            .split("Did you mean ")
+            .nth(1)
+            .and_then(|rest| rest.split('?').next())
+            .unwrap_or_else(|| panic!("{message}"));
+        assert!(suggested.contains("[design.<key>]"), "{message}");
+        assert!(suggested.contains("[stack.run.signaling]"), "{message}");
         assert!(message.contains("line 12"), "{message}");
         assert!(
             message.contains("The fields [[finding-review]] number 2 takes are `rule`, `file`"),
