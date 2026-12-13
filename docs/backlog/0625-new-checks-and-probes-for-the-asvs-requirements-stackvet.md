@@ -1,6 +1,6 @@
 # New checks and probes for the ASVS requirements StackVet says nothing about
 
-**Status:** partly done: part 4 stays on hold at the owner's word (the work on branch claude/0625-4); parts 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, and 12 are done
+**Status:** partly done: part 4, taken off hold at the owner's word on 13 December 2026 and claimed; parts 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, and 12 are done
 
 Filed at the owner's request, 20 October 2026, from DESIGN, "What could be added for the ASVS requirements StackVet
 says nothing about (20 October 2026)", which has each requirement's proposal and why. Severity: low (each adds
@@ -51,7 +51,16 @@ for backlog 0507.
    to wait, and a Docker test should run the real sidecar against a real WebSocket server. ADR-149 stays proposed.
    **Still on hold, 20 November 2026, at the owner's word:** few apps built with an AI tool use WebRTC, and
    this part has the most left to build of the four held parts. ADR-149 stays proposed.
-   **Part status:** partly done: held at the owner's word, 24 October 2026: the probe, its frames, and a real-server test are on the branch claude/0625-4 (commit 435664d0); it waits on the sidecar learning to send a WebSocket handshake, wait for the server's 101, and only then send the frames, in both its ways of sending (the nc -e script and the exec session), with a Docker test against a real WebSocket server
+   **Taken off hold, 13 December 2026, at the owner's word** ("if you see a way forward with it, go ahead and build
+   it, please"). The way forward: the sidecar sends the handshake alone, reads the answer's head a line at a time to
+   its blank line, and sends the frames only when that answer is a `101`, in both its ways of sending (the `nc -e`
+   script and the exec session); a request with no frames is sent as before. A Docker test runs the real sidecar
+   against a real server that, as aiohttp did, does not read frames that arrive with the handshake, and shows the
+   normal message unanswered when sent at once and answered when sent after the `101`. The work on `claude/0625-4` is
+   brought up to `main` and finished on a new branch. Two changes from that work: the finding is Medium, as this
+   part's line says, not High; and a third connection with no answer, in a run that lost its sidecar, is not
+   assessed, never a finding.
+   **Part status:** claimed by bold-roentgen, 13 December 2026
 5. **Access tokens with too little scope, and for another person with the same email** (V10.3.2, V10.3.3, L2): probe,
    from the stand-in provider. Medium.
    V10.3.3 built 24 October 2026 (ADR-148): the test provider mints an access token for a different person who has
