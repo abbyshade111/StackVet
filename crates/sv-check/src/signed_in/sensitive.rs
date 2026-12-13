@@ -95,14 +95,14 @@ fn attempt(
         ));
     }
     let mut page = http.send(&get(&format!("{id}-check"), &action.check, &session));
-    if !ok(&page) {
-        if let Some(again) = sign_in(http, users, &format!("{id}-again"), account, steps) {
-            page = http.send(&get(
-                &format!("{id}-check-again"),
-                &action.check,
-                &again.session,
-            ));
-        }
+    if !ok(&page)
+        && let Some(again) = sign_in(http, users, &format!("{id}-again"), account, steps)
+    {
+        page = http.send(&get(
+            &format!("{id}-check-again"),
+            &action.check,
+            &again.session,
+        ));
     }
     match &page {
         Some(p) if (200..300).contains(&p.status) => {

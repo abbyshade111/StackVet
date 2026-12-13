@@ -171,15 +171,6 @@ health = "/"              # a path that returns 200 once the app is up
 #   Where an admin makes a user an admin, and takes it away again, `{user}` for the user's address
 #   (V8.3.2). Asked only at level 3, and needs `seed` and `admin`: `sv` makes the second user an admin,
 #   signs them in, takes the role away, and asks whether the session they already had lost it at once.
-# [[stack.run.users.sensitive]]   # one table per action the app counts as highly sensitive (V7.5.3)
-# path = "/transfer"
-# form = { amount = "1", note = "{marker}", password = "{password}", csrf_token = "{csrf}" }
-# check = "/transfers"   # a private page where `{marker}` shows once the action has taken
-#   `{password}` where the app asks for the password again. An app that asks for it on a page of its
-#   own first adds `confirm = { path = "/confirm-password", form = { password = "{password}" } }`.
-#   Asked only at level 3: `sv` sends each with a wrong password, then the right one, as an account
-#   made for it when there is `signup`, otherwise the first user. An action that cannot be undone
-#   is fine to list: the copy of the app is thrown away afterwards.
 #   Every request in this table is a form POSTed to `path` unless it says otherwise: add
 #   `method = "PUT"` (or "PATCH", "DELETE", "GET") where the app's route takes another method, and
 #   give `json = { ... }` in place of `form` for an API that takes JSON (each value is text). A
@@ -332,6 +323,16 @@ health = "/"              # a path that returns 200 once the app is up
 #   first user's session, then with no session, with one the probes made up, and after signing out.
 #   Several, each tried the same: `private-websockets = ["/ws", "/chat"]`, in place of
 #   `private-websocket`. With one named, the result can only be "checked in part".
+# [[stack.run.users.sensitive]]   # one table per action the app counts as highly sensitive (V7.5.3),
+#                                   # after every other line of [stack.run.users]
+# path = "/transfer"
+# form = { amount = "1", note = "{marker}", password = "{password}", csrf_token = "{csrf}" }
+# check = "/transfers"   # a private page where `{marker}` shows once the action has taken
+#   `{password}` where the app asks for the password again. An app that asks for it on a page of its
+#   own first adds `confirm = { path = "/confirm-password", form = { password = "{password}" } }`.
+#   Asked only at level 3: `sv` sends each with a wrong password, then the right one, as an account
+#   made for it when there is `signup`, otherwise the first user. An action that cannot be undone
+#   is fine to list: the copy of the app is thrown away afterwards.
 
 # [stack.auth]
 # Every way to sign in, by the path or the name the code uses: the sign-in form's path, each "sign in

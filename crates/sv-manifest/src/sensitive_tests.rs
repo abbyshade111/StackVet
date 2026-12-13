@@ -79,3 +79,22 @@ fn the_field_list_is_the_structs_own() {
     ours.sort_unstable();
     assert_eq!(said, ours, "{err}");
 }
+
+#[test]
+fn a_wrong_field_in_an_entry_is_named_with_its_table() {
+    // The message's sections come from walking the manifest's own types, so the new table is there with no list to keep.
+    let message = match Manifest::parse(
+        &format!(
+            "{HEAD}[[stack.run.users.sensitive]]\npath = \"/t\"\ncheck = \"/c\"\nshows = \"/c\"\n"
+        ),
+        std::path::Path::new("stackvet.toml"),
+    ) {
+        Ok(_) => panic!("an entry with a field of its own was read"),
+        Err(e) => format!("{e:#}"),
+    };
+    assert!(
+        message.contains("`shows` is not a field of [[stack.run.users.sensitive]] number 1."),
+        "{message}"
+    );
+    assert!(message.contains("`check`"), "{message}");
+}
