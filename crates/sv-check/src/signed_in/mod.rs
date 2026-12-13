@@ -85,6 +85,7 @@ pub mod recording;
 mod redirects;
 mod refused;
 mod reset;
+mod role_revoke;
 mod rules;
 mod saved_page;
 mod scripts;
@@ -2185,6 +2186,19 @@ fn late_checks(http: &mut Counted<'_>, late: Late<'_>, mut out: Outcome) -> Outc
                     )
                 }
             )
+        );
+    }
+
+    // 9g''''. A role taken away while a session is open (V8.3.2): level 3 only (ADR-161, ADR-163). The admin makes B an
+    //        admin and takes it away again, so late, after every check that reads B or the admin pages, and B is left
+    //        an ordinary account as it began.
+    if level >= 3 {
+        asked!(
+            out,
+            http,
+            "role_revoke_check",
+            &["V8.3.2"],
+            role_revoke::role_revoke_check(http, users, accounts, &admins_pages, &mut out)
         );
     }
 

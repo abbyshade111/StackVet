@@ -552,19 +552,21 @@ fn scenarios() -> Vec<Scenario> {
             )
         },
         // A private page served at an address ending in `.css`, and to another site's request, at level 3, so those
-        // probes are held to the guard (ADR-162).
+        // probes are held to the guard (ADR-162), with an admin role an open session keeps (ADR-163).
         Scenario {
             level: 3,
             ..Scenario::new(
-                "a private page served as a style sheet and to another site, and a script naming the user",
+                "a private page served as a style sheet and to another site, a script naming the user, and a role \
+                 kept by an open session",
                 Flaws {
                     css_page_served: true,
                     embeddable: true,
                     scripts: true,
                     script_holds_name: true,
+                    role_kept_in_session: true,
                     ..Default::default()
                 },
-                users(),
+                with_roles(users()),
                 true,
             )
         },

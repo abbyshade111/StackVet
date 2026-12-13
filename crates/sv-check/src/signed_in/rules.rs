@@ -327,6 +327,21 @@ pub(super) const SCRIPT_HOLDS_PRIVATE_DATA: Rule = Rule {
           app's own page with `fetch`, which another site cannot read. Scripts should be the same for everybody.",
 };
 
+/// The admin role taken away while a session is open, and that session still served the admin page (V8.3.2, ADR-163).
+pub(super) const ROLE_KEPT_AFTER_REVOKE: Rule = Rule {
+    rule_id: "probe.role-kept-after-revoke",
+    // V8.3.2: changes to values authorization decisions are made on are applied immediately. Read as the admin role
+    // taken away while the user is signed in, and the session they already had still opening an admin page.
+    requirement_ids: &["V8.3.2"],
+    cwe: &["CWE-613"],
+    impact: "Somebody whose admin role is taken away, a person who has left or an account that was taken over, keeps \
+             the role for as long as the session they already have lasts.",
+    fix: "Read the person's role from the database on each request, not from what the session or its token recorded \
+          at sign-in; or end the person's sessions when their role changes. Where the role must stay in a \
+          self-contained token, keep the token short-lived and have the app notice, alert on, and undo what somebody \
+          does without the role.",
+};
+
 /// A photo's location or camera kept in what the app serves back (V14.2.8, ADR-161).
 pub(super) const UPLOAD_METADATA: Rule = Rule {
     rule_id: "probe.upload-metadata-kept",

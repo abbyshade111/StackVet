@@ -166,6 +166,11 @@ health = "/"              # a path that returns 200 once the app is up
 # admin-end-sessions = { path = "/admin/users/{user}/sessions/end", form = { csrf_token = "{csrf}" } }
 #   Where an admin ends a user's sessions, `{user}` for the user's address (V7.4.5). Needs `seed` and
 #   `admin`. Both of these end the first user's sessions, and `sv` sends them near the end of its run.
+# grant-admin  = { path = "/admin/users/{user}/role", form = { role = "admin", csrf_token = "{csrf}" } }
+# revoke-admin = { path = "/admin/users/{user}/role", form = { role = "member", csrf_token = "{csrf}" } }
+#   Where an admin makes a user an admin, and takes it away again, `{user}` for the user's address
+#   (V8.3.2). Asked only at level 3, and needs `seed` and `admin`: `sv` makes the second user an admin,
+#   signs them in, takes the role away, and asks whether the session they already had lost it at once.
 #   Every request in this table is a form POSTed to `path` unless it says otherwise: add
 #   `method = "PUT"` (or "PATCH", "DELETE", "GET") where the app's route takes another method, and
 #   give `json = { ... }` in place of `form` for an API that takes JSON (each value is text). A

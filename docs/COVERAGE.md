@@ -53,7 +53,7 @@ What each kind of check needs before it can run:
 
 | Framework | Requirements | Can settle | Can be credited | Supporting only | The owner answers | No check yet |
 |---|---|---|---|---|---|---|
-| OWASP ASVS 5.0 | 345 | 223 (65%) | 155 (45%) | 11 | 99 | 12 |
+| OWASP ASVS 5.0 | 345 | 224 (65%) | 156 (45%) | 11 | 99 | 11 |
 | OWASP AISVS 1.0 | 191 | 46 (24%) | 27 (14%) | 0 | 16 | 129 |
 | AISVS Appendix C | 68 | 3 (4%) | 2 (3%) | 0 | 3 | 62 |
 | Secure by Design checklist 0.5.0 | 36 | 0 (0%) | 0 (0%) | 12 | 24 | 0 |
@@ -66,11 +66,11 @@ A requirement reached by more than one kind of check is counted under each.
 |---|---|---|---|---|---|---|---|---|---|---|
 | L1 | 70 | 63 | 49 | 19 | 1 | 6 | 43 | 20 | 13 | 3 |
 | L2 | 183 | 124 | 86 | 35 | 0 | 23 | 63 | 25 | 23 | 2 |
-| L3 | 92 | 36 | 20 | 9 | 0 | 9 | 10 | 6 | 3 | 3 |
+| L3 | 92 | 37 | 21 | 9 | 0 | 9 | 11 | 6 | 3 | 3 |
 
-68 of the 223 ASVS requirements that can be settled can only ever be marked *needs attention*: a check can show the control missing, and finding nothing does not show it present, so a clean run credits none of them. They are counted under *Can settle* and not under *Can be credited*, and the kinds of check above count every requirement a check can settle either way.
+68 of the 224 ASVS requirements that can be settled can only ever be marked *needs attention*: a check can show the control missing, and finding nothing does not show it present, so a clean run credits none of them. They are counted under *Can settle* and not under *Can be credited*, and the kinds of check above count every requirement a check can settle either way.
 
-84 of the 155 ASVS requirements that can be credited can only ever be *checked in part*: every check that credits them tries part of what they ask, so the most a clean run gives them is *checked in part*, never *checked*.
+85 of the 156 ASVS requirements that can be credited can only ever be *checked in part*: every check that credits them tries part of what they ask, so the most a clean run gives them is *checked in part*, never *checked*.
 
 With nothing beyond plain `sv check`, 63 ASVS requirements can be settled. 27 can be settled only by an outside tool, almost all by semgrep and CodeQL, and only for the languages their rules are written for. Of those, 6 only CodeQL reaches (V1.2.2, V1.2.9, V1.4.2, V15.3.5, V15.3.6, V16.4.1), and CodeQL runs only when stackvet.toml turns it on (`[tools] codeql = true`), for a use its license allows; without it, they stay not verified.
 
@@ -101,7 +101,7 @@ Every rule a pack loads reads files `sv` hands semgrep: the app's code files, te
 | V5 File Handling | 13 | 10 | 10 | 1 | 2 | 0 |
 | V6 Authentication | 47 | 28 | 16 | 2 | 13 | 4 |
 | V7 Session Management | 19 | 15 | 13 | 0 | 3 | 1 |
-| V8 Authorization | 13 | 4 | 2 | 1 | 7 | 1 |
+| V8 Authorization | 13 | 5 | 3 | 1 | 7 | 0 |
 | V9 Self-contained Tokens | 7 | 6 | 4 | 0 | 1 | 0 |
 | V10 OAuth and OIDC | 36 | 25 | 23 | 0 | 11 | 0 |
 | V11 Cryptography | 24 | 15 | 7 | 0 | 8 | 1 |
@@ -182,7 +182,7 @@ Every rule a pack loads reads files `sv` hands semgrep: the app's code files, te
 | V17.1.1 | L2 | Reads the code: `config.turn-relay-reaches-reserved-addresses` |
 | V17.1.2 | L3 | Reads the code: `config.turn-relay-unlimited` |
 
-### Settled by asking the running app (146)
+### Settled by asking the running app (147)
 
 | Requirement | Level | Checks |
 |---|---|---|
@@ -272,6 +272,7 @@ Every rule a pack loads reads files `sv` hands semgrep: the app's code files, te
 | V8.2.1 | L1 | Reads the code: `config.firebase-rules-open`, `config.supabase-table-without-rls`, `config.supabase-policy-allows-all`; Signed in: `probe.private-page-anonymous`, `probe.admin-page-ordinary-user`, `probe.admin-action-ordinary-user` (sv only ever as a finding: `config.firebase-rules-open`, `config.supabase-policy-allows-all`, `config.supabase-table-without-rls`) |
 | V8.2.2 | L1 | Reads the code: `config.firebase-rules-open`, `config.supabase-table-without-rls`, `config.supabase-policy-allows-all`; Signed in: `probe.owner-field-trusted`, `probe.other-users-data` (sv only ever as a finding: `config.firebase-rules-open`, `config.supabase-policy-allows-all`, `config.supabase-table-without-rls`, `probe.owner-field-trusted`) |
 | V8.2.3 | L2 | Signed in: `probe.role-field-trusted`, `probe.email-change-role-trusted`, `probe.owner-field-trusted`, `probe.record-returns-secret-fields` (sv only ever as a finding: `probe.email-change-role-trusted`, `probe.owner-field-trusted`, `probe.record-returns-secret-fields`, `probe.role-field-trusted`) |
+| V8.3.2 | L3 | Signed in: `probe.role-kept-after-revoke` |
 | V8.4.2 | L3 | The running app: `probe.admin-opened-by-address` (sv only ever as a finding: `probe.admin-opened-by-address`) |
 | V9.1.1 | L1 | Reads the code: `ast.token-signature-not-checked`; Signed in: `probe.app-token-signature-not-checked`, `probe.app-token-placeholder-key`; Outside tools: `semgrep`; Outside tools you turn on: `codeql-javascript` (sv only ever as a finding: `ast.token-signature-not-checked`, `probe.app-token-placeholder-key`) |
 | V9.1.2 | L1 | Reads the code: `ast.token-none-algorithm`; Signed in: `probe.app-token-alg-none`; Outside tools: `semgrep` (sv only ever as a finding: `ast.token-none-algorithm`) |
