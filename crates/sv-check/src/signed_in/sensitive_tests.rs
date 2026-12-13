@@ -356,3 +356,23 @@ fn a_try_whose_sign_in_is_not_shown_working_is_not_judged() {
         "{sent:?}"
     );
 }
+
+#[test]
+fn one_action_that_holds_beside_one_not_judged_is_not_credited() {
+    let mut users = with_transfer(users());
+    users.sensitive.push(sensitive_action(
+        "/account/nowhere",
+        &[("password", "{password}"), ("note", "{marker}")],
+        None,
+    ));
+    let (o, _, app) = run_with(Flaws::default(), &users, 3);
+    // The setup: the transfer held (refused with the wrong password, taken with the right one).
+    let notes = recorded(&app);
+    assert!(
+        notes.contains("-0-right") && !notes.contains("-0-wrong"),
+        "{notes}"
+    );
+    assert!(credits(&o).is_empty() && found(&o).is_empty());
+    let why = unassessed(&o);
+    assert!(why.contains("POST /account/nowhere did not show"), "{why}");
+}
