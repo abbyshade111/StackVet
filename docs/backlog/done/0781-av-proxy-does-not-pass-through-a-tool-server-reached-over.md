@@ -1,6 +1,6 @@
 # av proxy does not pass through a tool server reached over HTTP
 
-**Status:** claimed by bold-roentgen, 13 December 2026
+**Status:** done, 13 December 2026
 
 Filed by the stock-take of 10 December 2026, at the owner's word ("go ahead with stock-take first"): each note in ADR-159 and in the design entry (`docs/design/0397-agentvet-a-companion-that-vets-the-agent-what-it-did-what-it.md`) that names something not built was checked against `main`, and what is still true is an item of its own.
 
@@ -41,3 +41,8 @@ for the trial, never one of the owner's, on a small model; the MCP project's exa
 `@modelcontextprotocol/server-everything` 2.4.1, run inside Docker's `node` image so nothing is installed on the
 Mac; a throwaway practice folder; and the owner at the keyboard once, to allow the new tool server. What is tried
 and what is found go into ADR-159 apart, and the item is done when they are written down.
+
+**Done, 13 December 2026: the trial.** Claude Code in the desktop app took the local address and its calls passed
+through and were written down, with no header in the record; both protocol revisions passed through by hand. What
+was tried and what was found are in ADR-159, "Later, 13 December 2026: the pass-through over HTTP tried in a real
+session". One fault found is backlog 0812.

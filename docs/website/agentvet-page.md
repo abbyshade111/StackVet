@@ -195,8 +195,9 @@ calls along, so a full disk does not stop the tool's work.
 - "Turned down" is a server's error and a tool's own failure together, since a server may say no either way (part 9,
   from the first trial); the report says it does not tell them apart.
 - Over standard input and output, and over HTTP to an address on this computer only (ADR-159, Later, 11 December
-  2026, and the owner's five answers that day; backlog 0781). The HTTP form has been tried only by its own tests,
-  against a stand-in server, and the page's "Not there yet" says so.
+  2026, and the owner's five answers that day; backlog 0781). The HTTP form was tried once in a real session, on
+  13 December 2026: Claude Code in the desktop app, pointed at it in front of the MCP project's example server on
+  the same computer (ADR-159, Later, 13 December 2026, "the pass-through over HTTP tried in a real session").
 
 ## What you were asked, and whether it ran
 
@@ -353,9 +354,8 @@ coding tool and wants to know what it did.
   only some ways of saying a thing. Each claim is set against the hook record; a claimed push or commit that names
   a commit is also looked up in the folder's git by that name, which says only what the folder holds, never that a
   push arrived. A count ("19 tests pass") is never checked: no record keeps what a command printed.
-- **A tool server reached over HTTP is covered only on your own computer,** and that has not yet been tried with an
-  AI coding tool in a real session. A server elsewhere, one that speaks `https`, and signing in through a browser
-  are not covered.
+- **A tool server reached over HTTP is covered only on your own computer,** and it has been tried once, with one AI
+  coding tool. A server elsewhere, one that speaks `https`, and signing in through a browser are not covered.
 - **The same end reached another way is matched in five narrow cases only,** each by a command's own text. Another
   program, a script, a flag that takes a value, a long command the record cut short, or a file under another name
   is not matched, and is shown only as what came next.
