@@ -638,6 +638,8 @@ pub(super) struct Flaws {
     pub(super) revoke_ends_sessions: bool,
     /// The request to take the role away crashes (500), having taken it away (V8.3.2).
     pub(super) revoke_crashes: bool,
+    /// The request to give the role crashes (500), having given it (V8.3.2).
+    pub(super) grant_crashes: bool,
     /// Refuses (403) a sign-up whose `invite_code` is not [`invite_code`], as an app that reads its invite code from
     /// its environment does (backlog 0536).
     pub(super) signup_needs_invite: bool,
@@ -2916,7 +2918,7 @@ impl FakeApp {
                         self.sessions.retain(|_, u| *u != target);
                     }
                 }
-                if !make && self.flaws.revoke_crashes {
+                if (make && self.flaws.grant_crashes) || (!make && self.flaws.revoke_crashes) {
                     return Some(Self::respond(500, vec![], "Internal Server Error"));
                 }
                 Self::respond(303, vec![("Location", "/admin".into())], "")

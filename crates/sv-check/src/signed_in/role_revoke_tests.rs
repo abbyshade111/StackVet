@@ -259,3 +259,42 @@ fn without_an_admin_page_it_is_not_assessed_and_nothing_is_asked() {
     assert!(asked(&sent).is_empty(), "{sent:?}");
     assert!(credits(&o).is_empty() && found(&o).is_empty());
 }
+
+#[test]
+fn a_grant_answered_with_a_server_error_is_not_assessed_though_it_took() {
+    let (o, sent, app) = run(
+        Flaws {
+            grant_crashes: true,
+            role_kept_in_session: true,
+            ..Flaws::default()
+        },
+        3,
+    );
+    // The setup: the grant took, and nothing went on to take it away.
+    assert!(b_is_admin(&app));
+    assert!(credits(&o).is_empty() && found(&o).is_empty());
+    let why = unassessed(&o).join(" ");
+    assert!(
+        why.contains("was answered 500, so no role was given"),
+        "{why}"
+    );
+    assert!(
+        !sent.iter().any(|id| id == "revoke-held-before"),
+        "{sent:?}"
+    );
+}
+
+#[test]
+fn an_access_denied_page_served_with_200_is_not_a_refusal() {
+    let (o, _, _) = run(
+        Flaws {
+            admin_denied_on_200: true,
+            ..Flaws::default()
+        },
+        3,
+    );
+    assert!(credits(&o).is_empty() && found(&o).is_empty());
+    let why = unassessed(&o).join(" ");
+    assert!(why.contains("not shown taken away at all"), "{why}");
+    assert!(!why.contains("still opened the admin's page"), "{why}");
+}
