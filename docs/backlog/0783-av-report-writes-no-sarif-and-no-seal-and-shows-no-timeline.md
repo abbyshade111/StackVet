@@ -1,6 +1,6 @@
 # av report writes no SARIF and no seal, and shows no timeline of a session
 
-**Status:** partly done: SARIF and a seal on what av writes are not built; the timeline (11 December 2026) holds the hook record and the pass-through's record only, and leaves out the build-loop record, git's history, a transcript's messages, and each line's tier
+**Status:** claimed by bold-roentgen, 13 December 2026
 
 Filed by the stock-take of 10 December 2026, at the owner's word ("go ahead with stock-take first"): each note in ADR-159 and in the design entry (`docs/design/0397-agentvet-a-companion-that-vets-the-agent-what-it-did-what-it.md`) that names something not built was checked against `main`, and what is still true is an item of its own.
 
@@ -16,3 +16,11 @@ and for reading an app's own seals), and no timeline is built: the lines are gro
 hook record has their facts: one line for each event, in order, with the record it came from. Then SARIF and the
 seal, which `cv` gained in backlog 0735 and whose code can be shared. What `av` writes into a folder is a decision
 (ADR-159), so each wants a dated entry.
+
+**Claimed, 13 December 2026, for SARIF and the seal only.** What was left when it was claimed: SARIF and a seal on
+what `av` writes are not built; the timeline (11 December 2026) holds the hook record and the pass-through's record
+only, and leaves out the build-loop record, git's history, a transcript's messages, and each line's tier. This
+claim builds the first two. The rest of the timeline stays open under this item when they are done. Writing a
+report folder is a decision (ADR-159), so the claim carries a proposal with five choices, ADR-159, "Later, 13
+December 2026, proposed: `av report --out` writes a sealed report folder with SARIF", and **the owner is asked
+first.** No code is written until the owner has made them.
