@@ -842,6 +842,15 @@ pub struct UsersSection {
     /// by the admin at the first user, near the end of the run. Needs `seed`, as `admin` does.
     #[serde(default)]
     pub admin_end_sessions: Option<RequestTemplate>,
+    /// Makes an ordinary user an admin, sent by the admin with `{user}` for that user's sign-in name (V8.3.2,
+    /// ADR-163). Asked only at level 3, with `revoke-admin`, `seed`, and an `admin` page: the second test user is made
+    /// an admin, signs in, and opens the admin page, the role is taken away, and the same session asks again.
+    #[serde(default)]
+    pub grant_admin: Option<RequestTemplate>,
+    /// Takes the admin role away again, sent by the admin with `{user}` for the user's sign-in name (V8.3.2,
+    /// ADR-163). The user is left as it began: an ordinary account.
+    #[serde(default)]
+    pub revoke_admin: Option<RequestTemplate>,
     /// Changes the signed-in user's phone number (ADR-105). Only ever used on an account made for
     /// it through `signup`.
     #[serde(default)]

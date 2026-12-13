@@ -344,6 +344,8 @@ RUST_CHECKS = {
     "probe.private-page-embeddable": ("signed-in", ["V3.5.8"]),
     # The scripts the app's pages load, signed in and signed out, at level 3 only (backlog 0625, part 10; ADR-162).
     "probe.script-holds-private-data": ("signed-in", ["V3.5.7"]),
+    # A role taken away while a session is open, at level 3 only (backlog 0625, part 11; ADR-163).
+    "probe.role-kept-after-revoke": ("signed-in", ["V8.3.2"]),
     "probe.file-contents-unchecked": ("signed-in", ["V5.2.2"]),
     "probe.uploaded-file-executed": ("signed-in", ["V5.3.1"]),
     "probe.uploaded-file-rendered": ("signed-in", ["V3.2.1"]),
@@ -902,6 +904,7 @@ RUST_IN_PART |= {
     "probe.private-page-as-static-file",
     "probe.private-page-embeddable",
     "probe.script-holds-private-data",
+    "probe.role-kept-after-revoke",
     "probe.archive-unchecked",
     "probe.breached-password-accepted",
     "probe.clear-site-data",

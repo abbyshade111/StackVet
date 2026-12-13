@@ -34,6 +34,8 @@ pub(super) struct FakeApp {
     expired: std::collections::BTreeSet<String>,
     /// Accounts that asked for a role, for `role_request_held_on_200`.
     held: std::collections::BTreeSet<String>,
+    /// Sessions used as an admin's, which keep the role under `role_kept_in_session` (V8.3.2, ADR-163).
+    admin_sessions: std::collections::BTreeSet<String>,
     /// The sign-in page's token for each visit, one per session it starts (backlog 0537).
     session_tokens: std::collections::BTreeSet<String>,
     /// Seconds a signed-in session may last, when this app limits that at all.
@@ -625,6 +627,19 @@ pub(super) struct Flaws {
     pub(super) end_sessions_does_nothing: bool,
     /// Answers an admin's request to end a user's sessions and ends none (V7.4.5).
     pub(super) admin_end_sessions_does_nothing: bool,
+    /// A session once used as an admin's keeps the role after it is taken away, as an app that records the role in
+    /// the session at sign-in does (V8.3.2, ADR-163).
+    pub(super) role_kept_in_session: bool,
+    /// Answers the admin's request to make a user an admin and makes nobody one (V8.3.2).
+    pub(super) grant_does_nothing: bool,
+    /// Answers the admin's request to take the role away and takes nothing away (V8.3.2).
+    pub(super) revoke_does_nothing: bool,
+    /// Taking the role away also ends the user's sessions, which applies the change at once too (V8.3.2).
+    pub(super) revoke_ends_sessions: bool,
+    /// The request to take the role away crashes (500), having taken it away (V8.3.2).
+    pub(super) revoke_crashes: bool,
+    /// The request to give the role crashes (500), having given it (V8.3.2).
+    pub(super) grant_crashes: bool,
     /// Refuses (403) a sign-up whose `invite_code` is not [`invite_code`], as an app that reads its invite code from
     /// its environment does (backlog 0536).
     pub(super) signup_needs_invite: bool,
@@ -1756,9 +1771,18 @@ impl FakeApp {
                             .is_some_and(|s| t.strip_prefix(&format!("{CSRF}.")) == Some(s)))
             })
             || given.is_some_and(|t| self.issued_tokens.remove(&t));
-        let is_admin = user
+        let mut is_admin = user
             .as_ref()
             .is_some_and(|u| self.users.get(u).is_some_and(|(_, admin)| *admin));
+        // A session that recorded the role when it was used as an admin's keeps it (V8.3.2).
+        if self.flaws.role_kept_in_session
+            && let Some(sid) = sid.as_ref().filter(|_| user.is_some())
+        {
+            if is_admin {
+                self.admin_sessions.insert(sid.clone());
+            }
+            is_admin = is_admin || self.admin_sessions.contains(sid);
+        }
         let (path, query) = match r.path.split_once('?') {
             Some((p, q)) => (p.to_owned(), pairs(q)),
             None => (r.path.clone(), BTreeMap::new()),
@@ -2874,6 +2898,31 @@ impl FakeApp {
                 }
                 Self::respond(303, vec![("Location", "/admin".into())], "")
             }
+            // An admin gives a user the admin role, or takes it away, the user named in the form (V8.3.2, ADR-163).
+            ("POST", "/admin/roles") => {
+                if !is_admin {
+                    return Some(Self::respond(403, vec![], "admins only"));
+                }
+                let f = form(r);
+                let target = f.get("user").cloned().unwrap_or_default();
+                let make = f.get("role").is_some_and(|r| r == "admin");
+                let Some(entry) = self.users.get_mut(&target) else {
+                    return Some(Self::respond(404, vec![], "no such user"));
+                };
+                if make && !self.flaws.grant_does_nothing {
+                    entry.1 = true;
+                }
+                if !make && !self.flaws.revoke_does_nothing {
+                    entry.1 = false;
+                    if self.flaws.revoke_ends_sessions {
+                        self.sessions.retain(|_, u| *u != target);
+                    }
+                }
+                if (make && self.flaws.grant_crashes) || (!make && self.flaws.revoke_crashes) {
+                    return Some(Self::respond(500, vec![], "Internal Server Error"));
+                }
+                Self::respond(303, vec![("Location", "/admin".into())], "")
+            }
             ("POST", "/admin/announce") => {
                 if user.is_some() && !self.flaws.no_csrf_check && (foreign || !token_ok) {
                     return Some(Self::respond(403, vec![], "forged"));
@@ -3854,6 +3903,9 @@ pub(super) fn users() -> UsersSection {
         // Not in the shared fixture: the session-ending checks end A's sessions, so their own tests add them.
         end_other_sessions: None,
         admin_end_sessions: None,
+        // Not in the shared fixture either: the role is given to B and taken away, so its tests add them (`with_roles`).
+        grant_admin: None,
+        revoke_admin: None,
         activation: None,
         seed: Some("seed".into()),
         signup: None,
@@ -4116,6 +4168,22 @@ pub(super) fn credited_in_part(o: &Outcome, id: &str) -> bool {
 pub(super) fn credited_in_full(o: &Outcome, id: &str) -> bool {
     let mut credits = o.verified.iter().filter(|v| v.check_id == id).peekable();
     credits.peek().is_some() && credits.all(|v| !v.in_part)
+}
+
+/// `users` with the requests this app gives a user the admin role through, and takes it away (V8.3.2, ADR-163).
+pub(super) fn with_roles(mut users: UsersSection) -> UsersSection {
+    let role = |role: &str| RequestTemplate {
+        method: "POST".into(),
+        path: "/admin/roles".into(),
+        form: [("user", "{user}"), ("role", role)]
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect(),
+        json: BTreeMap::new(),
+    };
+    users.grant_admin = Some(role("admin"));
+    users.revoke_admin = Some(role("member"));
+    users
 }
 
 /// `users` with the phone, two-factor, and recovery changes this app makes, each shown on

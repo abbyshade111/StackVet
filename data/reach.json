@@ -384,6 +384,9 @@
   "V8.2.2": [
    "signed-in"
   ],
+  "V8.3.2": [
+   "signed-in"
+  ],
   "V9.1.1": [
    "signed-in",
    "tools",
@@ -2758,6 +2761,14 @@
     "run": "Signed in",
     "looks_for": "Anybody with an account can make themselves an administrator by adding one field to the request that changes their email address, which takes a browser's developer tools and no skill.",
     "finding_only": true
+   }
+  ],
+  "V8.3.2": [
+   {
+    "id": "probe.role-kept-after-revoke",
+    "run": "Signed in",
+    "looks_for": "Somebody whose admin role is taken away, a person who has left or an account that was taken over, keeps the role for as long as the session they already have lasts.",
+    "finding_only": false
    }
   ],
   "V8.4.2": [

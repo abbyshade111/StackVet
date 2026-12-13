@@ -41,7 +41,7 @@ decided per app, from its `stackvet.toml` and its code.
 
 ## OWASP ASVS 5.0
 
-345 requirements: 155 can be checked, 68 can only be found failing, 11 where a check helps but a person decides, 99 the owner answers, and 12 with no check yet.
+345 requirements: 156 can be checked, 68 can only be found failing, 11 where a check helps but a person decides, 99 the owner answers, and 11 with no check yet.
 
 ### Level 1 (70 requirements, 49 can be checked, 14 can only be found failing)
 
@@ -460,7 +460,7 @@ decided per app, from its `stackvet.toml` and its code.
 | **V17.3.1** Verify that the signaling server is able to continue processing legitimate incoming signaling messages during a flood attack. This should be achieved by implementing rate limiting at the signaling level. | The owner answers | Asked of the owner: a design question |
 | **V17.3.2** Verify that the signaling server is able to continue processing legitimate signaling messages when encountering malformed signaling message that could cause a denial of service condition. This could include implementing input validation, safely handling integer overflows, preventing buffer overflows, and employing other robust error-handling techniques. | No check yet | – |
 
-### Level 3 (92 requirements, 20 can be checked, 16 can only be found failing)
+### Level 3 (92 requirements, 21 can be checked, 16 can only be found failing)
 
 #### V1 Encoding and Sanitization
 
@@ -544,7 +544,7 @@ decided per app, from its `stackvet.toml` and its code.
 | **V8.1.3** Verify that the application's documentation defines the environmental and contextual attributes (including but not limited to, time of day, user location, IP address, or device) that are used in the application to make security decisions, including those pertaining to authentication and authorization. | The owner answers | Asked of the owner: a section in the security notes |
 | **V8.1.4** Verify that authentication and authorization documentation defines how environmental and contextual factors are used in decision-making, in addition to function-level, data-specific, and field-level authorization. This should include the attributes evaluated, thresholds for risk, and actions taken (e.g., allow, challenge, deny, step-up authentication). | The owner answers | Asked of the owner: a section in the security notes |
 | **V8.2.4** Verify that adaptive security controls based on a consumer's environmental and contextual attributes (such as time of day, location, IP address, or device) are implemented for authentication and authorization decisions, as defined in the application's documentation. These controls must be applied when the consumer tries to start a new session and also during an existing session. | The owner answers | Asked of the owner: a design question |
-| **V8.3.2** Verify that changes to values on which authorization decisions are made are applied immediately. Where changes cannot be applied immediately, (such as when relying on data in self-contained tokens), there must be mitigating controls to alert when a consumer performs an action when they are no longer authorized to do so and revert the change. Note that this alternative would not mitigate information leakage. | No check yet | – |
+| **V8.3.2** Verify that changes to values on which authorization decisions are made are applied immediately. Where changes cannot be applied immediately, (such as when relying on data in self-contained tokens), there must be mitigating controls to alert when a consumer performs an action when they are no longer authorized to do so and revert the change. Note that this alternative would not mitigate information leakage. | Can be checked | Signed in: `probe.role-kept-after-revoke`, if it fails: Somebody whose admin role is taken away, a person who has left or an account that was taken over, keeps the role for as long as the session they already have lasts. (only ever in part) |
 | **V8.3.3** Verify that access to an object is based on the originating subject's (e.g. consumer's) permissions, not on the permissions of any intermediary or service acting on their behalf. For example, if a consumer calls a web service using a self-contained token for authentication, and the service then requests data from a different service, the second service will use the consumer's token, rather than a machine-to-machine token from the first service, to make permission decisions. | The owner answers | Asked of the owner: a design question |
 | **V8.4.2** Verify that access to administrative interfaces incorporates multiple layers of security, including continuous consumer identity verification, device security posture assessment, and contextual risk analysis, ensuring that network location or trusted endpoints are not the sole factors for authorization even though they may reduce the likelihood of unauthorized access. | Can only be found failing | The running app: `probe.admin-opened-by-address`, if it fails: Anyone on the internet can add those headers, so the admin pages are open to anyone who thinks to. Where the request came from is the only thing guarding them. (found failing only) |
 
