@@ -654,6 +654,9 @@ pub(super) struct Flaws {
     pub(super) transfers_page_crashes: bool,
     /// `/account/confirm-password` marks the session confirmed whatever password is sent (V7.5.3).
     pub(super) confirm_skips_password: bool,
+    /// `/account/confirm-password` crashes (500) every time, having still confirmed a session that gave the right
+    /// password (V7.5.3).
+    pub(super) confirm_crashes: bool,
     /// `/account/share` goes through for a session that never confirmed the password (V7.5.3).
     pub(super) share_without_confirm: bool,
     /// A wrong password at `/account/transfer` signs the person out, as some apps do (V7.5.3).
@@ -2991,10 +2994,16 @@ impl FakeApp {
                     .get("password")
                     .is_some_and(|p| self.password_matches(&stored, p));
                 if !right && !self.flaws.confirm_skips_password {
+                    if self.flaws.confirm_crashes {
+                        return Some(Self::respond(500, vec![], "Internal Server Error"));
+                    }
                     return Some(Self::respond(403, vec![], "wrong password"));
                 }
                 self.confirmed_sessions
                     .insert(sid.clone().unwrap_or_default());
+                if self.flaws.confirm_crashes {
+                    return Some(Self::respond(500, vec![], "Internal Server Error"));
+                }
                 Self::respond(303, vec![("Location", "/account".into())], "")
             }
             ("POST", "/account/share") => {

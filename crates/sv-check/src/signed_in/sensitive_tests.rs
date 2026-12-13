@@ -376,3 +376,32 @@ fn one_action_that_holds_beside_one_not_judged_is_not_credited() {
     let why = unassessed(&o);
     assert!(why.contains("POST /account/nowhere did not show"), "{why}");
 }
+
+#[test]
+fn a_password_page_that_crashes_is_not_judged_even_though_it_let_the_right_password_through() {
+    // The page crashes every time, yet still lets the right password through: without the bar on its answer, the
+    // share would be refused with the wrong password and taken with the right one, and credited.
+    let (o, sent, _) = run_with(
+        Flaws {
+            confirm_crashes: true,
+            ..Flaws::default()
+        },
+        &with_share(users()),
+        3,
+    );
+    // The setup: the password page was asked, and the probe stopped there.
+    assert!(
+        sent.iter().any(|id| id == "sensitive-0-wrong-confirm"),
+        "{sent:?}"
+    );
+    assert!(
+        !sent.iter().any(|id| id == "sensitive-0-wrong-action"),
+        "{sent:?}"
+    );
+    assert!(credits(&o).is_empty() && found(&o).is_empty());
+    let why = unassessed(&o);
+    assert!(
+        why.contains("its `confirm` request, at /account/confirm-password, was answered 500"),
+        "{why}"
+    );
+}
