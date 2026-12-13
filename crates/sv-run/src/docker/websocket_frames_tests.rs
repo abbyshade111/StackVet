@@ -68,12 +68,20 @@ fn a_handshake_with_no_messages_and_an_ordinary_request_are_as_before() {
 /// A signaling server in Node, with a WebSocket reader of its own (not `sv`'s): it answers `{"type":"ping"}` with
 /// `{"type":"pong"}` and drops what it cannot read. Like aiohttp, it does not read bytes that came with the handshake,
 /// so a client that sends its messages before the `101` is never answered. With `FRAGILE=1` it stops altogether on a
-/// message it cannot read, as a signaling server without a guard does.
+/// message it cannot read, as a signaling server without a guard does. A handshake to any other path is refused, and
+/// anything sent after the refusal is told back.
 const SERVER: &str = r#"
 const http = require('http'), crypto = require('crypto');
 const fragile = process.env.FRAGILE === '1';
 const s = http.createServer((q, r) => { r.writeHead(404); r.end('not here'); });
 s.on('upgrade', (req, sock, head) => {
+  if (req.url !== '/ws') {
+    // Refused: anything sent after the refusal is told back, and the connection ends a moment later.
+    sock.write('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n');
+    sock.on('data', () => sock.write('sent-after-the-refusal'));
+    setTimeout(() => sock.end(), 1500);
+    return;
+  }
   const accept = crypto.createHash('sha1')
     .update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
   sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
@@ -117,6 +125,8 @@ fn signaling() -> sv_manifest::Signaling {
 struct Seen {
     in_session: Vec<Option<sv_check::probes::ProbeResponse>>,
     on_its_own: Option<sv_check::probes::ProbeResponse>,
+    took: std::time::Duration,
+    refused: Option<sv_check::probes::ProbeResponse>,
     whole: String,
     sessions: usize,
 }
@@ -206,7 +216,16 @@ fn through_the_real_sidecar_the_messages_wait_for_the_101_and_a_server_that_stop
             let together = backend.probe_together(&via, server, 8080, &asked[..1]);
             assert!(together.is_none(), "{together:?}");
             // The one-off exec, as when no session will start.
+            let began = std::time::Instant::now();
             let on_its_own = backend.probe(&Via::FreshContainer(&network), server, 8080, &asked[0]);
+            let took = began.elapsed();
+            // A handshake the server refuses: its messages are never sent.
+            let elsewhere = sv_check::probes::ProbeRequest {
+                id: "elsewhere".into(),
+                path: "/elsewhere".into(),
+                ..asked[0].clone()
+            };
+            let refused = backend.probe(&via, server, 8080, &elsewhere);
             // The run's own way: the three connections in turn, in one batch with an ordinary request either side.
             let mut batch = vec![plain.clone()];
             batch.extend(asked.iter().cloned());
@@ -217,6 +236,8 @@ fn through_the_real_sidecar_the_messages_wait_for_the_101_and_a_server_that_stop
             seen.push(Seen {
                 in_session: answers[1..4].to_vec(),
                 on_its_own,
+                took,
+                refused,
                 whole,
                 sessions: backend
                     .sessions_started
@@ -244,6 +265,18 @@ fn through_the_real_sidecar_the_messages_wait_for_the_101_and_a_server_that_stop
     assert!(
         first.status == 101 && first.body.contains("pong"),
         "{first:?}"
+    );
+    // Ended by the goodbye two seconds after the messages, not by the 15-second limit.
+    assert!(
+        sturdy.took < std::time::Duration::from_secs(10),
+        "{:?}",
+        sturdy.took
+    );
+    let refused = sturdy.refused.as_ref().expect("the refusal was read");
+    assert_eq!(refused.status, 403, "{refused:?}");
+    assert!(
+        !refused.body.contains("sent-after"),
+        "messages follow only a 101: {refused:?}"
     );
     assert!(
         sturdy.sessions >= 1,
