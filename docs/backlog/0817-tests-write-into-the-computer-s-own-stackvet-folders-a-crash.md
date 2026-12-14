@@ -1,6 +1,6 @@
 # Tests write into the computer's own stackvet folders: a crash note on every run, and a report key where there is none
 
-**Status:** open
+**Status:** claimed by bold-roentgen, 14 December 2026
 
 Found while building backlog 0816, 14 December 2026, by running `cargo test --workspace` on the owner's Mac with
 `XDG_CONFIG_HOME` and `XDG_DATA_HOME` pointed at empty stand-in folders. Afterwards the stand-ins held
@@ -31,3 +31,6 @@ test runs, not from the owner's own use of `sv`. Whether to remove them is the o
 
 **Done when** a whole `cargo test --workspace` leaves nothing in the person's own stackvet folders, and a guard fails
 when a test starts `sv` with the person's own home.
+
+**Claimed 14 December 2026,** at the owner's word ("Yes, claim 0817"). First, which tests write into the person's
+own folders, found by running each test program alone against empty stand-in folders; then the fix and its guard.
