@@ -1,6 +1,6 @@
 # A cv live test trusts the computer's own GitHub token, so it fails wherever one is set
 
-**Status:** open
+**Status:** claimed by bold-roentgen, 14 December 2026
 
 Found by the twelfth weekly review of the decision records (0815), 14 December 2026, running
 `cargo test --workspace` in a cloud container, where `GH_TOKEN` and `GITHUB_TOKEN` are set for the `gh` command.
@@ -29,3 +29,7 @@ see it: with the two settings put back in the child's environment, the no-token 
 
 **Done when** `cargo test -p cv-cli` passes on a computer that has `GH_TOKEN` or `GITHUB_TOKEN` set, and the
 helper says why it removes them.
+
+**Claimed 14 December 2026,** at the owner's word ("it looks like there's one new item in the backlog to tackle"),
+checked against `main` first: `live_cloudflare.rs`'s helper still removes only the three Cloudflare settings. The fix,
+then the look for the same shape in other tests that start `sv`, `av`, or `cv`.
