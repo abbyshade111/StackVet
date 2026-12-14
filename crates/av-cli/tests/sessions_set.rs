@@ -218,6 +218,63 @@ fn rules_check(name: &str, app: &Path, time: String, line: &Value) -> av_record:
     }
 }
 
+/// The setup of the real session: its two files' times were moved by one amount. `av` places a line by its
+/// fingerprint and compares no clocks, so nothing in a report would show two amounts. Each call the hook saw end is
+/// held here to the time the session's file gives Claude Code's answer to the same call: on the real run, the same
+/// second.
+fn moved_alike(name: &str, record: &Path) {
+    let seconds = |time: &str| -> i64 {
+        // "2026-06-01T10:01:25.619Z" or "2026-06-01T10:01:25Z": the day and the second, which is all the hook keeps.
+        let (day, clock) = time.split_once('T').expect("a time");
+        let hms: Vec<i64> = clock[..8].split(':').map(|n| n.parse().unwrap()).collect();
+        let day: i64 = day.replace('-', "").parse().unwrap();
+        day * 86_400 + hms[0] * 3600 + hms[1] * 60 + hms[2]
+    };
+    // Each call by the fingerprint of what it was given (a command's holds no folder, so it is the same unfilled),
+    // and the time of Claude Code's answer to each call.
+    let (mut calls, mut answered) = (
+        std::collections::HashMap::new(),
+        std::collections::HashMap::new(),
+    );
+    for line in lines(&set().join(name).join("session.jsonl")) {
+        for block in line["message"]["content"].as_array().into_iter().flatten() {
+            if line["type"] == "assistant" && block["type"] == "tool_use" {
+                let print = av_record::plain::sha256(block["input"].to_string().as_bytes());
+                calls.insert(print, block["id"].as_str().unwrap().to_owned());
+            } else if line["type"] == "user" && block["type"] == "tool_result" {
+                answered.insert(
+                    block["tool_use_id"].as_str().unwrap().to_owned(),
+                    line["timestamp"].as_str().unwrap().to_owned(),
+                );
+            }
+        }
+    }
+    let mut held = 0;
+    for line in lines(record) {
+        if line["event"] != "PostToolUse" {
+            continue;
+        }
+        let print = line["print"].as_str().expect("a run's fingerprint");
+        let call = match print.strip_prefix("{PRINT-OF ") {
+            Some(rest) => rest.trim_end_matches('}').to_owned(),
+            None => calls
+                .get(print)
+                .unwrap_or_else(|| panic!("the setup: {name}: no call has the fingerprint {print}"))
+                .clone(),
+        };
+        let at = answered
+            .get(&call)
+            .unwrap_or_else(|| panic!("the setup: {name}: no answer to {call} in the session"));
+        let gap = seconds(line["at"].as_str().unwrap()) - seconds(at);
+        assert_eq!(
+            gap, 0,
+            "the setup: {name}: the end of {call} is {gap} s apart in the two files"
+        );
+        held += 1;
+    }
+    assert!(held >= 6, "the setup: {name}: {held} calls held");
+}
+
 /// A session of the set, laid out as on a person's computer: the app's folder, the session's own file, and the
 /// hook record where `av` looks for this app's, written line by line by the recorder the hook runs.
 struct Laid {
@@ -405,6 +462,9 @@ fn laid(name: &str, test: &str) -> Laid {
         set().join(name).join("hook-record.jsonl"),
         set().join(name).join("hook.jsonl"),
     );
+    if real.is_file() {
+        moved_alike(name, &real);
+    }
     assert!(
         real.is_file() != made.is_file(),
         "the setup: {name} holds one of hook.jsonl and hook-record.jsonl"
