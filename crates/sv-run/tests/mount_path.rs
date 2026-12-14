@@ -40,9 +40,7 @@ fn docker_mounts_a_folder_whose_name_holds_a_colon_and_a_comma() {
     std::fs::write(app.join("marker.txt"), "found it\n").unwrap();
     // The setup: the folder reaches a container at all, wherever it is (backlog 0811). On a Mac the temporary folder
     // is under `/private/var/folders`, which Colima does not share, and the mount was refused for that, not for its name.
-    sv_run::test_support::assert_reaches_containers(
-        &root.canonical().expect("the setup: the folder resolves"),
-    );
+    sv_run::test_support::assert_reaches_containers(&root);
     let docker = |mount: &[&str]| {
         Command::new("docker")
             .args(["run", "--rm", "--network", "none"])

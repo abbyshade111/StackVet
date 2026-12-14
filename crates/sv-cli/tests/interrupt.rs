@@ -63,9 +63,7 @@ fn interrupt(command: &[&str]) {
     .unwrap();
     // The setup: the folder reaches a container, or the test says why it cannot run here (backlog 0811). It is in
     // the temporary folder, which on a Mac is under `/private/var/folders`, which Colima does not share.
-    sv_run::test_support::assert_reaches_containers(
-        &dir.canonicalize().expect("the setup: the folder resolves"),
-    );
+    sv_run::test_support::assert_reaches_containers(&dir);
 
     let report = dir.join("report");
     let report_arg = report.to_string_lossy().into_owned();
