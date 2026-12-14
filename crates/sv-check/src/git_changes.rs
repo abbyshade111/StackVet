@@ -18,6 +18,10 @@ pub struct Commit {
     pub subject: String,
     /// The AI coding tool its trailer names, when one does. Only such a commit's files and lines are read.
     pub tool: Option<String>,
+    /// When the commit says it was made, as seconds since 1970: its committer time, which whoever made it can set.
+    /// Read only for a commit whose trailer names a tool, for AgentVet's timeline (backlog 0783); `None` otherwise,
+    /// and when git does not say.
+    pub time: Option<u64>,
     /// Each file it changed: git's status letter (`A`, `M`, `D`, …) and the path.
     pub files: Vec<(char, String)>,
     /// Lines it added and removed, each with its file, cut to `LINE_CHARS`.
@@ -101,6 +105,7 @@ fn read(app_dir: &Path, hash: String) -> Option<Commit> {
         ..Default::default()
     };
     if commit.tool.is_some() {
+        commit.time = show(&["-s", "--format=%ct"]).and_then(|t| t.trim().parse().ok());
         let diff = show(&[
             "--format=",
             "--raw",
