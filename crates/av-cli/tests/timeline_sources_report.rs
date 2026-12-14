@@ -5,17 +5,15 @@
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use sv_frameworks::paths::Canonical;
 
 /// 2026-12-11T07:00:04Z, as seconds since 1970.
 const COMMITTED: &str = "1796972404 +0000";
 
-fn folder(test: &str) -> PathBuf {
-    let dir =
-        std::env::temp_dir().join(format!("av-timeline-sources-{test}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.canonical().unwrap()
+fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
+    sv_frameworks::scratch::Scratch::new_canonical(format!(
+        "av-timeline-sources-{test}-{}",
+        std::process::id()
+    ))
 }
 
 fn no_git() -> bool {
@@ -53,7 +51,14 @@ fn git(dir: &Path, args: &[&str]) -> String {
 /// An app with a person's commit, then a tool's, both at `COMMITTED`; one call to `sv` in its record; and a
 /// transcript in which the tool says the tests pass. Returns the app, the folder for `sv`'s own records, the
 /// transcript, and the tool commit's full name.
-fn session(test: &str) -> (PathBuf, PathBuf, PathBuf, String) {
+fn session(
+    test: &str,
+) -> (
+    sv_frameworks::scratch::Scratch,
+    sv_frameworks::scratch::Scratch,
+    PathBuf,
+    String,
+) {
     let (app, state) = (folder(test), folder(&format!("{test}-state")));
     git(&app, &["init", "-q", "-b", "main"]);
     std::fs::write(app.join("app.py"), "print(1)\n").unwrap();
