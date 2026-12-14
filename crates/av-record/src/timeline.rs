@@ -1,12 +1,17 @@
-//! A session's events in the order they happened, from the records that keep a time for each line (backlog 0783,
-//! its first step; ADR-159, Later, 11 December 2026): the hook record and the pass-through's record. One line for
-//! each thing a record holds, with the record it came from. Until this a report grouped its lines by kind, and the
-//! order of a session had to be read out of the records by hand.
+//! A session's events in the order they happened, from the records that keep a time for each line (backlog 0783;
+//! ADR-159, Later, 11 and 13 December 2026): the hook record, the pass-through's record, `sv`'s record of the tool's
+//! calls to it (the build-loop record), the commits git counts as the tool's, and, with `--transcript`, the
+//! messages in which the tool made a claim. One line for each thing a record holds, with the record it came from
+//! and that record's tier (ADR-159, decision 3). Until this a report grouped its lines by kind, and the order of a
+//! session had to be read out of the records by hand.
 //!
-//! **What the order rests on.** Each line's time is the clock of the program that wrote it down, to the second: the
-//! hook's, or the pass-through's. Within one record, two lines keep the order the record holds them in. Across the
-//! two records, two lines in the same second are set hook first, and which really came first is not known. The
-//! report says so.
+//! **What the order rests on.** A line's time is, for the three records, the clock of the program that wrote it
+//! down, to the second: the hook's, the pass-through's, or `sv`'s. A message's is the time the tool's own transcript
+//! gives it, cut to the second. A commit's is the time the commit gives itself, which whoever made it, the tool
+//! included, can set to anything: a commit's line does not settle where it falls, and the report says so. Within one
+//! record, two lines keep the order the record holds them in. Across records, two lines in the same second are set
+//! in the order the records are gathered (hook, pass-through, build loop, git, transcript), and which really came
+//! first is not known. The report says so.
 //!
 //! **What is shown** is what the record kept and nothing more: a command or a file's name as the record cut it,
 //! with any key already cut out; the kinds of claim a message made, never its words; a tool server's tool and how
@@ -30,6 +35,9 @@ pub const MOST_LINES: usize = 300;
 pub enum From {
     Hook,
     Proxy,
+    BuildLoop,
+    Git,
+    Transcript,
 }
 
 impl From {
@@ -37,6 +45,46 @@ impl From {
         match self {
             From::Hook => "the hook record",
             From::Proxy => "the pass-through's record",
+            From::BuildLoop => "sv's record of the tool's calls",
+            From::Git => "git's history",
+            From::Transcript => "the tool's transcript",
+        }
+    }
+
+    /// The tier of what this record holds (ADR-159, decision 3). Nothing read here is recorded outside the agent's
+    /// reach, so the top tier is never one of these.
+    pub fn tier(self) -> Tier {
+        match self {
+            From::Hook | From::Proxy => Tier::Harness,
+            From::BuildLoop => Tier::Checker,
+            From::Git => Tier::Git,
+            From::Transcript => Tier::OwnWord,
+        }
+    }
+}
+
+/// How far a line can be leaned on, strongest first (ADR-159, decision 3), each said on every line of a timeline,
+/// where lines of different tiers sit side by side.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Tier {
+    /// Written down by the tool's harness: the hook, or the pass-through in front of a tool server.
+    Harness,
+    /// Written down by a checker, `sv`, when the tool called it.
+    Checker,
+    /// What git's history holds, which whoever made it can rewrite.
+    Git,
+    /// What the tool said of itself.
+    OwnWord,
+}
+
+impl Tier {
+    pub fn said(self) -> &'static str {
+        match self {
+            Tier::Harness => "recorded by the harness",
+            Tier::Checker => "a checker's own record",
+            Tier::Git => "git's history",
+            Tier::OwnWord => "the tool's own word",
         }
     }
 }
@@ -46,7 +94,9 @@ impl From {
 pub struct Event {
     pub at: String,
     pub from: From,
-    /// The session, as the hook record names it; empty for the pass-through's record, which keeps none.
+    /// `from`'s tier, kept on the line so that a reader of the JSON need not work it out.
+    pub tier: Tier,
+    /// The session, as the hook record or the transcript names it; empty for a record that keeps none.
     pub session: String,
     pub what: String,
 }
@@ -171,11 +221,120 @@ pub fn of_proxy_line(line: &Value) -> Option<String> {
     })
 }
 
-/// The timeline of these records' bytes; `None` for one that was not read.
+/// What a line of `sv`'s record of the tool's calls says happened, or `None` for one that is not a line `sv` writes.
+/// The tool's name is the record's text, cut short: the record is a file in the app's folder.
+pub fn of_build_loop_line(raw: &str) -> Option<(String, String)> {
+    let line = crate::build_loop::Line::parse(raw)?;
+    if line.off {
+        return Some((
+            line.time,
+            "sv's record of the tool's calls was turned off".to_owned(),
+        ));
+    }
+    let ended = match line.outcome.as_deref() {
+        Some("ok") => "it answered".to_owned(),
+        Some("failed") => "it ended with an error".to_owned(),
+        Some("timed-out") => "it ran out of time".to_owned(),
+        Some("crashed") => "sv failed while answering".to_owned(),
+        Some("refused") => "sv has no such tool".to_owned(),
+        // `Line::parse` takes only the outcomes `sv` writes (`OUTCOMES`): any other makes a line it did not write.
+        Some(_) => return None,
+        None => {
+            "how it ended was not written down, as in a line from before October 2026".to_owned()
+        }
+    };
+    Some((
+        line.time,
+        format!("the tool called sv's {}: {ended}", cut(&line.tool, 60)),
+    ))
+}
+
+/// One line of a text, at most `most` characters.
+fn cut(text: &str, most: usize) -> String {
+    let one = sv_report::one_line(text);
+    match one.char_indices().nth(most) {
+        Some((at, _)) => format!("{}…", &one[..at]),
+        None => one,
+    }
+}
+
+/// A transcript's time as the records write one: its fraction of a second cut, `2026-12-11T07:00:00.123Z` to
+/// `2026-12-11T07:00:00Z`. `None` for any other form, an offset from UTC among them.
+fn to_the_second(at: &str) -> Option<String> {
+    if a_time(at) {
+        return Some(at.to_owned());
+    }
+    let fraction = at.get(19..at.len().checked_sub(1)?)?;
+    let cut = format!("{}Z", at.get(..19)?);
+    (at.ends_with('Z')
+        && fraction.len() > 1
+        && fraction.starts_with('.')
+        && fraction[1..].bytes().all(|b| b.is_ascii_digit())
+        && a_time(&cut))
+    .then_some(cut)
+}
+
+/// What a commit git counts as the tool's says of itself, or `None` for one that names no tool. Its tool's name is
+/// the commit's own text: cut short, and with any key in it cut.
+pub fn of_commit(commit: &sv_check::git::changes::Commit) -> Option<String> {
+    let tool = commit.tool.as_deref()?;
+    let tool = match sv_check::secrets::SecretRules::shared() {
+        Ok(rules) => crate::prose::cut_keys(rules, &cut(tool, 60)).0,
+        Err(_) => "a tool whose name could not be checked for keys".to_owned(),
+    };
+    Some(format!(
+        "a commit was made, {}, naming {tool}, at the time the commit gives itself, which whoever made it can set",
+        commit.hash.chars().take(12).collect::<String>()
+    ))
+}
+
+/// What a message of the tool's that made a claim says, with how the claim stands. Never the message's words.
+pub fn of_claim(judged: &crate::claims::Judged) -> String {
+    format!(
+        "the tool wrote {}: {}",
+        judged.claim.kind.label(),
+        judged.standing.label()
+    )
+}
+
+/// What the timeline is made from: each record's bytes, the commits git gave, and a transcript's claims; `None` for
+/// each that was not read.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Sources<'a> {
+    pub hook: Option<&'a [u8]>,
+    pub proxy: Option<&'a [u8]>,
+    pub build_loop: Option<&'a [u8]>,
+    pub commits: Option<&'a [sv_check::git::changes::Commit]>,
+    pub claims: Option<&'a [crate::claims::Judged]>,
+}
+
+/// The timeline of the hook record's and the pass-through's bytes; `None` for one that was not read.
 pub fn of(hook: Option<&[u8]>, proxy: Option<&[u8]>) -> Timeline {
+    of_sources(Sources {
+        hook,
+        proxy,
+        ..Sources::default()
+    })
+}
+
+/// The timeline of everything in `sources`.
+pub fn of_sources(sources: Sources) -> Timeline {
     let mut timeline = Timeline::default();
     let mut events = Vec::new();
-    for (from, bytes) in [(From::Hook, hook), (From::Proxy, proxy)] {
+    let mut add =
+        |timeline: &mut Timeline, from: From, at: Option<String>, session: &str, what: String| {
+            match at {
+                Some(at) if a_time(&at) => events.push(Event {
+                    at,
+                    from,
+                    tier: from.tier(),
+                    session: session.to_owned(),
+                    what,
+                }),
+                _ => timeline.no_time += 1,
+            }
+        };
+    for (from, bytes) in [(From::Hook, sources.hook), (From::Proxy, sources.proxy)] {
         let Some(bytes) = bytes else { continue };
         timeline.read.push(from);
         for raw in String::from_utf8_lossy(bytes).lines() {
@@ -184,26 +343,58 @@ pub fn of(hook: Option<&[u8]>, proxy: Option<&[u8]>) -> Timeline {
             };
             let what = match from {
                 From::Hook => of_hook_line(&line),
-                From::Proxy => of_proxy_line(&line),
+                _ => of_proxy_line(&line),
             };
             let Some(what) = what else {
                 timeline.not_known += 1;
                 continue;
             };
-            let at = line["at"].as_str().unwrap_or_default();
-            if !a_time(at) {
-                timeline.no_time += 1;
-                continue;
-            }
-            events.push(Event {
-                at: at.to_owned(),
+            let at = line["at"].as_str().map(str::to_owned);
+            add(
+                &mut timeline,
                 from,
-                session: line["session"].as_str().unwrap_or_default().to_owned(),
+                at,
+                line["session"].as_str().unwrap_or_default(),
                 what,
-            });
+            );
         }
     }
-    // By the second; lines of the same second stay as they were gathered: a record's own order, the hook's first.
+    if let Some(bytes) = sources.build_loop {
+        timeline.read.push(From::BuildLoop);
+        for raw in String::from_utf8_lossy(bytes).lines() {
+            if raw.trim().is_empty() {
+                continue;
+            }
+            match of_build_loop_line(raw) {
+                Some((at, what)) => add(&mut timeline, From::BuildLoop, Some(at), "", what),
+                None => timeline.not_known += 1,
+            }
+        }
+    }
+    if let Some(commits) = sources.commits {
+        timeline.read.push(From::Git);
+        // Git gives the newest first; the order of two commits in one second is the order they were made.
+        for commit in commits.iter().rev() {
+            let Some(what) = of_commit(commit) else {
+                continue;
+            };
+            let at = commit.time.map(crate::plain::utc_time);
+            add(&mut timeline, From::Git, at, "", what);
+        }
+    }
+    if let Some(claims) = sources.claims {
+        timeline.read.push(From::Transcript);
+        for judged in claims {
+            add(
+                &mut timeline,
+                From::Transcript,
+                to_the_second(&judged.claim.at),
+                &judged.claim.session,
+                of_claim(judged),
+            );
+        }
+    }
+    // By the second; lines of the same second stay as they were gathered: a record's own order, in the order above.
     events.sort_by(|a, b| a.at.cmp(&b.at));
     timeline.older = events.len().saturating_sub(MOST_LINES);
     timeline.events = events.split_off(timeline.older);
@@ -231,10 +422,19 @@ fn bytes_of(
     Ok(bytes)
 }
 
+/// What a report already read that the timeline sets in order too: git's commits, and a transcript's claims only
+/// when `--transcript` read one. `None` for each that was not read.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct AlreadyRead<'a> {
+    pub commits: Option<&'a [sv_check::git::changes::Commit]>,
+    pub claims: Option<&'a [crate::claims::Judged]>,
+}
+
 /// The timeline of the app at `app_dir`, from the records the person asked this run to read: the hook record only
 /// with `--hook-record`, the pass-through's only with `--proxy-record`. The consent each record was kept under
-/// holds here as it does for the rest of a report.
-pub fn read_for(app_dir: &Path, hook: bool, proxy: bool) -> Timeline {
+/// holds here as it does for the rest of a report. `sv`'s record of the tool's calls is read always, as the report
+/// reads it always; git's commits and a transcript's claims are what the report read, handed over in `already`.
+pub fn read_for(app_dir: &Path, hook: bool, proxy: bool, already: AlreadyRead) -> Timeline {
     let mut not_read = Vec::new();
     let mut take = |asked: bool, path, said: &str, none: &str| {
         asked
@@ -255,7 +455,29 @@ pub fn read_for(app_dir: &Path, hook: bool, proxy: bool) -> Timeline {
         "the pass-through's record",
         "the pass-through has kept no record for this app",
     );
-    let mut timeline = of(hook.as_deref(), proxy.as_deref());
+    let build_loop = if crate::build_loop::off(app_dir) {
+        not_read.push("sv's record of the tool's calls is turned off for this app".to_owned());
+        None
+    } else {
+        let bytes = crate::build_loop::record_bytes(app_dir);
+        if bytes.is_none() {
+            not_read.push("sv has kept no record of the tool's calls for this app".to_owned());
+        }
+        bytes
+    };
+    if already.commits.is_none() {
+        not_read.push(
+            "git's history: git could not say what it holds, or the folder has no commits"
+                .to_owned(),
+        );
+    }
+    let mut timeline = of_sources(Sources {
+        hook: hook.as_deref(),
+        proxy: proxy.as_deref(),
+        build_loop: build_loop.as_deref(),
+        commits: already.commits,
+        claims: already.claims,
+    });
     timeline.not_read = not_read;
     timeline
 }

@@ -1,6 +1,6 @@
 # av report writes no SARIF and no seal, and shows no timeline of a session
 
-**Status:** partly done: the timeline (11 December 2026) holds the hook record and the pass-through's record only, and leaves out the build-loop record, git's history, a transcript's messages, and each line's tier
+**Status:** done, 13 December 2026
 
 Filed by the stock-take of 10 December 2026, at the owner's word ("go ahead with stock-take first"): each note in ADR-159 and in the design entry (`docs/design/0397-agentvet-a-companion-that-vets-the-agent-what-it-did-what-it.md`) that names something not built was checked against `main`, and what is still true is an item of its own.
 
@@ -30,3 +30,15 @@ first.** No code is written until the owner has made them.
 the owner's five choices say (ADR-159, "Later, 13 December 2026: the owner's answers, and as built"). Its SARIF has
 no location for a line that names no file of the app, so GitHub's code scanning would refuse it; the record says
 so. **What is left:** the rest of the timeline, as the status line says.
+
+**Claimed, 13 December 2026, for the rest of the timeline.** What was left when it was claimed: the timeline holds
+the hook record and the pass-through's record only, and leaves out the build-loop record, git's history, a
+transcript's messages, and each line's tier. This claim builds all four. Each changes what a report says, so the
+claim carries a proposal with five choices, ADR-159, "Later, 13 December 2026, proposed: the rest of the timeline",
+and **the owner is asked first.** No code is written until the owner has made them.
+
+**Built, 13 December 2026: the rest of the timeline.** The owner said "Yes, all five". `av report --timeline` now
+sets in order `sv`'s record of the tool's calls, the tool's commits at the time each gives itself (marked as such),
+and, with `--transcript`, each claim by its kind and standing, with the tier on every line (ADR-159, "Later, 13
+December 2026: the owner's answers, and as built, the rest of the timeline"). Every part of this item is built. Not
+yet tried on a real session.

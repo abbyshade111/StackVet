@@ -577,6 +577,28 @@ fn read_small(path: &Path) -> Option<String> {
     std::fs::read_to_string(path).ok()
 }
 
+/// The record where it is kept, or, before the next line moves it, where it was kept (backlog 0404).
+fn where_kept(app_dir: &Path) -> std::path::PathBuf {
+    let new = sv_scan::ecosystems::build_loop_record_in(app_dir);
+    if std::fs::symlink_metadata(&new).is_err() {
+        old_place(app_dir)
+    } else {
+        new
+    }
+}
+
+/// The record's bytes as a report reads them, for the timeline (backlog 0783): `None` when it is turned off, or is
+/// not a plain file `sv` wrote.
+pub fn record_bytes(app_dir: &Path) -> Option<Vec<u8>> {
+    if off(app_dir) {
+        return None;
+    }
+    let path = where_kept(app_dir);
+    std::fs::symlink_metadata(&path)
+        .is_ok_and(|m| m.is_file())
+        .then(|| read_at_most(&path))
+}
+
 fn read_record(app_dir: &Path) -> BuildLoop {
     if off(app_dir) {
         return BuildLoop {
@@ -584,13 +606,7 @@ fn read_record(app_dir: &Path) -> BuildLoop {
             ..BuildLoop::default()
         };
     }
-    // The record where it is kept, or, before the next line moves it, where it was kept (backlog 0404).
-    let new = sv_scan::ecosystems::build_loop_record_in(app_dir);
-    let path = if std::fs::symlink_metadata(&new).is_err() {
-        old_place(app_dir)
-    } else {
-        new
-    };
+    let path = where_kept(app_dir);
     match std::fs::symlink_metadata(&path) {
         Ok(meta) if meta.is_file() => {
             let bytes = read_at_most(&path);

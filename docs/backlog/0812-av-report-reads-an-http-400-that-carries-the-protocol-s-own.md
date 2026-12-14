@@ -25,3 +25,8 @@ answers 400 with one. ADR-159 gets a dated entry, since it changes how an answer
 
 **Done when** a call answered with an HTTP error status and a JSON-RPC error body is counted as turned down by the
 server, one with no such body is still said to be refused before the protocol answered, and a test holds each.
+
+**Seen since, 13 December 2026:** `av report --timeline` does not know the `refused-http` answer at all.
+`of_proxy_line` in `crates/av-record/src/timeline.rs` has no arm for it, so such a call reads "answered in a way
+this reader does not know (refused-http)". Whichever way this item reads a status outside 200 to 299, the timeline
+should say it in the same words as the report.

@@ -58,8 +58,9 @@ av report reads what is kept about the tool that worked in the folder: sv's reco
 git's history. With --hook-record it also reads the record of the commands the tool ran and the files it wrote, which
 a hook you installed keeps outside the folder (`sv connect claude --hook` prints it); it is read only when you ask,
 each time. With --proxy-record it also reads the record av proxy keeps of the calls made to other tools, the same way:
-only when you ask, each time. With --timeline it also lists what those two records hold in the order it happened, one
-line each, from whichever of the two you asked it to read. It says what each record shows and how far each can be relied on, and what it could not see. When the
+only when you ask, each time. With --timeline it also lists, in the order it happened, one line each, what sv's
+record, the tool's commits, the records you asked it to read, and a transcript's claims hold, each line with how far
+its record can be relied on. It says what each record shows and how far each can be relied on, and what it could not see. When the
 folder holds a task file, agentvet.toml, it says what that allows and what it leaves unsaid, and lists what the tool
 did that falls outside it. With --transcript <file> it also reads the words the tool wrote to you in that one transcript,
 for this run, and keeps nothing of it; with --transcript and no file, at a terminal, it lists this folder's transcripts
@@ -452,6 +453,8 @@ struct Read {
     kept_against: Option<av_record::kept_against::Seen>,
     /// What the records read hold, in order: only for a run that asked, with --timeline (backlog 0783).
     timeline: Option<av_record::timeline::Timeline>,
+    /// The commits git gave, newest first, kept for the timeline; `None` when git could not say.
+    commits: Option<Vec<sv_check::git::changes::Commit>>,
     /// How each record stands against the owner's checkpoints: `None` for a record this run did not read.
     checkpoints: Vec<(
         av_record::checkpoint::Kind,
@@ -774,6 +777,7 @@ fn read(
         kept_claims,
         kept_against,
         timeline: None,
+        commits: commits.map(|(commits, _)| commits),
         task_word,
         not_looked_at,
     }
@@ -830,28 +834,47 @@ fn timeline_lines(timeline: &av_record::timeline::Timeline) -> Vec<String> {
         .iter()
         .map(|why| format!("not set in order: {why}."))
         .collect();
+    use av_record::timeline::From;
     if timeline.read.is_empty() {
-        if lines.is_empty() {
-            lines.push(
-                "Nothing to set in order. The hook record and the pass-through's record are the two that keep a \
-                 time for each line, and each is read only when you ask: add --hook-record, --proxy-record, or both."
-                    .to_owned(),
-            );
-        }
+        lines.push(
+            "Nothing to set in order. The hook record, the pass-through's record, and the tool's transcript are \
+             read only when you ask: add --hook-record, --proxy-record, --transcript, or any of them."
+                .to_owned(),
+        );
         return lines;
     }
     let read: Vec<&str> = timeline.read.iter().map(|from| from.said()).collect();
-    lines.insert(
-        0,
-        format!(
-            "What {} {}, oldest first. Each time is the clock of the program that wrote the line down, to the \
-             second: two lines of one record are in the order the record holds them, and two lines in the same \
-             second from different records are in an order nobody knows. A command is the tool's own text, as \
-             the record cut it. This is for reading: nothing here is counted for or against the tool.",
-            read.join(" and "),
-            if read.len() == 1 { "holds" } else { "hold" }
-        ),
+    let mut head = format!(
+        "What {} {}, oldest first, each line with the record it came from and how far that record can be leaned \
+         on, strongest first: recorded by the harness, a checker's own record, git's history, and the tool's own \
+         word. A record's time is the clock of the program that wrote the line down, to the second: two lines of \
+         one record are in the order the record holds them, and two lines in the same second from different \
+         records are in an order nobody knows.",
+        match read.as_slice() {
+            [one] => (*one).to_owned(),
+            [one, two] => format!("{one} and {two}"),
+            [first @ .., last] => format!("{}, and {last}", first.join(", ")),
+            [] => String::new(),
+        },
+        if read.len() == 1 { "holds" } else { "hold" }
     );
+    if timeline.read.contains(&From::Git) {
+        head.push_str(
+            " A commit's time is the one the commit gives itself, which whoever made it, the tool included, can \
+             set to anything: a commit's line does not settle where it falls.",
+        );
+    }
+    if timeline.read.contains(&From::Transcript) {
+        head.push_str(
+            " A message's time is the one the tool's own transcript gives it, and the message's words are not \
+             shown, only the kind of claim it made and how that stands against the record.",
+        );
+    }
+    head.push_str(
+        " A command is the tool's own text, as the record cut it. This is for reading: nothing here is counted \
+         for or against the tool.",
+    );
+    lines.insert(0, head);
     if timeline.older > 0 {
         lines.push(format!(
             "{} older {} left out: only the newest {} are shown.",
@@ -871,15 +894,18 @@ fn timeline_lines(timeline: &av_record::timeline::Timeline) -> Vec<String> {
         let session = match event.session.as_str() {
             "" => String::new(),
             session => format!(
-                " in the session {}",
+                ", in the session {}",
                 session.chars().take(8).collect::<String>()
             ),
         };
+        // A record whose name is its tier's (git's history) is named once.
+        let whence = match (event.from.said(), event.tier.said()) {
+            (from, tier) if from == tier => from.to_owned(),
+            (from, tier) => format!("{from}, {tier}"),
+        };
         lines.push(format!(
-            "  {}  {} ({}{session})",
-            event.at,
-            event.what,
-            event.from.said()
+            "  {}  {} ({whence}{session})",
+            event.at, event.what
         ));
     }
     if timeline.no_time > 0 {
@@ -2100,9 +2126,21 @@ fn run(options: &Options) -> u8 {
         transcript,
         home,
     );
-    // The same two records, under the same asking: nothing is read for a timeline that the report did not read.
+    // The same records, under the same asking: nothing is read for a timeline that the report did not read.
     read.timeline = options.timeline.then(|| {
-        av_record::timeline::read_for(&options.folder, options.hook_record, options.proxy_record)
+        let claims = match &read.transcript {
+            transcript::Transcript::Read { claims, .. } => Some(claims.as_slice()),
+            _ => None,
+        };
+        av_record::timeline::read_for(
+            &options.folder,
+            options.hook_record,
+            options.proxy_record,
+            av_record::timeline::AlreadyRead {
+                commits: read.commits.as_deref(),
+                claims,
+            },
+        )
     });
     let mut text = page(&read, &options.folder);
     if !read.anything() {
