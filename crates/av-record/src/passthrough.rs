@@ -56,6 +56,10 @@ pub enum Answer {
     /// Over HTTP (backlog 0781): the server's address answered with an HTTP status that is not a success, such as
     /// 401 or 403, before the protocol answered at all. The call was not carried out there.
     RefusedHttp { status: u16 },
+    /// Over HTTP (backlog 0812): the server answered with an HTTP status that is not a success, and the body of that
+    /// answer is the protocol's own error answering the call. The protocol did answer, so this is a call turned down,
+    /// as `Refused` is, with the status it came with kept beside the server's own number.
+    RefusedWithStatus { code: i64, status: u16 },
     /// Over HTTP: the server took the call and said its answer would come some other way, as the protocol's oldest
     /// form of HTTP does (`202 Accepted`, the answer on a stream of its own), or answered in a form `av proxy` does
     /// not read. The pass-through relays that answer and does not match it to the call (the owner's word, 11
@@ -68,7 +72,7 @@ impl Answer {
         match self {
             Answer::Ok => "ok",
             Answer::ToolError => "tool-error",
-            Answer::Refused { .. } => "refused",
+            Answer::Refused { .. } | Answer::RefusedWithStatus { .. } => "refused",
             Answer::RefusedHttp { .. } => "refused-http",
             Answer::Elsewhere => "answered-elsewhere",
         }
@@ -167,6 +171,10 @@ pub fn line_of(at: &str, call: &Call, answer: Option<Answer>) -> Value {
     match answer {
         Some(Answer::Refused { code }) => line["code"] = json!(code),
         Some(Answer::RefusedHttp { status }) => line["status"] = json!(status),
+        Some(Answer::RefusedWithStatus { code, status }) => {
+            line["code"] = json!(code);
+            line["status"] = json!(status);
+        }
         _ => {}
     }
     line

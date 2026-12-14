@@ -206,10 +206,24 @@ pub fn of_proxy_line(line: &Value) -> Option<String> {
     let answered = match line["answer"].as_str()? {
         "ok" => "it answered".to_owned(),
         "tool-error" => "the tool ran and said it failed".to_owned(),
-        "refused" => match line["code"].as_i64() {
-            Some(code) => format!("the server turned it down (its error {code})"),
-            None => "the server turned it down".to_owned(),
+        "refused" => match (line["code"].as_i64(), line["status"].as_u64()) {
+            (Some(code), Some(status)) => format!(
+                "the server turned it down (its error {code}, in an answer with HTTP status {status})"
+            ),
+            (Some(code), None) => format!("the server turned it down (its error {code})"),
+            (None, _) => "the server turned it down".to_owned(),
         },
+        // In the report's words (backlog 0812).
+        "refused-http" => match line["status"].as_u64() {
+            Some(status) => format!(
+                "it was refused by that address before the tool server's protocol answered (HTTP status {status})"
+            ),
+            None => "it was refused by that address before the tool server's protocol answered"
+                .to_owned(),
+        },
+        "answered-elsewhere" => {
+            "it was answered some other way that av proxy does not match".to_owned()
+        }
         "unanswered" => "no answer came before the pass-through ended".to_owned(),
         other => format!("answered in a way this reader does not know ({other})"),
     };
