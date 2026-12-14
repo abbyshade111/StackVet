@@ -24,14 +24,22 @@
   "components": [
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/aes@0.9.3",
+      "bom-ref": "pkg:cargo/aes@0.9.4",
       "name": "aes",
-      "version": "0.9.3",
-      "purl": "pkg:cargo/aes@0.9.3",
+      "version": "0.9.4",
+      "purl": "pkg:cargo/aes@0.9.4",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -45,6 +53,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -58,19 +70,35 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/anyhow@1.0.104",
+      "bom-ref": "pkg:cargo/anyhow@1.0.105",
       "name": "anyhow",
-      "version": "1.0.104",
-      "purl": "pkg:cargo/anyhow@1.0.104",
+      "version": "1.0.105",
+      "purl": "pkg:cargo/anyhow@1.0.105",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -84,6 +112,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -97,32 +129,48 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/av-cli@0.3.0",
+      "bom-ref": "pkg:cargo/av-cli@0.4.0",
       "name": "av-cli",
-      "version": "0.3.0",
-      "purl": "pkg:cargo/av-cli@0.3.0",
+      "version": "0.4.0",
+      "purl": "pkg:cargo/av-cli@0.4.0",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/av-record@0.3.0",
+      "bom-ref": "pkg:cargo/av-record@0.4.0",
       "name": "av-record",
-      "version": "0.3.0",
-      "purl": "pkg:cargo/av-record@0.3.0",
+      "version": "0.4.0",
+      "purl": "pkg:cargo/av-record@0.4.0",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -136,6 +184,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -149,6 +201,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -162,6 +222,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -175,6 +243,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -188,6 +264,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -201,6 +285,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -214,6 +302,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -227,6 +319,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -240,6 +340,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -253,6 +361,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -266,6 +382,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -279,6 +403,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -292,6 +424,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -305,6 +445,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -318,6 +466,35 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:cargo/constant_time_eq@0.6.2",
+      "name": "constant_time_eq",
+      "version": "0.6.2",
+      "purl": "pkg:cargo/constant_time_eq@0.6.2",
+      "properties": [
+        {
+          "name": "securevibe:version-source",
+          "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -331,6 +508,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -344,6 +529,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -357,6 +550,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -370,6 +571,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -383,6 +592,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -396,19 +613,35 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/curve25519-dalek@5.0.0",
+      "bom-ref": "pkg:cargo/curve25519-dalek@5.1.0",
       "name": "curve25519-dalek",
-      "version": "5.0.0",
-      "purl": "pkg:cargo/curve25519-dalek@5.0.0",
+      "version": "5.1.0",
+      "purl": "pkg:cargo/curve25519-dalek@5.1.0",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -422,45 +655,65 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/cv-cli@0.3.0",
+      "bom-ref": "pkg:cargo/cv-cli@0.4.0",
       "name": "cv-cli",
-      "version": "0.3.0",
-      "purl": "pkg:cargo/cv-cli@0.3.0",
+      "version": "0.4.0",
+      "purl": "pkg:cargo/cv-cli@0.4.0",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/cv-live@0.3.0",
+      "bom-ref": "pkg:cargo/cv-live@0.4.0",
       "name": "cv-live",
-      "version": "0.3.0",
-      "purl": "pkg:cargo/cv-live@0.3.0",
+      "version": "0.4.0",
+      "purl": "pkg:cargo/cv-live@0.4.0",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/cv-rules@0.3.0",
+      "bom-ref": "pkg:cargo/cv-rules@0.4.0",
       "name": "cv-rules",
-      "version": "0.3.0",
-      "purl": "pkg:cargo/cv-rules@0.3.0",
+      "version": "0.4.0",
+      "purl": "pkg:cargo/cv-rules@0.4.0",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -474,6 +727,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -487,6 +748,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -500,6 +765,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -513,6 +786,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -526,6 +807,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -539,6 +828,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -552,6 +849,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -565,6 +870,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -578,6 +891,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -591,19 +908,31 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/form_urlencoded@1.2.2",
+      "bom-ref": "pkg:cargo/form_urlencoded@1.2.3",
       "name": "form_urlencoded",
-      "version": "1.2.2",
-      "purl": "pkg:cargo/form_urlencoded@1.2.2",
+      "version": "1.2.3",
+      "purl": "pkg:cargo/form_urlencoded@1.2.3",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -617,6 +946,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -630,6 +963,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -643,6 +984,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -656,6 +1005,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -669,6 +1026,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -682,6 +1047,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -695,6 +1064,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -708,6 +1081,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -721,6 +1098,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -734,6 +1115,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -747,6 +1132,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -760,6 +1149,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -773,6 +1166,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -786,6 +1183,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -799,6 +1200,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -812,6 +1221,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -825,6 +1242,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -838,6 +1263,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -851,6 +1280,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -864,6 +1301,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -877,6 +1322,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -890,6 +1339,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -903,6 +1356,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -916,6 +1377,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -929,6 +1398,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -942,6 +1419,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -955,6 +1440,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -968,6 +1457,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -981,6 +1474,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -994,6 +1495,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1007,6 +1516,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -1020,6 +1533,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1033,6 +1554,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -1046,45 +1571,73 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/regex@1.13.1",
+      "bom-ref": "pkg:cargo/regex@1.13.2",
       "name": "regex",
-      "version": "1.13.1",
-      "purl": "pkg:cargo/regex@1.13.1",
+      "version": "1.13.2",
+      "purl": "pkg:cargo/regex@1.13.2",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/regex-automata@0.4.18",
+      "bom-ref": "pkg:cargo/regex-automata@0.4.19",
       "name": "regex-automata",
-      "version": "0.4.18",
-      "purl": "pkg:cargo/regex-automata@0.4.18",
+      "version": "0.4.19",
+      "purl": "pkg:cargo/regex-automata@0.4.19",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/regex-syntax@0.8.11",
+      "bom-ref": "pkg:cargo/regex-syntax@0.8.12",
       "name": "regex-syntax",
-      "version": "0.8.11",
-      "purl": "pkg:cargo/regex-syntax@0.8.11",
+      "version": "0.8.12",
+      "purl": "pkg:cargo/regex-syntax@0.8.12",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1098,6 +1651,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1111,6 +1672,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1124,6 +1693,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1137,6 +1714,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1150,6 +1735,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1163,19 +1756,35 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/serde_json@1.0.154",
+      "bom-ref": "pkg:cargo/serde_json@1.0.157",
       "name": "serde_json",
-      "version": "1.0.154",
-      "purl": "pkg:cargo/serde_json@1.0.154",
+      "version": "1.0.157",
+      "purl": "pkg:cargo/serde_json@1.0.157",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1189,6 +1798,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1202,19 +1819,35 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/sha2@0.11.1",
+      "bom-ref": "pkg:cargo/sha2@0.11.3",
       "name": "sha2",
-      "version": "0.11.1",
-      "purl": "pkg:cargo/sha2@0.11.1",
+      "version": "0.11.3",
+      "purl": "pkg:cargo/sha2@0.11.3",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1228,6 +1861,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1241,6 +1882,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1254,6 +1903,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -1267,6 +1920,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -1280,6 +1937,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1293,58 +1958,98 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/sv-check@0.3.0",
+      "bom-ref": "pkg:cargo/sv-check@0.4.0",
       "name": "sv-check",
-      "version": "0.3.0",
-      "purl": "pkg:cargo/sv-check@0.3.0",
+      "version": "0.4.0",
+      "purl": "pkg:cargo/sv-check@0.4.0",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/sv-cli@0.3.0",
+      "bom-ref": "pkg:cargo/sv-cli@0.4.0",
       "name": "sv-cli",
-      "version": "0.3.0",
-      "purl": "pkg:cargo/sv-cli@0.3.0",
+      "version": "0.4.0",
+      "purl": "pkg:cargo/sv-cli@0.4.0",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/sv-core@0.3.0",
+      "bom-ref": "pkg:cargo/sv-core@0.4.0",
       "name": "sv-core",
-      "version": "0.3.0",
-      "purl": "pkg:cargo/sv-core@0.3.0",
+      "version": "0.4.0",
+      "purl": "pkg:cargo/sv-core@0.4.0",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/sv-frameworks@0.3.0",
+      "bom-ref": "pkg:cargo/sv-frameworks@0.4.0",
       "name": "sv-frameworks",
-      "version": "0.3.0",
-      "purl": "pkg:cargo/sv-frameworks@0.3.0",
+      "version": "0.4.0",
+      "purl": "pkg:cargo/sv-frameworks@0.4.0",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1358,71 +2063,115 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/sv-manifest@0.3.0",
+      "bom-ref": "pkg:cargo/sv-manifest@0.4.0",
       "name": "sv-manifest",
-      "version": "0.3.0",
-      "purl": "pkg:cargo/sv-manifest@0.3.0",
+      "version": "0.4.0",
+      "purl": "pkg:cargo/sv-manifest@0.4.0",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/sv-report@0.3.0",
+      "bom-ref": "pkg:cargo/sv-report@0.4.0",
       "name": "sv-report",
-      "version": "0.3.0",
-      "purl": "pkg:cargo/sv-report@0.3.0",
+      "version": "0.4.0",
+      "purl": "pkg:cargo/sv-report@0.4.0",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/sv-run@0.3.0",
+      "bom-ref": "pkg:cargo/sv-run@0.4.0",
       "name": "sv-run",
-      "version": "0.3.0",
-      "purl": "pkg:cargo/sv-run@0.3.0",
+      "version": "0.4.0",
+      "purl": "pkg:cargo/sv-run@0.4.0",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/sv-scan@0.3.0",
+      "bom-ref": "pkg:cargo/sv-scan@0.4.0",
       "name": "sv-scan",
-      "version": "0.3.0",
-      "purl": "pkg:cargo/sv-scan@0.3.0",
+      "version": "0.4.0",
+      "purl": "pkg:cargo/sv-scan@0.4.0",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/sv-yaml@0.3.0",
+      "bom-ref": "pkg:cargo/sv-yaml@0.4.0",
       "name": "sv-yaml",
-      "version": "0.3.0",
-      "purl": "pkg:cargo/sv-yaml@0.3.0",
+      "version": "0.4.0",
+      "purl": "pkg:cargo/sv-yaml@0.4.0",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1436,6 +2185,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1449,6 +2206,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1462,6 +2227,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -1475,19 +2244,31 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/toml@1.2.1+spec-1.1.0",
+      "bom-ref": "pkg:cargo/toml@1.2.3+spec-1.1.0",
       "name": "toml",
-      "version": "1.2.1+spec-1.1.0",
-      "purl": "pkg:cargo/toml@1.2.1+spec-1.1.0",
+      "version": "1.2.3+spec-1.1.0",
+      "purl": "pkg:cargo/toml@1.2.3+spec-1.1.0",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1501,32 +2282,56 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/toml_edit@0.25.19+spec-1.1.0",
+      "bom-ref": "pkg:cargo/toml_edit@0.25.21+spec-1.1.0",
       "name": "toml_edit",
-      "version": "0.25.19+spec-1.1.0",
-      "purl": "pkg:cargo/toml_edit@0.25.19+spec-1.1.0",
+      "version": "0.25.21+spec-1.1.0",
+      "purl": "pkg:cargo/toml_edit@0.25.21+spec-1.1.0",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/toml_parser@1.1.5+spec-1.1.0",
+      "bom-ref": "pkg:cargo/toml_parser@1.1.7+spec-1.1.0",
       "name": "toml_parser",
-      "version": "1.1.5+spec-1.1.0",
-      "purl": "pkg:cargo/toml_parser@1.1.5+spec-1.1.0",
+      "version": "1.1.7+spec-1.1.0",
+      "purl": "pkg:cargo/toml_parser@1.1.7+spec-1.1.0",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1540,19 +2345,35 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/tree-sitter@0.27.1",
+      "bom-ref": "pkg:cargo/tree-sitter@0.27.2",
       "name": "tree-sitter",
-      "version": "0.27.1",
-      "purl": "pkg:cargo/tree-sitter@0.27.1",
+      "version": "0.27.2",
+      "purl": "pkg:cargo/tree-sitter@0.27.2",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1566,6 +2387,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1579,19 +2408,35 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/tree-sitter-c-sharp@0.23.5",
+      "bom-ref": "pkg:cargo/tree-sitter-c-sharp@0.24.0",
       "name": "tree-sitter-c-sharp",
-      "version": "0.23.5",
-      "purl": "pkg:cargo/tree-sitter-c-sharp@0.23.5",
+      "version": "0.24.0",
+      "purl": "pkg:cargo/tree-sitter-c-sharp@0.24.0",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1605,6 +2450,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1618,6 +2471,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1631,6 +2492,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1644,6 +2513,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1657,6 +2534,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1670,6 +2555,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1683,19 +2576,35 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/tree-sitter-php@0.25.1",
+      "bom-ref": "pkg:cargo/tree-sitter-php@0.25.2",
       "name": "tree-sitter-php",
-      "version": "0.25.1",
-      "purl": "pkg:cargo/tree-sitter-php@0.25.1",
+      "version": "0.25.2",
+      "purl": "pkg:cargo/tree-sitter-php@0.25.2",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1709,6 +2618,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1722,6 +2639,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1735,6 +2660,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1748,6 +2681,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1761,6 +2702,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1774,6 +2723,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1787,6 +2744,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1800,6 +2765,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1813,19 +2786,31 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/url@2.5.8",
+      "bom-ref": "pkg:cargo/url@2.5.9",
       "name": "url",
-      "version": "2.5.8",
-      "purl": "pkg:cargo/url@2.5.8",
+      "version": "2.5.9",
+      "purl": "pkg:cargo/url@2.5.9",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -1839,6 +2824,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -1852,6 +2841,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -1865,6 +2858,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -1878,6 +2875,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1891,6 +2896,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1904,6 +2917,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1917,6 +2938,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1930,6 +2959,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1943,6 +2980,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1956,6 +3001,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -1969,6 +3022,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -1982,6 +3039,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -1995,6 +3056,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -2008,6 +3073,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -2021,6 +3090,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -2034,6 +3107,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -2047,6 +3124,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -2060,19 +3141,52 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/zeroize@1.9.1",
+      "bom-ref": "pkg:cargo/zeroize@1.9.2",
       "name": "zeroize",
-      "version": "1.9.1",
-      "purl": "pkg:cargo/zeroize@1.9.1",
+      "version": "1.9.2",
+      "purl": "pkg:cargo/zeroize@1.9.2",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:cargo/zeroize_derive@1.5.0",
+      "name": "zeroize_derive",
+      "version": "1.5.0",
+      "purl": "pkg:cargo/zeroize_derive@1.5.0",
+      "properties": [
+        {
+          "name": "securevibe:version-source",
+          "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -2086,6 +3200,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -2099,6 +3217,10 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
@@ -2112,19 +3234,31 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/zip@9.1.3",
+      "bom-ref": "pkg:cargo/zip@9.9.0",
       "name": "zip",
-      "version": "9.1.3",
-      "purl": "pkg:cargo/zip@9.1.3",
+      "version": "9.9.0",
+      "purl": "pkg:cargo/zip@9.9.0",
       "properties": [
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -2138,6 +3272,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
@@ -2151,6 +3293,14 @@
         {
           "name": "securevibe:version-source",
           "value": "locked: this is what is installed"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "Cargo.lock"
+        },
+        {
+          "name": "securevibe:read-from",
+          "value": "fuzz/Cargo.lock"
         }
       ]
     },
