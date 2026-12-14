@@ -1,10 +1,10 @@
 # StackVet's report on itself, in summary
 
-The lines below are copied from the report `sv` wrote of this repository on 22 November 2026 (see README.md), for
+The lines below are copied from the report `sv` wrote of this repository on 14 December 2026 (see README.md), for
 stackvet.dev's page "StackVet checks itself". The report's finding-by-finding files are not kept here, at the owner's
 word of 23 October 2026; `sv report .` makes them again.
 
-Produced by `sv` 0.3.0 (commit 70bed82003a0) on 2026-11-22 15:31:36 UTC, run 59ac013d26ca. ASVS level 3.
+Produced by `sv` 0.4.0 (commit b3aaf332b88c) on 2026-12-14 13:56:56 UTC, run c6fc48d49067. ASVS level 3.
 
 Of the requirements that apply to this app:
 

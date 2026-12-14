@@ -1,4 +1,4 @@
-# StackVet's report on its own repository, 22 November 2026
+# StackVet's report on its own repository, 14 December 2026
 
 The report `sv` wrote of this repository, held to ASVS and AISVS level 3, for stackvet.dev's page "StackVet checks
 itself" (backlog 0376, ADR-132). The paper's own self-assessment, of 4 October 2026, is `docs/paper/self-assessment-v2`
@@ -13,14 +13,17 @@ version since changed. The rest of what `sv` wrote (`report.html`, `report.pdf`,
 `information.md`, and `stackvet.sarif`) was never kept.
 
 **How it was made,** so it can be made again: from the repository's top folder, with `stackvet.toml` as committed
-here (the owner's `sv review` records in it, signed again in this folder on 22 November 2026), with `sv` 0.3.0 built
-from `70bed820` (`main` that day; the folder was `1bd845f6`, which differs from it by one backlog item only, so `sv`'s
-code and data are the same), the outside tools that were installed (Semgrep ran; Bandit had no Python of the app's to
-read, since `stackvet.toml`'s `[repository] not-the-app` names `tools/`), and without `--run`, since `sv` is not a web
-app: `sv report . --out <a folder outside the repository>`. It took under two minutes. It found nothing to fix, with the
-owner's 13 false alarms set aside, the same 13 as on 26 October. An untracked `AGENTS.md`, not part of the repository,
-was moved out of the folder for the run and put back after. The report of 26 October was made by `sv` 0.1.0, and the
-report of 23 October had 151 things to fix (backlog 0672). The requirements where something found a problem are
+here (the owner's `sv review` records in it, signed in this folder on 22 November 2026, which still held), with `sv`
+0.4.0 built from `b3aaf332` (the folder was `a4136872`, `main` that day, which differs from it by backlog and decision
+records only, so `sv`'s code and data are the same; `SV_DATA_DIR` pointed `sv` at the folder's own `data/`), the
+outside tools that were installed (Semgrep ran; Bandit had no Python of the app's to read, since `stackvet.toml`'s
+`[repository] not-the-app` names `tools/`), and without `--run`, since `sv` is not a web app:
+`sv report . --out <a folder outside the repository>`. It took 78 seconds. It found nothing to fix, with the owner's 13
+false alarms set aside, the same 13 as on 26 October, and every count is the same as on 22 November but the bill of
+materials, which lists 167 packages where it listed 165. At the owner's word, the Claude Code worktrees under
+`.claude/worktrees/` and an untracked `AGENTS.md`, neither part of the repository, were moved out of the folder for
+the run and put back after (backlog 0814). The report of 22 November was made by `sv` 0.3.0, that of 26 October by
+`sv` 0.1.0, and the report of 23 October had 151 things to fix (backlog 0672). The requirements where something found a problem are
 counted from findings in test code, in the example apps and the other folders `stackvet.toml` marks as not the app,
 and from matches only worth a look: such findings count against their requirements by design, since a key in a test is
 still a leaked key and a sample still gets copied (ADR-023, ADR-099), and none of them is a thing to fix.

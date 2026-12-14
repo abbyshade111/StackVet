@@ -1,6 +1,6 @@
 # The self-assessment on stackvet.dev was made by sv 0.3, older than the workspace's 0.4.0
 
-**Status:** claimed by bold-roentgen, 14 December 2026
+**Status:** done, 14 December 2026
 
 Filed 14 December 2026 from GitHub issue #2776, the weekly freshness check of stackvet.dev (`.github/workflows/site-weekly.yml`), at the owner's word ("there's an issue logged on GitHub to refresh the self assessment with the updated sv version").
 
