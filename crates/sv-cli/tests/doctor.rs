@@ -5,7 +5,8 @@ use std::process::Command;
 
 #[test]
 fn sv_doctor_answers_each_question_and_writes_nothing() {
-    let dir = std::env::temp_dir().join(format!("sv-doctor-run-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-doctor-run-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     let run = Command::new(env!("CARGO_BIN_EXE_sv"))

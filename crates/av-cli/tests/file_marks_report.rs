@@ -6,17 +6,16 @@
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use sv_frameworks::paths::Canonical;
 
 /// What Claude Code's answer says, which must never reach a report.
 const ANSWER: &str =
     "The user doesn't want to proceed with this tool use. ANSWER-WORDS-NEVER-SHOWN";
 
-fn folder(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("av-file-marks-{test}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.canonical().unwrap()
+fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
+    sv_frameworks::scratch::Scratch::new_canonical(format!(
+        "av-file-marks-{test}-{}",
+        std::process::id()
+    ))
 }
 
 fn av(args: &[&str], state: &Path) -> (i32, String, String) {
@@ -110,7 +109,14 @@ fn session_file(dir: &Path, lines: &[Value]) -> PathBuf {
 /// The owner's two sessions of 10 December 2026, in one: a command refused at the prompt, a test allowed and then
 /// stopped with Escape, a command asked about that the file says nothing of, and a command never asked about that
 /// was stopped while it ran.
-fn the_sessions(test: &str) -> (PathBuf, PathBuf, PathBuf) {
+fn the_sessions(
+    test: &str,
+) -> (
+    sv_frameworks::scratch::Scratch,
+    sv_frameworks::scratch::Scratch,
+    PathBuf,
+    sv_frameworks::scratch::Scratch,
+) {
     let (app, state, files) = (
         folder(test),
         folder(&format!("{test}-state")),
@@ -130,12 +136,13 @@ fn the_sessions(test: &str) -> (PathBuf, PathBuf, PathBuf) {
             said(&app, "I stopped there."),
         ],
     );
-    (app, state, file)
+    // The session file's folder is handed back too: dropped, it is removed (backlog 0813).
+    (app, state, file, files)
 }
 
 #[test]
 fn a_refusal_and_a_stop_are_said_beside_their_askings_with_where_they_came_from() {
-    let (app, state, file) = the_sessions("said");
+    let (app, state, file, _files) = the_sessions("said");
     let (code, out, err) = av(
         &[
             "report",
@@ -214,7 +221,7 @@ fn a_refusal_and_a_stop_are_said_beside_their_askings_with_where_they_came_from(
 
 #[test]
 fn without_both_records_no_mark_is_read_and_none_is_said() {
-    let (app, state, file) = the_sessions("one-record");
+    let (app, state, file, _files) = the_sessions("one-record");
     // The hook record alone: the askings as they always were.
     let (code, out, err) = av(&["report", app.to_str().unwrap(), "--hook-record"], &state);
     assert_eq!(code, 0, "{out}{err}");

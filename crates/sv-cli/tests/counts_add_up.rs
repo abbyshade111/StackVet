@@ -51,8 +51,8 @@ fn sv(dir: &Path) -> Command {
 /// An app where each status occurs at least once: a finding, a satisfied check, a section of the
 /// security notes the owner wrote, a design answer and a check by hand the owner recorded through
 /// `sv review`, and a design answer nobody recorded, which is the AI coding tool's word.
-fn app_with_every_status(name: &str) -> PathBuf {
-    let dir: PathBuf = std::env::temp_dir().join(format!("sv-{name}-{}", std::process::id()));
+fn app_with_every_status(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!("sv-{name}-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     let example = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/tested-notes");

@@ -7,7 +7,10 @@ use std::process::Command;
 #[test]
 fn each_stage_is_timed_and_the_slowest_are_named() {
     let app = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/tested-notes");
-    let out = std::env::temp_dir().join(format!("sv-report-timings-{}", std::process::id()));
+    let out = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-report-timings-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&out).ok();
     let ran = Command::new(env!("CARGO_BIN_EXE_sv"))
         .args([

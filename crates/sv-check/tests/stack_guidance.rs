@@ -87,7 +87,10 @@ fn a_line_naming_a_check_that_does_not_exist_is_refused() {
     let rules = AstRules::load(&data("ast-rules.json")).unwrap();
     let text = std::fs::read_to_string(data("stack-guidance.json")).unwrap();
     assert!(text.contains("\"ast.html-from-value\""));
-    let dir = std::env::temp_dir().join(format!("sv-stack-guidance-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-stack-guidance-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("stack-guidance.json");
     std::fs::write(
@@ -128,7 +131,10 @@ fn a_line_naming_a_check_with_no_fault_for_it_is_refused() {
         before - 1,
         "the password fault was there to remove"
     );
-    let dir = std::env::temp_dir().join(format!("sv-stack-guidance-fault-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-stack-guidance-fault-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("stack-guidance.json");
     std::fs::write(&path, file.to_string()).unwrap();

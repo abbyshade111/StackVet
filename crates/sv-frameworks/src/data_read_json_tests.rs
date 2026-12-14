@@ -10,7 +10,7 @@ struct Small {
 
 #[test]
 fn a_file_is_read_and_parsed_and_each_failure_says_which_it_was() {
-    let dir = std::env::temp_dir().join(format!("sv-read-json-{}", std::process::id()));
+    let dir = crate::scratch::Scratch::unmade(format!("sv-read-json-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     let good = dir.join("good.json");

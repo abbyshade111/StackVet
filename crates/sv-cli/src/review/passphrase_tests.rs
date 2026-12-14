@@ -5,7 +5,7 @@ use super::*;
 
 /// The key `signing_key` makes in a fresh folder when the person types `typed`, as it is kept.
 fn made_with(name: &str, typed: &str) -> (Stored, String) {
-    let folder = std::env::temp_dir().join(format!(
+    let folder = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-review-passphrase-{name}-{}",
         std::process::id()
     ));
@@ -52,8 +52,10 @@ fn none_or_no_makes_a_key_without_one() {
 
 #[test]
 fn a_key_made_by_pressing_enter_signs_entries_that_say_it_has_a_passphrase() {
-    let folder =
-        std::env::temp_dir().join(format!("sv-review-passphrase-signs-{}", std::process::id()));
+    let folder = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-review-passphrase-signs-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&folder).ok();
     let app_folder = folder.join("app");
     std::fs::create_dir_all(&app_folder).unwrap();

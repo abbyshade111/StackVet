@@ -5,8 +5,11 @@ use super::*;
 use std::os::unix::fs::PermissionsExt;
 use sv_frameworks::paths::Canonical;
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-program-{name}-{}", std::process::id()));
+fn scratch(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-program-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(dir.join("app")).unwrap();
     dir

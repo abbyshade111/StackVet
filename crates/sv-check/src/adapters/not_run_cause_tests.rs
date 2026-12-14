@@ -34,7 +34,10 @@ fn adapter(tool: &Path) -> Adapter {
 /// The one tool's cause, run over a one-file Python app; `script` is written as the tool first,
 /// unless it is `None`, when the tool is left missing.
 fn cause_of(name: &str, script: Option<&str>) -> (NotRunCause, String) {
-    let dir = std::env::temp_dir().join(format!("sv-not-run-{name}-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-not-run-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(dir.join("app")).unwrap();
     std::fs::write(dir.join("app/app.py"), "print(1)\n").unwrap();

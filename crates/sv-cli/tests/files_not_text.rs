@@ -18,8 +18,11 @@ fn sv(args: &[&str]) -> String {
 }
 
 /// The Flask example, copied, with what `plant` adds beside its code.
-fn app_with(tag: &str, plant: &[(&str, &[u8])]) -> (PathBuf, PathBuf) {
-    let root = std::env::temp_dir().join(format!("sv-not-text-{tag}-{}", std::process::id()));
+fn app_with(tag: &str, plant: &[(&str, &[u8])]) -> (sv_frameworks::scratch::Scratch, PathBuf) {
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-not-text-{tag}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&root).ok();
     let app = root.join("app");
     std::fs::create_dir_all(&app).unwrap();

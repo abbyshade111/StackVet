@@ -9,12 +9,15 @@ use std::process::Command;
 const SV: &str = env!("CARGO_BIN_EXE_sv");
 
 struct Home {
-    root: PathBuf,
+    root: sv_frameworks::scratch::Scratch,
 }
 
 impl Home {
     fn new(tag: &str) -> Home {
-        let root = std::env::temp_dir().join(format!("sv-history-{tag}-{}", std::process::id()));
+        let root = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-history-{tag}-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&root).ok();
         std::fs::create_dir_all(root.join("home")).unwrap();
         Home { root }
@@ -70,12 +73,6 @@ impl Home {
         copy(&from, &to);
         std::fs::remove_dir_all(to.join(sv_scan::ecosystems::DEFAULT_REPORT_DIR)).ok();
         to
-    }
-}
-
-impl Drop for Home {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.root).ok();
     }
 }
 

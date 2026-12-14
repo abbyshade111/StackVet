@@ -73,7 +73,8 @@ fn refused_in(page: &str) -> Vec<String> {
 
 #[test]
 fn no_page_says_fewer_network_connections_than_the_fence() {
-    let dir = std::env::temp_dir().join(format!("sv-website-fence-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-website-fence-{}", std::process::id()));
     build(&dir);
     let mut pages: Vec<PathBuf> = std::fs::read_dir(&dir)
         .unwrap()

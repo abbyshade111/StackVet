@@ -7,8 +7,8 @@ use super::tests::rules;
 use super::*;
 use std::fs;
 
-fn scratch(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
+fn scratch(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-ai-tool-cursor-{name}-{}-{:?}",
         std::process::id(),
         std::thread::current().id()

@@ -579,7 +579,8 @@ gunicorn==23.0.0 \\
 
     #[test]
     fn the_install_container_sees_only_the_dependency_files_and_runs_no_package_code() {
-        let dir = std::env::temp_dir().join(format!("sv-install-{}", std::process::id()));
+        let dir =
+            sv_frameworks::scratch::Scratch::unmade(format!("sv-install-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("requirements.txt"), "six==1.16.0\n").unwrap();
         std::fs::write(dir.join("app.py"), "import six\n").unwrap();
@@ -660,7 +661,10 @@ gunicorn==23.0.0 \\
         }
         // Through `plan`: refused before the folder is looked at, in plain words naming the image
         // and the way out.
-        let dir = std::env::temp_dir().join(format!("sv-install-image-{}", std::process::id()));
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-install-image-{}",
+            std::process::id()
+        ));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("requirements.txt"), "six==1.16.0\n").unwrap();
         let refused = plan(&dir, "ghcr.io/someone/app:1").unwrap_err();
@@ -676,7 +680,10 @@ gunicorn==23.0.0 \\
 
     #[test]
     fn a_folder_with_nothing_exact_to_install_is_refused_in_plain_words() {
-        let dir = std::env::temp_dir().join(format!("sv-install-refuse-{}", std::process::id()));
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-install-refuse-{}",
+            std::process::id()
+        ));
         std::fs::create_dir_all(&dir).unwrap();
         let none = plan(&dir, "python:3.12-slim").unwrap_err();
         assert!(

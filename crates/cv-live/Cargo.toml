@@ -12,3 +12,7 @@ serde.workspace = true
 serde_json.workspace = true
 cv-rules = { path = "../cv-rules" }
 sv-core = { path = "../sv-core" }
+
+[dev-dependencies]
+# For the tests alone: the scratch-folder guard every crate's tests share (backlog 0813).
+sv-frameworks = { path = "../sv-frameworks" }

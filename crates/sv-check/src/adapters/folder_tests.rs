@@ -5,7 +5,7 @@ use super::*;
 
 #[test]
 fn a_path_under_the_app_folder_is_made_relative_however_the_folder_was_typed() {
-    let dir = std::env::temp_dir().join(format!("sv-folder-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!("sv-folder-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("backend")).unwrap();
     let abs = dir.display().to_string();
     let file = format!("{abs}/backend/app.py");

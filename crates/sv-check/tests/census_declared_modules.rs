@@ -28,7 +28,10 @@ fn a_credit_below_a_declared_test_module_is_counted_as_shipping_code() {
         "the setup: the declaration comes before the credit"
     );
     // A check that is only ever a finding, credited there: counted, it is a fault the census names.
-    let dir = std::env::temp_dir().join(format!("sv-census-declared-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-census-declared-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let log = dir.join("credits.log");
     std::fs::write(

@@ -1185,7 +1185,8 @@ mod tests {
 
     #[test]
     fn an_app_is_its_folder_however_it_is_reached() {
-        let dir = std::env::temp_dir().join(format!("sv-seal-app-{}", std::process::id()));
+        let dir =
+            sv_frameworks::scratch::Scratch::unmade(format!("sv-seal-app-{}", std::process::id()));
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(dir.join("one")).unwrap();
         std::fs::create_dir_all(dir.join("two")).unwrap();
@@ -1212,7 +1213,8 @@ mod tests {
 
     #[test]
     fn the_key_is_made_private_once_and_read_back_the_same() {
-        let dir = std::env::temp_dir().join(format!("sv-seal-key-{}", std::process::id()));
+        let dir =
+            sv_frameworks::scratch::Scratch::unmade(format!("sv-seal-key-{}", std::process::id()));
         std::fs::remove_dir_all(&dir).ok();
         let folder = dir.join("stackvet");
         assert!(Key::load_from(&folder).unwrap().is_none());

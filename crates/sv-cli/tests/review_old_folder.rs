@@ -8,7 +8,7 @@
 //! the passphrase will show as it is typed, ADR-043, Later) is not tested anywhere yet.
 #![cfg(unix)]
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use sv_frameworks::names::{CONFIG_DIR, OLD_CONFIG_DIR};
 
@@ -52,8 +52,11 @@ sys.stdout.buffer.write(out)
 sys.exit(p.returncode)
 "#;
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-review-old-{name}-{}", std::process::id()));
+fn scratch(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-review-old-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(dir.join("app")).unwrap();
     std::fs::write(

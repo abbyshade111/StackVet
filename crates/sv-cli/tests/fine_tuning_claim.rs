@@ -9,7 +9,10 @@ use serde_json::Value;
 use std::process::Command;
 
 fn training_claim(name: &str, code: &str) -> Value {
-    let dir = std::env::temp_dir().join(format!("sv-fine-tune-{name}-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-fine-tune-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(

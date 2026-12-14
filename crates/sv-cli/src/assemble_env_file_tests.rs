@@ -5,8 +5,11 @@
 
 use super::*;
 
-fn app(name: &str, files: &[(&str, &str)]) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-env-file-{name}-{}", std::process::id()));
+fn app(name: &str, files: &[(&str, &str)]) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-env-file-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     for (file, text) in files {

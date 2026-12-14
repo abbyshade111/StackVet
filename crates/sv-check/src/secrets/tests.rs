@@ -541,8 +541,11 @@ fn near_misses_are_not_openai_or_hugging_face_keys() {
     }
 }
 
-fn big_scratch(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-secrets-{name}-{}", std::process::id()));
+fn big_scratch(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-secrets-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     dir

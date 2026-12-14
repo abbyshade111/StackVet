@@ -14,7 +14,8 @@ fn repo() -> PathBuf {
 /// The names of the tools the MCP server lists.
 fn tool_names() -> Vec<String> {
     use std::io::Write;
-    let root = std::env::temp_dir().join(format!("sv-readme-mcp-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-readme-mcp-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     let mut child = Command::new(SV)
         .args(["mcp", "--root", root.to_str().unwrap()])

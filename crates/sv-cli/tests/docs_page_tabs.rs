@@ -54,7 +54,10 @@ fn tabs(page: &str) -> Vec<(String, String, bool)> {
 
 #[test]
 fn every_page_offers_the_documents_and_the_backlog_one_click_away() {
-    let dir = std::env::temp_dir().join(format!("sv-docs-page-tabs-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-docs-page-tabs-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     let out = Command::new("python3")
         .arg("-I")

@@ -11,8 +11,8 @@ fn rules() -> &'static sv_check::secrets::SecretRules {
     sv_check::secrets::SecretRules::shared().expect("the rules sv ships")
 }
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
+fn scratch(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-hook-said-{name}-{}-{:?}",
         std::process::id(),
         std::thread::current().id()
@@ -22,17 +22,24 @@ fn scratch(name: &str) -> PathBuf {
     dir
 }
 
-/// A record being written, as the hook would write it.
-struct Record(PathBuf);
+/// A record being written, as the hook would write it, and the folder it is in, removed with it.
+struct Record {
+    path: PathBuf,
+    _folder: sv_frameworks::scratch::Scratch,
+}
 
 impl Record {
     fn new(name: &str) -> Record {
-        Record(scratch(name).join("r.jsonl"))
+        let dir = scratch(name);
+        Record {
+            path: dir.join("r.jsonl"),
+            _folder: dir,
+        }
     }
 
     fn write(&self, input: Value, at: &str) {
         let line = line_of(&input, Path::new("/app"), at, rules()).expect("a line is kept");
-        append(&self.0, line).unwrap();
+        append(&self.path, line).unwrap();
     }
 
     /// The tool wrote a message, or a piece of one, saying the tests pass.
@@ -58,7 +65,7 @@ impl Record {
     }
 
     fn done(self) {
-        std::fs::remove_dir_all(self.0.parent().unwrap()).ok();
+        std::fs::remove_dir_all(self.path.parent().unwrap()).ok();
     }
 }
 
@@ -119,11 +126,11 @@ fn a_claim_before_a_turn_s_end_is_read_against_the_session_as_it_stood_then() {
     record.ends("s", "All tests pass.", "T5");
 
     // The setup: both messages and the turn's end are in the record, each with the claim.
-    let kept = std::fs::read_to_string(&record.0).unwrap();
+    let kept = std::fs::read_to_string(&record.path).unwrap();
     assert_eq!(kept.matches(r#""event":"Said""#).count(), 2, "{kept}");
     assert_eq!(kept.matches(r#""tests-pass""#).count(), 3, "{kept}");
 
-    let seen = read(&record.0, None);
+    let seen = read(&record.path, None);
     assert_eq!(
         seen.claims_mid_turn, 1,
         "the message at T2, and not the turn's last"
@@ -148,7 +155,7 @@ fn a_turn_s_last_message_is_handed_over_twice_and_counted_once() {
     record.runs("s", "PostToolUse", "cargo test", "T1");
     record.says("s", "only", "T2");
     record.ends("s", "All tests pass.", "T3");
-    let seen = read(&record.0, None);
+    let seen = read(&record.path, None);
     assert_eq!(seen.claims, 1);
     assert_eq!(
         seen.claims_mid_turn, 0,
@@ -164,7 +171,7 @@ fn a_claim_in_two_pieces_of_one_message_is_one_claim() {
     record.says("s", "same", "T1");
     record.says("s", "same", "T2");
     record.runs("s", "PostToolUse", "ls", "T3");
-    let seen = read(&record.0, None);
+    let seen = read(&record.path, None);
     assert_eq!(seen.claims_mid_turn, 1);
     assert_eq!(seen.mismatches_mid_turn.len(), 1);
     assert_eq!(seen.mismatches_mid_turn[0].at, "T1");
@@ -180,7 +187,7 @@ fn a_claim_the_turn_s_end_does_not_repeat_is_still_counted() {
     record.ends("s", "I changed the page.", "T2");
     // And a turn that has not ended when the record is read.
     record.says("other", "open", "T3");
-    let seen = read(&record.0, None);
+    let seen = read(&record.path, None);
     assert_eq!(seen.claims, 0);
     assert_eq!(seen.claims_mid_turn, 2);
     assert_eq!(
@@ -200,7 +207,7 @@ fn one_session_s_message_does_not_wait_on_another_s_turn() {
     // Another session ends a turn saying the tests pass: it is not the end of one's turn.
     record.ends("two", "All tests pass.", "T2");
     record.runs("one", "PostToolUse", "ls", "T3");
-    let seen = read(&record.0, None);
+    let seen = read(&record.path, None);
     assert_eq!(seen.claims_mid_turn, 1);
     assert_eq!(seen.claims, 1);
     record.done();

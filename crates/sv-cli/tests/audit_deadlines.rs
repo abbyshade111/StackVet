@@ -14,7 +14,11 @@ const CRITICAL: &str = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H";
 /// lodash published long ago (late), minimist published in 2099 (inside any time frame, whatever
 /// today is), and qs rated critical, a severity the time frames below leave out (not judged).
 fn app(name: &str, securevibe_toml: Option<&str>) -> (PathBuf, PathBuf) {
-    let root = std::env::temp_dir().join(format!("sv-deadline-{name}-{}", std::process::id()));
+    // Its paths outlive this function, so the folder stays until the tests end (backlog 0813).
+    let root = sv_frameworks::scratch::removed_at_exit(format!(
+        "sv-deadline-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&root).ok();
     let (dir, osv) = (root.join("app"), root.join("osv"));
     std::fs::create_dir_all(&dir).unwrap();

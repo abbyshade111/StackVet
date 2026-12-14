@@ -42,7 +42,11 @@ fn lockfile(dir: &Path, packages: &[(&str, &str)]) {
 /// An npm app whose own packages are `app_packages`, with an example app beside it using lodash
 /// 4.17.15, and an advisory database about npm with a record for lodash and one for qs.
 fn setup(name: &str, manifest: &str, app_packages: &[(&str, &str)]) -> (PathBuf, PathBuf) {
-    let root = std::env::temp_dir().join(format!("sv-audit-nta-{name}-{}", std::process::id()));
+    // Its paths outlive this function, so the folder stays until the tests end (backlog 0813).
+    let root = sv_frameworks::scratch::removed_at_exit(format!(
+        "sv-audit-nta-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&root).ok();
     let (dir, osv) = (root.join("app"), root.join("osv"));
     lockfile(&dir, app_packages);

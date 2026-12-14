@@ -22,8 +22,9 @@ fn said(out: &Output) -> String {
 }
 
 /// A scratch folder with a copy of the Flask example in `app/` and a precious file beside it.
-fn scratch(tag: &str) -> (PathBuf, PathBuf, PathBuf) {
-    let root = std::env::temp_dir().join(format!("sv-writes-{tag}-{}", std::process::id()));
+fn scratch(tag: &str) -> (sv_frameworks::scratch::Scratch, PathBuf, PathBuf) {
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-writes-{tag}-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     let app = root.join("app");
     std::fs::create_dir_all(&app).unwrap();

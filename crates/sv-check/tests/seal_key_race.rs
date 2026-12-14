@@ -12,13 +12,15 @@ const ROUNDS: usize = 20;
 #[test]
 fn runs_that_make_the_key_at_once_all_get_the_one_that_was_made() {
     for round in 0..ROUNDS {
-        let folder =
-            std::env::temp_dir().join(format!("sv-key-race-{}-{round}", std::process::id()));
+        let folder = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-key-race-{}-{round}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&folder).ok();
         let start = Arc::new(Barrier::new(RUNS));
         let runs: Vec<_> = (0..RUNS)
             .map(|_| {
-                let (folder, start) = (folder.clone(), Arc::clone(&start));
+                let (folder, start) = (folder.to_path_buf(), Arc::clone(&start));
                 std::thread::spawn(move || {
                     start.wait();
                     Key::load_or_make_named(&folder, "report-key")
@@ -57,7 +59,8 @@ fn runs_that_make_the_key_at_once_all_get_the_one_that_was_made() {
 #[test]
 fn a_key_already_there_is_used_and_not_made_again() {
     // The control: with no race, the first call makes it and the second reads it.
-    let folder = std::env::temp_dir().join(format!("sv-key-once-{}", std::process::id()));
+    let folder =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-key-once-{}", std::process::id()));
     std::fs::remove_dir_all(&folder).ok();
     let (first, made) = Key::load_or_make_named(&folder, "report-key").unwrap();
     let (second, again) = Key::load_or_make_named(&folder, "report-key").unwrap();

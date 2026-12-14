@@ -5,17 +5,16 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use sv_frameworks::paths::Canonical;
 
-fn folder(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("av-proxy-http-{test}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.canonical().unwrap()
+fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
+    sv_frameworks::scratch::Scratch::new_canonical(format!(
+        "av-proxy-http-{test}-{}",
+        std::process::id()
+    ))
 }
 
 fn call(id: u32, tool: &str, arguments: &str) -> String {

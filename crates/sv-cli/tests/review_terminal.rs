@@ -8,7 +8,7 @@
 //! the passphrase will show as it is typed, ADR-043, Later) is not tested anywhere yet.
 #![cfg(unix)]
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 const LINE: &str = "return redirect(request.args.get(\"next\"))";
@@ -55,16 +55,11 @@ sys.stdout.write(out.decode(errors="replace"))
 sys.exit(p.wait())
 "#;
 
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
-    }
-}
+struct Scratch(sv_frameworks::scratch::Scratch);
 
 fn scratch(name: &str) -> Scratch {
-    let dir = std::env::temp_dir().join(format!("sv-review-{name}-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-review-{name}-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(dir.join("app")).unwrap();
     std::fs::write(

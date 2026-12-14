@@ -21,7 +21,7 @@ fn repo() -> PathBuf {
 }
 
 fn verdicts_of(app: &Path) -> BTreeMap<String, String> {
-    let out = std::env::temp_dir().join(format!(
+    let out = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-verdicts-{}-{}",
         app.file_name().unwrap().to_string_lossy(),
         std::process::id()

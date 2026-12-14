@@ -4,13 +4,14 @@
 use super::*;
 use av_record::checkpoint::Standing;
 use sv_check::seal::{App, Checker};
-use sv_frameworks::paths::Canonical;
 
 /// A scratch folder for an app, one for keys, and one this test's records are kept under: `av`'s records are placed
 /// by `XDG_STATE_HOME`, which is set for the test and put back, one test at a time.
 pub(super) struct Scratch {
     pub(super) app: std::path::PathBuf,
     pub(super) keys: std::path::PathBuf,
+    /// Held for the folder: dropped, it is removed (backlog 0813).
+    _folder: sv_frameworks::scratch::Scratch,
     _held: std::sync::MutexGuard<'static, ()>,
     before: Option<std::ffi::OsString>,
 }
@@ -20,13 +21,13 @@ static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 impl Scratch {
     pub(super) fn new(name: &str) -> Scratch {
         let held = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        let root =
-            std::env::temp_dir().join(format!("av-checkpoint-cmd-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = sv_frameworks::scratch::Scratch::new_canonical(format!(
+            "av-checkpoint-cmd-{name}-{}",
+            std::process::id()
+        ));
         for part in ["app", "keys", "state"] {
             std::fs::create_dir_all(root.join(part)).unwrap();
         }
-        let root = root.canonical().unwrap();
         let before = std::env::var_os("XDG_STATE_HOME");
         // SAFETY: set and put back under a lock every test here takes; nothing else in this test binary reads it.
         unsafe { std::env::set_var("XDG_STATE_HOME", root.join("state")) };
@@ -35,6 +36,7 @@ impl Scratch {
             keys: root.join("keys"),
             _held: held,
             before,
+            _folder: root,
         }
     }
 

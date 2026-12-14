@@ -2,13 +2,14 @@
 //! requirements that do not apply on that word alone are counted beside the counts, with the answers named, and
 //! each capability answer says who gave it.
 
-use std::path::PathBuf;
 use std::process::Command;
 
 /// Runs `sv report` on a one-file app with this `[capabilities]` section, and returns compliance.md.
 fn compliance_with(name: &str, capabilities: &str) -> String {
-    let dir: PathBuf =
-        std::env::temp_dir().join(format!("sv-on-a-no-{name}-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-on-a-no-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("app.py"), "def home():\n    return 'hi'\n").unwrap();

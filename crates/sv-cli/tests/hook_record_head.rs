@@ -40,7 +40,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
 }
 
 struct Place {
-    scratch: PathBuf,
+    scratch: sv_frameworks::scratch::Scratch,
     app: PathBuf,
     home: PathBuf,
 }
@@ -48,8 +48,10 @@ struct Place {
 impl Place {
     /// An app's folder, empty, and a home for the record.
     fn new(name: &str) -> Place {
-        let scratch =
-            std::env::temp_dir().join(format!("sv-hook-head-{name}-{}", std::process::id()));
+        let scratch = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-hook-head-{name}-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&scratch).ok();
         let (app, home) = (scratch.join("app"), scratch.join("home"));
         std::fs::create_dir_all(&app).unwrap();
@@ -113,12 +115,6 @@ impl Place {
             .lines()
             .map(|line| serde_json::from_str(line).expect("each line is JSON"))
             .collect()
-    }
-}
-
-impl Drop for Place {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.scratch).ok();
     }
 }
 

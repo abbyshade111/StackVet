@@ -83,7 +83,8 @@ fn write(root: &std::path::Path, file: &str, text: &str) {
 
 #[test]
 fn every_check_reads_rusts_test_modules_through_the_listing() {
-    let root = std::env::temp_dir().join(format!("sv-rust-tests-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-rust-tests-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     let body = "fn f() {}\n";
     write(

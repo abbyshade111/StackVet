@@ -22,8 +22,11 @@ files = ["deploy/", "AGENTS.md"]
 
 const LEAST: &str = "envelope-version = 1\n[task]\ngoal = \"Tidy the README.\"\n";
 
-fn scratch(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("av-envelope-{name}-{}", std::process::id()));
+fn scratch(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "av-envelope-{name}-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir

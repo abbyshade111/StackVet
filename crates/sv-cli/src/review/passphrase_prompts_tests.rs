@@ -4,8 +4,8 @@
 
 use super::*;
 
-fn folder(name: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!(
+fn folder(name: &str) -> sv_frameworks::scratch::Scratch {
+    let folder = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-review-passphrase-prompts-{name}-{}",
         std::process::id()
     ));

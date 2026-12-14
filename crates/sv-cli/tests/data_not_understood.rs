@@ -18,7 +18,10 @@ fn copy(from: &Path, to: &Path) {
 
 #[test]
 fn a_data_file_that_does_not_parse_says_what_it_means_and_what_to_do() {
-    let root = std::env::temp_dir().join(format!("sv-data-not-understood-{}", std::process::id()));
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-data-not-understood-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&root).ok();
     let data = root.join("data");
     copy(

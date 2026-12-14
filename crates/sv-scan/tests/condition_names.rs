@@ -5,7 +5,10 @@
 use sv_scan::Signatures;
 
 fn load(tag: &str, condition: &str) -> Result<Signatures, String> {
-    let dir = std::env::temp_dir().join(format!("sv-condition-names-{tag}-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-condition-names-{tag}-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("signatures.json");
     std::fs::write(

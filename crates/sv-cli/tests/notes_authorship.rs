@@ -34,8 +34,10 @@ use sv_check::test_support::status_of;
 
 #[test]
 fn the_report_credits_only_what_the_owner_wrote_to_the_owner() {
-    let dir: PathBuf =
-        std::env::temp_dir().join(format!("sv-notes-authorship-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-notes-authorship-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("app.py"), "def home():\n    return 'hi'\n").unwrap();

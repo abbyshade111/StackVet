@@ -124,7 +124,8 @@ fn a_silent_127_is_missing_and_one_that_says_why_is_broken() {
 #[test]
 fn a_program_that_starts_and_exits_127_in_silence_reads_as_missing() {
     // What emulation does to a program that does not exist, played by a real one.
-    let dir = std::env::temp_dir().join(format!("sv-presence-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-presence-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let silent = dir.join("gone");
     crate::test_support::executable(&silent, "#!/bin/sh\nexit 127\n");

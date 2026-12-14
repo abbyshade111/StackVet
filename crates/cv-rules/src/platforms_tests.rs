@@ -6,7 +6,10 @@ use crate::outcome::{Assessed, Outcome};
 use crate::{Checked, check};
 
 fn run(test: &str, files: &[(&str, &str)]) -> Checked {
-    let root = std::env::temp_dir().join(format!("cv-platforms-{test}-{}", std::process::id()));
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "cv-platforms-{test}-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in files {
         let path = root.join(path);

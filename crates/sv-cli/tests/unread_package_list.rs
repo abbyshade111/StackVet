@@ -13,7 +13,10 @@ const READS: &str = "{ \"name\": \"x\", \"dependencies\": { \"memjs\": \"1.3.2\"
 const DOES_NOT: &str = "{ \"name\": \"x\", \"dependencies\": { \"memjs\": \"1.3.2\", } }\n";
 
 fn report_of(name: &str, package_json: &str) -> (Value, String) {
-    let dir = std::env::temp_dir().join(format!("sv-unread-list-{name}-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-unread-list-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     for (file, text) in [
@@ -94,7 +97,10 @@ fn a_package_list_that_does_not_parse_is_named_beside_the_answer_it_changes() {
 
 #[test]
 fn sv_scope_says_the_same_at_a_terminal() {
-    let dir = std::env::temp_dir().join(format!("sv-unread-list-scope-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-unread-list-scope-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     for (file, text) in [

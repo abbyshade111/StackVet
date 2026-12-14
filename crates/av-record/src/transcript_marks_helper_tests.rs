@@ -37,8 +37,8 @@ fn stopped_call(id: &str, agent: Option<&str>) -> [Value; 2] {
     [call, answer]
 }
 
-fn helper_file(name: &str, lines: &[Value]) -> (PathBuf, PathBuf) {
-    let dir = std::env::temp_dir().join(format!(
+fn helper_file(name: &str, lines: &[Value]) -> (sv_frameworks::scratch::Scratch, PathBuf) {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "av-helper-marks-{name}-{}-{:?}",
         std::process::id(),
         std::thread::current().id()

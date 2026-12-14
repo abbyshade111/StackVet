@@ -2,10 +2,12 @@
 //! as not the app, which are fixtures' and samples' own, says which it left out, and reads the app's own as before.
 
 use super::*;
-use std::path::PathBuf;
 
-fn folder(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-sbom-left-out-{name}-{}", std::process::id()));
+fn folder(name: &str, files: &[(&str, &str)]) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-sbom-left-out-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     for (file, text) in files {
         let path = dir.join(file);

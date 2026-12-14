@@ -42,8 +42,9 @@ fn file_names(text: &str) -> Vec<String> {
 }
 
 /// A report on a small app, in the folder an AI tool would look in.
-fn a_report() -> (PathBuf, String) {
-    let dir = std::env::temp_dir().join(format!("sv-report-prompt-{}", std::process::id()));
+fn a_report() -> (sv_frameworks::scratch::Scratch, String) {
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-report-prompt-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(

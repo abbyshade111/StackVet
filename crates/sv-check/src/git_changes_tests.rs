@@ -34,8 +34,11 @@ fn head(dir: &Path) -> String {
 
 /// A repository with a person's commit, then an AI tool's commit that deletes a test, rewrites a line beginning
 /// `-- ` (which a diff prints as `--- `), and adds a marker; returns the folder and the first commit's hash.
-fn planted(name: &str) -> (std::path::PathBuf, String) {
-    let dir = std::env::temp_dir().join(format!("sv-git-changes-{name}-{}", std::process::id()));
+fn planted(name: &str) -> (sv_frameworks::scratch::Scratch, String) {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-git-changes-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(dir.join("tests")).unwrap();
     run(&dir, &["init", "-q", "-b", "main"]);
@@ -126,7 +129,10 @@ fn a_commit_not_in_the_history_reads_the_last_commits_instead() {
 
 #[test]
 fn a_folder_with_no_commits_says_nothing() {
-    let dir = std::env::temp_dir().join(format!("sv-git-changes-empty-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-git-changes-empty-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     assert_eq!(since(&dir, None, 20), None);

@@ -1721,7 +1721,8 @@ mod tests {
 
     #[test]
     fn a_stopped_command_leaves_nothing_it_started_running() {
-        let dir = std::env::temp_dir().join(format!("sv-bounded-{}", std::process::id()));
+        let dir =
+            sv_frameworks::scratch::Scratch::unmade(format!("sv-bounded-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let pid_file = dir.join("pid");
         // Its output sent elsewhere, so it is only the stopping that can end it, not the pipes. On
@@ -2048,8 +2049,11 @@ mod tests {
 mod unseen_folder_tests {
     use super::*;
 
-    fn scratch(name: &str, with_file: bool) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("sv-unseen-{name}-{}", std::process::id()));
+    fn scratch(name: &str, with_file: bool) -> sv_frameworks::scratch::Scratch {
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-unseen-{name}-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir).unwrap();
         if with_file {

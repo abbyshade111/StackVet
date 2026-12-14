@@ -1012,8 +1012,11 @@ mod tests {
     }
 
     /// A folder of its own for one test, holding `files`, with the manifest `run` beside them.
-    fn folder(name: &str, run: &str, files: &[(&str, &str)]) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("sv-preflight-{name}-{}", std::process::id()));
+    fn folder(name: &str, run: &str, files: &[(&str, &str)]) -> sv_frameworks::scratch::Scratch {
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-preflight-{name}-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
@@ -1340,7 +1343,10 @@ mod tests {
 
     #[test]
     fn prose_and_the_manifest_do_not_count_as_code() {
-        let dir = std::env::temp_dir().join(format!("sv-preflight-prose-{}", std::process::id()));
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-preflight-prose-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(

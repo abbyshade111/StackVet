@@ -4,10 +4,10 @@ use super::*;
 use crate::config::check_dir;
 
 /// A folder of its own for each call, since the tests run side by side.
-fn scratch(name: &str) -> PathBuf {
+fn scratch(name: &str) -> sv_frameworks::scratch::Scratch {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-security-contact-{name}-{}-{n}",
         std::process::id()
     ));

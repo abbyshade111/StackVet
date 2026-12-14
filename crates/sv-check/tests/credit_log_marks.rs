@@ -6,7 +6,10 @@
 /// lines of four after the credit's own, each with the place that changed it.
 #[test]
 fn a_credit_marked_in_part_and_made_whole_writes_each_change_once() {
-    let dir = std::env::temp_dir().join(format!("sv-credit-log-marks-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-credit-log-marks-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let mine = dir.join("credits.log");
     let ci = std::env::var_os("SV_CREDIT_LOG");

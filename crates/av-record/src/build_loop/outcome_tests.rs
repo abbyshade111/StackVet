@@ -64,7 +64,10 @@ fn a_summary_counts_each_outcome_the_tools_and_the_gaps() {
 #[cfg(unix)]
 #[test]
 fn a_call_that_could_not_be_written_is_counted() {
-    let dir = std::env::temp_dir().join(format!("sv-build-loop-unwritten-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-build-loop-unwritten-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(

@@ -3,19 +3,23 @@
 //! two the person asked this run to read, and nothing from one they did not.
 
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
-use sv_frameworks::paths::Canonical;
 
-fn folder(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("av-timeline-{test}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.canonical().unwrap()
+fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
+    sv_frameworks::scratch::Scratch::new_canonical(format!(
+        "av-timeline-{test}-{}",
+        std::process::id()
+    ))
 }
 
 /// An app with a hook record of two commands and a turn's end, and a pass-through's record of one call between them.
-fn session(test: &str) -> (PathBuf, PathBuf) {
+fn session(
+    test: &str,
+) -> (
+    sv_frameworks::scratch::Scratch,
+    sv_frameworks::scratch::Scratch,
+) {
     let (app, state) = (folder(test), folder(&format!("{test}-state")));
     let key = av_record::plain::sha256(app.display().to_string().as_bytes());
     let records = state.join(sv_frameworks::names::CONFIG_DIR);

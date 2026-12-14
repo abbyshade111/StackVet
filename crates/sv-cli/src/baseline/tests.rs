@@ -33,7 +33,10 @@ fn finding(fingerprint: &str, earlier: &[&str]) -> Finding {
 
 /// A baseline folder whose report.json holds `findings`, as `(fingerprint, earlier)` pairs.
 fn baseline(tag: &str, findings: &[(&str, &[&str])]) -> Baseline {
-    let dir = std::env::temp_dir().join(format!("sv-baseline-unit-{tag}-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-baseline-unit-{tag}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     let list: Vec<serde_json::Value> = findings

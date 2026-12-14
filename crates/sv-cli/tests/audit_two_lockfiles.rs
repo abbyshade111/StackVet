@@ -4,11 +4,13 @@
 //! app is installed from. Nothing matching in the file that was compared is then not a clean result,
 //! so the exit status must not be 0, and the owner is told which file was not read.
 
-use std::path::PathBuf;
 use std::process::Command;
 
-fn app(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("sv-audit-two-{name}-{}", std::process::id()));
+fn app(name: &str) -> sv_frameworks::scratch::Scratch {
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-audit-two-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(root.join("osv")).unwrap();
     std::fs::write(

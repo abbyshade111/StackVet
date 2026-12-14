@@ -47,7 +47,10 @@ fn sarif(commit: &str) -> String {
 
 #[test]
 fn a_file_of_the_commit_is_credited_and_one_of_another_is_named_and_credits_nothing() {
-    let root = std::env::temp_dir().join(format!("sv-codeql-results-{}", std::process::id()));
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-codeql-results-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&root).ok();
     let home = root.join("home");
     std::fs::create_dir_all(&home).unwrap();

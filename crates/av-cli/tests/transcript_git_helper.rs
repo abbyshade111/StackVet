@@ -5,7 +5,6 @@
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use sv_frameworks::paths::Canonical;
 
 const HELPER: &str = "made-up-helper-1";
 
@@ -17,14 +16,11 @@ fn no_git() -> bool {
     false
 }
 
-fn folder(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
+fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
+    sv_frameworks::scratch::Scratch::new_canonical(format!(
         "av-transcript-git-helper-{test}-{}",
         std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.canonical().unwrap()
+    ))
 }
 
 fn git(dir: &Path, args: &[&str]) -> String {
@@ -51,7 +47,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
 
 /// Commits the app's one file, with a short name `av` takes for a commit's name: one that holds a digit and a
 /// letter (a name of digits alone, or of letters alone, is not taken for one; see `transcript_git.rs`).
-fn checkout(test: &str) -> (PathBuf, String) {
+fn checkout(test: &str) -> (sv_frameworks::scratch::Scratch, String) {
     let app = folder(&format!("{test}-app"));
     git(&app, &["init", "-q", "-b", "main"]);
     std::fs::write(app.join("app.py"), "one\n").unwrap();

@@ -5,7 +5,10 @@ use std::process::Command;
 
 #[test]
 fn the_sign_in_defenses_question_lists_the_wrong_password_check_with_its_verdict() {
-    let dir = std::env::temp_dir().join(format!("sv-measured-sign-in-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-measured-sign-in-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("app.py"), "def home():\n    return 'hi'\n").unwrap();

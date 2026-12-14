@@ -2,15 +2,14 @@
 //! ADR-122, Later, 10 December 2026), run as a person runs it: the command is said to have been started and left
 //! running, never to have finished, and a turn that ends saying the tests pass is not borne out by it.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
-use sv_frameworks::paths::Canonical;
 
-fn folder(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("av-left-running-{test}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.canonical().unwrap()
+fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
+    sv_frameworks::scratch::Scratch::new_canonical(format!(
+        "av-left-running-{test}-{}",
+        std::process::id()
+    ))
 }
 
 fn av(args: &[&str], state: &Path) -> (i32, String, String) {

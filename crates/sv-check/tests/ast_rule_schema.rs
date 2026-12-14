@@ -12,7 +12,10 @@ fn data_dir() -> PathBuf {
 
 /// The fields the loader accepts, read from its refusal of a rule with a field it does not know.
 fn accepted() -> BTreeSet<String> {
-    let dir = std::env::temp_dir().join(format!("sv-ast-rule-schema-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-ast-rule-schema-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("ast-rules.json");
     std::fs::write(&path, r#"{"rules": [{"notAFieldOfARule": true}]}"#).unwrap();

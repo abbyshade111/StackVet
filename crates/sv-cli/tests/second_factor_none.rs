@@ -8,8 +8,11 @@ use std::process::Command;
 const NONE: &str = "None of the app's packages is a library for one-time codes";
 
 /// A Flask app with `packages` in requirements.txt and, with `go`, a Go module beside it.
-fn app(name: &str, packages: &str, go: bool) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-second-factor-{name}-{}", std::process::id()));
+fn app(name: &str, packages: &str, go: bool) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-second-factor-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(

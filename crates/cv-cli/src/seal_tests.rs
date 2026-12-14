@@ -3,12 +3,15 @@
 use super::*;
 
 struct Scratch {
-    base: PathBuf,
+    base: sv_frameworks::scratch::Scratch,
 }
 
 impl Scratch {
     fn new(test: &str) -> Scratch {
-        let base = std::env::temp_dir().join(format!("cv-seal-{test}-{}", std::process::id()));
+        let base = sv_frameworks::scratch::Scratch::unmade(format!(
+            "cv-seal-{test}-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(base.join("keys")).unwrap();
         Scratch { base }
@@ -30,12 +33,6 @@ impl Scratch {
         let refs: Vec<(&str, &[u8])> = written.iter().map(|(f, b)| (*f, b.as_slice())).collect();
         seal_with(&self.keys(), report, &dir, &refs).expect("sealed");
         dir
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.base);
     }
 }
 

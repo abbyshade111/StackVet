@@ -42,7 +42,10 @@ fn private_folders(tmp: &Path) -> Vec<PathBuf> {
 
 #[test]
 fn ctrl_c_while_a_tool_runs_stops_it_and_writes_nothing() {
-    let dir = std::env::temp_dir().join(format!("sv-tools-interrupt-cli-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-tools-interrupt-cli-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     let (bin, tmp) = (dir.join("bin"), dir.join("tmp"));
     std::fs::create_dir_all(&bin).unwrap();

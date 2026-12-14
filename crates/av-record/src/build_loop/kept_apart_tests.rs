@@ -5,7 +5,7 @@
 use super::*;
 use sv_check::test_support::scratch;
 
-fn app() -> std::path::PathBuf {
+fn app() -> sv_frameworks::scratch::Scratch {
     let dir = scratch("");
     std::fs::write(
         dir.join("stackvet.toml"),

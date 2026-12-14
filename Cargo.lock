@@ -314,6 +314,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sv-core",
+ "sv-frameworks",
 ]
 
 [[package]]

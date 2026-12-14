@@ -70,7 +70,8 @@ fn the_list_counts_lines_and_braces_as_a_person_would_and_lists_test_code_apart(
     // The setup: the numbers backlog 0324 used.
     assert_eq!((file_lines, function_lines), (3000, 150));
 
-    let dir = std::env::temp_dir().join(format!("sv-long-files-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-long-files-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     let long = function("long_one", function_lines + 1);
     let at_the_line = function("just_at_the_line", function_lines);

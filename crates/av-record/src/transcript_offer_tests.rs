@@ -3,8 +3,8 @@
 
 use super::*;
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
+fn scratch(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "av-transcript-offer-{name}-{}-{:?}",
         std::process::id(),
         std::thread::current().id()

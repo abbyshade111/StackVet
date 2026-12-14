@@ -58,7 +58,10 @@ fn a_report_without_tools_names_them_from_the_file() {
 fn a_broken_adapters_file_is_said_without_tools_and_stops_a_run_with_them() {
     let mut loaded = Loaded::load().unwrap();
     // The setup: what reading a broken file gives, in the words the loader uses.
-    let dir = std::env::temp_dir().join(format!("sv-adapters-broken-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-adapters-broken-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("adapters.json"), "{ not json").unwrap();
     let broken = Adapters::load(&dir.join("adapters.json")).map_err(|e| format!("{e:#}"));

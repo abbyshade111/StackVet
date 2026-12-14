@@ -2,10 +2,10 @@
 //! line, end to end through the binary (gap analysis of 7 October 2026, finding 17; ADR-024,
 //! Later, 9 October 2026).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
-fn app(name: &str, audience: &str, code: &str) -> PathBuf {
+fn app(name: &str, audience: &str, code: &str) -> sv_frameworks::scratch::Scratch {
     app_with(
         name,
         audience,
@@ -14,8 +14,16 @@ fn app(name: &str, audience: &str, code: &str) -> PathBuf {
     )
 }
 
-fn app_with(name: &str, audience: &str, data: &str, files: &[(&str, &str)]) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-level-hints-{name}-{}", std::process::id()));
+fn app_with(
+    name: &str,
+    audience: &str,
+    data: &str,
+    files: &[(&str, &str)],
+) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-level-hints-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(

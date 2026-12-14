@@ -5,8 +5,11 @@ use super::*;
 
 /// A backend whose `docker` is `script`, written to a scratch folder of this test's own.
 fn backend_answering(test: &str, script: &str) -> DockerBackend {
-    let dir =
-        std::env::temp_dir().join(format!("sv-resource-reading-{test}-{}", std::process::id()));
+    // Its paths outlive this function, so the folder stays until the tests end (backlog 0813).
+    let dir = sv_frameworks::scratch::removed_at_exit(format!(
+        "sv-resource-reading-{test}-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let docker = dir.join("docker");
     sv_check::test_support::executable(&docker, script);

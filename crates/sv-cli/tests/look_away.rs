@@ -8,7 +8,10 @@ use std::process::Command;
 
 /// `sv report --no-tools` on a small app whose `app.py` is `code`: compliance.md, report.html, and report.json.
 fn report(name: &str, code: &str) -> (String, String, serde_json::Value) {
-    let app = std::env::temp_dir().join(format!("sv-look-away-{name}-{}", std::process::id()));
+    let app = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-look-away-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&app).ok();
     std::fs::create_dir_all(&app).unwrap();
     std::fs::write(app.join("app.py"), code).unwrap();

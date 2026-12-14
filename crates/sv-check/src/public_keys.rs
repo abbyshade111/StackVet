@@ -218,7 +218,7 @@ mod tests {
         // and one would remove it while the other wrote into it.
         static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!(
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
             "sv-public-keys-{}-{}-{call}",
             file.replace('/', "-"),
             std::process::id()
@@ -274,7 +274,10 @@ mod tests {
     #[test]
     fn the_configuration_checks_read_it() {
         // The path `sv check` takes, so a check written here and never called is caught.
-        let dir = std::env::temp_dir().join(format!("sv-public-keys-wired-{}", std::process::id()));
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-public-keys-wired-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(

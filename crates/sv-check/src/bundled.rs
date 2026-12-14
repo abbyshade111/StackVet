@@ -223,7 +223,8 @@ mod tests {
 
     #[test]
     fn only_scripts_and_style_sheets_are_looked_at_and_each_is_named_from_its_own_file() {
-        let dir = std::env::temp_dir().join(format!("sv-bundled-{}", std::process::id()));
+        let dir =
+            sv_frameworks::scratch::Scratch::unmade(format!("sv-bundled-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("public/js")).unwrap();
         let banner = "/*! jQuery v3.6.1 | (c) OpenJS Foundation */\n";

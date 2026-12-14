@@ -58,7 +58,8 @@ fn without_an_id_or_with_an_unknown_one_it_says_what_to_give() {
 
 #[test]
 fn an_app_with_no_report_yet_is_told_how_to_make_one() {
-    let dir = std::env::temp_dir().join(format!("sv-explain-none-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-explain-none-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     let out = sv(&["explain", "V3.5.1", "--app", dir.to_str().unwrap()]);

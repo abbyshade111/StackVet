@@ -6,10 +6,10 @@ use crate::rules::{
     CONTAINER_ROOT, CSRF_COOKIE_SECURE, NODE_ENV, SESSION_COOKIE_SECURE, SV_DEV_SERVER,
 };
 use crate::{Checked, check};
-use std::path::PathBuf;
 
-fn folder(test: &str, files: &[(&str, &str)]) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("cv-rules-{test}-{}", std::process::id()));
+fn folder(test: &str, files: &[(&str, &str)]) -> sv_frameworks::scratch::Scratch {
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("cv-rules-{test}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in files {
         let path = root.join(path);

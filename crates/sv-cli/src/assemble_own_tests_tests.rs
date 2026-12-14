@@ -5,8 +5,11 @@
 use super::*;
 
 /// An app folder with one test that names a requirement, the way `sv init` asks for it.
-fn app(name: &str) -> (std::path::PathBuf, sv_scan::files::Listing) {
-    let dir = std::env::temp_dir().join(format!("sv-own-tests-{name}-{}", std::process::id()));
+fn app(name: &str) -> (sv_frameworks::scratch::Scratch, sv_scan::files::Listing) {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-own-tests-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(dir.join("tests")).unwrap();
     std::fs::write(

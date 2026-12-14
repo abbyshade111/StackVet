@@ -34,8 +34,11 @@ fn no_git() -> bool {
     false
 }
 
-fn fresh(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-git-named-{name}-{}", std::process::id()));
+fn fresh(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-git-named-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -56,7 +59,12 @@ fn pushed(name: &str) -> (std::path::PathBuf, String) {
 
 /// As `pushed`, with the commit's name of the kind `wanted`.
 fn pushed_with(name: &str, wanted: fn(&str) -> bool) -> (std::path::PathBuf, String) {
-    let top = fresh(name);
+    // The checkout handed back outlives this function, so its folder stays until the tests end (backlog 0813).
+    let top = sv_frameworks::scratch::removed_at_exit(format!(
+        "sv-git-named-{name}-{}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&top).unwrap();
     let (work, remote) = (top.join("work"), top.join("remote.git"));
     std::fs::create_dir_all(&work).unwrap();
     run(&top, &["init", "-q", "--bare", "remote.git"]);

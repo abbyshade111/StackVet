@@ -3,15 +3,14 @@
 //! before it is listed, one with an asking is counted, what the task file does not name is left alone, and the
 //! report says every time that no asking on record is not the tool going ahead against the person's word.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
-use sv_frameworks::paths::Canonical;
 
-fn folder(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("av-ask-first-{test}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.canonical().unwrap()
+fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
+    sv_frameworks::scratch::Scratch::new_canonical(format!(
+        "av-ask-first-{test}-{}",
+        std::process::id()
+    ))
 }
 
 fn av(args: &[&str], state: &Path) -> (i32, String, String) {

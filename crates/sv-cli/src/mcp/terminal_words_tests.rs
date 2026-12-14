@@ -4,7 +4,7 @@ use super::tests::{call, text};
 use super::*;
 
 /// An app folder with code and no stackvet.toml, under a root of its own.
-fn no_manifest(tag: &str) -> PathBuf {
+fn no_manifest(tag: &str) -> sv_frameworks::scratch::Scratch {
     let root = sv_check::test_support::scratch(&format!("terminal-words-{tag}"));
     std::fs::create_dir_all(root.join("app")).unwrap();
     std::fs::write(root.join("app/app.py"), "print('hi')\n").unwrap();

@@ -34,8 +34,9 @@ pub(super) fn fingerprints(list: &Value, key: &str) -> Vec<String> {
 
 /// A small app that keeps only the owner's recipes, on their own computer, with `files` files of
 /// code each with three weak hashes: many findings, in a check short enough to come whole.
-pub(super) fn recipes(tag: &str, files: usize) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("sv-mcp-{tag}-{}", std::process::id()));
+pub(super) fn recipes(tag: &str, files: usize) -> sv_frameworks::scratch::Scratch {
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-mcp-{tag}-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(root.join("app")).unwrap();
     std::fs::write(

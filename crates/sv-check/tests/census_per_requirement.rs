@@ -12,7 +12,10 @@ fn repo() -> PathBuf {
 /// What `--credits` says about `check` given a log whose only credits are `credits` for it, from the
 /// code that ships.
 fn said(tag: &str, check: &str, credits: &str) -> String {
-    let dir = std::env::temp_dir().join(format!("sv-census-ids-{tag}-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-census-ids-{tag}-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let log = dir.join("credits.log");
     std::fs::write(

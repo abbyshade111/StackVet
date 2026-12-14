@@ -32,8 +32,11 @@ pub(super) fn commit(dir: &Path, file: &str, message: &str) {
     run(dir, &["commit", "-qm", message]);
 }
 
-fn repo(name: &str, ai_commit: bool) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-config-ai-{name}-{}", std::process::id()));
+fn repo(name: &str, ai_commit: bool) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-config-ai-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     run(&dir, &["init", "-q", "-b", "main"]);
@@ -107,7 +110,10 @@ fn a_branch_with_no_ai_commit_is_a_check_that_found_nothing_not_a_finding() {
 
 #[test]
 fn a_folder_that_is_no_repository_is_not_assessed() {
-    let dir = std::env::temp_dir().join(format!("sv-config-ai-plain-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-config-ai-plain-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     match ai_commits_off_merge(&dir, rules()) {

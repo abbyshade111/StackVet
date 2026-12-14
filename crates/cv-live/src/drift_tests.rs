@@ -516,7 +516,8 @@ fn classic_protection_is_compared_on_the_default_branch_when_it_was_read() {
 
 #[test]
 fn a_plan_in_a_folder_is_kept_for_drift() {
-    let root = std::env::temp_dir().join(format!("cv-drift-folder-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("cv-drift-folder-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("infra")).unwrap();
     let plans = plan(

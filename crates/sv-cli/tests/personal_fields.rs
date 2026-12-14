@@ -1,7 +1,6 @@
 //! The fields the app's schema shows that look like personal data, beside the data-classification questions (backlog
 //! 0497): in `sv questions` and report.html, as where to look and never as evidence.
 
-use std::path::PathBuf;
 use std::process::Command;
 
 const MODELS: &str = "\
@@ -15,9 +14,11 @@ class Patient(db.Model):
     notes = db.Column(db.Text)
 ";
 
-fn app(name: &str) -> PathBuf {
-    let dir =
-        std::env::temp_dir().join(format!("sv-personal-fields-{name}-{}", std::process::id()));
+fn app(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-personal-fields-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("models.py"), MODELS).unwrap();

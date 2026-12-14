@@ -40,8 +40,9 @@ fn commit(dir: &Path, file: &str, message: &str) -> String {
 /// feature branch with an AI commit, merged with a merge commit; a commit a person co-wrote with a
 /// human; and an AI commit on a branch that was never merged. Returns the folder and the hashes of
 /// the AI commits that reached `main` directly.
-fn planted(name: &str) -> (std::path::PathBuf, Vec<String>) {
-    let dir = std::env::temp_dir().join(format!("sv-git-ai-{name}-{}", std::process::id()));
+fn planted(name: &str) -> (sv_frameworks::scratch::Scratch, Vec<String>) {
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-git-ai-{name}-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     run(&dir, &["init", "-q", "-b", "main"]);
@@ -146,7 +147,8 @@ fn an_unmerged_branch_is_not_read() {
 
 #[test]
 fn a_folder_that_is_not_a_repository_is_not_assessed() {
-    let dir = std::env::temp_dir().join(format!("sv-git-ai-plain-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-git-ai-plain-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     assert!(

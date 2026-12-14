@@ -13,8 +13,9 @@ fn sv(args: &[&str]) -> std::process::Output {
 }
 
 /// A folder holding only a brief: the `tested-notes` example's stackvet.toml.
-fn brief_only(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-plan-{name}-{}", std::process::id()));
+fn brief_only(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-plan-{name}-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     let manifest =
@@ -133,7 +134,8 @@ fn the_plan_and_the_report_agree_about_what_applies_and_the_tests_to_write() {
 
 #[test]
 fn a_folder_with_no_brief_is_told_to_write_one() {
-    let dir = std::env::temp_dir().join(format!("sv-plan-none-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-plan-none-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     let out = sv(&["plan", dir.to_str().unwrap()]);

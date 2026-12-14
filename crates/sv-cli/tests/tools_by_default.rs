@@ -2,13 +2,16 @@
 //! away `SV_NO_TOOLS_FOR_TEST`, which `.cargo/config.toml` sets for every other test, and gives `sv` a PATH with no
 //! tool on it, so "tried" shows as each tool named as not installed, and nothing reaches semgrep.dev.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 const SV: &str = env!("CARGO_BIN_EXE_sv");
 
-fn scratch(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-tools-default-{tag}-{}", std::process::id()));
+fn scratch(tag: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-tools-default-{tag}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(dir.join("bin")).unwrap();
     dir

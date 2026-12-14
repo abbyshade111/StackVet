@@ -67,7 +67,8 @@ fn kept(root: &Path) -> Vec<String> {
 
 #[test]
 fn two_apps_checked_from_inside_each_keep_their_own_history_and_forget_finds_it() {
-    let root = std::env::temp_dir().join(format!("sv-history-where-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-history-where-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(root.join("home")).unwrap();
     let one = app(&root, "one");
@@ -101,7 +102,10 @@ fn two_apps_checked_from_inside_each_keep_their_own_history_and_forget_finds_it(
 
 #[test]
 fn an_app_named_by_a_relative_path_is_kept_under_its_full_one() {
-    let root = std::env::temp_dir().join(format!("sv-history-relative-{}", std::process::id()));
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-history-relative-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(root.join("home")).unwrap();
     let one = app(&root, "one");

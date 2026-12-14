@@ -9,8 +9,11 @@ use sv_scan::{Evidence, Signatures, scan};
 
 /// A Flask app with `packages` both asked for and locked, or only asked for when `locked` is false, and `code` as its
 /// app.py.
-fn app(tag: &str, packages: &str, locked: bool, code: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-webauthn-{tag}-{}", std::process::id()));
+fn app(tag: &str, packages: &str, locked: bool, code: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-webauthn-{tag}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("requirements.txt"), packages).unwrap();

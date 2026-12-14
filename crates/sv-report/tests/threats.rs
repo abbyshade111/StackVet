@@ -403,7 +403,7 @@ fn load_doctored(change: impl Fn(&mut serde_json::Value)) -> anyhow::Result<Thre
     )
     .unwrap();
     change(&mut file);
-    let dir = std::env::temp_dir().join(format!(
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-threats-{}",
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

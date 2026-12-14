@@ -8,8 +8,8 @@ fn words(args: &[&str]) -> Vec<String> {
     args.iter().map(|a| (*a).to_owned()).collect()
 }
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
+fn scratch(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "av-cli-transcript-{name}-{}-{:?}",
         std::process::id(),
         std::thread::current().id()
@@ -20,7 +20,7 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 /// A home folder holding `names`, transcripts of the app at `app`, each a minute older than the one before it.
-fn home_with(name: &str, app: &Path, names: &[&str]) -> PathBuf {
+fn home_with(name: &str, app: &Path, names: &[&str]) -> sv_frameworks::scratch::Scratch {
     let home = scratch(name);
     let folder = transcript::claude_code_folder(&home, app);
     std::fs::create_dir_all(&folder).unwrap();

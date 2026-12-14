@@ -2,7 +2,6 @@
 //! touching anything the owner wrote there, leaving out what the manifest says does not apply, and
 //! crediting OWASP AISVS Appendix C, with its license, every time.
 
-use std::path::PathBuf;
 use std::process::Command;
 
 fn sv(args: &[&str]) -> String {
@@ -18,8 +17,9 @@ fn sv(args: &[&str]) -> String {
     String::from_utf8(out.stdout).unwrap()
 }
 
-fn folder(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-rules-{tag}-{}", std::process::id()));
+fn folder(tag: &str) -> sv_frameworks::scratch::Scratch {
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-rules-{tag}-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     dir

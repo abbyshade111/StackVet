@@ -5,7 +5,10 @@ use super::*;
 use sv_check::personal_fields::TokenFields;
 
 fn report() -> sv_report::Report {
-    let dir = std::env::temp_dir().join(format!("sv-audience-question-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-audience-question-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("app.py"), "def home():\n    return 'hi'\n").unwrap();

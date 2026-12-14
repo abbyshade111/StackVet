@@ -42,7 +42,10 @@ fn the_status_opens_with_the_folder_and_the_app_named_there() {
 
 #[test]
 fn a_folder_with_no_stackvet_toml_says_so() {
-    let root = std::env::temp_dir().join(format!("sv-mcp-status-bare-{}", std::process::id()));
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-mcp-status-bare-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(&root).unwrap();
     let server = Server::new(&root).unwrap();

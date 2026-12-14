@@ -7,7 +7,7 @@ use std::process::Command;
 #[test]
 fn the_written_report_page_carries_the_policy() {
     let app = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/partly-passing");
-    let out = std::env::temp_dir().join(format!("sv-csp-{}", std::process::id()));
+    let out = sv_frameworks::scratch::Scratch::unmade(format!("sv-csp-{}", std::process::id()));
     std::fs::remove_dir_all(&out).ok();
     let run = Command::new(env!("CARGO_BIN_EXE_sv"))
         .arg("report")

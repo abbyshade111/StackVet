@@ -3,17 +3,16 @@
 //! folder of the test's own.
 
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
-use sv_frameworks::paths::Canonical;
 
 const SV: &str = env!("CARGO_BIN_EXE_sv");
 
-fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-note-outside-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.canonical().unwrap()
+fn folder(name: &str) -> sv_frameworks::scratch::Scratch {
+    sv_frameworks::scratch::Scratch::new_canonical(format!(
+        "sv-note-outside-{name}-{}",
+        std::process::id()
+    ))
 }
 
 /// Starts `sv mcp` for `app`, makes `calls` calls to a tool, and waits for it to end.

@@ -3,15 +3,14 @@
 //! listed with every reading the record cannot rule out and never said to have been stopped; one the person was
 //! asked about is listed once, with the askings; and a record from an older hook is said to hold no such line.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
-use sv_frameworks::paths::Canonical;
 
-fn folder(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("av-before-{test}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.canonical().unwrap()
+fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
+    sv_frameworks::scratch::Scratch::new_canonical(format!(
+        "av-before-{test}-{}",
+        std::process::id()
+    ))
 }
 
 fn av(args: &[&str], state: &Path) -> (i32, String, String) {

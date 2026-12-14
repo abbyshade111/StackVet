@@ -232,7 +232,8 @@ resource "aws_vpc_security_group_egress_rule" "api" {
 
 #[test]
 fn a_folder_s_rules_are_read_in_order_and_test_code_is_left_out() {
-    let dir = std::env::temp_dir().join(format!("sv-outbound-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-outbound-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(dir.join("infra")).unwrap();
     std::fs::create_dir_all(dir.join("tests")).unwrap();

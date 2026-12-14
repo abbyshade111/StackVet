@@ -72,8 +72,10 @@ fn a_build_that_downloads_nothing_is_not_said() {
 #[test]
 fn the_preflight_of_an_app_folder_says_it() {
     // Through `of`, as `sv preflight` reads an app, so the item cannot be built and never shown.
-    let dir =
-        std::env::temp_dir().join(format!("sv-preflight-build-install-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-preflight-build-install-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     let manifest = |build: &str| {

@@ -27,7 +27,8 @@ fn a_crash_file_missing_a_line_or_not_named_as_one_is_not_read() {
 #[test]
 fn the_folder_gives_the_crashes_oldest_first_and_counts_those_it_cannot_read() {
     // The setup: a folder with two readable crashes, one unreadable, and a file that is not a crash at all.
-    let folder = std::env::temp_dir().join(format!("sv-crash-notes-{}", std::process::id()));
+    let folder =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-crash-notes-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("crash-1791686300.txt"), WRITTEN).unwrap();
@@ -48,6 +49,6 @@ fn the_folder_gives_the_crashes_oldest_first_and_counts_those_it_cannot_read() {
 
 #[test]
 fn a_folder_that_does_not_exist_has_no_crashes_and_no_unreadable_files() {
-    let missing = std::env::temp_dir().join("sv-crash-notes-no-such-folder-here");
+    let missing = sv_frameworks::scratch::Scratch::unmade("sv-crash-notes-no-such-folder-here");
     assert_eq!(read(&missing), Health::default());
 }

@@ -21,7 +21,10 @@ fn answer(host: Option<HostPaths>, root: &Path, request: &str) -> String {
 
 #[test]
 fn a_windows_path_is_read_inside_and_the_answer_names_the_folder_in_windows_form() {
-    let root = std::env::temp_dir().join(format!("sv-mcp-host-paths-{}", std::process::id()));
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-mcp-host-paths-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&root).unwrap();
     let root = sv_frameworks::paths::canonical(&root).unwrap();
     let inside = root.display().to_string();
@@ -47,7 +50,10 @@ fn a_windows_path_is_read_inside_and_the_answer_names_the_folder_in_windows_form
 
 #[test]
 fn a_folder_named_by_its_windows_path_is_found_under_the_root() {
-    let root = std::env::temp_dir().join(format!("sv-mcp-host-paths-found-{}", std::process::id()));
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-mcp-host-paths-found-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(root.join("sub")).unwrap();
     let root = sv_frameworks::paths::canonical(&root).unwrap();
     let inside = root.display().to_string();

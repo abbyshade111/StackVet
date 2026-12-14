@@ -21,7 +21,7 @@ fn every_form_of_the_report_names_the_version_and_commit_sv_version_names() {
     assert!(!commit.is_empty(), "{line}");
 
     let app = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/flask-booking");
-    let out = std::env::temp_dir().join(format!("sv-made-by-{}", std::process::id()));
+    let out = sv_frameworks::scratch::Scratch::unmade(format!("sv-made-by-{}", std::process::id()));
     std::fs::remove_dir_all(&out).ok();
     let run = Command::new(sv)
         .args([

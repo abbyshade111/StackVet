@@ -5,7 +5,7 @@
 //! check, is refused before anything runs. So is a dependency file that is a link, which would
 //! otherwise be followed to wherever it points.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use sv_run::install::{NPM_REGISTRY, not_from_the_registry, plan};
 
 const NODE: &str = "node:22-alpine";
@@ -31,8 +31,11 @@ fn from_registry(name: &str) -> serde_json::Value {
     })
 }
 
-fn app(tag: &str, lock: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-npm-sources-{tag}-{}", std::process::id()));
+fn app(tag: &str, lock: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-npm-sources-{tag}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
@@ -141,14 +144,19 @@ fn a_dependency_file_that_is_a_link_is_refused_before_it_is_read() {
         ("package.json", NODE, r#"{"name":"app"}"#),
         ("requirements.txt", "python:3.12-slim", "six==1.16.0\n"),
     ] {
-        let dir = std::env::temp_dir().join(format!(
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
             "sv-npm-sources-link-{}-{}",
             name.replace('.', "-"),
             std::process::id()
         ));
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir).unwrap();
-        let elsewhere = dir.with_extension("elsewhere");
+        // A file outside the app's folder, in a folder of its own that goes with the test (backlog 0813).
+        let outside = sv_frameworks::scratch::Scratch::new(format!(
+            "sv-npm-elsewhere-{}",
+            std::process::id()
+        ));
+        let elsewhere = outside.join("elsewhere");
         std::fs::write(&elsewhere, ok_text).unwrap();
         if name != "requirements.txt" {
             for other in ["package.json", "package-lock.json"] {

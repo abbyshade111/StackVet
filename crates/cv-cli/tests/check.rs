@@ -1,11 +1,11 @@
 //! `cv check` as a person runs it: what it prints, the `report.json` it writes, and its exit codes (ADR-029's, as
 //! ConfigVet follows them).
 
-use std::path::PathBuf;
 use std::process::Command;
 
-fn folder(test: &str, files: &[(&str, &str)]) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("cv-cli-{test}-{}", std::process::id()));
+fn folder(test: &str, files: &[(&str, &str)]) -> sv_frameworks::scratch::Scratch {
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("cv-cli-{test}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     for (path, text) in files {

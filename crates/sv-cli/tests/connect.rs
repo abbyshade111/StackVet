@@ -20,11 +20,11 @@ fn sv(folder: &Path, args: &[&str], in_container: bool) -> Output {
     command.output().expect("sv runs")
 }
 
-fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-connect-{name}-{}", std::process::id()));
-    std::fs::remove_dir_all(&dir).ok();
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.canonical().unwrap()
+fn folder(name: &str) -> sv_frameworks::scratch::Scratch {
+    sv_frameworks::scratch::Scratch::new_canonical(format!(
+        "sv-connect-{name}-{}",
+        std::process::id()
+    ))
 }
 
 fn parsed(out: &Output) -> Value {
@@ -104,7 +104,8 @@ fn the_container_settings_carry_this_folders_real_path_and_say_where_they_go() {
 #[test]
 fn a_folder_reached_through_a_link_is_named_by_its_real_place() {
     let dir = folder("real");
-    let link = std::env::temp_dir().join(format!("sv-connect-link-{}", std::process::id()));
+    let link =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-connect-link-{}", std::process::id()));
     std::fs::remove_file(&link).ok();
     std::os::unix::fs::symlink(&dir, &link).unwrap();
     // Named as the link, not entered: the system already gives a folder entered through a link by

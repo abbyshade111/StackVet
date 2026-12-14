@@ -7,7 +7,10 @@ use std::path::PathBuf;
 
 #[test]
 fn lines_cut_from_the_end_leave_a_chain_that_holds() {
-    let dir = std::env::temp_dir().join(format!("sv-build-loop-tail-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-build-loop-tail-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(

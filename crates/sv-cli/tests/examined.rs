@@ -10,8 +10,11 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-fn app(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-examined-{name}-{}", std::process::id()));
+fn app(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-examined-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
@@ -175,7 +178,7 @@ fn a_check_that_could_not_run_has_its_own_entry_and_the_rest_of_its_family_ran()
 }
 
 /// An npm app shipping lodash 4.17.15, with its lockfile, so the list of packages is complete.
-fn npm_app(name: &str) -> PathBuf {
+fn npm_app(name: &str) -> sv_frameworks::scratch::Scratch {
     let dir = app(name);
     std::fs::remove_file(dir.join("app.py")).unwrap();
     std::fs::create_dir_all(dir.join("osv")).unwrap();

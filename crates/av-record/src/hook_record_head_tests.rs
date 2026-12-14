@@ -4,7 +4,7 @@
 
 use crate::hook_record::{self, HEAD, commits, head_of, line_of, note_head};
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 fn rules() -> &'static sv_check::secrets::SecretRules {
@@ -41,15 +41,18 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_owned()
 }
 
-fn fresh(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("av-hook-head-{name}-{}", std::process::id()));
+fn fresh(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "av-hook-head-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
 
 /// A checkout on `main` with one commit. Returns it and the commit's full name.
-fn checkout(name: &str) -> (PathBuf, String) {
+fn checkout(name: &str) -> (sv_frameworks::scratch::Scratch, String) {
     let dir = fresh(name);
     git(&dir, &["init", "-q", "-b", "main"]);
     std::fs::write(dir.join("app.py"), "one\n").unwrap();
@@ -240,7 +243,7 @@ fn when_git_cannot_say_the_line_is_left_exactly_as_it_was() {
     let plain = fresh("plain");
     std::fs::write(plain.join("app.py"), "one\n").unwrap();
     // Not there at all.
-    let nowhere = std::env::temp_dir().join("av-hook-head-no-such-folder");
+    let nowhere = sv_frameworks::scratch::Scratch::unmade("av-hook-head-no-such-folder");
     // Git looks in the folders above too, so the last two hold only where none of them is a checkout.
     let above = Command::new("git")
         .arg("-C")
@@ -315,7 +318,8 @@ fn a_line_with_a_note_is_chained_like_any_other_and_the_record_still_checks_out(
         return;
     }
     let (app, head) = checkout("chained");
-    let record = fresh("chained-record").join("hook.jsonl");
+    let records = fresh("chained-record");
+    let record = records.join("hook.jsonl");
     let mut commit = ran(&app, "git commit -m fix");
     note_head(&mut commit, &app);
     for line in [ran(&app, "pytest -q"), commit, ran(&app, "git status")] {

@@ -7,7 +7,8 @@ use sv_frameworks::names::{CONFIG_DIR, OLD_CONFIG_DIR};
 
 #[test]
 fn the_old_config_folder_is_used_while_the_new_one_does_not_exist_and_said() {
-    let root = std::env::temp_dir().join(format!("sv-key-folder-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-key-folder-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(&root).unwrap();
     unsafe { std::env::set_var("XDG_CONFIG_HOME", &root) };

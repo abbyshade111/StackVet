@@ -6,8 +6,11 @@ use serde_json::Value;
 use std::process::Command;
 
 /// A Flask app; with `server`, `gunicorn` is pinned beside it.
-fn app(name: &str, server: bool) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-server-package-{name}-{}", std::process::id()));
+fn app(name: &str, server: bool) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-server-package-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(

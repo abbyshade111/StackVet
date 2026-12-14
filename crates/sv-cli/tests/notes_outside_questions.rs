@@ -8,7 +8,10 @@ use std::path::Path;
 /// A copy of the flask-booking example's files, with `notes` as its security-notes.md when given.
 fn report_with(tag: &str, notes: Option<&str>) -> sv_report::Report {
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/flask-booking");
-    let app = std::env::temp_dir().join(format!("sv-notes-outside-{tag}-{}", std::process::id()));
+    let app = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-notes-outside-{tag}-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&app);
     std::fs::create_dir_all(&app).unwrap();
     for entry in std::fs::read_dir(&example).unwrap() {

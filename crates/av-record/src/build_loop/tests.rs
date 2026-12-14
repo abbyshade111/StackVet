@@ -1,8 +1,11 @@
 use super::*;
 use std::path::PathBuf;
 
-fn app(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-build-loop-{tag}-{}", std::process::id()));
+fn app(tag: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-build-loop-{tag}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
@@ -112,8 +115,10 @@ fn turned_off_in_the_manifest_nothing_is_written_and_the_report_is_told() {
 #[cfg(unix)]
 fn a_link_where_the_record_goes_is_not_written_through() {
     let dir = app("link");
-    let outside =
-        std::env::temp_dir().join(format!("sv-build-loop-outside-{}", std::process::id()));
+    let outside = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-build-loop-outside-{}",
+        std::process::id()
+    ));
     std::fs::write(&outside, "the owner's file\n").unwrap();
     let folder = dir.join(sv_scan::ecosystems::STATE_DIR);
     std::fs::create_dir_all(&folder).unwrap();
@@ -127,8 +132,10 @@ fn a_link_where_the_record_goes_is_not_written_through() {
     assert_eq!(read(&dir).calls, 0);
     // And a `.stackvet` folder that is itself a link is not made or written through.
     std::fs::remove_dir_all(&folder).unwrap();
-    let elsewhere =
-        std::env::temp_dir().join(format!("sv-build-loop-elsewhere-{}", std::process::id()));
+    let elsewhere = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-build-loop-elsewhere-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&elsewhere).unwrap();
     std::os::unix::fs::symlink(&elsewhere, &folder).unwrap();
     assert!(record(&dir, &line("10:00", "stackvet_check", Some(3))).is_err());

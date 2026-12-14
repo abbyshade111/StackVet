@@ -1,7 +1,6 @@
 //! A first draft of the cryptographic inventory beside the key-management questions, and a key made too weak reported
 //! against V11.6.1 (backlog 0494).
 
-use std::path::PathBuf;
 use std::process::Command;
 
 const APP: &str = "\
@@ -17,8 +16,9 @@ def new_key():
     return rsa.generate_private_key(public_exponent=65537, key_size=1024)
 ";
 
-fn app(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-crypto-{name}-{}", std::process::id()));
+fn app(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-crypto-{name}-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(dir.join("certs")).unwrap();
     std::fs::write(dir.join("app.py"), APP).unwrap();

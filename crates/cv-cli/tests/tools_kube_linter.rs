@@ -45,13 +45,15 @@ fn sarif(results: &str, successful: bool) -> String {
 const ONE_RESULT: &str = r#"{"ruleId":"privileged-container","level":"error","message":{"text":"container \"web\" is privileged"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"k8s/web.yaml"},"region":{"startLine":1}}}]}"#;
 
 struct Stand {
-    root: PathBuf,
+    root: sv_frameworks::scratch::Scratch,
 }
 
 impl Stand {
     fn new(test: &str, files: &[(&str, &str)]) -> Stand {
-        let root =
-            std::env::temp_dir().join(format!("cv-kube-linter-{test}-{}", std::process::id()));
+        let root = sv_frameworks::scratch::Scratch::unmade(format!(
+            "cv-kube-linter-{test}-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("bin")).unwrap();
         for (path, text) in files {
@@ -109,12 +111,6 @@ impl Stand {
             });
         let calls = std::fs::read_to_string(self.root.join("bin/calls.log")).unwrap_or_default();
         (line, calls.lines().map(str::to_owned).collect())
-    }
-}
-
-impl Drop for Stand {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.root);
     }
 }
 
@@ -225,7 +221,10 @@ fn the_real_kube_linter_is_kept_from_the_app_s_settings_and_its_annotations_are_
         println!("kube-linter is not installed here, so this test was not run");
         return;
     }
-    let root = std::env::temp_dir().join(format!("cv-kube-linter-real-{}", std::process::id()));
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "cv-kube-linter-real-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("app/k8s")).unwrap();
     std::fs::write(root.join("app/k8s/web.yaml"), PLAIN).unwrap();

@@ -1237,7 +1237,7 @@ mod tests {
         assert_eq!(readable, Outcome::Passed(&["V15.1.2"]));
     }
 
-    fn git_repo(name: &str) -> Option<std::path::PathBuf> {
+    fn git_repo(name: &str) -> Option<sv_frameworks::scratch::Scratch> {
         let dir = scratch(name);
         let ok = Command::new("git")
             .args(["-C", dir.to_str().unwrap(), "init", "-q"])
@@ -2497,9 +2497,11 @@ mod passed_evidence_tests {
         assert_eq!(on_pass, on_fail);
     }
 
-    fn tempdir(name: &str) -> std::path::PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("sv-config-cites-{name}-{}", std::process::id()));
+    fn tempdir(name: &str) -> sv_frameworks::scratch::Scratch {
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-config-cites-{name}-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -2509,7 +2511,10 @@ mod passed_evidence_tests {
     /// V13.3.1 (which speaks of every secret in the source): credited, and in part (backlog 0006 part 4).
     #[test]
     fn a_root_gitignore_that_leaves_out_env_is_credited_in_part() {
-        let dir = std::env::temp_dir().join(format!("sv-gitignore-in-part-{}", std::process::id()));
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-gitignore-in-part-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(".gitignore"), ".env\n").unwrap();

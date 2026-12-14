@@ -10,11 +10,17 @@ fn library() -> PathBuf {
 }
 
 /// The library as JSON, changed by `edit`, written to a file of its own.
-fn changed(name: &str, edit: impl FnOnce(&mut serde_json::Value)) -> PathBuf {
+fn changed(
+    name: &str,
+    edit: impl FnOnce(&mut serde_json::Value),
+) -> sv_frameworks::scratch::Scratch {
     let mut data: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(library()).unwrap()).unwrap();
     edit(&mut data);
-    let path = std::env::temp_dir().join(format!("sv-prompts-{name}-{}.json", std::process::id()));
+    let path = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-prompts-{name}-{}.json",
+        std::process::id()
+    ));
     std::fs::write(&path, serde_json::to_string(&data).unwrap()).unwrap();
     path
 }

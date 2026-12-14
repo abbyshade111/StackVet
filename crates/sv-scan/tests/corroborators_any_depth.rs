@@ -20,7 +20,10 @@ fn data(file: &str) -> PathBuf {
 
 /// A scan of an app made of `files`, with both signature sets as the CLI loads them.
 fn scan_files(name: &str, files: &[(&str, &str)]) -> ScanReport {
-    let dir = std::env::temp_dir().join(format!("sv-any-depth-{name}-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-any-depth-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     for (path, contents) in files {
         let path = dir.join(path);

@@ -2,11 +2,14 @@
 //! folder `USERPROFILE` names, in the same `.config` and `.local` folders as everywhere else (backlog 0731; ADR-153,
 //! Later, 10 December 2026, the owner's choice). With neither set, it says so and keeps nothing.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
 
-fn scratch(test: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("sv-home-fallback-{test}-{}", std::process::id()));
+fn scratch(test: &str) -> sv_frameworks::scratch::Scratch {
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-home-fallback-{test}-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("profile")).unwrap();
     std::fs::create_dir_all(root.join("app")).unwrap();

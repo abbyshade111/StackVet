@@ -20,7 +20,8 @@ fn copy(from: &Path, to: &Path) {
 #[test]
 fn the_checklist_is_printed_from_the_sealed_report_and_refused_when_changed() {
     let sv = env!("CARGO_BIN_EXE_sv");
-    let scratch = std::env::temp_dir().join(format!("sv-before-live-{}", std::process::id()));
+    let scratch =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-before-live-{}", std::process::id()));
     std::fs::remove_dir_all(&scratch).ok();
     let app = scratch.join("app");
     copy(

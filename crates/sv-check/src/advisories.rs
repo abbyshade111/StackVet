@@ -1648,8 +1648,10 @@ mod tests {
         // Deep review, improvement 2. A real folder: npm with a development package and a package
         // another needs, and Pipenv with a development section. The claim says what it covered, and
         // the list really holds what the claim says it does.
-        let dir =
-            std::env::temp_dir().join(format!("sv-advisories-clean-claim-{}", std::process::id()));
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-advisories-clean-claim-{}",
+            std::process::id()
+        ));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
             dir.join("package.json"),
@@ -1865,7 +1867,10 @@ mod tests {
 
     #[test]
     fn a_gem_built_for_a_platform_is_compared_by_its_version() {
-        let dir = std::env::temp_dir().join(format!("sv-advisories-gem-{}", std::process::id()));
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-advisories-gem-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("Gemfile"), "gem 'nokogiri'\n").unwrap();

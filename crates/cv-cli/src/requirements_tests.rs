@@ -4,7 +4,8 @@
 use super::*;
 
 fn checked(test: &str, settings: &str) -> cv_rules::Checked {
-    let root = std::env::temp_dir().join(format!("cv-rows-{test}-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("cv-rows-{test}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("web")).unwrap();
     std::fs::write(root.join("web/settings.py"), settings).unwrap();

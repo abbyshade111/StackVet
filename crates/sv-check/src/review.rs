@@ -883,8 +883,11 @@ mod tests {
         ["AKIA", tail].concat()
     }
 
-    fn app_with_line(tag: &str, line: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("sv-review-fp-{tag}-{}", std::process::id()));
+    fn app_with_line(tag: &str, line: &str) -> sv_frameworks::scratch::Scratch {
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-review-fp-{tag}-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("config.py"), format!("import os\n    {line}\n")).unwrap();
@@ -918,8 +921,10 @@ mod tests {
         // masked only up to the `&`, so the rest of the credential went into the fingerprint.
         let f = finding("secrets.credential-assignment", "config.yml", 2);
         let app = |tag: &str, tail: &str| {
-            let dir =
-                std::env::temp_dir().join(format!("sv-review-yml-{tag}-{}", std::process::id()));
+            let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+                "sv-review-yml-{tag}-{}",
+                std::process::id()
+            ));
             std::fs::remove_dir_all(&dir).ok();
             std::fs::create_dir_all(&dir).unwrap();
             let value = ["Xk7mQ92v", "&", tail].concat();
@@ -992,7 +997,10 @@ mod tests {
             format!("password = \"{key}\""),
             "login(user, password)".to_owned(),
         ];
-        let dir = std::env::temp_dir().join(format!("sv-review-fp-given-{}", std::process::id()));
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-review-fp-given-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("app.py"), raw.join("\n")).unwrap();
@@ -1350,7 +1358,10 @@ mod tests {
     fn a_review_of_the_rule_that_used_to_be_kept_still_counts_when_another_is_kept() {
         // Bandit's B105 was kept on the family-hub line until 4 October 2026, and `sv`'s own rule
         // is now; a review written against Bandit's fingerprint must still find its line.
-        let dir = std::env::temp_dir().join(format!("sv-review-merged-{}", std::process::id()));
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-review-merged-{}",
+            std::process::id()
+        ));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
             dir.join("app.py"),
@@ -1644,7 +1655,10 @@ mod tests {
     fn a_finding_says_what_it_was_called_before_its_fingerprint_changed_form() {
         // For a tracker that keys findings by fingerprint across runs (cato-pipeline's POA&M):
         // the earlier name is given when it differs, and only then.
-        let dir = std::env::temp_dir().join(format!("sv-review-earlier-{}", std::process::id()));
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-review-earlier-{}",
+            std::process::id()
+        ));
         std::fs::create_dir_all(&dir).unwrap();
         let line = "    cur.execute(\"SELECT * FROM t WHERE id = \" + user_id)";
         std::fs::write(dir.join("app.py"), format!("import x\n{line}\n")).unwrap();
@@ -1686,7 +1700,8 @@ mod tests {
 
     #[test]
     fn the_fingerprint_follows_the_lines_text_not_its_number_and_never_holds_it() {
-        let dir = std::env::temp_dir().join(format!("sv-review-{}", std::process::id()));
+        let dir =
+            sv_frameworks::scratch::Scratch::unmade(format!("sv-review-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let line = "    cur.execute(\"SELECT * FROM t WHERE id = \" + user_id)";
         std::fs::write(dir.join("app.py"), format!("import x\n{line}\n")).unwrap();
@@ -1708,12 +1723,14 @@ mod tests {
     }
 
     /// A scratch app folder holding `app.py`, removed when dropped.
-    struct App(std::path::PathBuf);
+    struct App(sv_frameworks::scratch::Scratch);
 
     impl App {
         fn new(name: &str, text: &str) -> App {
-            let dir =
-                std::env::temp_dir().join(format!("sv-review-app-{name}-{}", std::process::id()));
+            let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+                "sv-review-app-{name}-{}",
+                std::process::id()
+            ));
             std::fs::remove_dir_all(&dir).ok();
             std::fs::create_dir_all(&dir).unwrap();
             let app = App(dir);
@@ -1731,12 +1748,6 @@ mod tests {
                 lines.iter().map(|&n| finding(rule, "app.py", n)).collect();
             fill_fingerprints(&self.0, &mut found);
             found
-        }
-    }
-
-    impl Drop for App {
-        fn drop(&mut self) {
-            std::fs::remove_dir_all(&self.0).ok();
         }
     }
 

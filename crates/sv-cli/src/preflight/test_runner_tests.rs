@@ -9,7 +9,10 @@ fn said(test: &str, install: bool, files: &[(&str, &str)]) -> Option<(Answer, St
     // A folder of its own per call: the tests run at once.
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("sv-test-runner-{}-{n}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-test-runner-{}-{n}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     for (name, text) in files {
@@ -124,7 +127,10 @@ fn nothing_is_said_without_install_or_for_a_runner_it_does_not_know() {
 #[test]
 fn the_whole_preflight_says_it() {
     // The answer above reaches `sv preflight` and `stackvet_preflight`, which both read `of`.
-    let dir = std::env::temp_dir().join(format!("sv-test-runner-of-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-test-runner-of-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(

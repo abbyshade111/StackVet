@@ -13,7 +13,10 @@ fn report(name: &str, run: bool) -> (String, Value) {
 }
 
 fn report_with(name: &str, run: bool, manifest_extra: &str) -> (String, Value) {
-    let dir = std::env::temp_dir().join(format!("sv-run-status-{name}-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-run-status-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(

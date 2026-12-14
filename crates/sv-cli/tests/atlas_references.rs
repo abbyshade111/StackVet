@@ -8,7 +8,7 @@ use std::process::Command;
 
 #[test]
 fn an_app_that_uses_ai_gets_the_reviewer_s_atlas_table() {
-    let dir = std::env::temp_dir().join(format!("sv-atlas-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!("sv-atlas-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(

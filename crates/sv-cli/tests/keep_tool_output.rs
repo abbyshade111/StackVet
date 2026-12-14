@@ -6,7 +6,10 @@ use std::process::Command;
 
 #[test]
 fn keep_tool_output_with_no_tools_is_refused_and_says_why() {
-    let dir = std::env::temp_dir().join(format!("sv-keep-tool-output-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-keep-tool-output-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_sv"))

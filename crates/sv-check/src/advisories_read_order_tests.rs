@@ -13,7 +13,8 @@ fn record(id: &str) -> String {
 
 #[test]
 fn the_records_come_out_in_the_walk_s_order_and_the_unread_are_listed() {
-    let dir = std::env::temp_dir().join(format!("sv-osv-order-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-osv-order-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     // More files than any machine has cores, in folders, so the files are split into several runs.
     for folder in ["a", "b/c", "d"] {

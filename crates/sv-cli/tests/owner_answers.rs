@@ -11,8 +11,8 @@ use sv_check::test_support::status_of;
 #[test]
 fn an_owners_answer_is_theirs_only_as_recorded_and_not_changed_since() {
     let today = Day::today().expect("a clock after 1970").show();
-    let dir: PathBuf =
-        std::env::temp_dir().join(format!("sv-owner-answers-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-owner-answers-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("app.py"), "def home():\n    return 'hi'\n").unwrap();
@@ -124,7 +124,8 @@ fn an_owners_answer_is_theirs_only_as_recorded_and_not_changed_since() {
 /// where a list of its own trusts another key, and the report names the key and the list.
 #[test]
 fn an_owners_signed_answer_counts_where_sv_trusted_seals_names_its_key() {
-    let dir: PathBuf = std::env::temp_dir().join(format!("sv-owner-signed-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-owner-signed-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("app.py"), "def home():\n    return 'hi'\n").unwrap();

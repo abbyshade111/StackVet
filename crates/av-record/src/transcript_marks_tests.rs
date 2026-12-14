@@ -60,8 +60,8 @@ fn said(text: &str) -> Value {
     })
 }
 
-fn file_of(name: &str, lines: &[Value]) -> (PathBuf, PathBuf) {
-    let dir = std::env::temp_dir().join(format!(
+fn file_of(name: &str, lines: &[Value]) -> (sv_frameworks::scratch::Scratch, PathBuf) {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "av-marks-{name}-{}-{:?}",
         std::process::id(),
         std::thread::current().id()

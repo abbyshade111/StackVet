@@ -10,7 +10,8 @@ const SV: &str = env!("CARGO_BIN_EXE_sv");
 
 #[test]
 fn redirected_into_a_file_it_writes_only_what_sv_can_read() {
-    let dir = std::env::temp_dir().join(format!("sv-init-redirect-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-init-redirect-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     let file = std::fs::File::create(dir.join("stackvet.toml")).unwrap();

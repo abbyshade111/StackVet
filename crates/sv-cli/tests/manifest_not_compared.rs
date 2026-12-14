@@ -2,13 +2,16 @@
 //! (the review of 8 October 2026, item 5). Before, `sv sbom` and the report said nothing of it, which
 //! reads as the two agreeing.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 const SV: &str = env!("CARGO_BIN_EXE_sv");
 
-fn app() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-manifest-not-compared-{}", std::process::id()));
+fn app() -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-manifest-not-compared-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(

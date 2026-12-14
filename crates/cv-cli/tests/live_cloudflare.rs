@@ -7,7 +7,7 @@
 
 #![cfg(unix)]
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 const BASE: &str = "https://api.cloudflare.com/client/v4";
@@ -34,8 +34,11 @@ with open(body_file, "w") as f:
 sys.stdout.write("%d " % status)
 "#;
 
-fn scratch(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("cv-live-cf-{test}-{}", std::process::id()));
+fn scratch(test: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "cv-live-cf-{test}-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir

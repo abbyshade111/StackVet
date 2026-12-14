@@ -7,11 +7,15 @@ use sv_check::test_support::scratch;
 
 /// A copy of the Flask example, with a report sealed in its default report folder whose run record keeps `options`
 /// (`None`: no list, as an older report).
-fn app_with_report(name: &str, options: Option<Vec<String>>) -> (PathBuf, PathBuf) {
+fn app_with_report(
+    name: &str,
+    options: Option<Vec<String>>,
+) -> (sv_frameworks::scratch::Scratch, PathBuf) {
     // Keys of this test process's own, so no key is read or made on the computer running it.
-    sv_check::seal::key_folder_for_tests(
-        std::env::temp_dir().join(format!("sv-report-again-test-keys-{}", std::process::id())),
-    );
+    sv_check::seal::key_folder_for_tests(sv_frameworks::scratch::removed_at_exit(format!(
+        "sv-report-again-test-keys-{}",
+        std::process::id()
+    )));
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/flask-booking");
     let app = scratch(name);
     for entry in std::fs::read_dir(&example).unwrap() {
@@ -82,7 +86,7 @@ fn the_options_kept_are_those_that_change_the_report_with_paths_made_absolute() 
 
 #[test]
 fn review_writes_the_report_again_with_the_options_of_the_last_one() {
-    let advisories = std::env::temp_dir().join("advisories");
+    let advisories = sv_frameworks::scratch::Scratch::unmade("advisories");
     let kept = strings(&[
         "--run",
         "--no-tools",

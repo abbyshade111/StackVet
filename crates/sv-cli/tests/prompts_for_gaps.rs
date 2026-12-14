@@ -6,7 +6,8 @@ use std::process::Command;
 
 #[test]
 fn the_prompts_offered_are_for_requirements_the_real_report_shows_unproven() {
-    let app = std::env::temp_dir().join(format!("sv-prompts-gaps-{}", std::process::id()));
+    let app =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-prompts-gaps-{}", std::process::id()));
     std::fs::remove_dir_all(&app).ok();
     std::fs::create_dir_all(&app).unwrap();
     std::fs::write(app.join("app.py"), "def hello():\n    return 'hello'\n").unwrap();

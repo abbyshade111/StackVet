@@ -12,11 +12,14 @@ use sv_check::signed::{SigningKey, Trust, trust_here};
 
 const FIELDS: &[&str] = &["finding-review", "ast.open-redirect", "app.py", "owner"];
 
-struct Scratch(PathBuf);
+struct Scratch(sv_frameworks::scratch::Scratch);
 
 impl Scratch {
     fn new(name: &str) -> Scratch {
-        let dir = std::env::temp_dir().join(format!("sv-key-lock-{name}-{}", std::process::id()));
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-key-lock-{name}-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(dir.join("app")).unwrap();
         Scratch(dir)
@@ -26,12 +29,6 @@ impl Scratch {
     }
     fn folder(&self, name: &str) -> PathBuf {
         self.0.join(name)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
     }
 }
 

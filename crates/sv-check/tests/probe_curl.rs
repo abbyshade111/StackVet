@@ -7,7 +7,8 @@ use sv_check::production::{Curl, Fetch, MOST_REQUESTS_WITH_API, read_target};
 #[cfg(unix)]
 #[test]
 fn the_api_question_asks_as_a_program_and_the_cap_holds_at_five() {
-    let dir = std::env::temp_dir().join(format!("sv-probe-curl-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-probe-curl-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let log = dir.join("args.log");
     let curl = dir.join("curl");

@@ -5,7 +5,10 @@ use std::process::Command;
 
 #[test]
 fn a_misspelled_data_category_is_named_in_the_report() {
-    let app = std::env::temp_dir().join(format!("sv-data-categories-{}", std::process::id()));
+    let app = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-data-categories-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&app).ok();
     std::fs::create_dir_all(&app).unwrap();
     std::fs::write(app.join("app.py"), "def home():\n    return 'hello'\n").unwrap();

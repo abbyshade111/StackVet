@@ -13,14 +13,15 @@ const OUTPUT: &str = "/private/tmp/somewhere/tasks/bxv39ry4u.output";
 const PRINTED: &str = "Ran 1 test in 90.004s";
 
 struct Place {
-    scratch: PathBuf,
+    /// Held for the folder: dropped, it removes the folder (backlog 0813).
+    _scratch: sv_frameworks::scratch::Scratch,
     app: PathBuf,
     home: PathBuf,
 }
 
 impl Place {
     fn new(name: &str) -> Place {
-        let scratch = std::env::temp_dir().join(format!(
+        let scratch = sv_frameworks::scratch::Scratch::unmade(format!(
             "sv-hook-left-running-{name}-{}",
             std::process::id()
         ));
@@ -30,7 +31,7 @@ impl Place {
         std::fs::create_dir_all(&home).unwrap();
         Place {
             app: app.canonical().unwrap(),
-            scratch,
+            _scratch: scratch,
             home,
         }
     }
@@ -74,12 +75,6 @@ impl Place {
             .collect();
         assert_eq!(kept.len(), 1, "one record for the one app");
         std::fs::read_to_string(kept[0].path()).unwrap()
-    }
-}
-
-impl Drop for Place {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.scratch).ok();
     }
 }
 

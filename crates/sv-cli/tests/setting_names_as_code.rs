@@ -163,7 +163,8 @@ fn no_table_name_is_plain_text_in_the_fixed_wording() {
 fn no_example_report_shows_an_escaped_table_name() {
     // What the person reads: each example app's Markdown reports, made as `sv report` makes them, hold no `\[...\]`
     // of a table's name. The text the app supplies can still be escaped; these apps name no table.
-    let scratch = std::env::temp_dir().join(format!("sv-setting-names-{}", std::process::id()));
+    let scratch =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-setting-names-{}", std::process::id()));
     std::fs::remove_dir_all(&scratch).ok();
     let mut read = 0;
     for app in [

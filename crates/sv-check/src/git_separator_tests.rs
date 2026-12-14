@@ -50,7 +50,10 @@ fn commit(dir: &Path, file: &str, message: &str) -> String {
 
 #[test]
 fn separators_in_a_message_neither_forge_nor_hide_a_record() {
-    let dir = std::env::temp_dir().join(format!("sv-git-separators-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-git-separators-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     run(&dir, &["init", "-q", "-b", "main"]);

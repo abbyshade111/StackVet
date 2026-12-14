@@ -54,8 +54,11 @@ fn found(rule: &str, lines: &[usize]) -> Vec<sv_check::Finding> {
 
 /// `app.py` in a folder of its own for each test: cargo runs tests in parallel, and a shared folder let one test remove
 /// it while the other was still reading it (a failure of 16 October 2026).
-fn app(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-logged-ids-{name}-{}", std::process::id()));
+fn app(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-logged-ids-{name}-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("app.py"), APP).unwrap();
     dir

@@ -8,7 +8,8 @@ use std::process::Command;
 #[test]
 fn the_flask_example_counts_appendix_c_apart_and_names_the_rules_given() {
     let app = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/flask-booking");
-    let out = std::env::temp_dir().join(format!("sv-appendix-c-{}", std::process::id()));
+    let out =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-appendix-c-{}", std::process::id()));
     std::fs::remove_dir_all(&out).ok();
     let run = Command::new(env!("CARGO_BIN_EXE_sv"))
         .args([
@@ -74,7 +75,10 @@ fn the_flask_example_counts_appendix_c_apart_and_names_the_rules_given() {
 fn a_problem_recorded_by_hand_keeps_an_appendix_c_requirement_in_the_counts() {
     // The owner looked, and it is not done: that is a finding, and a finding is never set aside.
     let example = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/flask-booking");
-    let app = std::env::temp_dir().join(format!("sv-appendix-c-hand-{}", std::process::id()));
+    let app = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-appendix-c-hand-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&app).ok();
     std::fs::create_dir_all(&app).unwrap();
     for entry in std::fs::read_dir(&example).unwrap() {

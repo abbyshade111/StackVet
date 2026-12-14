@@ -18,7 +18,6 @@
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use sv_frameworks::paths::Canonical;
 
 /// Words the made-up sessions hold where a real one holds what the person typed, what the tool thought, what a
 /// helper it started said, what it said while working in another folder, what a call was given beyond its command, what a call answered, what lines that are nobody's message hold, and the task the tool gave a helper. None
@@ -173,6 +172,8 @@ fn filled(value: &mut Value, app: &Path, file: &Path) {
 /// A session of the set, laid out as on a person's computer: the app's folder, the session's own file, and the
 /// hook record where `av` looks for this app's, written line by line by the recorder the hook runs.
 struct Laid {
+    /// Held for the folders: dropped, they are removed (backlog 0813).
+    _folders: [sv_frameworks::scratch::Scratch; 2],
     app: PathBuf,
     home: PathBuf,
     file: PathBuf,
@@ -182,15 +183,13 @@ struct Laid {
 
 fn laid(name: &str, test: &str) -> Laid {
     let folder = |what: &str| {
-        let dir = std::env::temp_dir().join(format!(
+        sv_frameworks::scratch::Scratch::new_canonical(format!(
             "av-set-{test}-{name}-{what}-{}",
             std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir.canonical().unwrap()
+        ))
     };
-    let (app, home) = (folder("app"), folder("home"));
+    let folders = [folder("app"), folder("home")];
+    let (app, home) = (folders[0].to_path_buf(), folders[1].to_path_buf());
     let file = home.join("elsewhere").join("session.jsonl");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     let mut text = String::new();
@@ -336,6 +335,7 @@ fn laid(name: &str, test: &str) -> Laid {
         "the setup: {name}'s hook record holds {kept} lines"
     );
     Laid {
+        _folders: folders,
         app,
         home,
         file,

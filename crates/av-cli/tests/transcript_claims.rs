@@ -6,23 +6,19 @@
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use sv_frameworks::paths::Canonical;
 
-fn folder(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
+fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
+    sv_frameworks::scratch::Scratch::new_canonical(format!(
         "av-transcript-claims-{test}-{}",
         std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.canonical().unwrap()
+    ))
 }
 
 /// A made-up session, written as a transcript and, call by call, as the hook itself would have recorded it.
 struct Place {
-    app: PathBuf,
+    app: sv_frameworks::scratch::Scratch,
     /// The person's home folder, and where `sv`'s records are kept: a test never reads this computer's.
-    home: PathBuf,
+    home: sv_frameworks::scratch::Scratch,
     transcript: Vec<Value>,
     hook: Vec<Value>,
 }

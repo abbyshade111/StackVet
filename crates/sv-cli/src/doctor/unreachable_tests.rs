@@ -5,7 +5,10 @@ use super::*;
 use std::path::PathBuf;
 
 fn docker_line(backend: &dyn Fn() -> Result<(), CannotRun>) -> (Line, String) {
-    let dir = std::env::temp_dir().join(format!("sv-doctor-unreachable-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-doctor-unreachable-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let lines = answers(
         &dir,

@@ -3,7 +3,6 @@
 //! is asked of git.
 
 use super::*;
-use std::path::PathBuf;
 use std::process::Command;
 
 fn found(sentence: &str) -> Vec<(Kind, Vec<String>)> {
@@ -423,15 +422,18 @@ fn run(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_owned()
 }
 
-fn fresh(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("av-claims-git-{name}-{}", std::process::id()));
+fn fresh(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "av-claims-git-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
 
 /// A checkout on `main` with one commit. Returns it and the commit's short name.
-fn checkout(name: &str) -> (PathBuf, String) {
+fn checkout(name: &str) -> (sv_frameworks::scratch::Scratch, String) {
     let dir = fresh(name);
     run(&dir, &["init", "-q", "-b", "main"]);
     std::fs::write(dir.join("app.py"), "one\n").unwrap();
@@ -448,7 +450,7 @@ fn rules() -> &'static sv_check::secrets::SecretRules {
 #[test]
 fn git_is_not_run_at_all_when_no_claim_names_a_commit() {
     // A folder that is not there: asked anything, git would fail, and `not_asked` would say so.
-    let nowhere = std::env::temp_dir().join("av-claims-git-no-such-folder");
+    let nowhere = sv_frameworks::scratch::Scratch::unmade("av-claims-git-no-such-folder");
     let none = [
         judged(Kind::Committed, Standing::NotSupported, &[]),
         // A commit's name on a claim of another kind is not asked about.

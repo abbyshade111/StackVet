@@ -42,8 +42,11 @@ fn status_of(compliance: &str, id: &str) -> String {
 }
 
 /// A fresh app with the notes `sv notes` writes, and those notes.
-fn app(name: &str) -> (PathBuf, String) {
-    let dir = std::env::temp_dir().join(format!("sv-notes-headings-{name}-{}", std::process::id()));
+fn app(name: &str) -> (sv_frameworks::scratch::Scratch, String) {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-notes-headings-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("app.py"), "def home():\n    return 'hi'\n").unwrap();

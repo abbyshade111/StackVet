@@ -33,7 +33,10 @@ fn walk(dir: &Path) -> Vec<PathBuf> {
 
 #[test]
 fn a_change_to_the_security_notes_is_kept_and_named_as_why_two_runs_are_not_compared() {
-    let root = std::env::temp_dir().join(format!("sv-history-inputs-{}", std::process::id()));
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-history-inputs-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&root).ok();
     let home = root.join("home");
     std::fs::create_dir_all(&home).unwrap();
@@ -165,7 +168,8 @@ fn a_change_to_the_security_notes_is_kept_and_named_as_why_two_runs_are_not_comp
 
 #[test]
 fn the_data_hash_changes_with_a_files_content_or_name_and_not_otherwise() {
-    let root = std::env::temp_dir().join(format!("sv-data-hash-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-data-hash-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(root.join("frameworks")).unwrap();
     std::fs::write(root.join("frameworks/a.json"), "{}").unwrap();

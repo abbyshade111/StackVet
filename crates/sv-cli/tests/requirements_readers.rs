@@ -32,7 +32,10 @@ fn the_four_readers_agree_on_one_file() {
     assert_eq!(names(declared), expected, "the names asked for");
 
     // 3. The bill of materials, pinned versions included (sv-check).
-    let dir = std::env::temp_dir().join(format!("sv-requirements-readers-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-requirements-readers-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("requirements.txt"), FILE).unwrap();

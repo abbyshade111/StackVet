@@ -355,7 +355,7 @@ mod tests {
     use super::*;
 
     fn found(file: &str, text: &str) -> Vec<(String, usize)> {
-        let dir = std::env::temp_dir().join(format!(
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
             "sv-hosted-rules-{}-{}",
             file.replace('/', "-"),
             std::process::id()
@@ -378,8 +378,10 @@ mod tests {
     #[test]
     fn the_configuration_checks_read_them() {
         // The path `sv check` takes, so a check written here and never called is caught.
-        let dir =
-            std::env::temp_dir().join(format!("sv-hosted-rules-wired-{}", std::process::id()));
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-hosted-rules-wired-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(dir.join("supabase/migrations")).unwrap();
         std::fs::write(

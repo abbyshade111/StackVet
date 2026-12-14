@@ -2,9 +2,8 @@
 //! of notes, the line beside it says how to make that folder, and it is refused without `--docker`.
 
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
-use sv_frameworks::paths::Canonical;
 
 fn sv(folder: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_sv"))
@@ -17,14 +16,11 @@ fn sv(folder: &Path, args: &[&str]) -> Output {
         .expect("sv runs")
 }
 
-fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
+fn folder(name: &str) -> sv_frameworks::scratch::Scratch {
+    sv_frameworks::scratch::Scratch::new_canonical(format!(
         "sv-connect-notes-run-{name}-{}",
         std::process::id()
-    ));
-    std::fs::remove_dir_all(&dir).ok();
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.canonical().unwrap()
+    ))
 }
 
 // Not on Windows: it makes the folder with `chmod`; the module's own tests hold what Windows is given (backlog 0728).

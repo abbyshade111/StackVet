@@ -162,8 +162,9 @@ mod tests {
     use super::*;
 
     /// A scratch folder of this test's own, with a data folder at each of `with` (relative paths).
-    fn scratch(test: &str, with: &[&str]) -> PathBuf {
-        let root = std::env::temp_dir().join(format!("sv-data-{test}-{}", std::process::id()));
+    fn scratch(test: &str, with: &[&str]) -> crate::scratch::Scratch {
+        let root =
+            crate::scratch::Scratch::unmade(format!("sv-data-{test}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         for place in with {
             std::fs::create_dir_all(root.join(place).join("frameworks")).unwrap();

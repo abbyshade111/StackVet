@@ -51,7 +51,7 @@ fn wrote_a_file() -> Value {
 /// How many turns the reader notes in these lines, and how many calls, so that a count of turns is never taken
 /// from a file the reader did not follow.
 fn turns_and_calls(name: &str, lines: &[Value]) -> (usize, usize) {
-    let dir = std::env::temp_dir().join(format!(
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "av-transcript-turn-{name}-{}-{:?}",
         std::process::id(),
         std::thread::current().id()

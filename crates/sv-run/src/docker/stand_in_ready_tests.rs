@@ -5,7 +5,11 @@ use super::*;
 
 /// A backend whose `docker` answers every request with a 200, and writes a line to `calls` each time it is run.
 fn backend(test: &str) -> (DockerBackend, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!("sv-stand-in-ready-{test}-{}", std::process::id()));
+    // Its paths outlive this function, so the folder stays until the tests end (backlog 0813).
+    let dir = sv_frameworks::scratch::removed_at_exit(format!(
+        "sv-stand-in-ready-{test}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     let calls = dir.join("calls");

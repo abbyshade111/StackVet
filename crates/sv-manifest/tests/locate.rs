@@ -1,12 +1,12 @@
 //! Where an app's manifest is (ADR-062): `stackvet.toml`, or `securevibe.toml` while only it
 //! exists; both at once refused; neither, none.
 
-use std::path::PathBuf;
 use sv_frameworks::names::{MANIFEST, OLD_MANIFEST};
 use sv_manifest::{locate, locate_or_bail};
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-locate-{name}-{}", std::process::id()));
+fn scratch(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-locate-{name}-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     dir

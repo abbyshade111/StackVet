@@ -13,8 +13,9 @@ use std::process::Command;
 
 /// A locked npm app, lodash past its fix, and a database holding one record about lodash and one
 /// about Django below 2.2.1, so both ecosystems are covered.
-fn app(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-pipenv-{name}-{}", std::process::id()));
+fn app(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-pipenv-{name}-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(dir.join("osv")).unwrap();
     std::fs::copy(

@@ -9,7 +9,10 @@ use std::process::Command;
 #[test]
 fn the_bundle_leaves_nothing_in_the_temporary_folder_and_makes_its_zip() {
     let app = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/partly-passing");
-    let root = std::env::temp_dir().join(format!("sv-bundle-private-{}", std::process::id()));
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-bundle-private-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&root).ok();
     let temp = root.join("tmp");
     let out = root.join("out");

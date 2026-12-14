@@ -40,7 +40,10 @@ fn install_lines(markdown: &str) -> Vec<String> {
 
 #[test]
 fn the_agentvet_page_is_made_with_its_words_and_without_its_notes_and_the_home_page_points_to_it() {
-    let dir = std::env::temp_dir().join(format!("sv-website-agentvet-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-website-agentvet-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     let out = Command::new("python3")
         .arg("-I")

@@ -4,13 +4,16 @@
 //! run where none of them ran read as one where they had. By default that still exits 0 (ADR-029);
 //! the screen now says which did not run and how to install each, once, whatever the status.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 const SV: &str = env!("CARGO_BIN_EXE_sv");
 
-fn scratch(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-tools-screen-{tag}-{}", std::process::id()));
+fn scratch(tag: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-tools-screen-{tag}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(dir.join("bin")).unwrap();
     dir

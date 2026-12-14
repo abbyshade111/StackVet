@@ -5,7 +5,10 @@ use serde_json::Value;
 use std::process::Command;
 
 fn report_for(tag: &str, manifest: &str) -> Value {
-    let dir = std::env::temp_dir().join(format!("sv-mcp-server-{tag}-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-mcp-server-{tag}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("stackvet.toml"), manifest).unwrap();

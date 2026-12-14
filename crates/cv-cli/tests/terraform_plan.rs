@@ -4,7 +4,7 @@
 //! its plan findings as a `main.tf` it makes from the plan, and they are put on the plan instead (the owner's choice,
 //! 10 December 2026). A plan `cv` cannot read is never handed to a tool, and is said as not assessed.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 fn plan() -> String {
@@ -14,9 +14,11 @@ fn plan() -> String {
     .unwrap()
 }
 
-fn folder(test: &str, files: &[(&str, &str)]) -> PathBuf {
-    let root =
-        std::env::temp_dir().join(format!("cv-terraform-plan-{test}-{}", std::process::id()));
+fn folder(test: &str, files: &[(&str, &str)]) -> sv_frameworks::scratch::Scratch {
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "cv-terraform-plan-{test}-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in files {
         let path = root.join("app").join(path);

@@ -4,8 +4,8 @@
 use super::ai_tests::{commit, rules, run};
 use super::*;
 
-fn folder(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
+fn folder(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-config-no-commits-{name}-{}",
         std::process::id()
     ));

@@ -25,8 +25,11 @@ fn data(name: &str) -> PathBuf {
 const REPORT_PAGE: &str = "<html><body><script>const s = `${a}`; eval(q)</script>\n\
     <p>AKIAABCDEFGHIJKLMNOP</p></body></html>\n";
 
-fn app(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-own-output-{tag}-{}", std::process::id()));
+fn app(tag: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-own-output-{tag}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("app.py"), "print('hello')\n").unwrap();

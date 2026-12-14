@@ -4,12 +4,34 @@
 use super::*;
 use crate::passthrough::{Answer, Call, append, http_line_of, line_of};
 
-fn record(name: &str) -> std::path::PathBuf {
-    let dir =
-        std::env::temp_dir().join(format!("av-proxy-seen-http-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.join("record.jsonl")
+/// A record's place, in a folder of its own that goes when the test lets go of this.
+struct Record {
+    path: std::path::PathBuf,
+    _folder: sv_frameworks::scratch::Scratch,
+}
+
+impl std::ops::Deref for Record {
+    type Target = std::path::Path;
+    fn deref(&self) -> &std::path::Path {
+        &self.path
+    }
+}
+
+impl AsRef<std::path::Path> for Record {
+    fn as_ref(&self) -> &std::path::Path {
+        &self.path
+    }
+}
+
+fn record(name: &str) -> Record {
+    let folder = sv_frameworks::scratch::Scratch::new(format!(
+        "av-proxy-seen-http-{name}-{}",
+        std::process::id()
+    ));
+    Record {
+        path: folder.join("record.jsonl"),
+        _folder: folder,
+    }
 }
 
 fn call(tool: &str) -> Call {

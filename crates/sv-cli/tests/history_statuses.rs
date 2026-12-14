@@ -19,7 +19,10 @@ fn copy(from: &Path, to: &Path) {
 
 #[test]
 fn a_kept_run_holds_each_requirements_status_as_the_report_gave_it() {
-    let root = std::env::temp_dir().join(format!("sv-history-statuses-{}", std::process::id()));
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-history-statuses-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&root).ok();
     let home = root.join("home");
     std::fs::create_dir_all(&home).unwrap();

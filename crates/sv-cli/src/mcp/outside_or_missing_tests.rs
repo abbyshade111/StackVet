@@ -18,7 +18,7 @@ fn refusal(server: &Server, path: &Path) -> String {
 #[test]
 fn a_folder_outside_the_root_and_one_that_is_not_there_get_the_same_answer() {
     let root = scratch_app("outside-or-missing", "flask-booking");
-    let outside = std::env::temp_dir().join(format!(
+    let outside = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-mcp-outside-or-missing-elsewhere-{}",
         std::process::id()
     ));

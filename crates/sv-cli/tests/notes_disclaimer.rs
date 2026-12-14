@@ -23,7 +23,10 @@ fn sv(args: &[&str], config: &std::path::Path) {
 
 #[test]
 fn a_section_holding_only_the_tools_disclaimer_is_not_verified() {
-    let dir = std::env::temp_dir().join(format!("sv-notes-disclaimer-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-notes-disclaimer-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(

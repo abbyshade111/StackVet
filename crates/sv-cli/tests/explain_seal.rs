@@ -5,13 +5,15 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-struct Scratch(PathBuf);
+struct Scratch(sv_frameworks::scratch::Scratch);
 
 impl Scratch {
     /// A copy of an example app, and a home of its own for this computer's report key.
     fn new(tag: &str) -> Scratch {
-        let root =
-            std::env::temp_dir().join(format!("sv-explain-seal-{tag}-{}", std::process::id()));
+        let root = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-explain-seal-{tag}-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&root).ok();
         let from = Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -47,12 +49,6 @@ impl Scratch {
             .as_str()
             .expect("the report lists a requirement")
             .to_owned()
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
     }
 }
 

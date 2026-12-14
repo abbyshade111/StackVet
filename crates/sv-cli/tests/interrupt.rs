@@ -2,7 +2,6 @@
 //! unwinding, so before this the app's containers and network stayed behind after every interrupted
 //! run, under names nobody would recognize.
 
-use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -44,7 +43,7 @@ fn interrupt(command: &[&str]) {
         println!("no container backend here; there is no run to interrupt");
         return;
     }
-    let dir: PathBuf = std::env::temp_dir().join(format!(
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-interrupt-{}-{}",
         std::process::id(),
         command[0]

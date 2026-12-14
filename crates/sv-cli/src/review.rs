@@ -2681,11 +2681,14 @@ mod owner_written_tests;
 mod tests {
     use super::*;
 
-    pub(super) struct Scratch(pub(super) PathBuf);
+    pub(super) struct Scratch(pub(super) sv_frameworks::scratch::Scratch);
 
     impl Scratch {
         pub(super) fn new(name: &str) -> Scratch {
-            let dir = std::env::temp_dir().join(format!("sv-review-{name}-{}", std::process::id()));
+            let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+                "sv-review-{name}-{}",
+                std::process::id()
+            ));
             std::fs::remove_dir_all(&dir).ok();
             std::fs::create_dir_all(dir.join("app")).unwrap();
             Scratch(dir)
@@ -2746,12 +2749,6 @@ mod tests {
         }
         pub(super) fn checker(&self) -> Checker {
             Checker::in_folder(Some(&self.keys()), &self.app())
-        }
-    }
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            std::fs::remove_dir_all(&self.0).ok();
         }
     }
 

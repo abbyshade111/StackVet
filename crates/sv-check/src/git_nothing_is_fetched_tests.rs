@@ -36,8 +36,11 @@ fn no_git() -> bool {
     false
 }
 
-fn fresh(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-git-fetch-{name}-{}", std::process::id()));
+fn fresh(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-git-fetch-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -45,7 +48,7 @@ fn fresh(name: &str) -> std::path::PathBuf {
 
 /// A checkout with two commits, the newer one's list of files (its tree object) taken away, and a config that calls the repository a
 /// partial copy of a remote whose "upload" program leaves a mark.
-fn missing_tree(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+fn missing_tree(name: &str) -> (sv_frameworks::scratch::Scratch, std::path::PathBuf) {
     let dir = fresh(name);
     let mark = dir.join("ran");
     run(&dir, &["init", "-q", "-b", "main"]);
@@ -76,7 +79,7 @@ fn missing_tree(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
 /// A folder of plain files that git takes for a repository with no checkout: `HEAD`, `config`, `objects`, and
 /// `refs`, as an unpacked archive can hold. Its branch names a commit that is not there, and its config names the
 /// program to reach the remote with.
-fn plain_files(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+fn plain_files(name: &str) -> (sv_frameworks::scratch::Scratch, std::path::PathBuf) {
     let dir = fresh(name);
     let mark = dir.join("ran");
     std::fs::create_dir_all(dir.join("objects").join("info")).unwrap();
@@ -191,7 +194,7 @@ fn the_environment_given_to_outside_tools_fetches_nothing_either() {
     for (name, planted) in [
         (
             "env-missing",
-            missing_tree as fn(&str) -> (std::path::PathBuf, std::path::PathBuf),
+            missing_tree as fn(&str) -> (sv_frameworks::scratch::Scratch, std::path::PathBuf),
         ),
         ("env-plain", plain_files),
     ] {
