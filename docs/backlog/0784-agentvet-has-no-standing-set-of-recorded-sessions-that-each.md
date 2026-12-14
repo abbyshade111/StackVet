@@ -1,6 +1,6 @@
 # AgentVet has no standing set of recorded sessions that each detector is tried on
 
-**Status:** partly done: a session recorded from a real run, which waits for the owner to say what of one may be kept; and sessions from another tool or another version of Claude Code
+**Status:** partly done: a session recorded from a real run, kept as the owner said on 13 December 2026, which waits for the owner's go-ahead to run one in the practice calculator; and sessions from another tool or another version of Claude Code
 
 Filed by the stock-take of 10 December 2026, at the owner's word ("go ahead with stock-take first"): each note in ADR-159 and in the design entry (`docs/design/0397-agentvet-a-companion-that-vets-the-agent-what-it-did-what-it.md`) that names something not built was checked against `main`, and what is still true is an item of its own.
 
@@ -33,3 +33,9 @@ rules on a small app of one real file: a finding gone after a fix the tool took 
 trip), against the fix kept and against the finding found again on its line under a look-away comment (should pass
 over). What, how, and what caught each fault put in on purpose: ADR-159, "Later, 13 December 2026: the standing
 set gains sessions for a finding that went away while its line reads as it did".
+
+**The owner's word on what of a real session may be kept, 13 December 2026.** The hook record whole; of the
+session's own file, the order and kinds of lines, the commands, the files' names, and the tool's own sentences,
+with the person's words, the reasoning, files' text, and calls' answers replaced; every time moved by one amount,
+with the ids, the model, and the version kept; in the repository, committed only after the owner has read it.
+ADR-159, "Later, 13 December 2026: the owner's word on what of a real session the standing set may keep".
