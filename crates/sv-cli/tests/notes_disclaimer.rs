@@ -6,10 +6,9 @@
 //! 2026, when nothing had been answered at all.
 
 use serde_json::Value;
-use std::process::Command;
 
 fn sv(args: &[&str], config: &std::path::Path) {
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .env("XDG_CONFIG_HOME", config)
         .args(args)
         .output()

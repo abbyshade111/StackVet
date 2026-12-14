@@ -6,7 +6,6 @@
 //! file it could not read, and why, beside that answer; and with the file mended, both change back.
 
 use serde_json::Value;
-use std::process::Command;
 
 const LOCK: &str = "{ \"name\": \"x\", \"lockfileVersion\": 3, \"packages\": { \"\": { \"name\": \"x\" }, \"node_modules/memjs\": { \"version\": \"1.3.2\" } } }\n";
 const READS: &str = "{ \"name\": \"x\", \"dependencies\": { \"memjs\": \"1.3.2\" } }\n";
@@ -30,7 +29,7 @@ fn report_of(name: &str, package_json: &str) -> (Value, String) {
     ] {
         std::fs::write(dir.join(file), text).unwrap();
     }
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(&dir)
         .output()
@@ -114,7 +113,7 @@ fn sv_scope_says_the_same_at_a_terminal() {
     ] {
         std::fs::write(dir.join(file), text).unwrap();
     }
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("scope")
         .arg(&dir)
         .output()

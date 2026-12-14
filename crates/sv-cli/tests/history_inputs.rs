@@ -4,7 +4,6 @@
 
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn copy(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
@@ -47,7 +46,7 @@ fn a_change_to_the_security_notes_is_kept_and_named_as_why_two_runs_are_not_comp
     );
     std::fs::remove_dir_all(app.join(sv_scan::ecosystems::DEFAULT_REPORT_DIR)).ok();
     let sv = |args: &[&str]| {
-        Command::new(env!("CARGO_BIN_EXE_sv"))
+        sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
             .args(args)
             .env("HOME", &home)
             .env_remove("XDG_CONFIG_HOME")

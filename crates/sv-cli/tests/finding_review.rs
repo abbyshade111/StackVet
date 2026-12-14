@@ -3,7 +3,6 @@
 
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const REDIRECT: &str = "    return redirect(request.args.get(\"next\"))";
 const MANIFEST: &str =
@@ -34,7 +33,7 @@ fn report(dir: &Path) -> Run {
 /// `report`, which may exit with one of `codes`.
 fn report_exiting(dir: &Path, codes: &[i32]) -> Run {
     let out = dir.join("report");
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .env("XDG_CONFIG_HOME", config())
         .arg("report")
         .arg(dir)
@@ -360,7 +359,7 @@ fn a_persons_review_sets_findings_aside_and_the_tools_proposal_does_not() {
 /// `sv <command> <dir> --fail-on attention:medium`: its exit status and everything it printed.
 fn exit_of(command: &str, dir: &Path) -> (i32, String) {
     let out_dir = dir.join("report");
-    let mut sv = Command::new(env!("CARGO_BIN_EXE_sv"));
+    let mut sv = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"));
     sv.env("XDG_CONFIG_HOME", config())
         .arg(command)
         .arg(dir)
@@ -495,7 +494,7 @@ fn unfenced(text: String) -> String {
 /// The whole reply to `stackvet_check` over MCP, text and structured results alike.
 fn mcp_reply(app: &Path) -> Value {
     use std::io::Write;
-    let mut child = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let mut child = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .env("XDG_CONFIG_HOME", config())
         .args(["mcp", "--root"])
         .arg(app.parent().unwrap())

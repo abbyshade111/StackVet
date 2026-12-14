@@ -4,7 +4,6 @@
 //! (`sv_check::script`'s own tests, and `sv_run::RunPlan::on_step`).
 
 use std::path::Path;
-use std::process::Command;
 
 #[test]
 fn each_outside_tool_is_said_under_its_stage_on_stderr() {
@@ -15,7 +14,7 @@ fn each_outside_tool_is_said_under_its_stage_on_stderr() {
     let app = flask_with_codeql_on(&dir);
     // Nothing on the PATH, so no tool is found and the run is quick; each is still begun on, and
     // said, before `sv` finds it missing.
-    let ran = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let ran = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(&app)
         .arg("--tools")

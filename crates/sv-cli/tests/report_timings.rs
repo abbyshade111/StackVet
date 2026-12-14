@@ -2,7 +2,6 @@
 //! 226, part 2, item 13).
 
 use std::path::Path;
-use std::process::Command;
 
 #[test]
 fn each_stage_is_timed_and_the_slowest_are_named() {
@@ -12,7 +11,7 @@ fn each_stage_is_timed_and_the_slowest_are_named() {
         std::process::id()
     ));
     std::fs::remove_dir_all(&out).ok();
-    let ran = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let ran = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "report",
             app.to_str().unwrap(),

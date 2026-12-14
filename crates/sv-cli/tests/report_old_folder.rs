@@ -31,7 +31,7 @@ fn app_in(root: &Path) -> PathBuf {
 }
 
 fn report(app: &Path) -> String {
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(app)
         .output()

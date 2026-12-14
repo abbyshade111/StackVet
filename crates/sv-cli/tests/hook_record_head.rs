@@ -81,7 +81,7 @@ impl Place {
             "tool_name": "Bash",
             "tool_input": { "command": command },
         });
-        let mut child = Command::new(env!("CARGO_BIN_EXE_sv"))
+        let mut child = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
             .args(["hook-record", "--app"])
             .arg(&self.app)
             .current_dir(&self.app)
@@ -249,7 +249,7 @@ fn a_program_the_app_s_repository_names_is_not_run_by_the_hook() {
 #[test]
 fn the_person_is_told_that_the_hook_asks_git_before_they_add_it() {
     let place = Place::new("told");
-    let printed = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let printed = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["connect", "claude", "--hook"])
         .current_dir(&place.app)
         .env("HOME", &place.home)

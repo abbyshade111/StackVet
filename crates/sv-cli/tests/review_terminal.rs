@@ -73,7 +73,7 @@ fn scratch(name: &str) -> Scratch {
 }
 
 fn sv(config: &Path) -> Command {
-    let mut c = Command::new(env!("CARGO_BIN_EXE_sv"));
+    let mut c = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"));
     c.env("XDG_CONFIG_HOME", config)
         .env_remove("RUST_BACKTRACE")
         .env_remove(sv_check::signed::TRUSTED_VARIABLE);
@@ -157,7 +157,7 @@ fn what_a_person_records_counts_and_the_report_says_where_its_seal_was_checked()
     );
     assert!(!before.contains("## Set aside in stackvet.toml\n\nFound"));
 
-    let run = Command::new("python3")
+    let run = sv_cli::test_support::sv_command("python3")
         .arg("-c")
         .arg(PTY)
         // No passphrase on the key it makes, the owner's name, then Enter: the answers that set
@@ -290,7 +290,7 @@ fn what_a_person_records_counts_and_the_report_says_where_its_seal_was_checked()
 
 /// `sv review` on `app`, typing `typed` at its terminal.
 fn review_typing(typed: &str, app: &Path, config: &Path) -> std::process::Output {
-    Command::new("python3")
+    sv_cli::test_support::sv_command("python3")
         .arg("-c")
         .arg(PTY)
         .arg(typed)

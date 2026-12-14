@@ -39,7 +39,7 @@ fn a_report_folder_from_before_the_rename_is_written_over_and_loses_the_old_sari
     let app = app_with_an_old_report(&root);
     let folder = app.join(DEFAULT_REPORT_DIR);
     assert!(folder.join(OLD_SARIF_FILE).is_file(), "the setup");
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(&app)
         .output()

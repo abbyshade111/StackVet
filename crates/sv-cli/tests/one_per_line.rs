@@ -2,8 +2,6 @@
 //! line holds two problems with nothing in common (Semgrep follow-up 3; ADR-023, Later, 6 October
 //! 2026).
 
-use std::process::Command;
-
 use sv_check::test_support::scratch;
 
 #[test]
@@ -22,7 +20,7 @@ fn two_problems_on_one_line_are_one_entry_naming_both_and_two_sarif_results() {
     )
     .unwrap();
     let out = app.join("report");
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["report"])
         .arg(&app)
         .arg("--out")

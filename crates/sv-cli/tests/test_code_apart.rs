@@ -1,8 +1,6 @@
 //! Findings in test code, listed apart from the app's own, end to end: `sv report` on a Rust app
 //! whose unit tests sit in the same file as the code, as Rust's do.
 
-use std::process::Command;
-
 use sv_check::test_support::scratch;
 
 /// The same weak hash twice: on line 2 in the app, and on line 8 inside its tests.
@@ -19,7 +17,7 @@ fn a_finding_inside_a_rust_test_module_is_listed_apart_and_still_counts() {
     )
     .unwrap();
     let out = app.join("report");
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["report"])
         .arg(&app)
         .arg("--out")
@@ -103,7 +101,7 @@ fn a_password_in_a_test_file_is_reported_apart_and_a_stored_hash_not_at_all() {
     )
     .unwrap();
     let out = app.join("report");
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["report"])
         .arg(&app)
         .arg("--out")

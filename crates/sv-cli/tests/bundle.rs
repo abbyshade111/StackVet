@@ -102,7 +102,10 @@ fn app(root: &Path) -> PathBuf {
 }
 
 fn sv(args: &[&str]) -> Output {
-    Command::new(SV).args(args).output().unwrap()
+    sv_cli::test_support::sv_command(SV)
+        .args(args)
+        .output()
+        .unwrap()
 }
 
 /// Reads the zip with Python's own zipfile, which is the second opinion on a zip written by hand: it checks every

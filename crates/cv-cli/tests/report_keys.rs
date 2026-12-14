@@ -2,10 +2,9 @@
 //! made as `sv`'s are, which keeps a finding's name when its line moves, and an `examined` list in `sv`'s shape.
 
 use std::path::Path;
-use std::process::Command;
 
 fn cv(app: &Path, out: &Path) -> serde_json::Value {
-    let ran = Command::new(env!("CARGO_BIN_EXE_cv"))
+    let ran = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_cv"))
         .arg("check")
         .arg(app)
         .arg("--out")

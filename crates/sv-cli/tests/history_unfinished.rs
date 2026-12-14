@@ -67,7 +67,7 @@ fn a_run_that_failed_is_kept_as_failed_and_the_page_says_the_report_is_older() {
     );
     std::fs::remove_dir_all(app.join(sv_scan::ecosystems::DEFAULT_REPORT_DIR)).ok();
     let sv = |args: &[&str]| {
-        Command::new(env!("CARGO_BIN_EXE_sv"))
+        sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
             .args(args)
             .env("HOME", &home)
             .env_remove("XDG_CONFIG_HOME")
@@ -172,7 +172,7 @@ fn a_run_stopped_with_ctrl_c_is_kept_as_stopped() {
         .expect("no kill on this computer");
     std::os::unix::fs::symlink(kill, bin.join("kill")).unwrap();
 
-    let on = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let on = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["history", "on"])
         .env("HOME", &home)
         .env_remove("XDG_CONFIG_HOME")
@@ -181,7 +181,7 @@ fn a_run_stopped_with_ctrl_c_is_kept_as_stopped() {
         .unwrap();
     assert!(on.status.success());
     let app = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/flask-booking");
-    let mut sv = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let mut sv = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(&app)
         .arg("--tools")

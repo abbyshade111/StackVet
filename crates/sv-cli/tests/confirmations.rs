@@ -6,7 +6,6 @@
 //! that does not hold is named with its reason instead of quietly counting or quietly vanishing.
 
 use std::path::PathBuf;
-use std::process::Command;
 use sv_check::advisories::Day;
 
 /// The status column of the requirement's row in compliance.md.
@@ -126,7 +125,7 @@ fn the_report_shows_each_confirmation_for_what_it_is() {
     std::fs::write(dir.join("stackvet.toml"), &manifest).unwrap();
 
     let out_dir = dir.join("report");
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .env("XDG_CONFIG_HOME", &config)
         .arg("report")
         .arg(&dir)

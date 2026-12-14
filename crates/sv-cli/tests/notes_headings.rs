@@ -7,14 +7,13 @@
 //! answered when such a heading sits under it.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const PLACEHOLDER: &str = "_Nobody has written this yet._";
 const PROSE: &str =
     "Each of these is decided and written down here, with enough words to be an answer.";
 
 fn sv(args: &[&str], dir: &Path) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_sv"))
+    sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .env("XDG_CONFIG_HOME", dir.join("config"))
         .args(args)
         .arg(dir)
@@ -68,7 +67,7 @@ fn compliance(dir: &Path, notes: &str) -> String {
     std::fs::write(dir.join("security-notes.md"), notes).unwrap();
     let out_dir = dir.join("report");
     std::fs::remove_dir_all(&out_dir).ok();
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .env("XDG_CONFIG_HOME", dir.join("config"))
         .arg("report")
         .arg(dir)

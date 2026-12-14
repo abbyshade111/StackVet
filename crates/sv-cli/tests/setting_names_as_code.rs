@@ -5,7 +5,6 @@
 //! every viewer, and nothing in it needs escaping. The app's own text is still escaped (`markdown::inert`).
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// The tables of `stackvet.toml`, the first part of each name.
 const TABLES: &[&str] = &[
@@ -182,7 +181,7 @@ fn no_example_report_shows_an_escaped_table_name() {
                 std::fs::copy(entry.path(), dir.join(entry.file_name())).unwrap();
             }
         }
-        let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+        let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
             .args(["report", ".", "--no-tools"])
             .current_dir(&dir)
             .output()

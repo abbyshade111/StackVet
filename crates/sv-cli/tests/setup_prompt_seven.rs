@@ -4,7 +4,6 @@
 //! again; and it never has the tool write an answer down as the person's.
 
 use std::path::Path;
-use std::process::Command;
 
 fn page() -> String {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -67,7 +66,7 @@ fn prompt_seven_walks_the_person_to_sv_review_and_never_records_for_them() {
         assert!(!text.contains(never), "{never} in prompt 7: {text}");
     }
     // The command it gives is one `sv` takes.
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["review", "--help"])
         .output()
         .expect("sv runs");

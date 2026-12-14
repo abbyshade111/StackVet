@@ -10,7 +10,6 @@
 #![cfg(unix)]
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// A key the secrets scan knows, and a session id no rule could tell from other letters, built from
 /// pieces so this file holds neither.
@@ -48,7 +47,7 @@ fn app(key: &str, session: &str) -> PathBuf {
 fn what_the_running_app_answered_is_kept_with_no_credential_in_it() {
     let (key, session) = planted();
     let app = app(&key, &session);
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(&app)
         .arg("--run")

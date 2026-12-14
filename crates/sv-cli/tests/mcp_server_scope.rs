@@ -2,7 +2,6 @@
 //! of AISVS C10 — through the binary, from what `stackvet.toml` says.
 
 use serde_json::Value;
-use std::process::Command;
 
 fn report_for(tag: &str, manifest: &str) -> Value {
     let dir = sv_frameworks::scratch::Scratch::unmade(format!(
@@ -14,7 +13,7 @@ fn report_for(tag: &str, manifest: &str) -> Value {
     std::fs::write(dir.join("stackvet.toml"), manifest).unwrap();
     std::fs::write(dir.join("server.py"), "print('serving')\n").unwrap();
     let out = dir.join("report");
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "report",
             dir.to_str().unwrap(),

@@ -3,7 +3,6 @@
 //! tool on it, so "tried" shows as each tool named as not installed, and nothing reaches semgrep.dev.
 
 use std::path::Path;
-use std::process::Command;
 
 const SV: &str = env!("CARGO_BIN_EXE_sv");
 
@@ -20,7 +19,7 @@ fn scratch(tag: &str) -> sv_frameworks::scratch::Scratch {
 /// `sv report` on the Flask example with `extra`, nothing on the PATH, and the test switch taken away.
 fn report(dir: &Path, extra: &[&str]) -> (Option<i32>, String, String) {
     let app = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/flask-booking");
-    let out = Command::new(SV)
+    let out = sv_cli::test_support::sv_command(SV)
         .arg("report")
         .arg(&app)
         .arg("--out")

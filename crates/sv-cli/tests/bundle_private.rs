@@ -4,7 +4,6 @@
 //! `TMPDIR`, so what the bundle leaves there is all that is there.
 
 use std::path::PathBuf;
-use std::process::Command;
 
 #[test]
 fn the_bundle_leaves_nothing_in_the_temporary_folder_and_makes_its_zip() {
@@ -19,7 +18,7 @@ fn the_bundle_leaves_nothing_in_the_temporary_folder_and_makes_its_zip() {
     std::fs::create_dir_all(&temp).unwrap();
     std::fs::create_dir_all(&out).unwrap();
     let zip = out.join("app.zip");
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .env("TMPDIR", &temp)
         .arg("bundle")
         .arg(&app)

@@ -9,7 +9,6 @@
 #![cfg(unix)]
 
 use std::path::Path;
-use std::process::Command;
 use sv_frameworks::names::{CONFIG_DIR, OLD_CONFIG_DIR};
 
 /// Runs `sv` with stdin, stdout and stderr on a pseudo-terminal, typing each line of `typed` as a person would: once
@@ -69,7 +68,7 @@ fn scratch(name: &str) -> sv_frameworks::scratch::Scratch {
 }
 
 fn review(dir: &Path) -> String {
-    let run = Command::new("python3")
+    let run = sv_cli::test_support::sv_command("python3")
         .arg("-c")
         .arg(PTY)
         .arg("none\n\n")

@@ -8,7 +8,6 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use sv_check::test_support::scratch;
 
@@ -57,7 +56,7 @@ fn fake_curl(dir: &Path, redirect: &str) -> (PathBuf, PathBuf) {
 }
 
 fn report(dir: &Path, curl: &Path, extra: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_sv"))
+    sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "report",
             "https://github.com/owner/project",
@@ -169,7 +168,7 @@ fn a_redirect_anywhere_else_is_refused_before_it_is_asked() {
 fn an_address_on_any_other_host_is_refused_before_curl_is_asked() {
     let dir = scratch("other");
     let (curl, asked) = fake_curl(&dir, "https://codeload.github.com/owner/project/zip/main");
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "report",
             "https://bitbucket.org/owner/project",

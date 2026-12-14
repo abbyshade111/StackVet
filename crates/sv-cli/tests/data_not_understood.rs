@@ -2,7 +2,6 @@
 //! do, and that nothing about the app was checked (backlog 226, part 2, item 16).
 
 use std::path::Path;
-use std::process::Command;
 
 fn copy(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
@@ -31,7 +30,7 @@ fn a_data_file_that_does_not_parse_says_what_it_means_and_what_to_do() {
     std::fs::write(data.join("secret-rules.json"), "{ \"rules\": [ ").unwrap();
     let app = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/tested-notes");
     let out = root.join("report");
-    let ran = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let ran = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "report",
             app.to_str().unwrap(),

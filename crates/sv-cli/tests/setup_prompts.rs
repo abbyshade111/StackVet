@@ -5,7 +5,6 @@
 //! that the `stackvet connect TOOL` it gives is a command `sv` takes, naming the file each tool reads.
 
 use std::path::Path;
-use std::process::Command;
 
 fn page() -> String {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -228,7 +227,7 @@ fn the_windows_prompts_connect_command_prints_stackvets_server_in_no_apps_format
     ));
     assert!(text.contains("`stackvet connect`."), "{text}");
     // `stackvet` is the same program as `sv`, installed under a second name (ADR-108, Later).
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .current_dir(&dir)
         .args(["connect"])
         .env_remove("SV_CONNECT_IN_CONTAINER")
@@ -337,7 +336,7 @@ fn the_last_prompt_asks_stackvet_itself_whether_it_is_ready() {
 fn prompt_six_walks_the_person_through_the_full_report() {
     let text = flat(&block("setup-step-6"));
     for command in ["report", "doctor", "--version"] {
-        let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+        let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
             .args(if command.starts_with('-') {
                 vec![command]
             } else {

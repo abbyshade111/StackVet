@@ -88,7 +88,7 @@ fn a_file_of_the_commit_is_credited_and_one_of_another_is_named_and_credits_noth
         let results = root.join(file);
         std::fs::write(&results, text).unwrap();
         let out_dir = root.join(format!("out-{file}"));
-        let made = Command::new(env!("CARGO_BIN_EXE_sv"))
+        let made = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
             .args(["report", "--no-tools", "--codeql-results"])
             .arg(&results)
             .arg("--out")

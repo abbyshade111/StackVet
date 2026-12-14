@@ -201,7 +201,7 @@ impl Place {
     }
 
     fn av(&self, args: &[&str]) -> String {
-        let out = Command::new(env!("CARGO_BIN_EXE_av"))
+        let out = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"))
             .args(args)
             .env("HOME", &self.home)
             .env("XDG_STATE_HOME", self.home.join("state"))

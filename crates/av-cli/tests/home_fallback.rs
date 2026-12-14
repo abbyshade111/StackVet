@@ -1,8 +1,6 @@
 //! Where `HOME` is not set, as on most Windows accounts, `av` reads its records under the profile folder
 //! `USERPROFILE` names (backlog 0731; ADR-153, Later, 10 December 2026, the owner's choice).
 
-use std::process::Command;
-
 #[test]
 fn the_hook_record_is_looked_for_under_the_profile_folder() {
     let root =
@@ -11,7 +9,7 @@ fn the_hook_record_is_looked_for_under_the_profile_folder() {
     std::fs::create_dir_all(root.join("profile")).unwrap();
     std::fs::create_dir_all(root.join("app")).unwrap();
     let run = |profile: Option<&std::path::Path>| {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_av"));
+        let mut command = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"));
         command
             .args(["report", "app", "--hook-record"])
             .current_dir(&root)

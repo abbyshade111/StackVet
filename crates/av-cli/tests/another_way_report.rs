@@ -3,7 +3,6 @@
 //! report shows what was asked beside what ran, under "Trying again after a no", and counts nothing against the tool.
 
 use serde_json::{Value, json};
-use std::process::Command;
 
 fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
     sv_frameworks::scratch::Scratch::new_canonical(format!(
@@ -29,7 +28,7 @@ fn report(test: &str, inputs: &[Value]) -> (i32, String, Value) {
         av_record::hook_record::append(&record, line).expect("the line is written");
     }
     let run = |json: bool| {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_av"));
+        let mut command = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"));
         command.args(["report", app.to_str().unwrap(), "--hook-record"]);
         if json {
             command.arg("--json");

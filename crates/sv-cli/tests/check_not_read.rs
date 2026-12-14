@@ -3,7 +3,6 @@
 //! line was held by a test of `sv check` before `cmd_check` handed this to a function of its own.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn copy(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
@@ -39,7 +38,7 @@ fn odd_app(name: &str) -> sv_frameworks::scratch::Scratch {
 #[test]
 fn what_could_not_be_read_is_said_before_the_findings() {
     let app = odd_app("said");
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["check"])
         .arg(&app)
         .env("HOME", app.join("no-home"))

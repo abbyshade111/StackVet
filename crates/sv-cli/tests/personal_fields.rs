@@ -1,8 +1,6 @@
 //! The fields the app's schema shows that look like personal data, beside the data-classification questions (backlog
 //! 0497): in `sv questions` and report.html, as where to look and never as evidence.
 
-use std::process::Command;
-
 const MODELS: &str = "\
 from flask_sqlalchemy import SQLAlchemy
 db = SQLAlchemy()
@@ -33,7 +31,7 @@ fn app(name: &str) -> sv_frameworks::scratch::Scratch {
 }
 
 fn sv(args: &[&str]) -> (bool, String, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(args)
         .output()
         .expect("sv runs");

@@ -4,7 +4,6 @@
 
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn data(file: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -186,7 +185,7 @@ fn sv_report_names_each_finding_behind_a_not_satisfied_requirement_as_report_jso
     )
     .unwrap();
     let oscal = scratch.join("oscal.json");
-    let ran = Command::new(sv)
+    let ran = sv_cli::test_support::sv_command(sv)
         .arg("report")
         .arg(&app)
         .arg("--no-tools")

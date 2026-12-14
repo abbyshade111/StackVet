@@ -3,7 +3,6 @@
 //! review the file asks for is repeated where what was not examined is listed.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// The status column of the row for `id` in compliance.md.
 use sv_check::test_support::status_of;
@@ -26,7 +25,7 @@ fn fresh(name: &str) -> sv_frameworks::scratch::Scratch {
 /// report.json.
 fn report(dir: &Path, config: &Path) -> (String, String) {
     let out_dir = dir.join("report");
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .env("XDG_CONFIG_HOME", config)
         .arg("report")
         .arg(dir)

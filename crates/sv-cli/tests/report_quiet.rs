@@ -2,7 +2,6 @@
 //! its counts stay (backlog 0247).
 
 use std::path::PathBuf;
-use std::process::Command;
 
 fn report(tag: &str, quiet: bool) -> std::process::Output {
     let sv = env!("CARGO_BIN_EXE_sv");
@@ -19,7 +18,10 @@ fn report(tag: &str, quiet: bool) -> std::process::Output {
     if quiet {
         args.push("--quiet".to_owned());
     }
-    let run = Command::new(sv).args(&args).output().expect("sv runs");
+    let run = sv_cli::test_support::sv_command(sv)
+        .args(&args)
+        .output()
+        .expect("sv runs");
     assert!(
         run.status.success(),
         "{}",

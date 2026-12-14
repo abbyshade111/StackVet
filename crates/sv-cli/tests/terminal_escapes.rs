@@ -5,7 +5,6 @@
 #[cfg(unix)]
 #[test]
 fn a_file_name_with_an_escape_in_it_is_printed_with_the_escape_written_out() {
-    use std::process::Command;
     let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-terminal-escape-{}",
         std::process::id()
@@ -21,7 +20,7 @@ fn a_file_name_with_an_escape_in_it_is_printed_with_the_escape_written_out() {
         "the link with the escape in its name was made"
     );
 
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["check"])
         .arg(&dir)
         .output()
@@ -90,7 +89,6 @@ sys.exit(p.wait())
 #[cfg(unix)]
 #[test]
 fn the_review_shows_an_escape_in_a_proposal_rather_than_sending_it() {
-    use std::process::Command;
     let root = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-terminal-review-{}",
         std::process::id()
@@ -108,7 +106,7 @@ fn the_review_shows_an_escape_in_a_proposal_rather_than_sending_it() {
     )
     .unwrap();
     // No passphrase on the key it makes, then Enter: leave the proposal as it is.
-    let out = Command::new("python3")
+    let out = sv_cli::test_support::sv_command("python3")
         .arg("-c")
         .arg(PTY)
         .arg("none\n\n")

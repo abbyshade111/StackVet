@@ -1,8 +1,6 @@
 //! Backlog 0611: the hand check on using a well-known cryptography library (V11.2.1) shows the draft cryptographic
 //! inventory, its libraries and call sites, as the key-management questions do.
 
-use std::process::Command;
-
 fn app() -> sv_frameworks::scratch::Scratch {
     let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-crypto-library-{}",
@@ -27,7 +25,7 @@ fn app() -> sv_frameworks::scratch::Scratch {
 #[test]
 fn the_library_question_shows_the_draft_inventory() {
     let dir = app();
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["questions", dir.to_str().unwrap()])
         .output()
         .expect("sv runs");

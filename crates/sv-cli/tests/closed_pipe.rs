@@ -2,13 +2,13 @@
 //! usual code for it, never "sv itself failed", and never 0. The reading end is closed before `sv` starts, so the
 //! first line it prints meets a closed pipe every time.
 
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 /// `sv` run with `args`, its output a pipe nobody reads: its status and what it wrote to stderr.
 fn into_closed_pipe(args: &[&str]) -> (Option<i32>, String) {
     let (reader, writer) = std::io::pipe().expect("a pipe");
     drop(reader);
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(args)
         .stdout(Stdio::from(writer))
         .stderr(Stdio::piped())
@@ -37,7 +37,7 @@ fn a_closed_pipe_ends_quietly_and_never_as_a_fault() {
 #[test]
 fn a_reader_that_stays_still_gets_everything() {
     // The control: the same command, read to the end, prints its line and ends 0.
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("--version")
         .output()
         .expect("sv runs");

@@ -3,7 +3,6 @@
 //! as a gap; the requirement stays not verified.
 
 use std::path::PathBuf;
-use std::process::Command;
 use sv_check::advisories::Day;
 use sv_check::test_support::status_of;
 
@@ -49,7 +48,7 @@ fn report_with(tag: &str, reviewer: Option<&str>) -> (String, serde_json::Value)
     ));
     std::fs::write(dir.join("stackvet.toml"), &manifest).unwrap();
     let out_dir = dir.join("report");
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .env("XDG_CONFIG_HOME", &config)
         .args(["report", "--no-tools"])
         .arg(&dir)

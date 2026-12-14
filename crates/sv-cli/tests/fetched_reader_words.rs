@@ -6,7 +6,6 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use sv_check::test_support::scratch;
 
@@ -53,7 +52,7 @@ fn fake_curl(dir: &Path) -> PathBuf {
 
 /// `sv report` on `target`, run in `dir`, and every page it wrote into `report_dir`, by name.
 fn report(dir: &Path, target: &str, report_dir: &Path) -> Vec<(String, String)> {
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["report", target, "--no-tools", "--quiet"])
         .current_dir(dir)
         .env("SV_CURL_FOR_TEST", fake_curl(dir))

@@ -40,7 +40,7 @@ fn trivy_s_findings_in_a_folder_named_as_not_the_app_are_listed_apart_and_still_
         "[repository]\nnot-the-app = [\"tests/fixtures\"]\n",
     )
     .unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_cv"))
+    let out = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_cv"))
         .current_dir(&app)
         .args(["check", "."])
         .arg("--out")

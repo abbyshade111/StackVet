@@ -8,7 +8,6 @@
 //! read, and one that does not is named as not read.
 
 use std::path::Path;
-use std::process::Command;
 
 /// A `pyproject.toml` project locked in `requirements.lock` to a Flask with no advisory, and a
 /// database holding one record, about Django below 2.2.1.
@@ -50,7 +49,7 @@ fn write(dir: &Path, path: &str, text: &str) {
 }
 
 fn audit(dir: &Path) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "audit",
             dir.to_str().unwrap(),
@@ -102,7 +101,7 @@ fn a_package_in_a_lockfile_under_another_name_is_compared_with_the_advisories() 
 
 /// The CycloneDX document `sv sbom` prints, without the lines it says after it.
 fn sbom(dir: &Path) -> serde_json::Value {
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["sbom", dir.to_str().unwrap()])
         .output()
         .expect("sv runs");

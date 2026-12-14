@@ -1,8 +1,6 @@
 //! A first draft of the cryptographic inventory beside the key-management questions, and a key made too weak reported
 //! against V11.6.1 (backlog 0494).
 
-use std::process::Command;
-
 const APP: &str = "\
 import os, hashlib
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -34,7 +32,7 @@ fn app(name: &str) -> sv_frameworks::scratch::Scratch {
 }
 
 fn sv(args: &[&str]) -> (bool, String, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(args)
         .output()
         .expect("sv runs");

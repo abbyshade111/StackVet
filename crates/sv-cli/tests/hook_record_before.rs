@@ -6,7 +6,7 @@
 use serde_json::{Value, json};
 use std::io::Write;
 use std::path::PathBuf;
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 use sv_frameworks::paths::Canonical;
 
 /// The exit status with which a hook run before a call stops the call, in Claude Code. `sv` never ends with it there.
@@ -36,7 +36,7 @@ impl Place {
     }
 
     fn sv(&self, args: &[&str], stdin: &[u8]) -> Output {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_sv"))
+        let mut child = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
             .args(args)
             .current_dir(&self.app)
             .env("HOME", &self.home)

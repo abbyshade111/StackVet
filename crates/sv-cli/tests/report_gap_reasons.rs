@@ -4,7 +4,6 @@
 
 use serde_json::Value;
 use std::path::Path;
-use std::process::Command;
 
 const REASONS: [&str; 10] = [
     "not-asked",
@@ -29,7 +28,7 @@ fn gaps_of(app: &str, args: &[&str]) -> Vec<Value> {
         std::process::id()
     ));
     std::fs::remove_dir_all(&out).ok();
-    let ran = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let ran = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(&app)
         .args(args)

@@ -519,7 +519,7 @@ fn laid(name: &str, test: &str) -> Laid {
 
 impl Laid {
     fn av(&self, args: &[&str]) -> String {
-        let out = Command::new(env!("CARGO_BIN_EXE_av"))
+        let out = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"))
             .arg("report")
             .arg(&self.app)
             .args(args)

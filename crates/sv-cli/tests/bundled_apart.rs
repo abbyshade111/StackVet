@@ -1,8 +1,6 @@
 //! A copy of another project's library kept in the app, listed apart from the app's own code, end
 //! to end: `sv report` on an app with jQuery in `public/js` (Semgrep follow-up 1).
 
-use std::process::Command;
-
 use sv_check::test_support::scratch;
 
 /// The same code-running call in the app's own script and in a copy of jQuery, whose build opens
@@ -27,7 +25,7 @@ fn a_finding_in_a_copied_library_is_listed_apart_named_for_it_and_still_counts()
     )
     .unwrap();
     let out = app.join("report");
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["report"])
         .arg(&app)
         .arg("--out")
@@ -141,7 +139,7 @@ fn a_finding_only_in_a_copied_library_still_keeps_its_requirement_from_being_cre
     )
     .unwrap();
     let out = app.join("report");
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["report"])
         .arg(&app)
         .arg("--out")

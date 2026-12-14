@@ -2,7 +2,6 @@
 //! result written `by = "owner"` is the owner's word in the report only when `sv review` recorded it.
 
 use std::path::PathBuf;
-use std::process::Command;
 use sv_check::advisories::Day;
 
 /// The status column of the requirement's row in compliance.md.
@@ -77,7 +76,7 @@ fn an_owners_answer_is_theirs_only_as_recorded_and_not_changed_since() {
     std::fs::write(dir.join("stackvet.toml"), &manifest).unwrap();
 
     let out_dir = dir.join("report");
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .env("XDG_CONFIG_HOME", &config)
         .arg("report")
         .arg(&dir)
@@ -163,7 +162,7 @@ fn an_owners_signed_answer_counts_where_sv_trusted_seals_names_its_key() {
 
     let report = |list: Option<&str>| {
         let out_dir = dir.join("report");
-        let mut sv = Command::new(env!("CARGO_BIN_EXE_sv"));
+        let mut sv = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"));
         sv.env("XDG_CONFIG_HOME", &config)
             .env_remove(sv_check::signed::TRUSTED_VARIABLE);
         if let Some(list) = list {

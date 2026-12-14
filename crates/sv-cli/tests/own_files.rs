@@ -3,7 +3,6 @@
 //! message.
 
 use std::path::Path;
-use std::process::Command;
 
 fn scratch(name: &str) -> sv_frameworks::scratch::Scratch {
     let root = sv_frameworks::scratch::Scratch::unmade(format!(
@@ -38,7 +37,7 @@ fn sv_log_names_the_stages_and_the_command_and_not_the_paths() {
     );
     let out = root.join("report");
     let log = root.join("sv.log");
-    Command::new(env!("CARGO_BIN_EXE_sv"))
+    sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .env_remove("RUST_BACKTRACE")
         .env("XDG_CONFIG_HOME", root.join("config"))
         .env("SV_LOG", &log)
@@ -69,7 +68,7 @@ fn without_sv_log_no_log_is_written() {
     );
     let out = root.join("report");
     let log = root.join("sv.log");
-    Command::new(env!("CARGO_BIN_EXE_sv"))
+    sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .env_remove("RUST_BACKTRACE")
         .env_remove("SV_LOG")
         .env("XDG_CONFIG_HOME", root.join("config"))
@@ -90,7 +89,7 @@ fn a_panic_leaves_a_crash_file_with_the_command_and_its_place_and_no_arguments()
     let data = root.join("data");
     // An argument naming a folder the owner typed: it must not reach the file.
     let typed = "/owner-only-folder/secret-dir";
-    let ran = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let ran = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .env_remove("RUST_BACKTRACE")
         .env("SV_PANIC_FOR_TEST", "1")
         .env("XDG_DATA_HOME", &data)

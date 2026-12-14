@@ -1,8 +1,6 @@
 //! Backlog 0609 (from 0491): the notes question on how sign-in is defended (V6.1.1) shows what the signed-in run saw
 //! of wrong passwords, the check of V6.3.1, with this report's own verdict, and says it does not answer the question.
 
-use std::process::Command;
-
 #[test]
 fn the_sign_in_defenses_question_lists_the_wrong_password_check_with_its_verdict() {
     let dir = sv_frameworks::scratch::Scratch::unmade(format!(
@@ -18,7 +16,7 @@ fn the_sign_in_defenses_question_lists_the_wrong_password_check_with_its_verdict
          deployment = \"local-only\"\n\n[stack]\nlanguages = [\"python\"]\n\n[capabilities]\nauth = true\n",
     )
     .unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["questions", dir.to_str().unwrap()])
         .output()
         .expect("sv runs");

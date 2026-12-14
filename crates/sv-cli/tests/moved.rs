@@ -2,7 +2,6 @@
 #![cfg(unix)]
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use sv_frameworks::paths::Canonical;
 
 /// A scratch folder of this test's own.
@@ -29,7 +28,7 @@ fn repository_data() -> PathBuf {
 }
 
 fn data_line(program: &Path, env: Option<&Path>) -> String {
-    let mut command = Command::new(program);
+    let mut command = sv_cli::test_support::sv_command(program);
     command.arg("--version").env_remove("SV_DATA_DIR");
     if let Some(dir) = env {
         command.env("SV_DATA_DIR", dir);
@@ -63,7 +62,7 @@ fn a_copy_of_sv_reads_the_data_beside_it_and_checks_an_app_with_it() {
 
     let said = data_line(&linked, None);
     let app = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/flask-booking");
-    let checked = Command::new(&linked)
+    let checked = sv_cli::test_support::sv_command(&linked)
         .args(["check"])
         .arg(&app)
         .env_remove("SV_DATA_DIR")
@@ -85,7 +84,7 @@ fn a_copy_of_sv_reads_the_data_beside_it_and_checks_an_app_with_it() {
 #[test]
 fn a_wrong_sv_data_dir_is_named_and_stops_a_check() {
     let root = scratch("wrong");
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["check"])
         .arg(&root)
         .env("SV_DATA_DIR", root.join("nothing-here"))
@@ -353,7 +352,7 @@ fn the_install_script_builds_with_the_versions_in_cargo_lock() {
         &cargo,
         &format!("#!/bin/sh\necho \"$@\" > '{}'\nexit 1\n", asked.display()),
     );
-    let ran = Command::new("sh")
+    let ran = sv_cli::test_support::sv_command("sh")
         .arg(&script)
         .env("SV_PREFIX", root.join("prefix"))
         .env_remove("SV_BINARY")
@@ -390,7 +389,7 @@ fn the_install_script_puts_sv_and_its_data_in_a_folder_of_their_own() {
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/install.sh");
     let root = scratch("script");
     let install = || {
-        Command::new("sh")
+        sv_cli::test_support::sv_command("sh")
             .arg(&script)
             .env("SV_PREFIX", &root)
             .env("SV_BINARY", env!("CARGO_BIN_EXE_sv"))

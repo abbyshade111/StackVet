@@ -53,7 +53,7 @@ fn probe(dir: &Path, answers: bool) -> std::process::Output {
     let bin = fake_curl(dir);
     let curl = bin.join(format!("curl{}", std::env::consts::EXE_SUFFIX));
     // The debug `sv` this test runs asks the stand-in instead of the system's `curl`, on every platform.
-    Command::new(env!("CARGO_BIN_EXE_sv"))
+    sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["probe", "https://example.com"])
         .env("SV_CURL_FOR_TEST", &curl)
         .env("PROBE_EXIT_ANSWERS", if answers { "1" } else { "0" })

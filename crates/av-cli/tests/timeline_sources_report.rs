@@ -108,7 +108,7 @@ fn session(
 }
 
 fn av(app: &Path, state: &Path, options: &[&str]) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_av"))
+    let out = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"))
         .args(["report", app.to_str().unwrap()])
         .args(options)
         .env("XDG_STATE_HOME", state)

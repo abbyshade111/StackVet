@@ -2,8 +2,6 @@
 //! one, and V13.3.2 needing attention in the report it writes. Without the workflow, V13.3.2 is not
 //! credited, since finding none says nothing about who else can read the secrets.
 
-use std::process::Command;
-
 fn report_for(name: &str, workflow: Option<&str>) -> serde_json::Value {
     let app = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-workflow-secrets-{name}-{}",
@@ -21,7 +19,7 @@ fn report_for(name: &str, workflow: Option<&str>) -> serde_json::Value {
     if let Some(workflow) = workflow {
         std::fs::write(app.join(".github/workflows/release.yml"), workflow).unwrap();
     }
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(&app)
         .output()

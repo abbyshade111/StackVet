@@ -30,7 +30,7 @@ fn folder(test: &str, files: &[(&str, &str)]) -> sv_frameworks::scratch::Scratch
 
 fn cv(root: &Path, path_env: Option<&str>) -> (i32, serde_json::Value) {
     let out = root.join("report");
-    let mut command = Command::new(env!("CARGO_BIN_EXE_cv"));
+    let mut command = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_cv"));
     command
         .current_dir(root.join("app"))
         .args(["check", ".", "--fail-on", "not-assessed"])

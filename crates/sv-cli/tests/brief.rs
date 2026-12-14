@@ -1,10 +1,10 @@
 //! `sv brief`: one feature's brief, before it is built, at the command line. The brief's parts are
 //! tested beside the code (`brief.rs`) and through the MCP server; this holds the command itself.
 
-use std::process::{Command, Output};
+use std::process::Output;
 
 fn sv(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_sv"))
+    sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(args)
         .env_remove("RUST_BACKTRACE")
         .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))

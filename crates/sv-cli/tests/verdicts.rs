@@ -10,7 +10,6 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use sv_frameworks::paths::Canonical;
 
 fn repo() -> PathBuf {
@@ -27,7 +26,7 @@ fn verdicts_of(app: &Path) -> BTreeMap<String, String> {
         std::process::id()
     ));
     std::fs::remove_dir_all(&out).ok();
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(app)
         .arg("--out")

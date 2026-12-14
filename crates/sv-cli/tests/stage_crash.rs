@@ -3,7 +3,6 @@
 //! guard, so the path runs here; a release `sv` has no such switch.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn copy_dir(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
@@ -32,7 +31,7 @@ fn report(name: &str, crash: Option<&str>) -> (std::process::Output, PathBuf) {
         &app,
     );
     let out = root.join("report");
-    let mut sv = Command::new(env!("CARGO_BIN_EXE_sv"));
+    let mut sv = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"));
     sv.env_remove("RUST_BACKTRACE")
         .env("XDG_CONFIG_HOME", root.join("config"))
         .args([

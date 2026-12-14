@@ -4,7 +4,6 @@
 //! them; a test of the report library alone would pass with that step left out.
 
 use serde_json::Value;
-use std::process::Command;
 
 #[test]
 fn an_app_that_uses_ai_gets_the_reviewer_s_atlas_table() {
@@ -18,7 +17,7 @@ fn an_app_that_uses_ai_gets_the_reviewer_s_atlas_table() {
     .unwrap();
     std::fs::write(dir.join("app.py"), "print('hi')\n").unwrap();
     let out = dir.join("report");
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "report",
             dir.to_str().unwrap(),

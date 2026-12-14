@@ -3,7 +3,6 @@
 //! reads as the two agreeing.
 
 use std::path::Path;
-use std::process::Command;
 
 const SV: &str = env!("CARGO_BIN_EXE_sv");
 
@@ -41,9 +40,13 @@ fn read(path: &Path) -> String {
 #[test]
 fn a_comparison_not_made_is_said_on_screen_and_in_the_report() {
     let dir = app();
-    let sbom = Command::new(SV).arg("sbom").arg(&dir).output().unwrap();
+    let sbom = sv_cli::test_support::sv_command(SV)
+        .arg("sbom")
+        .arg(&dir)
+        .output()
+        .unwrap();
     let out_dir = dir.with_extension("report");
-    let report = Command::new(SV)
+    let report = sv_cli::test_support::sv_command(SV)
         .arg("report")
         .arg(&dir)
         .arg("--out")

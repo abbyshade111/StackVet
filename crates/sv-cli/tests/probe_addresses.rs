@@ -7,7 +7,6 @@
 #![cfg(unix)]
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use sv_check::test_support::scratch;
 
@@ -35,7 +34,7 @@ fn probe(dir: &Path, address: &str) -> std::process::Output {
         bin.display(),
         std::env::var("PATH").unwrap_or_default()
     );
-    Command::new(env!("CARGO_BIN_EXE_sv"))
+    sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["probe", address])
         .env("PATH", path)
         .output()

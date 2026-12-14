@@ -4,7 +4,6 @@
 //! the log line at :213 already shown.
 
 use serde_json::Value;
-use std::process::Command;
 
 /// The lines V8.1.1 points at in this app, and how many more it says there are.
 fn pointed(source: &str) -> (Vec<u64>, u64) {
@@ -16,7 +15,7 @@ fn pointed(source: &str) -> (Vec<u64>, u64) {
     .unwrap();
     std::fs::write(dir.join("app.py"), source).unwrap();
     let out = dir.join("report");
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "report",
             dir.to_str().unwrap(),

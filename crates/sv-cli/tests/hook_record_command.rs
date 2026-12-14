@@ -50,7 +50,10 @@ impl Place {
     }
 
     fn sv(&self, args: &[&str], stdin: Option<&str>) -> Output {
-        self.run(Command::new(env!("CARGO_BIN_EXE_sv")).args(args), stdin)
+        self.run(
+            sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv")).args(args),
+            stdin,
+        )
     }
 
     fn run(&self, command: &mut Command, stdin: Option<&str>) -> Output {

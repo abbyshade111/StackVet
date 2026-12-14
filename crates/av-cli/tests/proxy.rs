@@ -5,7 +5,7 @@
 
 use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
     sv_frameworks::scratch::Scratch::new_canonical(format!(
@@ -35,7 +35,7 @@ fn call(id: u32, tool: &str, arguments: &str) -> String {
 /// Runs `av proxy` in front of `server`, hands it `input`, and gives its exit code, what it relayed back, and what
 /// it said on standard error.
 fn proxy(app: &Path, state: &Path, server: &[&str], input: &[u8]) -> (i32, Vec<u8>, String) {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_av"))
+    let mut child = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"))
         .args(["proxy", "--app", app.to_str().unwrap(), "--"])
         .args(server)
         .env("XDG_STATE_HOME", state)
@@ -209,7 +209,7 @@ fn av_proxy_s_own_options_end_at_the_two_dashes_and_the_rest_is_the_server_s() {
     );
     assert_eq!(code, 5, "{err}");
     let run = |args: &[&str]| {
-        let out = Command::new(env!("CARGO_BIN_EXE_av"))
+        let out = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"))
             .args(args)
             .output()
             .unwrap();

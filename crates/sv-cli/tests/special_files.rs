@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 /// Runs `sv` with `args`, and fails the test if it is still running after a minute: the fault this
 /// guards is a hang, which would otherwise hang the test with it.
 fn sv_within_a_minute(args: &[&str]) -> (bool, String) {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let mut child = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

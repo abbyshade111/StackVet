@@ -2,10 +2,9 @@
 //! written, and nothing credited (ADR-035).
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn sv(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_sv"))
+    sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(args)
         .output()
         .expect("sv runs")

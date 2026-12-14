@@ -5,7 +5,7 @@
 
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 fn data(file: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -338,7 +338,7 @@ fn sv_report_and_sv_export_write_the_same_valid_document_and_refuse_a_changed_re
     let home = scratch.join("home");
     std::fs::create_dir_all(&home).unwrap();
     let run = |args: &[&str]| -> Output {
-        Command::new(sv)
+        sv_cli::test_support::sv_command(sv)
             .args(args)
             .env("HOME", &home)
             .env("XDG_CONFIG_HOME", home.join(".config"))

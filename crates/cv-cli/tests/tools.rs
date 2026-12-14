@@ -22,7 +22,7 @@ fn folder(test: &str, files: &[(&str, &str)]) -> sv_frameworks::scratch::Scratch
 fn cv(folder: &Path, path_env: Option<&str>) -> (i32, String, serde_json::Value) {
     let out_dir =
         sv_frameworks::scratch::Scratch::unmade(format!("cv-tools-report-{}", std::process::id()));
-    let mut command = Command::new(env!("CARGO_BIN_EXE_cv"));
+    let mut command = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_cv"));
     // From inside the app, as `cv check .` is run: Trivy reads `trivy.yaml` and `.trivyignore` from where it starts, so
     // started anywhere else this test would never meet the app's (it did not, until it was started here).
     command

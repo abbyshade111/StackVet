@@ -51,7 +51,10 @@ impl Place {
     }
 
     fn sv(&self, args: &[&str]) -> Output {
-        self.run(Command::new(env!("CARGO_BIN_EXE_sv")).args(args), None)
+        self.run(
+            sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv")).args(args),
+            None,
+        )
     }
 
     fn git(&self, args: &[&str]) {
@@ -122,7 +125,11 @@ fn the_second_report_reads_the_tool_s_commit_since_the_first_and_the_record_only
     ] {
         let app = place.app.display().to_string();
         let ran = place.run(
-            Command::new(env!("CARGO_BIN_EXE_sv")).args(["hook-record", "--app", &app]),
+            sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv")).args([
+                "hook-record",
+                "--app",
+                &app,
+            ]),
             Some(&input.to_string()),
         );
         assert!(

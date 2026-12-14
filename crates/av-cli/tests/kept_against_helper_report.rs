@@ -5,7 +5,6 @@
 
 use serde_json::{Value, json};
 use std::path::Path;
-use std::process::Command;
 
 fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
     sv_frameworks::scratch::Scratch::new_canonical(format!(
@@ -16,7 +15,7 @@ fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
 
 /// Runs `av` and gives what it printed, holding it to the status `code`.
 fn av_ending(args: &[&str], state: &Path, code: i32) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_av"))
+    let out = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"))
         .args(args)
         .env("HOME", state)
         .env("XDG_STATE_HOME", state)

@@ -82,7 +82,7 @@ impl Stand {
         let _ = std::fs::remove_file(self.root.join("bin/calls.log"));
         let out = self.root.join("report");
         let _ = std::fs::remove_dir_all(&out);
-        let ran = Command::new(env!("CARGO_BIN_EXE_cv"))
+        let ran = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_cv"))
             .current_dir(self.app())
             .args(["check", "."])
             .arg("--out")
@@ -237,7 +237,7 @@ fn the_real_kube_linter_is_kept_from_the_app_s_settings_and_its_annotations_are_
     let check = || {
         let out = root.join("report");
         let _ = std::fs::remove_dir_all(&out);
-        Command::new(env!("CARGO_BIN_EXE_cv"))
+        sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_cv"))
             .current_dir(root.join("app"))
             .args(["check", "."])
             .arg("--out")

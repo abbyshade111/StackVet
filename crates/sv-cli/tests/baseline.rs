@@ -3,10 +3,9 @@
 //! (backlog 0191, part 1; ADR-029, Later, 9 October 2026), through the binary.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn sv(args: &[&str]) -> (Option<i32>, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(args)
         .env_remove("SV_ADVISORY_DIR")
         .output()

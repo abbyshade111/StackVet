@@ -5,8 +5,6 @@
 
 #![cfg(unix)]
 
-use std::process::Command;
-
 fn scratch() -> sv_frameworks::scratch::Scratch {
     let root =
         sv_frameworks::scratch::Scratch::unmade(format!("cv-tools-offline-{}", std::process::id()));
@@ -34,7 +32,7 @@ exit 0
 fn checkov_is_started_with_its_update_check_off_for_its_version_and_its_run() {
     let root = scratch();
     sv_check::test_support::executable(&root.join("bin/checkov"), STAND_IN);
-    let out = Command::new(env!("CARGO_BIN_EXE_cv"))
+    let out = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_cv"))
         .current_dir(root.join("app"))
         .args(["check", "."])
         .arg("--out")

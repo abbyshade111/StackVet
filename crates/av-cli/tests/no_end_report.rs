@@ -3,7 +3,6 @@
 //! worth a look as not supported by the record, never as contradicted, and never borne out by an earlier run.
 
 use std::path::Path;
-use std::process::Command;
 
 fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
     sv_frameworks::scratch::Scratch::new_canonical(format!(
@@ -13,7 +12,7 @@ fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
 }
 
 fn av(args: &[&str], state: &Path) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_av"))
+    let out = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"))
         .args(args)
         .env("XDG_STATE_HOME", state)
         .env("XDG_CONFIG_HOME", state)

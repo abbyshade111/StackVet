@@ -2,11 +2,10 @@
 //! names is there (backlog 0254).
 
 use std::path::Path;
-use std::process::Command;
 
 #[test]
 fn review_help_says_what_it_records_and_names_the_guide_section() {
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["review", "--help"])
         .output()
         .unwrap();
@@ -36,7 +35,7 @@ fn review_help_says_what_it_records_and_names_the_guide_section() {
 
 #[test]
 fn another_commands_help_is_its_one_entry() {
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["bundle", "--help"])
         .output()
         .unwrap();

@@ -3,7 +3,6 @@
 //! nothing in `sv`'s own source reaches the reader in `av-record`.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn copy(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
@@ -36,7 +35,7 @@ fn sv_report_does_not_know_the_option_and_reads_nothing() {
     )
     .unwrap();
     let run = |args: &[&str]| {
-        Command::new(env!("CARGO_BIN_EXE_sv"))
+        sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
             .args(args)
             .current_dir(&app)
             .env("HOME", &home)

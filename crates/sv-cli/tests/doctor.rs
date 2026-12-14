@@ -1,15 +1,13 @@
 //! `sv doctor`, run as a person runs it (backlog 0217, part 3): an answer on every line, nothing
 //! written into the folder, and a folder that is not one refused.
 
-use std::process::Command;
-
 #[test]
 fn sv_doctor_answers_each_question_and_writes_nothing() {
     let dir =
         sv_frameworks::scratch::Scratch::unmade(format!("sv-doctor-run-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("doctor")
         .arg(&dir)
         .output()
@@ -42,7 +40,7 @@ fn sv_doctor_answers_each_question_and_writes_nothing() {
 
 #[test]
 fn a_path_that_is_not_a_folder_is_refused() {
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["doctor", "/no/such/folder"])
         .output()
         .expect("sv runs");

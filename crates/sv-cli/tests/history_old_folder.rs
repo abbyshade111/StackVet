@@ -15,7 +15,7 @@ fn scratch(name: &str) -> sv_frameworks::scratch::Scratch {
 }
 
 fn status(home: &Path) -> String {
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["history", "status"])
         .env("HOME", home)
         .env_remove("XDG_CONFIG_HOME")

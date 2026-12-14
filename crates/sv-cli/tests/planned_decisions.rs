@@ -3,7 +3,6 @@
 //! has code is a finding when the file it named is not there.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// The status column of the requirement's row in compliance.md.
 use sv_check::test_support::status_of;
@@ -22,7 +21,7 @@ fn report(dir: &Path, design: &str) -> (String, String) {
     manifest.push_str(&format!("\n[design]\n{design}"));
     std::fs::write(dir.join("stackvet.toml"), &manifest).unwrap();
     let out_dir = dir.join("report");
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .env("XDG_CONFIG_HOME", dir.join("config"))
         .arg("report")
         .arg(dir)

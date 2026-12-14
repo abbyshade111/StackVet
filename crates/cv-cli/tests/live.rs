@@ -8,7 +8,6 @@
 #![cfg(unix)]
 
 use std::path::Path;
-use std::process::Command;
 
 const FAKE_CURL: &str = r#"#!/usr/bin/env python3
 import json, os, sys
@@ -76,7 +75,7 @@ fn cv(dir: &Path, token: Option<&str>, args: &[&str], canned: &serde_json::Value
     std::fs::write(dir.join("answers.json"), canned.to_string()).unwrap();
     let log = dir.join("calls.log");
     let out_dir = dir.join("report");
-    let mut command = Command::new(env!("CARGO_BIN_EXE_cv"));
+    let mut command = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_cv"));
     command
         .args(args)
         .arg("--out")

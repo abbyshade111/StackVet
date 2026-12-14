@@ -4,7 +4,6 @@
 //! `sv`'s reports.
 
 use std::path::Path;
-use std::process::Command;
 
 const PAGES: [&str; 4] = [
     "report.html",
@@ -35,7 +34,7 @@ fn scratch(test: &str) -> sv_frameworks::scratch::Scratch {
 }
 
 fn check(root: &Path) -> serde_json::Value {
-    let ran = Command::new(env!("CARGO_BIN_EXE_cv"))
+    let ran = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_cv"))
         .arg("check")
         .arg(root.join("app"))
         .arg("--out")
@@ -68,7 +67,7 @@ fn section<'a>(text: &'a str, start: &str, next: &str) -> &'a str {
 }
 
 fn verify(root: &Path) -> (i32, String) {
-    let ran = Command::new(env!("CARGO_BIN_EXE_cv"))
+    let ran = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_cv"))
         .arg("verify")
         .arg(root.join("out"))
         .env("HOME", root.join("home"))

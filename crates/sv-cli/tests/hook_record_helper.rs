@@ -43,7 +43,7 @@ fn place(name: &str) -> Place {
         &app,
     );
     std::fs::create_dir_all(&home).unwrap();
-    let printed = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let printed = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["connect", "claude", "--hook"])
         .current_dir(&app)
         .env_remove("SV_CONNECT_IN_CONTAINER")
@@ -114,7 +114,7 @@ impl Place {
 impl Place {
     /// `sv report --hook-record` on the app: the hook record's part of the report's file, and the page.
     fn report(&self) -> (Value, String) {
-        let report = Command::new(env!("CARGO_BIN_EXE_sv"))
+        let report = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
             .args(["report", "--no-tools", "--hook-record"])
             .current_dir(&self.app)
             .env("HOME", &self.home)

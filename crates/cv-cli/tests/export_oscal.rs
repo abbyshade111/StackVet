@@ -5,7 +5,6 @@
 
 use serde_json::Value;
 use std::path::PathBuf;
-use std::process::Command;
 
 fn data(file: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -79,7 +78,7 @@ impl Run {
         self.root.join("report")
     }
     fn cv(&self, args: &[&str]) -> (i32, String, String) {
-        let ran = Command::new(env!("CARGO_BIN_EXE_cv"))
+        let ran = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_cv"))
             .args(args)
             .env("HOME", self.root.join("home"))
             .env_remove("XDG_CONFIG_HOME")

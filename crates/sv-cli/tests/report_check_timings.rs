@@ -4,13 +4,12 @@
 
 use serde_json::Value;
 use std::path::Path;
-use std::process::Command;
 
 #[test]
 fn each_signed_in_check_is_timed_in_the_report() {
     let app = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/notes-with-users");
     let out = sv_check::test_support::scratch("report");
-    let ran = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let ran = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "report",
             app.to_str().unwrap(),

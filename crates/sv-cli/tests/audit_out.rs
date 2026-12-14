@@ -4,7 +4,7 @@
 
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 /// A Python app with two vulnerable packages, a `stackvet.toml` (so `sv report` runs), and a database with a record
 /// for each.
@@ -43,7 +43,7 @@ fn app(name: &str) -> (PathBuf, PathBuf) {
 }
 
 fn sv(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_sv"))
+    sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(args)
         .env_remove("SV_ADVISORY_DIR")
         .output()

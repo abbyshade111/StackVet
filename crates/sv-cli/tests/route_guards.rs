@@ -1,8 +1,6 @@
 //! The app's routes and what is written on each, shown beside the authorization questions (backlog 0493): in `sv
 //! questions` and report.html, as where to look and never as evidence.
 
-use std::process::Command;
-
 const APP: &str = "\
 from flask import Flask
 app = Flask(__name__)
@@ -37,7 +35,7 @@ fn app(name: &str) -> sv_frameworks::scratch::Scratch {
 }
 
 fn sv(args: &[&str]) -> (bool, String, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(args)
         .output()
         .expect("sv runs");

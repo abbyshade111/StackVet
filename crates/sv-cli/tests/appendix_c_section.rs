@@ -3,7 +3,6 @@
 
 use serde_json::Value;
 use std::path::PathBuf;
-use std::process::Command;
 
 #[test]
 fn the_flask_example_counts_appendix_c_apart_and_names_the_rules_given() {
@@ -11,7 +10,7 @@ fn the_flask_example_counts_appendix_c_apart_and_names_the_rules_given() {
     let out =
         sv_frameworks::scratch::Scratch::unmade(format!("sv-appendix-c-{}", std::process::id()));
     std::fs::remove_dir_all(&out).ok();
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "report",
             app.to_str().unwrap(),
@@ -102,7 +101,7 @@ fn a_problem_recorded_by_hand_keeps_an_appendix_c_requirement_in_the_counts() {
     };
     std::fs::write(app.join("stackvet.toml"), manifest).unwrap();
     let out = app.join("report-out");
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "report",
             app.to_str().unwrap(),

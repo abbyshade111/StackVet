@@ -4,10 +4,9 @@
 //! will still not see the rules is named.
 
 use std::path::Path;
-use std::process::Command;
 
 fn sv(args: &[&str]) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(args)
         .output()
         .expect("sv runs");

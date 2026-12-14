@@ -3,7 +3,7 @@
 //! Later, 10 December 2026, the owner's choice). With neither set, it says so and keeps nothing.
 
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
 
 fn scratch(test: &str) -> sv_frameworks::scratch::Scratch {
     let root = sv_frameworks::scratch::Scratch::unmade(format!(
@@ -19,7 +19,7 @@ fn scratch(test: &str) -> sv_frameworks::scratch::Scratch {
 
 /// `sv` with no `HOME` and no `XDG_*` folder, and `USERPROFILE` as given.
 fn sv(root: &Path, profile: Option<&Path>, args: &[&str]) -> (Output, String) {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_sv"));
+    let mut command = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"));
     command
         .args(args)
         .current_dir(root)

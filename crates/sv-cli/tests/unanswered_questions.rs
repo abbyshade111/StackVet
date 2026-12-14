@@ -7,7 +7,6 @@
 //! pipeline absent. The requirements belong in "not assessed", and the report has to say why.
 
 use serde_json::Value;
-use std::process::Command;
 
 /// The twelve a manifest holding nothing but a name used to lose.
 const TWELVE: [&str; 12] = [
@@ -48,7 +47,7 @@ fn a_bare_manifest_leaves_the_pipeline_requirements_not_assessed() {
     // the old code answered for the owner. An empty folder would have been "not assessed" anyway.
     std::fs::write(dir.join("app.py"), "print('hi')\n").unwrap();
     let out = dir.join("report");
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "report",
             dir.to_str().unwrap(),

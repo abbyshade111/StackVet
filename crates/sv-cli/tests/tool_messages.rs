@@ -14,7 +14,7 @@
 use serde_json::{Value, json};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 
 const SV: &str = env!("CARGO_BIN_EXE_sv");
 
@@ -160,7 +160,7 @@ fn app(root: &Path) -> PathBuf {
 }
 
 fn sv(args: &[&str], path: &str) -> Output {
-    Command::new(SV)
+    sv_cli::test_support::sv_command(SV)
         .args(args)
         .env("PATH", path)
         .output()
@@ -168,7 +168,7 @@ fn sv(args: &[&str], path: &str) -> Output {
 }
 
 fn mcp(root: &Path, messages: &[Value]) -> String {
-    let mut child = Command::new(SV)
+    let mut child = sv_cli::test_support::sv_command(SV)
         .args(["mcp", "--root"])
         .arg(root)
         .stdin(Stdio::piped())
@@ -362,7 +362,7 @@ fn a_bundle_whose_report_would_hold_a_key_is_not_made() {
     )
     .unwrap();
     let zip = root.join("named-bundle.zip");
-    let bundle = Command::new(SV)
+    let bundle = sv_cli::test_support::sv_command(SV)
         .args([
             "bundle",
             app.to_str().unwrap(),
@@ -372,7 +372,7 @@ fn a_bundle_whose_report_would_hold_a_key_is_not_made() {
         .output()
         .expect("sv runs");
     // The setup: the report really quotes the name, so the key would have been in it.
-    let report = Command::new(SV)
+    let report = sv_cli::test_support::sv_command(SV)
         .args(["report", app.to_str().unwrap(), "--out"])
         .arg(root.join("report"))
         .output()

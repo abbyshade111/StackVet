@@ -8,7 +8,6 @@
 
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn scratch(name: &str) -> sv_frameworks::scratch::Scratch {
     let dir = sv_frameworks::scratch::Scratch::unmade(format!(
@@ -91,7 +90,7 @@ fn one_report_holds_the_run_and_the_outside_tools() {
         root.join("bin").display(),
         std::env::var("PATH").unwrap_or_default()
     );
-    let done = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let done = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["report", app.to_str().unwrap(), "--run", "--tools", "--out"])
         .arg(&out)
         .env("PATH", &path)

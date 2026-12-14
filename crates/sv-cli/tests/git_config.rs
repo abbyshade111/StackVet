@@ -66,7 +66,7 @@ fn checking_an_app_runs_no_program_its_repository_names() {
     );
     std::fs::remove_file(&mark).unwrap();
 
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("check")
         .arg(&app)
         .output()

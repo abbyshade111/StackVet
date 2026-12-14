@@ -6,11 +6,10 @@
 //! happened, and every error exited 1, the code `sv audit` uses for a known vulnerability.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// `sv` with `args`: its exit status and everything it printed.
 fn sv(args: &[&str]) -> (Option<i32>, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(args)
         .env_remove("SV_ADVISORY_DIR")
         .output()

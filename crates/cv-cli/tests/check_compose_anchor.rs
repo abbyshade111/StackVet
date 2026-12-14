@@ -3,7 +3,6 @@
 //! `--fail-on not-assessed`, as for any other setting `cv` cannot settle.
 
 use std::path::Path;
-use std::process::Command;
 
 const COMPOSE: &str = "x-env: &env\n  NODE_ENV: production\nservices:\n  api:\n    image: node:24-alpine\n    environment:\n      <<: *env\n  web:\n    image: node:24-alpine\n    user: node\n";
 
@@ -20,7 +19,7 @@ fn folder() -> sv_frameworks::scratch::Scratch {
 
 fn cv(root: &Path, out: &str, more: &[&str]) -> (i32, String, serde_json::Value) {
     let out_dir = root.join(out);
-    let ran = Command::new(env!("CARGO_BIN_EXE_cv"))
+    let ran = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_cv"))
         .arg("check")
         .arg(root.join("app"))
         .arg("--out")

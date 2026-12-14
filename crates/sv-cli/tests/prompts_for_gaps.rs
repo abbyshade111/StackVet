@@ -2,8 +2,6 @@
 //! that report shows unproven. A test with a hand-written report would not show the real report's
 //! shape is the one read.
 
-use std::process::Command;
-
 #[test]
 fn the_prompts_offered_are_for_requirements_the_real_report_shows_unproven() {
     let app =
@@ -18,22 +16,22 @@ fn the_prompts_offered_are_for_requirements_the_real_report_shows_unproven() {
     )
     .unwrap();
     let sv = env!("CARGO_BIN_EXE_sv");
-    let before = Command::new(sv)
+    let before = sv_cli::test_support::sv_command(sv)
         .args(["prompts", "--app"])
         .arg(&app)
         .output()
         .expect("sv runs");
-    let report = Command::new(sv)
+    let report = sv_cli::test_support::sv_command(sv)
         .arg("report")
         .arg(&app)
         .output()
         .expect("sv runs");
-    let after = Command::new(sv)
+    let after = sv_cli::test_support::sv_command(sv)
         .args(["prompts", "--app"])
         .arg(&app)
         .output()
         .expect("sv runs");
-    let both = Command::new(sv)
+    let both = sv_cli::test_support::sv_command(sv)
         .args(["prompts", "--requirement", "V3.4.3", "--app"])
         .arg(&app)
         .output()

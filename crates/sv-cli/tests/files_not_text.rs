@@ -3,10 +3,9 @@
 //! "1 file not read while looking for credentials", so an AI tool went searching for which.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn sv(args: &[&str]) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(args)
         .output()
         .expect("sv runs");

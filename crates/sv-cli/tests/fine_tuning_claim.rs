@@ -6,7 +6,6 @@
 //! fine-tunes with one call to OpenAI and says it trains nothing read as consistent.
 
 use serde_json::Value;
-use std::process::Command;
 
 fn training_claim(name: &str, code: &str) -> Value {
     let dir = sv_frameworks::scratch::Scratch::unmade(format!(
@@ -23,7 +22,7 @@ fn training_claim(name: &str, code: &str) -> Value {
     .unwrap();
     std::fs::write(dir.join("app.py"), code).unwrap();
     let out = dir.join("report");
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "report",
             dir.to_str().unwrap(),
