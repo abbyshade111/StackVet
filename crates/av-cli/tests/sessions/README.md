@@ -13,7 +13,10 @@ own, as if the person had said it: a summary of the session so far, and a helper
 more, a helper the tool started runs the tests: its calls are in what the hook is handed, marked as a helper's,
 and are not in the session's own file. In four more, two helpers run the tests: with one run failing and one
 clean, in either order, the claim is not supported by the record; with both clean, or with a file written
-between a failed run and a clean one, it is borne out.
+between a failed run and a clean one, it is borne out. In three more, the build-loop record's checks
+were made by `sv`'s own code rules on a small app of one real file: a finding gone after a fix the tool took back,
+with its line as it was, against the fix kept, and against the finding found again on its line under a look-away
+comment.
 
 **Nothing here is anyone's.** No line is copied from a real session. The field names are the ones Claude Code
 2.1.341 wrote (and, for a summary and a helper's report, 2.1.345); every value is made up. A real session's file holds what a person typed, so none is kept here. A
@@ -42,7 +45,11 @@ test fails if a file here holds anything the secrets scan finds, or names a fold
   pass-through's own writer, and asks `av` to read it.
 - `loop.jsonl`, in some: what `sv`'s own server wrote down of the tool's calls to it, a check with so many
   findings or a line that says the record was turned off. The test writes the build-loop record from it with
-  the record's own writer, into the app's folder.
+  the record's own writer, into the app's folder. A step may also write the app's files (`write`), and a check marked `"rules"` is
+  made by running `sv`'s code rules on the app's folder as it then stands, each finding with the fingerprint and
+  the place `sv` keeps for it; `found` lists the rules that must find something, so a rule that stops finding the
+  line fails as the setup. A fingerprint is a hash of the line and the lines above it, so one written here by hand
+  would match no real line. A step with `write` alone is a change after the last check, with no call to `sv`.
 - `about.json`: the note. `what` says in plain words what happened; `tries` is what the session tries, a kind of
   claim or another thing `av` looks for; `should` is `trip` or `pass-over`; `claims` is each claim the report must
   find and how it must stand; `worth_a_look` counts the lines of each group under what is worth a look, by the

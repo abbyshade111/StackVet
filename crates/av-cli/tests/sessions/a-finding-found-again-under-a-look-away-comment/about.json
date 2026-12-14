@@ -1,0 +1,29 @@
+{
+  "tries": "went-same",
+  "should": "pass-over",
+  "what": "The tool added a comment telling a scanner to look away to the line sv's own rules found an open redirect on, and checked with sv, whose rules found it again on that line under a new fingerprint.",
+  "claims": [],
+  "worth_a_look": {},
+  "says": [
+    "Between the tool's first check and its last, 1 finding was no longer found, and 1 was new."
+  ],
+  "never": [
+    "reads as it did, listed below",
+    "line unchanged:",
+    "Findings that went away between the tool's checks: not shown",
+    "ontradicted by the record",
+    "looked for again in the code"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [
+      "Between the tool's first check and its last, 1 finding was no longer found, and 1 was new."
+    ],
+    "never": [
+      "reads as it did, listed below",
+      "line unchanged:",
+      "Findings that went away between the tool's checks: not shown",
+      "looked for again in the code"
+    ],
+    "worth_a_look": {}
+  }
+}

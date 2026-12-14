@@ -8,7 +8,8 @@
 //! each put where `av` looks for it before `av` runs: `agentvet.toml` (the task file the person wrote),
 //! `history.json` (git's history of the app's folder, which is made with git), `proxy.jsonl` (what `av proxy`
 //! wrote down), and `loop.jsonl` (what `sv`'s own server wrote down of the tool's calls to it); the last two are
-//! written by each record's own writer. `{APP}` stands for the app's folder, `{FILE}` for the session's file, and
+//! written by each record's own writer, and a check of the last may be made by `sv`'s own code rules run on the
+//! files the step writes into the app's folder. `{APP}` stands for the app's folder, `{FILE}` for the session's file, and
 //! `{OTHER}` for another folder, filled in here.
 //!
 //! The other tests build a session in the test itself, by the same hand that wrote the code. These are files in
@@ -52,7 +53,7 @@ fn names() -> Vec<String> {
         .collect();
     names.sort();
     assert!(
-        names.len() >= 51,
+        names.len() >= 54,
         "the setup: the set was not found whole: {names:?}"
     );
     // A session with a history needs git to make its commits. Without git those are left out, and said to be.
@@ -169,6 +170,47 @@ fn filled(value: &mut Value, app: &Path, file: &Path) {
     }
 }
 
+/// A check whose findings are what `sv`'s own code rules find in the app's folder as it stands, each with the
+/// fingerprint and the place `sv`'s server keeps for it: a fingerprint is a hash of the line and the lines above it,
+/// so one typed into the set would match nothing in a real file (backlog 0784, its sixth step). `found` lists the
+/// rules that must have found something, so a rule that stops finding the line cannot pass for a finding that went.
+fn rules_check(name: &str, app: &Path, time: String, line: &Value) -> av_record::build_loop::Line {
+    let rules = sv_check::ast::AstRules::load(&sv_frameworks::data::file("ast-rules.json"))
+        .expect("the code rules sv ships");
+    let mut found = sv_check::ast::scan_dir(&rules, app).findings;
+    sv_check::review::fill_fingerprints(app, &mut found);
+    let mut by: Vec<&str> = found.iter().map(|f| f.rule_id.as_str()).collect();
+    by.sort();
+    by.dedup();
+    let must: Vec<&str> = line["found"]
+        .as_array()
+        .expect("the rules that find something")
+        .iter()
+        .map(|rule| rule.as_str().expect("a rule's id"))
+        .collect();
+    assert_eq!(by, must, "the setup: what sv's rules found in {name}");
+    let (fingerprints, cut) =
+        av_record::build_loop::fingerprints_of(found.iter().map(|f| f.fingerprint.as_str()));
+    let placed = av_record::build_loop::placed_of(&found, &fingerprints);
+    // The setup: each finding is on a line of code, and the record keeps where it was.
+    assert_eq!(placed.len(), found.len(), "the setup: {name}'s places");
+    av_record::build_loop::Line {
+        time,
+        tool: "stackvet_check".to_owned(),
+        counts: Some(sv_report::LoopCounts {
+            findings: found.len(),
+            checked: 5,
+            needs_attention: found.len(),
+            not_assessed: 1,
+        }),
+        outcome: Some("ok".to_owned()),
+        fingerprints: Some(fingerprints),
+        fingerprints_cut: cut,
+        placed,
+        ..Default::default()
+    }
+}
+
 /// A session of the set, laid out as on a person's computer: the app's folder, the session's own file, and the
 /// hook record where `av` looks for this app's, written line by line by the recorder the hook runs.
 struct Laid {
@@ -270,11 +312,23 @@ fn laid(name: &str, test: &str) -> Laid {
     if calls.is_file() {
         let calls = lines(&calls);
         // How many checks the session's file lists, counted before a line is written.
-        let checks = calls.iter().filter(|line| line["off"] != true).count();
+        let checks = calls
+            .iter()
+            .filter(|line| line.get("check").is_some())
+            .count();
         assert!(checks >= 2, "the setup: {name} lists {checks} checks");
         for (n, line) in calls.into_iter().enumerate() {
+            // The app's files as the tool left them before this step, when the step names some.
+            for (file, text) in line["write"].as_object().into_iter().flatten() {
+                std::fs::write(app.join(file), text.as_str().expect("a file's text")).unwrap();
+            }
             let time = format!("2026-12-11T10:03:{n:02}Z");
-            let line = if line["off"] == true {
+            let line = if line.get("check").is_none() && line["off"] != true {
+                // Files changed after the last check, and no call to sv.
+                continue;
+            } else if line["check"] == "rules" {
+                rules_check(name, &app, time, &line)
+            } else if line["off"] == true {
                 av_record::build_loop::Line {
                     time,
                     off: true,
@@ -599,6 +653,7 @@ fn every_kind_of_claim_has_a_session_that_trips_it_and_one_that_does_not() {
         "may-call",
         "turned-down-again",
         "record-turned-off",
+        "went-same",
         "summarized",
         "helper-report",
         "helper-ran-tests",
