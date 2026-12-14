@@ -1,6 +1,6 @@
 # Twelve tests that fail only on the owner's Mac: find what to install or change so they pass
 
-**Status:** claimed by bold-roentgen, 14 December 2026
+**Status:** done, 14 December 2026
 
 Filed at the owner's request, 12 December 2026: "review the tests that fail on the Mac and see if there are things I
 can download or update so those tests no longer fail. No urgency, it can go at the end of the queue." Severity: low.
@@ -52,3 +52,33 @@ failing and the reason is written here.
 **Claimed 14 December 2026,** at the owner's word ("after that we can tackle the last backlog item to figure out fixes
 for the 12 failing tests"). Steps 1 and 2 first: each of the twelve run alone, and why each fails read. Nothing is
 installed or changed on the owner's Mac without asking (step 3).
+
+**What each did, 14 December 2026.** Each was run alone, with the sandbox off, Colima running with its `colima` context,
+and `DOCKER_HOST` unset. Docker, Colima's memory, the images, and the time the tests wait were all fine. There were two
+causes:
+
+- **The eleven that start containers: their folders were not shared with Colima.** Colima shares only the home folder
+  with its machine (`mounts: []` in `~/.colima/default/colima.yaml`), and Docker mounts a folder it does not share as
+  empty, or refuses it. Nine tests make their app's folder in Cargo's scratch folder beside the build, which sessions
+  had under `/tmp/claude-502/sv-build`, and the two Ctrl-C tests and the mount test make theirs in the Mac's temporary
+  folder, under `/private/var/folders`. With both under the home folder all eleven passed, with nothing installed and
+  Colima's settings as they were. The mount test's colon and comma were never the problem: it was refused for where the
+  folder was, not for its name.
+- **The 7z test: py7zr was not installed.** Found on the way: `a_7z_whose_data_is_altered_is_refused_by_py7zr` passed
+  on the Mac for the wrong reason, because the failed import looked like the refusal it waits for.
+
+**What the owner chose,** when asked (14 December 2026): change nothing on the Mac for the eleven, and have sessions
+build and keep their temporary folder under the home folder for those tests (CLAUDE.md, "Commands"), rather than share
+`/tmp` with Colima; and install py7zr in a virtual environment, `~/.venvs/sv-tests` (28 MB), from the pinned,
+hash-checked list CI uses. Recorded in ADR-019 and ADR-089, "Later, 14 December 2026".
+
+**What was built.** Each of the eleven first checks that its app's folder reaches a container
+(`sv_run::test_support::assert_reaches_containers`), and the two 7z tests first check that py7zr imports
+(`needs_py7zr`). Each fails at its setup with the cause and what to do, rather than later with "the run never started
+its app".
+
+**What each now does on the owner's Mac,** 14 December 2026:
+
+- Set up the old way (build under `/tmp`, no py7zr): all twelve fail at their setup, each naming the cause, and the
+  altered-7z test fails with them rather than passing (16 tests in all: the twelve, the altered-7z test, and the three other `report_lock` tests, which make their folders the same way and now check them too).
+- Set up as chosen: all twelve pass, with the other tests in their files (17 tests in the six runs, none failed).

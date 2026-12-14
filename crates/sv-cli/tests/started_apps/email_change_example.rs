@@ -28,6 +28,8 @@ fn app(tag: &str, change: impl Fn(String) -> String) -> PathBuf {
     }
     let code = std::fs::read_to_string(dir.join("app.py")).unwrap();
     std::fs::write(dir.join("app.py"), change(code)).unwrap();
+    // The setup: the folder reaches a container, or the test says why it cannot run here (backlog 0811).
+    sv_run::test_support::assert_reaches_containers(&dir);
     dir
 }
 

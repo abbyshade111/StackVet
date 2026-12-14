@@ -19,7 +19,12 @@ to v1 is made there. **History is never rewritten** (no `filter-repo`, no squash
   or a hard-coded citation, run `python3 tools/coverage.py`.
 - Every run-time read of `data/` goes through `sv_frameworks::data` (ADR-036); add a line to `data/README.md` with any
   new file there.
-- Tests that start the app need Docker or Colima; without one they take the honest-absence path and say so.
+- Tests that start the app need Docker or Colima; without one they take the honest-absence path and say so. Colima
+  shares only the home folder with its machine, so run those tests with `CARGO_TARGET_DIR` and `TMPDIR` under the home
+  folder (for example `~/.cache/sv-build/target` and `~/.cache/sv-test-tmp`), with the sandbox off, as Docker's socket
+  needs anyway: a folder under `/tmp` reaches the container empty, and the tests say so (backlog 0811, ADR-019).
+- The 7z tests need Python's `py7zr`. On the owner's Mac it is in `~/.venvs/sv-tests`, installed from
+  `tools/py7zr-requirements.txt` (ADR-089): put `~/.venvs/sv-tests/bin` first on `PATH` for `cargo test`.
 - Inside the Claude Code sandbox, cargo cannot write `~/.cargo`: set `CARGO_HOME` and `CARGO_TARGET_DIR` under the
   sandbox's temporary folder, or run cargo in the Terminal panel. `tools/pwned_passwords.py`,
   `tools/atlas_references.py`, `tools/nist_controls.py`, `tools/rulesets_check.py`, and `tools/session_token.py` need the network: run them outside the sandbox, whose
