@@ -1,6 +1,6 @@
 # Twelve tests that fail only on the owner's Mac: find what to install or change so they pass
 
-**Status:** open
+**Status:** claimed by bold-roentgen, 14 December 2026
 
 Filed at the owner's request, 12 December 2026: "review the tests that fail on the Mac and see if there are things I
 can download or update so those tests no longer fail. No urgency, it can go at the end of the queue." Severity: low.
@@ -48,3 +48,7 @@ missing or out of date; and how long the tests wait, against Colima's start-up t
 
 **Done when** each of the twelve passes on the Mac or skips there with a reason, or the owner has chosen to leave it
 failing and the reason is written here.
+
+**Claimed 14 December 2026,** at the owner's word ("after that we can tackle the last backlog item to figure out fixes
+for the 12 failing tests"). Steps 1 and 2 first: each of the twelve run alone, and why each fails read. Nothing is
+installed or changed on the owner's Mac without asking (step 3).
