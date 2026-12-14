@@ -1,6 +1,6 @@
 # av report reads an HTTP 400 that carries the protocol's own error as refused before the protocol answered
 
-**Status:** open
+**Status:** claimed by bold-roentgen, 13 December 2026
 
 Found in the trial of backlog 0781, 13 December 2026 (ADR-159, Later, 13 December 2026, "the pass-through over HTTP
 tried in a real session"). Severity: low. It changes how one line of a report reads, and no call is missed.
@@ -30,3 +30,20 @@ server, one with no such body is still said to be refused before the protocol an
 `of_proxy_line` in `crates/av-record/src/timeline.rs` has no arm for it, so such a call reads "answered in a way
 this reader does not know (refused-http)". Whichever way this item reads a status outside 200 to 299, the timeline
 should say it in the same words as the report.
+
+**Claimed 13 December 2026, at the owner's word ("After that go ahead with 0812"). Proposed, to be accepted in the
+pull request that builds it, as a dated entry on ADR-159:**
+
+- **Read the body of an answer outside 200 to 299** the way one inside it is read, with the same limits on size
+  and form. When it holds a JSON-RPC error answering the call's id, the call is written down as `refused`, with
+  the server's own code, and the HTTP status kept beside it (`"status"` on the line). When it holds no such error,
+  or is not JSON, or cannot be read, the call stays `refused-http`, as now.
+- **The report says which.** A `refused` line with a status reads as turned down by the tool server, naming its
+  code and the status it came with, and is counted with the other calls the server turned down, which is how a
+  call refused and then made again is found. `refused-http` keeps its words: refused by the address before the
+  protocol answered.
+- **The timeline says the same,** in the report's words, for both, and a line written before this (`refused` with
+  no status, `refused-http`) reads as it did.
+- **Tests:** the stand-in server in `crates/av-cli/tests/proxy_http.rs` gains a 400 answered with a JSON-RPC error
+  body, beside its 401 and 403 with none; the record's reader and the timeline each get a case; and each guard is
+  broken on purpose to see what catches it.
