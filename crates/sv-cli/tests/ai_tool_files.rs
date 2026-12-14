@@ -9,7 +9,10 @@ use std::process::Command;
 /// `sv report` on a small app, with whatever `extra` writes into its folder: compliance.md,
 /// report.html, and report.json.
 fn report(name: &str, extra: impl Fn(&Path)) -> (String, String, serde_json::Value) {
-    let app = std::env::temp_dir().join(format!("sv-ai-tool-{name}-{}", std::process::id()));
+    let app = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-ai-tool-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&app).ok();
     std::fs::create_dir_all(&app).unwrap();
     std::fs::write(app.join("app.py"), "def hello():\n    return 'hello'\n").unwrap();

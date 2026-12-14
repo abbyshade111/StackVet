@@ -52,7 +52,8 @@ fn a_package_of_the_same_name_in_another_ecosystem_and_other_sign_in_packages_ar
 
 #[test]
 fn the_configuration_checks_report_the_package_at_the_line_that_names_it() {
-    let dir = std::env::temp_dir().join(format!("sv-email-sign-in-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-email-sign-in-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
@@ -77,8 +78,8 @@ fn the_configuration_checks_report_the_package_at_the_line_that_names_it() {
     assert_eq!(found, [("requirements.txt", 2, &["V6.3.6".to_owned()][..])]);
 }
 
-fn folder_with(manifest: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
+fn folder_with(manifest: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-email-code-{}-{}",
         std::process::id(),
         manifest.len()

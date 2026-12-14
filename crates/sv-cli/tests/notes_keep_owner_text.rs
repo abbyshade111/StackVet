@@ -19,8 +19,11 @@ fn sv(args: &[&str], dir: &Path) -> std::process::Output {
         .expect("sv runs")
 }
 
-fn app(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-notes-keep-{tag}-{}", std::process::id()));
+fn app(tag: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-notes-keep-{tag}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("app.py"), "def home():\n    return 'hi'\n").unwrap();

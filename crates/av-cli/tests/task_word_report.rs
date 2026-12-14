@@ -4,19 +4,18 @@
 
 use av_record::task_word;
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
-use sv_frameworks::paths::Canonical;
 
 const TASK: &str =
     "envelope-version = 1\n\n[task]\ngoal = \"Add a search box\"\n\n[may]\nwrite = [\"src/\"]\n";
 const TOOLS_OWN: &str = "it may be the tool's own account of its task";
 
-fn folder(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("av-task-word-{test}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.canonical().unwrap()
+fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
+    sv_frameworks::scratch::Scratch::new_canonical(format!(
+        "av-task-word-{test}-{}",
+        std::process::id()
+    ))
 }
 
 fn av(app: &Path, state: &Path, options: &[&str]) -> String {
@@ -61,7 +60,13 @@ fn sign(app: &Path, state: &Path, key: &sv_check::signed::SigningKey, text: &str
 }
 
 /// An app with a task file, and a key this computer trusts for it.
-fn app_with_key(test: &str) -> (PathBuf, PathBuf, sv_check::signed::SigningKey) {
+fn app_with_key(
+    test: &str,
+) -> (
+    sv_frameworks::scratch::Scratch,
+    sv_frameworks::scratch::Scratch,
+    sv_check::signed::SigningKey,
+) {
     let (app, state) = (folder(test), folder(&format!("{test}-state")));
     std::fs::write(app.join("agentvet.toml"), TASK).unwrap();
     let keys = state.join("stackvet");

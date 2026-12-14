@@ -2,10 +2,13 @@
 //! bill listing nothing, which read as "nothing ships".
 
 use super::*;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-fn folder(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-runs-on-{name}-{}", std::process::id()));
+fn folder(name: &str, files: &[(&str, &str)]) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-runs-on-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     for (file, text) in files {
         let path = dir.join(file);

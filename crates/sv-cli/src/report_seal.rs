@@ -250,7 +250,10 @@ mod tests {
     fn a_seal_is_made_from_the_bytes_written_not_from_the_files_read_back() {
         // The review of 6 October, item 17: a file changed between the writing and the sealing was
         // sealed as sv's. The digests come from what sv wrote, whatever the folder holds by then.
-        let dir = std::env::temp_dir().join(format!("sv-seal-bytes-{}", std::process::id()));
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-seal-bytes-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir).unwrap();
         let written: Vec<(&str, &[u8])> =
@@ -274,7 +277,8 @@ mod tests {
 
     #[test]
     fn the_seal_written_holds_for_the_bytes_and_not_for_a_file_changed_before_sealing() {
-        let base = std::env::temp_dir().join(format!("sv-seal-in-{}", std::process::id()));
+        let base =
+            sv_frameworks::scratch::Scratch::unmade(format!("sv-seal-in-{}", std::process::id()));
         std::fs::remove_dir_all(&base).ok();
         let (keys, dir) = (base.join("keys"), base.join("report"));
         std::fs::create_dir_all(&dir).unwrap();

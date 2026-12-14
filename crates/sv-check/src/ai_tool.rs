@@ -543,8 +543,8 @@ mod tests {
         SecretRules::shared().expect("the rules sv ships")
     }
 
-    fn scratch(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!(
+    fn scratch(name: &str) -> sv_frameworks::scratch::Scratch {
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
             "sv-ai-tool-{name}-{}-{:?}",
             std::process::id(),
             std::thread::current().id()

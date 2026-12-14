@@ -4,9 +4,8 @@
 //! the way the Scoop bucket does and never types `sv` in PowerShell (where it is an alias for `Set-Variable`), and
 //! that the `stackvet connect TOOL` it gives is a command `sv` takes, naming the file each tool reads.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
-use sv_frameworks::paths::Canonical;
 
 fn page() -> String {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -223,13 +222,10 @@ fn the_windows_prompt_installs_sv_from_the_bucket_and_types_stackvet_in_powershe
 #[test]
 fn the_windows_prompts_connect_command_prints_stackvets_server_in_no_apps_format() {
     let text = block("setup-windows");
-    let dir = {
-        let dir: PathBuf =
-            std::env::temp_dir().join(format!("sv-setup-prompts-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
-        std::fs::create_dir_all(&dir).unwrap();
-        dir.canonical().unwrap()
-    };
+    let dir = sv_frameworks::scratch::Scratch::new_canonical(format!(
+        "sv-setup-prompts-{}",
+        std::process::id()
+    ));
     assert!(text.contains("`stackvet connect`."), "{text}");
     // `stackvet` is the same program as `sv`, installed under a second name (ADR-108, Later).
     let out = Command::new(env!("CARGO_BIN_EXE_sv"))

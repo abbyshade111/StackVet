@@ -9,7 +9,11 @@ use std::process::{Command, Output};
 /// A Python app with two vulnerable packages, a `stackvet.toml` (so `sv report` runs), and a database with a record
 /// for each.
 fn app(name: &str) -> (PathBuf, PathBuf) {
-    let root = std::env::temp_dir().join(format!("sv-audit-out-{name}-{}", std::process::id()));
+    // Its paths outlive this function, so the folder stays until the tests end (backlog 0813).
+    let root = sv_frameworks::scratch::removed_at_exit(format!(
+        "sv-audit-out-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&root).ok();
     let (dir, osv) = (root.join("app"), root.join("osv"));
     std::fs::create_dir_all(&dir).unwrap();

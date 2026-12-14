@@ -6,7 +6,10 @@ use std::process::Command;
 
 #[test]
 fn the_availability_check_lists_its_measured_parts_with_their_verdicts() {
-    let dir = std::env::temp_dir().join(format!("sv-measured-availability-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-measured-availability-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("app.py"), "def home():\n    return 'hi'\n").unwrap();

@@ -7,7 +7,8 @@ use crate::outcome::{Assessed, Outcome};
 use crate::{Checked, check};
 
 fn run(test: &str, files: &[(&str, &str)]) -> Checked {
-    let root = std::env::temp_dir().join(format!("cv-joins-{test}-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("cv-joins-{test}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in files {
         let path = root.join(path);
@@ -414,7 +415,10 @@ mod flexible {
     type Safe<'a> = (&'a str, Option<&'a str>, Option<&'a str>, Behind, &'a str);
 
     fn settings(test: &str, text: Option<&str>) -> Folder {
-        let root = std::env::temp_dir().join(format!("cv-join3-{test}-{}", std::process::id()));
+        let root = sv_frameworks::scratch::Scratch::unmade(format!(
+            "cv-join3-{test}-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("web")).unwrap();
         if let Some(text) = text {

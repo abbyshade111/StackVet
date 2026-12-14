@@ -1,7 +1,6 @@
 //! The outbound rules a folder's infrastructure files set, shown beside V13.2.5 (backlog 0496): in `sv questions`, as
 //! where to look and never as evidence, and nothing of them in report.json.
 
-use std::path::PathBuf;
 use std::process::Command;
 
 const TERRAFORM: &str = "\
@@ -29,8 +28,11 @@ spec:
             cidr: 10.0.0.0/8
 ";
 
-fn app(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-outbound-rules-{name}-{}", std::process::id()));
+fn app(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-outbound-rules-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(dir.join("infra")).unwrap();
     std::fs::create_dir_all(dir.join("k8s")).unwrap();

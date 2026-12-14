@@ -27,8 +27,11 @@ fn cv(app: &Path, out: &Path) -> (serde_json::Value, serde_json::Value, i32) {
     )
 }
 
-fn scratch(test: &str) -> std::path::PathBuf {
-    let root = std::env::temp_dir().join(format!("cv-report-sarif-{test}-{}", std::process::id()));
+fn scratch(test: &str) -> sv_frameworks::scratch::Scratch {
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "cv-report-sarif-{test}-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("app")).unwrap();
     root

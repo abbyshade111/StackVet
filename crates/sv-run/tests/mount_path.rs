@@ -27,7 +27,8 @@ fn docker_mounts_a_folder_whose_name_holds_a_colon_and_a_comma() {
         println!("no container backend here; only the mount's text is checked (the test above)");
         return;
     }
-    let root = std::env::temp_dir().join(format!("sv-mount-path-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-mount-path-{}", std::process::id()));
     let app = root.join("Notes: 2026, app");
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(&app).unwrap();

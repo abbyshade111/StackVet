@@ -2,13 +2,16 @@
 //! service that needs an alias is named as not read, and the run no longer exits 2 for it unless asked to with
 //! `--fail-on not-assessed`, as for any other setting `cv` cannot settle.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 const COMPOSE: &str = "x-env: &env\n  NODE_ENV: production\nservices:\n  api:\n    image: node:24-alpine\n    environment:\n      <<: *env\n  web:\n    image: node:24-alpine\n    user: node\n";
 
-fn folder() -> PathBuf {
-    let root = std::env::temp_dir().join(format!("cv-compose-anchor-{}", std::process::id()));
+fn folder() -> sv_frameworks::scratch::Scratch {
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "cv-compose-anchor-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("app")).unwrap();
     std::fs::write(root.join("app/compose.yaml"), COMPOSE).unwrap();

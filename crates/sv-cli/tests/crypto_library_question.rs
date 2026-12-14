@@ -1,11 +1,13 @@
 //! Backlog 0611: the hand check on using a well-known cryptography library (V11.2.1) shows the draft cryptographic
 //! inventory, its libraries and call sites, as the key-management questions do.
 
-use std::path::PathBuf;
 use std::process::Command;
 
-fn app() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-crypto-library-{}", std::process::id()));
+fn app() -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-crypto-library-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(

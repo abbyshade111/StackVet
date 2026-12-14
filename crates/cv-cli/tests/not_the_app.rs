@@ -22,7 +22,10 @@ fn trivy_s_findings_in_a_folder_named_as_not_the_app_are_listed_apart_and_still_
         );
         return;
     }
-    let root = std::env::temp_dir().join(format!("cv-not-the-app-e2e-{}", std::process::id()));
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "cv-not-the-app-e2e-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&root);
     let app = root.join("app");
     std::fs::create_dir_all(app.join("tests/fixtures/deploy")).unwrap();

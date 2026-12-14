@@ -5,7 +5,8 @@ use super::*;
 
 #[test]
 fn the_configuration_checks_report_a_weak_exchange() {
-    let dir = std::env::temp_dir().join(format!("sv-weak-exchange-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-weak-exchange-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(

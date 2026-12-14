@@ -3,12 +3,15 @@
 use super::*;
 
 struct Scratch {
-    base: PathBuf,
+    base: sv_frameworks::scratch::Scratch,
 }
 
 impl Scratch {
     fn new(test: &str) -> Scratch {
-        let base = std::env::temp_dir().join(format!("av-seal-{test}-{}", std::process::id()));
+        let base = sv_frameworks::scratch::Scratch::unmade(format!(
+            "av-seal-{test}-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(base.join("keys")).unwrap();
         Scratch { base }
@@ -34,12 +37,6 @@ impl Scratch {
             "the setup sealed the folder: its marker is there"
         );
         dir
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.base);
     }
 }
 

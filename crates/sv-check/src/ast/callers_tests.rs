@@ -11,7 +11,10 @@ fn scan_app(name: &str, files: &[(&str, &str)]) -> Finding {
         &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/ast-rules.json"),
     )
     .expect("rules load");
-    let dir = std::env::temp_dir().join(format!("sv-ast-0351-{name}-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-ast-0351-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     for (file, text) in files {

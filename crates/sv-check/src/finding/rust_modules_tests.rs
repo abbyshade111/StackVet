@@ -45,8 +45,11 @@ fn marked(dir: &Path, files: &[&str]) -> Vec<bool> {
     findings.iter().map(|f| f.marked_test_code).collect()
 }
 
-fn scratch(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-rust-modules-{name}-{}", std::process::id()));
+fn scratch(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-rust-modules-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     dir

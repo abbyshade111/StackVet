@@ -38,14 +38,16 @@ fn schema_errors(document: &Value) -> Vec<String> {
 }
 
 struct Run {
-    root: PathBuf,
+    root: sv_frameworks::scratch::Scratch,
 }
 
 impl Run {
     /// `cv check` on a Django app with one cookie set safely and one not, sealed under the test's own key.
     fn new(test: &str) -> Run {
-        let root =
-            std::env::temp_dir().join(format!("cv-export-oscal-{test}-{}", std::process::id()));
+        let root = sv_frameworks::scratch::Scratch::unmade(format!(
+            "cv-export-oscal-{test}-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("shop/web")).unwrap();
         std::fs::create_dir_all(root.join("home")).unwrap();
@@ -91,12 +93,6 @@ impl Run {
     }
     fn export(&self) -> (i32, String, String) {
         self.cv(&["export", "--oscal", self.out().to_str().unwrap()])
-    }
-}
-
-impl Drop for Run {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.root);
     }
 }
 

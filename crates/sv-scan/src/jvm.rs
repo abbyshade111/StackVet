@@ -876,8 +876,11 @@ mod tests {
         assert_eq!(dependency_blocks(&lines), vec![(1, 3)]);
     }
 
-    fn app(name: &str, files: &[(&str, &str)]) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("sv-jvm-{name}-{}", std::process::id()));
+    fn app(name: &str, files: &[(&str, &str)]) -> sv_frameworks::scratch::Scratch {
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-jvm-{name}-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&dir).ok();
         for (path, text) in files {
             let p = dir.join(path);

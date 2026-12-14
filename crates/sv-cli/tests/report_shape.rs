@@ -18,7 +18,8 @@ struct Written {
 
 fn report_on_the_flask_example(tag: &str) -> Written {
     let app = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/flask-booking");
-    let out = std::env::temp_dir().join(format!("sv-shape-{tag}-{}", std::process::id()));
+    let out =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-shape-{tag}-{}", std::process::id()));
     std::fs::remove_dir_all(&out).ok();
     let run = Command::new(env!("CARGO_BIN_EXE_sv"))
         .args([

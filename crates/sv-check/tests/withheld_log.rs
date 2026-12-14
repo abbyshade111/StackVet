@@ -62,7 +62,8 @@ fn report(dir: &Path, credits: &str, withheld: &str) -> String {
 
 #[test]
 fn a_finding_is_written_down_with_the_place_that_made_it_and_only_the_checks_own_count() {
-    let dir = std::env::temp_dir().join(format!("sv-withheld-log-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-withheld-log-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let mine = dir.join("credits.log");
     let ci = std::env::var_os("SV_CREDIT_LOG");

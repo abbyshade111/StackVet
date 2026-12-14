@@ -536,13 +536,13 @@ mod tests {
     use crate::seal::{Checker, KeyLock, Sealed};
 
     /// A folder of the test's own, removed when it ends.
-    struct Scratch(PathBuf);
+    struct Scratch(sv_frameworks::scratch::Scratch);
 
     impl Scratch {
         fn new(name: &str) -> Scratch {
             use std::sync::atomic::{AtomicUsize, Ordering};
             static N: AtomicUsize = AtomicUsize::new(0);
-            let dir = std::env::temp_dir().join(format!(
+            let dir = sv_frameworks::scratch::Scratch::unmade(format!(
                 "sv-signed-{name}-{}-{}",
                 std::process::id(),
                 N.fetch_add(1, Ordering::SeqCst)
@@ -558,12 +558,6 @@ mod tests {
         }
         fn app(&self) -> App {
             App::of(&self.0.join("app")).unwrap()
-        }
-    }
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            std::fs::remove_dir_all(&self.0).ok();
         }
     }
 
@@ -1008,8 +1002,11 @@ mod with_ssh_keygen {
         there
     }
 
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("sv-keygen-{name}-{}", std::process::id()));
+    fn scratch(name: &str) -> sv_frameworks::scratch::Scratch {
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-keygen-{name}-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&dir).ok();
         dir
     }

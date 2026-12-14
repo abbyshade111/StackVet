@@ -7,8 +7,11 @@ use std::path::{Path, PathBuf};
 
 const TOPIC: &str = "rules for the AI tool";
 
-fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-doctor-rules-{name}-{}", std::process::id()));
+fn folder(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-doctor-rules-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     dir

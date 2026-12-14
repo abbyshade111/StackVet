@@ -3,29 +3,28 @@
 use super::*;
 use av_record::groups::{Gathered, Line};
 
+/// The guard removes the folder; `base` is its real place, which the checks compare against.
 struct Scratch {
+    _folder: sv_frameworks::scratch::Scratch,
     base: PathBuf,
 }
 
 impl Scratch {
     fn new(test: &str) -> Scratch {
         use sv_frameworks::paths::Canonical as _;
-        let base = std::env::temp_dir().join(format!("av-written-{test}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
-        std::fs::create_dir_all(base.join("app")).unwrap();
-        std::fs::create_dir_all(base.join("keys")).unwrap();
+        let folder = sv_frameworks::scratch::Scratch::new(format!(
+            "av-written-{test}-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(folder.join("app")).unwrap();
+        std::fs::create_dir_all(folder.join("keys")).unwrap();
         Scratch {
-            base: base.canonical().unwrap(),
+            base: folder.canonical().unwrap(),
+            _folder: folder,
         }
     }
     fn app(&self) -> PathBuf {
         self.base.join("app")
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.base);
     }
 }
 

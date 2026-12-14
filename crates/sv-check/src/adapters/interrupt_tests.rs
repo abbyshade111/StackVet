@@ -18,7 +18,10 @@ fn gone(pid: &str) -> bool {
 
 #[test]
 fn being_asked_to_stop_ends_a_tool_and_what_it_started() {
-    let dir = std::env::temp_dir().join(format!("sv-tools-interrupt-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-tools-interrupt-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     let pid_file = dir.join("started");
@@ -82,7 +85,8 @@ fn a_tool_nobody_asks_to_stop_runs_to_its_end() {
 fn nothing_is_started_once_somebody_has_asked_to_stop() {
     // A program that is not there: starting it fails, so whether it was tried shows in the
     // answer, where a program that did start would be stopped before it could leave a mark.
-    let missing = std::env::temp_dir().join(format!("sv-no-such-tool-{}", std::process::id()));
+    let missing =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-no-such-tool-{}", std::process::id()));
     let mut command = Command::new(&missing);
     command
         .stdin(Stdio::null())

@@ -12,7 +12,8 @@ exit 1
 
 #[test]
 fn a_tool_s_version_line_arguments_exit_code_and_time_are_kept() {
-    let dir = std::env::temp_dir().join(format!("sv-tool-run-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-tool-run-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(dir.join("app")).unwrap();
     std::fs::write(dir.join("app/app.py"), "print(1)\n").unwrap();

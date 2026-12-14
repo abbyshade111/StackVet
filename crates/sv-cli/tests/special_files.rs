@@ -35,8 +35,9 @@ fn sv_within_a_minute(args: &[&str]) -> (bool, String) {
 }
 
 /// The Flask example, copied, with a named pipe beside its code.
-fn app_with_a_pipe(tag: &str) -> (PathBuf, PathBuf) {
-    let root = std::env::temp_dir().join(format!("sv-special-{tag}-{}", std::process::id()));
+fn app_with_a_pipe(tag: &str) -> (sv_frameworks::scratch::Scratch, PathBuf) {
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-special-{tag}-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     let app = root.join("app");
     std::fs::create_dir_all(&app).unwrap();

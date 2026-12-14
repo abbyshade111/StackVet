@@ -5,7 +5,8 @@ use std::process::Command;
 #[cfg(unix)]
 #[test]
 fn a_script_written_while_other_threads_start_programs_always_runs() {
-    let dir = std::env::temp_dir().join(format!("sv-executable-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-executable-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let busy = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|threads| {

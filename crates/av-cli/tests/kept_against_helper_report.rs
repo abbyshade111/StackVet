@@ -4,18 +4,14 @@
 //! names another runner's last push when that ended differently: the owner's choice, "Last decides, name both".
 
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
-use sv_frameworks::paths::Canonical;
 
-fn folder(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
+fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
+    sv_frameworks::scratch::Scratch::new_canonical(format!(
         "av-kept-against-helper-{test}-{}",
         std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.canonical().unwrap()
+    ))
 }
 
 /// Runs `av` and gives what it printed, holding it to the status `code`.

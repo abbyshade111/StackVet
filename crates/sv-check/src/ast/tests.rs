@@ -367,8 +367,10 @@ fn a_destination_every_caller_fills_with_the_apps_own_route_says_so() {
     // finding stays in every case; only what it says changes.
     const SAYS: &str = "passes the app's own route or a path on this site";
     let scan_app = |name: &str, files: &[(&str, &str)]| {
-        let dir =
-            std::env::temp_dir().join(format!("sv-ast-callers-{name}-{}", std::process::id()));
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-ast-callers-{name}-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir).unwrap();
         for (file, text) in files {
@@ -687,7 +689,8 @@ fn a_query_that_will_not_compile_stops_the_rule_claiming_a_clean_result() {
     assert_eq!(read.broken[0].language, "python");
     assert!(read.findings.is_empty());
 
-    let dir = std::env::temp_dir().join(format!("sv-ast-broken-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-ast-broken-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("app.py"), "x = 1\n").unwrap();
     std::fs::write(dir.join("b.py"), "y = 2\n").unwrap();
@@ -704,7 +707,7 @@ fn a_query_that_will_not_compile_stops_the_rule_claiming_a_clean_result() {
 
 /// Writes a rule file to a scratch path so load-time refusals can be exercised.
 fn rules_from(json: &str) -> anyhow::Result<AstRules> {
-    let dir = std::env::temp_dir().join(format!("sv-ast-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!("sv-ast-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(format!("rules-{}.json", json.len()));
     std::fs::write(&path, json).unwrap();
@@ -3535,7 +3538,10 @@ fn a_clean_run_of_the_weak_cipher_rule_credits_v11_3_2_in_part_and_v11_3_1_not_a
     // Poly1305, Camellia and SEED are none of the six. And it never looks for PKCS#1 v1.5 padding,
     // V11.3.1's own example, so a clean run says nothing about V11.3.1. Until then this credited
     // both in full, and V11.3.2 read *checked* for an app using AES-CBC with no MAC.
-    let dir = std::env::temp_dir().join(format!("sv-ast-weak-cipher-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-ast-weak-cipher-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
         dir.join("app.py"),
@@ -3592,7 +3598,10 @@ fn a_clean_run_of_the_deny_list_rules_credits_their_requirements_in_part() {
     // (V11.4.1): MD4, RIPEMD-160 and a CRC used as a MAC are not looked for. Not seeing pickle,
     // Marshal or unserialize is the second half of V1.5.2; its allowlist of object types is not
     // looked for. Each credited its requirement whole, so both read *checked*.
-    let dir = std::env::temp_dir().join(format!("sv-ast-deny-lists-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-ast-deny-lists-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
         dir.join("app.py"),

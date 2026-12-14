@@ -7,8 +7,11 @@ use std::process::Command;
 const SAYS: &str = "where to look, not evidence";
 
 /// An app whose authorization check sits beside a password, so the lines shown have something to redact.
-fn app() -> (std::path::PathBuf, String) {
-    let dir = std::env::temp_dir().join(format!("sv-question-pointers-{}", std::process::id()));
+fn app() -> (sv_frameworks::scratch::Scratch, String) {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-question-pointers-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(

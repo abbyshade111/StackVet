@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use sv_frameworks::Condition;
+use sv_frameworks::scratch::Scratch;
 use sv_scan::{Evidence, ScanReport, Signatures, scan};
 
 fn data(file: &str) -> PathBuf {
@@ -248,37 +249,11 @@ fn the_pinning_rule_is_not_a_python_quirk() {
 /// Named after the test alone (`sv-scan-{name}`), two `cargo test` runs at once on one computer
 /// shared it, and one run's clean-up deleted the other's files mid-test. The process id and a count
 /// make the name this run's and this call's alone. A folder whose test panicked is kept, to be
-/// looked at.
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        if !std::thread::panicking() {
-            std::fs::remove_dir_all(&self.0).ok();
-        }
-    }
-}
-
-impl std::ops::Deref for Scratch {
-    type Target = std::path::Path;
-    fn deref(&self) -> &std::path::Path {
-        &self.0
-    }
-}
-
-impl AsRef<std::path::Path> for Scratch {
-    fn as_ref(&self) -> &std::path::Path {
-        &self.0
-    }
-}
-
+/// looked at. The guard is the workspace's shared one (backlog 0813).
 fn scratch(name: &str) -> Scratch {
     static MADE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let n = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("sv-scan-{name}-{}-{n}", std::process::id()));
-    std::fs::remove_dir_all(&dir).ok();
-    std::fs::create_dir_all(&dir).unwrap();
-    Scratch(dir)
+    Scratch::new(format!("sv-scan-{name}-{}-{n}", std::process::id()))
 }
 
 #[test]
@@ -1881,7 +1856,10 @@ fn a_ruby_rate_limiter_is_not_evidence_either() {
 fn folders_that_are_not_the_app_are_not_evidence_about_it() {
     // An example app beside the real one: it declares a sign-in library, it is written in Go, and it
     // does not pin what it installs. None of that is the app's.
-    let app = std::env::temp_dir().join(format!("sv-scan-not-the-app-{}", std::process::id()));
+    let app = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-scan-not-the-app-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&app).ok();
     std::fs::create_dir_all(app.join("examples/shop")).unwrap();
     std::fs::create_dir_all(app.join("crates/one/tests")).unwrap();
@@ -1954,7 +1932,10 @@ fn folders_that_are_not_the_app_are_not_evidence_about_it() {
 fn a_list_that_would_set_apart_all_the_app_s_code_is_not_used() {
     // All of the app's code under two folders, and a sign-in library declared beside it. `src` alone
     // leaves `lib`; `src` and `lib` together leave nothing.
-    let app = std::env::temp_dir().join(format!("sv-scan-all-apart-{}", std::process::id()));
+    let app = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-scan-all-apart-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&app).ok();
     std::fs::create_dir_all(app.join("src/web")).unwrap();
     std::fs::create_dir_all(app.join("lib")).unwrap();
@@ -2001,7 +1982,8 @@ fn a_list_that_would_set_apart_all_the_app_s_code_is_not_used() {
     }
 
     // An app with no code at all has nothing to hide, and the list is used.
-    let bare = std::env::temp_dir().join(format!("sv-scan-no-code-{}", std::process::id()));
+    let bare =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-scan-no-code-{}", std::process::id()));
     std::fs::remove_dir_all(&bare).ok();
     std::fs::create_dir_all(bare.join("site")).unwrap();
     std::fs::write(bare.join("site/notes.txt"), "hello\n").unwrap();
@@ -2514,7 +2496,8 @@ fn a_requirements_file_under_another_name_is_judged_for_pinning() {
 fn dependency_files_sv_does_not_read_are_found() {
     // Gap analysis, item 2: each is named, with its lockfile when one is beside it, and nothing in
     // a folder `sv` leaves out, or a name that only contains a manifest's, is taken for one.
-    let dir = std::env::temp_dir().join(format!("sv-unread-eco-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-unread-eco-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     for file in [
         "Api/Api.csproj",
@@ -2562,7 +2545,8 @@ fn dependency_files_sv_does_not_read_are_found() {
 #[test]
 fn a_condition_found_only_in_a_folder_set_apart_is_named_and_not_a_no() {
     // Gap analysis, item 19: an XML parser only in `demo`, which the manifest says is not the app.
-    let dir = std::env::temp_dir().join(format!("sv-found-apart-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-found-apart-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(dir.join("demo")).unwrap();
     std::fs::write(dir.join("app.py"), "print(1)\n").unwrap();

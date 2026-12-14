@@ -13,9 +13,11 @@ fn git_here() -> bool {
         .is_ok()
 }
 
-fn repo_with(name: &str, message: &str) -> std::path::PathBuf {
-    let dir =
-        std::env::temp_dir().join(format!("sv-config-ai-quote-{name}-{}", std::process::id()));
+fn repo_with(name: &str, message: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-config-ai-quote-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     run(&dir, &["init", "-q", "-b", "main"]);

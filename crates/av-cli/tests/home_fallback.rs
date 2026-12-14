@@ -5,7 +5,8 @@ use std::process::Command;
 
 #[test]
 fn the_hook_record_is_looked_for_under_the_profile_folder() {
-    let root = std::env::temp_dir().join(format!("av-home-fallback-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("av-home-fallback-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("profile")).unwrap();
     std::fs::create_dir_all(root.join("app")).unwrap();

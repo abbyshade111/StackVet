@@ -7,8 +7,9 @@ use std::process::Command;
 const READS: &str = "manifest-version = 1\n[app]\nname = \"x\"\n";
 const RUNS: &str = "manifest-version = 1\n[app]\nname = \"x\"\n[stack.run]\nimage = \"python:3.12-slim\"\nstart = \"python app.py\"\n";
 
-fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-doctor-{name}-{}", std::process::id()));
+fn folder(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-doctor-{name}-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     dir

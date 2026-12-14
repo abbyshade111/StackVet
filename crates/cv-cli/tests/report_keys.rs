@@ -32,7 +32,8 @@ fn root_finding(report: &serde_json::Value) -> (String, u64) {
 
 #[test]
 fn report_json_carries_a_format_a_fingerprint_that_survives_a_move_and_what_was_examined() {
-    let root = std::env::temp_dir().join(format!("cv-report-keys-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("cv-report-keys-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("app")).unwrap();
     let dockerfile = "FROM node:24-alpine\nCMD [\"node\", \"index.js\"]\n";
@@ -80,7 +81,10 @@ fn report_json_carries_a_format_a_fingerprint_that_survives_a_move_and_what_was_
 fn a_compose_file_read_only_in_part_makes_cv_s_entry_partly() {
     // An alias is not followed (backlog 0750), so the service that uses one is read in part, and `examined` must not
     // say `cv.` ran in full: a pipeline would take a finding missing there for one fixed.
-    let root = std::env::temp_dir().join(format!("cv-report-keys-partly-{}", std::process::id()));
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "cv-report-keys-partly-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("app")).unwrap();
     std::fs::write(

@@ -156,8 +156,8 @@ impl Session {
         self
     }
 
-    fn written(&self, name: &str) -> (PathBuf, PathBuf, PathBuf) {
-        let dir = std::env::temp_dir().join(format!(
+    fn written(&self, name: &str) -> (sv_frameworks::scratch::Scratch, PathBuf, PathBuf) {
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
             "av-claims-{name}-{}-{:?}",
             std::process::id(),
             std::thread::current().id()

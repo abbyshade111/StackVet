@@ -941,7 +941,10 @@ mod tests {
 
     #[test]
     fn findings_inside_rust_tests_are_marked_and_the_rest_are_not() {
-        let dir = std::env::temp_dir().join(format!("sv-rust-tests-{}", std::process::id()));
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-rust-tests-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(dir.join("src")).unwrap();
         std::fs::write(

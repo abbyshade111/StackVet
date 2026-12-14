@@ -21,7 +21,8 @@ fn checking_an_app_runs_no_program_its_repository_names() {
         println!("no git here; this needs it");
         return;
     }
-    let root = std::env::temp_dir().join(format!("sv-git-config-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-git-config-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     let app = root.join("app");
     std::fs::create_dir_all(&app).unwrap();

@@ -7,7 +7,8 @@ use std::process::Command;
 
 #[test]
 fn every_command_that_reads_the_manifest_names_the_section() {
-    let root = std::env::temp_dir().join(format!("sv-misplaced-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-misplaced-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(root.join("app.py"), "print('hello')\n").unwrap();

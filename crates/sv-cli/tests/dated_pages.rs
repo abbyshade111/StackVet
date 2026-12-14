@@ -20,7 +20,8 @@ fn report(out: &Path) {
 
 #[test]
 fn every_page_and_the_sarif_name_the_run_and_its_start() {
-    let root = std::env::temp_dir().join(format!("sv-dated-pages-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-dated-pages-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     let (one, two) = (root.join("one"), root.join("two"));
     report(&one);

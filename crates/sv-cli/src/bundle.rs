@@ -658,7 +658,10 @@ mod tests {
 
     #[test]
     fn a_database_yml_with_a_password_written_in_it_stays_out() {
-        let dir = std::env::temp_dir().join(format!("sv-bundle-dbyml-{}", std::process::id()));
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-bundle-dbyml-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("config")).unwrap();
         let check = |text: &str| {
@@ -723,7 +726,8 @@ mod tests {
 
     #[test]
     fn a_path_that_does_not_exist_yet_is_resolved_through_the_links_before_it() {
-        let dir = std::env::temp_dir().join(format!("sv-resolve-{}", std::process::id()));
+        let dir =
+            sv_frameworks::scratch::Scratch::unmade(format!("sv-resolve-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let real = sv_frameworks::paths::canonical(&dir).unwrap();
         assert_eq!(
@@ -736,7 +740,10 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_link_at_the_file_name_itself_is_left_for_the_writer_to_refuse() {
-        let dir = std::env::temp_dir().join(format!("sv-resolve-link-{}", std::process::id()));
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-resolve-link-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("precious.txt"), "keep me\n").unwrap();

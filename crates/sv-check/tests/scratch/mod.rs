@@ -7,32 +7,25 @@
 //! and a count, so it is this run's and this call's alone.
 //!
 //! A folder whose test panicked is kept, so the files it failed on can be looked at; its name says
-//! which run it came from.
+//! which run it came from. Removing it, and keeping it, is the workspace's shared guard's work
+//! (`sv_frameworks::scratch`, backlog 0813); this names the folder.
 
 use std::ops::Deref;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 static MADE: AtomicUsize = AtomicUsize::new(0);
 
-pub struct Scratch(PathBuf);
+pub struct Scratch(sv_frameworks::scratch::Scratch);
 
 impl Scratch {
     /// A new, empty folder whose name starts `sv-{prefix}-`.
     pub fn new(prefix: &str) -> Self {
         let n = MADE.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("sv-{prefix}-{}-{n}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
-        std::fs::create_dir_all(&dir).unwrap();
-        Self(dir)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        if !std::thread::panicking() {
-            std::fs::remove_dir_all(&self.0).ok();
-        }
+        Self(sv_frameworks::scratch::Scratch::new(format!(
+            "sv-{prefix}-{}-{n}",
+            std::process::id()
+        )))
     }
 }
 

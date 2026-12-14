@@ -22,8 +22,10 @@ jobs:
 
 #[test]
 fn every_checkout_dropping_its_token_credits_ac_12_2_in_part() {
-    let dir =
-        std::env::temp_dir().join(format!("sv-workflows-checkout-part-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-workflows-checkout-part-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join(".github/workflows")).unwrap();
     std::fs::write(dir.join(".github/workflows/ci.yml"), SAFE).unwrap();

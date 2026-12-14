@@ -3,11 +3,14 @@
 //! requirements for a tool nobody signs in to. Named in `[repository] not-the-app`, they are still
 //! checked, their findings still count, listed apart, and they cannot change what applies.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
-fn app(name: &str, not_the_app: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-not-the-app-{name}-{}", std::process::id()));
+fn app(name: &str, not_the_app: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-not-the-app-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(dir.join("demo/shop")).unwrap();
     std::fs::write(dir.join("app.py"), "print('hello')\n").unwrap();

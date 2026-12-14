@@ -7,7 +7,8 @@ use std::process::Command;
 fn report(tag: &str, quiet: bool) -> std::process::Output {
     let sv = env!("CARGO_BIN_EXE_sv");
     let app = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/flask-booking");
-    let out = std::env::temp_dir().join(format!("sv-quiet-{tag}-{}", std::process::id()));
+    let out =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-quiet-{tag}-{}", std::process::id()));
     std::fs::remove_dir_all(&out).ok();
     let mut args = vec![
         "report".to_owned(),

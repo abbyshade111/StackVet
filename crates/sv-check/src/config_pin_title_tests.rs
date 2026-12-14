@@ -5,7 +5,10 @@
 use super::*;
 
 fn title_in(name: &str, files: &[(&str, &str)]) -> String {
-    let dir = std::env::temp_dir().join(format!("sv-pin-title-{name}-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-pin-title-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     for (file, text) in files {
         let path = dir.join(file);

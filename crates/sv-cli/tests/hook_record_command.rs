@@ -21,14 +21,18 @@ fn copy(from: &Path, to: &Path) {
 }
 
 struct Place {
-    scratch: PathBuf,
+    /// Held for the folder: dropped, it removes the folder (backlog 0813).
+    _scratch: sv_frameworks::scratch::Scratch,
     app: PathBuf,
     home: PathBuf,
 }
 
 impl Place {
     fn new(name: &str) -> Place {
-        let scratch = std::env::temp_dir().join(format!("sv-hook-{name}-{}", std::process::id()));
+        let scratch = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-hook-{name}-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&scratch).ok();
         // A space and a quote in the app's path: the printed command must still name it as one word.
         let app = scratch.join("my app's folder");
@@ -39,7 +43,7 @@ impl Place {
         let home = scratch.join("home");
         std::fs::create_dir_all(&home).unwrap();
         Place {
-            scratch,
+            _scratch: scratch,
             app: app.canonical().unwrap(),
             home,
         }
@@ -67,12 +71,6 @@ impl Place {
             .write_all(stdin.unwrap_or("").as_bytes())
             .unwrap();
         child.wait_with_output().unwrap()
-    }
-}
-
-impl Drop for Place {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.scratch).ok();
     }
 }
 

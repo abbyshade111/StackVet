@@ -631,8 +631,11 @@ mod same_file_tests;
 mod tests {
     use super::*;
 
-    fn folder(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("sv-lock-{name}-{}", std::process::id()));
+    fn folder(name: &str) -> sv_frameworks::scratch::Scratch {
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-lock-{name}-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir).unwrap();
         dir

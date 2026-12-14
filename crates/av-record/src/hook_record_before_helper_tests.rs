@@ -4,7 +4,7 @@
 
 use crate::hook_record::{STARTS, append, line_of, read};
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 const APP: &str = "/home/someone/app";
 
@@ -38,7 +38,7 @@ fn lines(inputs: &[Value]) -> Vec<Value> {
 }
 
 fn no_end_of(name: &str, inputs: &[Value]) -> Vec<sv_report::hook::NoEnd> {
-    let dir: PathBuf = std::env::temp_dir().join(format!(
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-hook-before-helper-{name}-{}-{:?}",
         std::process::id(),
         std::thread::current().id()

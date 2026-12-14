@@ -31,8 +31,10 @@ use sv_check::test_support::status_of;
 
 #[test]
 fn a_confirmed_section_is_shown_as_the_tools_words_a_person_confirmed() {
-    let dir: PathBuf =
-        std::env::temp_dir().join(format!("sv-notes-confirmed-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-notes-confirmed-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("app.py"), "def home():\n    return 'hi'\n").unwrap();

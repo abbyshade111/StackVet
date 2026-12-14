@@ -19,7 +19,10 @@ fn found(
     listed: &[&str],
     set_apart: &[&str],
 ) -> Vec<Hint> {
-    let dir = std::env::temp_dir().join(format!("sv-level-hints-{name}-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-level-hints-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     for (path, text) in files {
         let path = dir.join(path);

@@ -73,7 +73,7 @@ fn the_requirements_list_names_every_requirement_once() {
 #[test]
 fn the_census_of_credits_counts_only_what_a_check_gave() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let dir = std::env::temp_dir().join(format!("sv-census-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!("sv-census-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let census = |name: &str, log: &str| {
         let path = dir.join(name);

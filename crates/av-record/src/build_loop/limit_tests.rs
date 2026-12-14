@@ -3,9 +3,11 @@
 
 use super::*;
 
-fn app(tag: &str) -> std::path::PathBuf {
-    let dir =
-        std::env::temp_dir().join(format!("sv-build-loop-limit-{tag}-{}", std::process::id()));
+fn app(tag: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-build-loop-limit-{tag}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(

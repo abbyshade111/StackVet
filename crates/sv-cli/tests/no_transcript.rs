@@ -20,7 +20,8 @@ fn copy(from: &Path, to: &Path) {
 
 #[test]
 fn sv_report_does_not_know_the_option_and_reads_nothing() {
-    let scratch = std::env::temp_dir().join(format!("sv-no-transcript-{}", std::process::id()));
+    let scratch =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-no-transcript-{}", std::process::id()));
     std::fs::remove_dir_all(&scratch).ok();
     let (app, home) = (scratch.join("app"), scratch.join("home"));
     copy(

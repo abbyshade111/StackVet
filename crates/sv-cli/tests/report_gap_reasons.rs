@@ -23,7 +23,7 @@ fn gaps_of(app: &str, args: &[&str]) -> Vec<Value> {
     let app = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../examples")
         .join(app);
-    let out = std::env::temp_dir().join(format!(
+    let out = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-gap-reasons-{}-{}",
         app.file_name().unwrap().to_string_lossy(),
         std::process::id()

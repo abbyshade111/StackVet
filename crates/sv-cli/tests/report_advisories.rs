@@ -11,8 +11,11 @@ use std::process::Command;
 const HIGH: &str = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N";
 
 /// An npm app shipping lodash 4.17.15, with a 30-day time frame for high-rated vulnerabilities.
-fn app(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-report-adv-{name}-{}", std::process::id()));
+fn app(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-report-adv-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(dir.join("osv")).unwrap();
     let manifest = std::fs::read_to_string(

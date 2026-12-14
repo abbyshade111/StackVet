@@ -19,7 +19,8 @@ fn guide() -> String {
 /// The names of the tools the MCP server lists, asked of the server itself.
 fn tool_names() -> Vec<String> {
     use std::io::Write;
-    let root = std::env::temp_dir().join(format!("sv-connect-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-connect-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     let mut child = Command::new(SV)
         .args(["mcp", "--root", root.to_str().unwrap()])
@@ -148,7 +149,8 @@ fn the_prompt_tells_the_tool_to_stop_when_the_tools_are_missing() {
 
 #[test]
 fn agents_md_tells_the_tool_to_stop_when_the_tools_are_missing() {
-    let dir = std::env::temp_dir().join(format!("sv-connect-rules-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-connect-rules-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     let rule = "stop and tell the person before you write any code";

@@ -111,10 +111,9 @@ pub fn write_report_folder(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
+    fn scratch(name: &str) -> sv_frameworks::scratch::Scratch {
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
             "sv-report-folder-{name}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
@@ -138,9 +137,10 @@ mod tests {
     #[test]
     fn the_folder_is_claimed_before_the_report_is_built_and_released_sealed_after() {
         // Keys of this test process's own, so no key is read or made on the computer running it.
-        sv_check::seal::key_folder_for_tests(
-            std::env::temp_dir().join(format!("sv-report-folder-test-keys-{}", std::process::id())),
-        );
+        sv_check::seal::key_folder_for_tests(sv_frameworks::scratch::removed_at_exit(format!(
+            "sv-report-folder-test-keys-{}",
+            std::process::id()
+        )));
         let app = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/flask-booking");
         let dir = scratch("order");
         let out = dir.join("stackvet-report");
@@ -190,7 +190,7 @@ mod tests {
 
     #[test]
     fn a_report_from_an_older_run_does_not_replace_a_newer_one_already_there() {
-        sv_check::seal::key_folder_for_tests(std::env::temp_dir().join(format!(
+        sv_check::seal::key_folder_for_tests(sv_frameworks::scratch::removed_at_exit(format!(
             "sv-report-folder-older-test-keys-{}",
             std::process::id()
         )));
@@ -278,7 +278,7 @@ mod tests {
         // Backlog 0286. The seal covered the files and nothing of where they were, so a clean report
         // kept from an earlier run, or another app's, put into `stackvet-report/` was offered by the
         // MCP server as `sv`'s current report.
-        sv_check::seal::key_folder_for_tests(std::env::temp_dir().join(format!(
+        sv_check::seal::key_folder_for_tests(sv_frameworks::scratch::removed_at_exit(format!(
             "sv-report-folder-copied-test-keys-{}",
             std::process::id()
         )));

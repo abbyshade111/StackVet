@@ -165,7 +165,10 @@ fn cvs_rows_name_each_finding_as_an_object_and_are_read_the_same() {
 #[test]
 fn sv_report_names_each_finding_behind_a_not_satisfied_requirement_as_report_json_does() {
     let sv = env!("CARGO_BIN_EXE_sv");
-    let scratch = std::env::temp_dir().join(format!("sv-oscal-findings-{}", std::process::id()));
+    let scratch = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-oscal-findings-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&scratch).ok();
     let app = scratch.join("app");
     std::fs::create_dir_all(&app).unwrap();

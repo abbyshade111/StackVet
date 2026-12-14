@@ -537,8 +537,11 @@ mod tests {
 
     /// A repository with one file committed, and a program its own config names as the file-system
     /// monitor, which leaves a mark when it runs.
-    fn planted(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
-        let dir = std::env::temp_dir().join(format!("sv-git-{name}-{}", std::process::id()));
+    fn planted(name: &str) -> (sv_frameworks::scratch::Scratch, std::path::PathBuf) {
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-git-{name}-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir).unwrap();
         let mark = dir.join("ran");
@@ -602,7 +605,7 @@ mod tests {
     /// A repository whose history holds a `.env` committed and then untracked, a commit with a
     /// signature on it, and a config naming a program three ways `git log` can run one: as the
     /// signature checker, with signatures shown by default, and as the external diff.
-    fn planted_for_log(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    fn planted_for_log(name: &str) -> (sv_frameworks::scratch::Scratch, std::path::PathBuf) {
         let (dir, mark) = planted(name);
         let git_ok = |args: &[&str]| -> String {
             let out = Command::new("git")
@@ -639,8 +642,10 @@ mod tests {
              committer t <t@t> 1700000000 +0000\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n \
              iQEzBAABCAAdFiEE\n -----END PGP SIGNATURE-----\n\nsigned\n"
         );
-        let object =
-            std::env::temp_dir().join(format!("sv-git-commit-{name}-{}", std::process::id()));
+        let object = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-git-commit-{name}-{}",
+            std::process::id()
+        ));
         std::fs::write(&object, body).unwrap();
         let signed = git_ok(&[
             "hash-object",

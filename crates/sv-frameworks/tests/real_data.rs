@@ -770,9 +770,11 @@ fn each_control_says_where_its_level_came_from() {
     );
 }
 
-fn write_crosswalk(name: &str, json: &str) -> PathBuf {
-    let path =
-        std::env::temp_dir().join(format!("sv-crosswalk-{}-{name}.json", std::process::id()));
+fn write_crosswalk(name: &str, json: &str) -> sv_frameworks::scratch::Scratch {
+    let path = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-crosswalk-{}-{name}.json",
+        std::process::id()
+    ));
     std::fs::write(&path, json).unwrap();
     path
 }

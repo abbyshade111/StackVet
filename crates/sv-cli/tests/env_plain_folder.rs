@@ -14,8 +14,11 @@ const RULE: &str = "config.gitignore-covers-env";
 const TITLE: &str = "Nothing stops the environment file being committed";
 
 /// A folder outside any repository, under a parent of its own so the MCP server's root holds only it.
-fn plain_app(name: &str) -> (PathBuf, PathBuf) {
-    let root = std::env::temp_dir().join(format!("sv-env-plain-{name}-{}", std::process::id()));
+fn plain_app(name: &str) -> (sv_frameworks::scratch::Scratch, PathBuf) {
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-env-plain-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&root).ok();
     let dir = root.join("app");
     std::fs::create_dir_all(&dir).unwrap();

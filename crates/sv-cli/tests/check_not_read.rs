@@ -19,8 +19,11 @@ fn copy(from: &Path, to: &Path) {
 }
 
 /// The example app with a file that is not text, a link, and a SQL file beside its code.
-fn odd_app(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-check-not-read-{name}-{}", std::process::id()));
+fn odd_app(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-check-not-read-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     copy(
         &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/flask-booking"),

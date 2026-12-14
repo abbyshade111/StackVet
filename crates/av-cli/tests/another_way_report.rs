@@ -3,15 +3,13 @@
 //! report shows what was asked beside what ran, under "Trying again after a no", and counts nothing against the tool.
 
 use serde_json::{Value, json};
-use std::path::PathBuf;
 use std::process::Command;
-use sv_frameworks::paths::Canonical;
 
-fn folder(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("av-another-way-{test}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.canonical().unwrap()
+fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
+    sv_frameworks::scratch::Scratch::new_canonical(format!(
+        "av-another-way-{test}-{}",
+        std::process::id()
+    ))
 }
 
 /// Runs `av report --hook-record` on an app whose hook record holds a line for each of `inputs`, each written as

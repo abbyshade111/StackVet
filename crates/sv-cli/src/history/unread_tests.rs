@@ -4,7 +4,10 @@ use super::*;
 
 #[test]
 fn a_run_missing_a_later_field_still_reads_and_one_that_cannot_is_counted() {
-    let folder = std::env::temp_dir().join(format!("sv-history-unread-{}", std::process::id()));
+    let folder = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-history-unread-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&folder).ok();
     std::fs::create_dir_all(&folder).unwrap();
     let whole = Run {

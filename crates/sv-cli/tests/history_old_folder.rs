@@ -1,11 +1,14 @@
 //! History kept before the rename, in `~/.local/share/securevibe/history`, is still the folder
 //! `sv history` uses while only it exists (ADR-062); a computer with neither gets the new name.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use sv_frameworks::names::{CONFIG_DIR, OLD_CONFIG_DIR};
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-history-old-{name}-{}", std::process::id()));
+fn scratch(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-history-old-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(dir.join("home")).unwrap();
     dir

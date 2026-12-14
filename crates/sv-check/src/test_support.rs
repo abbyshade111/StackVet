@@ -1,9 +1,11 @@
 //! What the tests of this crate, and of the crates built on it, share. Not part of `sv`: no code
 //! outside a test calls it (backlog 0501).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
 #[cfg(unix)]
 use std::process::{Command, Stdio};
+pub use sv_frameworks::scratch::Scratch;
 
 /// Writes `text` to `path` as a program, and makes it one that can be run, from a child process
 /// rather than this one.
@@ -47,10 +49,11 @@ pub fn executable(path: &Path, text: &str) {
 /// A scratch folder for one test, empty and made: the system's temporary folder, then `sv-`, the calling file's name,
 /// `name`, this run's process id, and a number counted up on every call, so two tests, two runs, and two calls never
 /// share one (backlog 0020, which made the names unique per run; backlog 0462, which wrote it once instead of in each
-/// test file). A folder of that name left by an earlier run is removed first. Nothing removes it afterward: a failing
-/// test leaves its files to be read.
+/// test file). A folder of that name left by an earlier run is removed first. The folder is removed when the value
+/// returned is dropped, and kept, its place printed, when the test is failing (backlog 0813, `sv_frameworks::scratch`):
+/// keep the value for as long as the test uses the folder.
 #[track_caller]
-pub fn scratch(name: &str) -> PathBuf {
+pub fn scratch(name: &str) -> Scratch {
     use std::sync::atomic::{AtomicUsize, Ordering};
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let file = Path::new(std::panic::Location::caller().file())
@@ -63,10 +66,7 @@ pub fn scratch(name: &str) -> PathBuf {
     } else {
         format!("{file}-{name}")
     };
-    let dir = std::env::temp_dir().join(format!("sv-{label}-{}-{n}", std::process::id()));
-    std::fs::remove_dir_all(&dir).ok();
-    std::fs::create_dir_all(&dir).expect("a scratch folder can be made");
-    dir
+    Scratch::new(format!("sv-{label}-{}-{n}", std::process::id()))
 }
 
 /// The status `compliance.md` gives requirement `id`: the second column of its row. Six of `sv-cli`'s tests each had

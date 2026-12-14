@@ -7,13 +7,16 @@
 //! pins and hashes every package is compared with the advisories and named among the lockfiles
 //! read, and one that does not is named as not read.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 /// A `pyproject.toml` project locked in `requirements.lock` to a Flask with no advisory, and a
 /// database holding one record, about Django below 2.2.1.
-fn app(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-req-lock-{name}-{}", std::process::id()));
+fn app(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-req-lock-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(dir.join("osv")).unwrap();
     write(

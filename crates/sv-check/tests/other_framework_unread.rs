@@ -16,8 +16,13 @@ fn adapters() -> Adapters {
 }
 
 /// A Flask app in a folder of its own, with `static_package_json` as its JavaScript library's package list.
-fn flask_app(name: &str, static_package_json: &str, broken_python_list: bool) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-0579-{name}-{}", std::process::id()));
+fn flask_app(
+    name: &str,
+    static_package_json: &str,
+    broken_python_list: bool,
+) -> sv_frameworks::scratch::Scratch {
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-0579-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let write = |path: &str, text: &[u8]| {
         let path = dir.join(path);

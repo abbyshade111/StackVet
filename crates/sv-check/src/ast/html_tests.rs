@@ -146,7 +146,8 @@ fn a_jsx_query_is_added_to_tsx_files_and_a_ts_file_is_still_read() {
     assert!(reported("typescript", "src/B.tsx", jsx));
 
     // A jsxQuery with no typescript query to add it to is refused at load.
-    let dir = std::env::temp_dir().join(format!("sv-jsx-query-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-jsx-query-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("rules.json");
     std::fs::write(

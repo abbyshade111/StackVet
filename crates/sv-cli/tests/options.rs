@@ -1,7 +1,6 @@
 //! What `sv` makes of the words after a command: an option is never read as a folder, `--help` works
 //! after any command, and `sv --version` says which build this is.
 
-use std::path::PathBuf;
 use std::process::{Command, Output};
 
 /// Every command `sv --help` lists.
@@ -140,7 +139,7 @@ fn a_second_folder_an_option_missing_its_value_and_a_word_where_none_is_taken_ar
 
 #[test]
 fn a_value_that_starts_with_a_dash_is_a_value_and_a_dashed_folder_can_be_named() {
-    let dir: PathBuf = std::env::temp_dir().join(format!("sv-options-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!("sv-options-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     let dashed = dir.join("-app");
     std::fs::create_dir_all(&dashed).unwrap();
@@ -236,7 +235,8 @@ fn an_unknown_command_is_still_refused_with_the_whole_help() {
 
 #[test]
 fn help_writes_nothing_even_where_the_command_would() {
-    let dir: PathBuf = std::env::temp_dir().join(format!("sv-options-help-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-options-help-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
@@ -281,8 +281,8 @@ fn help_writes_nothing_even_where_the_command_would() {
 fn an_option_given_where_a_value_belongs_is_refused_and_nothing_is_written() {
     // The deep review's improvement 7: `sv report --out --run` wrote the report to a folder named
     // `--run`, and did not run the app it was asked to.
-    let dir: PathBuf =
-        std::env::temp_dir().join(format!("sv-options-value-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-options-value-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(dir.join("app")).unwrap();
     std::fs::write(dir.join("app").join("app.py"), "print('hello')\n").unwrap();

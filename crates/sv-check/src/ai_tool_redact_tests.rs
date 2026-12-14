@@ -16,7 +16,10 @@ fn planted() -> (String, String) {
 #[test]
 fn a_key_in_any_quoted_setting_is_cut_to_its_first_four_characters_and_length() {
     let (token, key) = planted();
-    let dir = std::env::temp_dir().join(format!("sv-ai-tool-redact-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-ai-tool-redact-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     let settings = serde_json::json!({
         "hooks": { "PostToolUse": [ { "hooks": [

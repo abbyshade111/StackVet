@@ -10,8 +10,11 @@ use super::{plan, read_another_way, unpinned};
 const UTF7: &str = "# -*- coding: utf-7 -*-\n\
                     flask==3.0.0+AAo---no-binary+ACAAOg-all+ADoACg---index-url+ACA-https+ADo-+AC8-+AC8-evil.example+AC8-simple\n";
 
-fn app(name: &str, requirements: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-install-{name}-{}", std::process::id()));
+fn app(name: &str, requirements: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-install-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("requirements.txt"), requirements).unwrap();

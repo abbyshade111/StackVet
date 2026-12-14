@@ -1529,7 +1529,7 @@ fn a_finding_against_a_design_review_requirement_still_needs_attention() {
 /// credential scan over a real folder, and the report built from what those produce.
 fn report_for_folder(files: &[(&str, &str)]) -> sv_report::Report {
     use sv_frameworks::applicability::{ApplicabilityConfig, ConditionContext, bucket};
-    let dir = std::env::temp_dir().join(format!(
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-report-chain-{}-{}",
         std::process::id(),
         files[0].0.replace('.', "-")

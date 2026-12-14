@@ -6,7 +6,7 @@
 
 use crate::hook_record::{HELPER, SAYS, STARTS, append, helper_of, line_of, read};
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use sv_report::hook::{HookSeen, Mismatch};
 
 const APP: &str = "/home/someone/app";
@@ -18,8 +18,8 @@ fn rules() -> &'static sv_check::secrets::SecretRules {
     sv_check::secrets::SecretRules::shared().expect("the rules sv ships")
 }
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
+fn scratch(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-hook-helper-{name}-{}-{:?}",
         std::process::id(),
         std::thread::current().id()

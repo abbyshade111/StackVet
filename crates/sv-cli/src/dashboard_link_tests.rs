@@ -5,7 +5,10 @@ use super::cmd_dashboard;
 
 #[test]
 fn a_link_at_the_dashboards_staging_name_is_not_written_through() {
-    let dir = std::env::temp_dir().join(format!("sv-dashboard-link-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-dashboard-link-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(dir.join("app")).unwrap();
     std::fs::create_dir_all(dir.join("out")).unwrap();

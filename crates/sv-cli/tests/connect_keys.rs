@@ -3,9 +3,8 @@
 //! could not count what they recorded with `sv review`, and the folder also holds the key that signs as them.
 
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
-use sv_frameworks::paths::Canonical;
 
 fn sv(folder: &Path, args: &[&str], in_container: bool) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_sv"));
@@ -18,11 +17,11 @@ fn sv(folder: &Path, args: &[&str], in_container: bool) -> Output {
     command.output().expect("sv runs")
 }
 
-fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-connect-keys-{name}-{}", std::process::id()));
-    std::fs::remove_dir_all(&dir).ok();
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.canonical().unwrap()
+fn folder(name: &str) -> sv_frameworks::scratch::Scratch {
+    sv_frameworks::scratch::Scratch::new_canonical(format!(
+        "sv-connect-keys-{name}-{}",
+        std::process::id()
+    ))
 }
 
 fn args(out: &Output) -> Vec<String> {

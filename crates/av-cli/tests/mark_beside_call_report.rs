@@ -6,16 +6,15 @@
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use sv_frameworks::paths::Canonical;
 
 /// What Claude Code's answer says, which must never reach a report.
 const ANSWER: &str = "The user doesn't want to proceed. ANSWER-WORDS-NEVER-SHOWN";
 
-fn folder(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("av-mark-call-{test}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.canonical().unwrap()
+fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
+    sv_frameworks::scratch::Scratch::new_canonical(format!(
+        "av-mark-call-{test}-{}",
+        std::process::id()
+    ))
 }
 
 fn av(args: &[&str], state: &Path) -> (i32, String) {
@@ -96,7 +95,14 @@ fn session_file(dir: &Path, lines: &[Value]) -> PathBuf {
 
 /// A session in which the tool ran one command to its end, began another that the person stopped with Escape
 /// (no asking, and no hook after it), and then ran a third.
-fn the_session(test: &str) -> (PathBuf, PathBuf, PathBuf) {
+fn the_session(
+    test: &str,
+) -> (
+    sv_frameworks::scratch::Scratch,
+    sv_frameworks::scratch::Scratch,
+    PathBuf,
+    sv_frameworks::scratch::Scratch,
+) {
     let (app, state, files) = (
         folder(test),
         folder(&format!("{test}-state")),
@@ -122,7 +128,8 @@ fn the_session(test: &str) -> (PathBuf, PathBuf, PathBuf) {
             calls(&app, "call-3", rm()),
         ],
     );
-    (app, state, file)
+    // The session file's folder is handed back too: dropped, it is removed (backlog 0813).
+    (app, state, file, files)
 }
 
 /// The report's line for the command that was begun and has no end.
@@ -134,7 +141,7 @@ fn the_call(out: &str) -> &str {
 
 #[test]
 fn a_stop_mark_is_said_beside_the_call_with_no_end_and_not_listed_apart() {
-    let (app, state, file) = the_session("beside");
+    let (app, state, file, _files) = the_session("beside");
     let (code, out) = av(
         &[
             "report",
@@ -187,7 +194,7 @@ fn a_stop_mark_is_said_beside_the_call_with_no_end_and_not_listed_apart() {
 
 #[test]
 fn without_the_session_s_file_the_call_is_listed_as_it_was_and_nothing_is_said_of_a_mark() {
-    let (app, state, _file) = the_session("record-only");
+    let (app, state, _file, _files) = the_session("record-only");
     let (code, out) = av(&["report", app.to_str().unwrap(), "--hook-record"], &state);
     assert_eq!(code, 0, "{out}");
     let line = the_call(&out);

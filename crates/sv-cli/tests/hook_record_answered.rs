@@ -12,22 +12,25 @@ use sv_frameworks::paths::Canonical;
 const TOOL: &str = "mcp__notes__delete";
 
 struct Place {
-    scratch: PathBuf,
+    /// Held for the folder: dropped, it removes the folder (backlog 0813).
+    _scratch: sv_frameworks::scratch::Scratch,
     app: PathBuf,
     home: PathBuf,
 }
 
 impl Place {
     fn new(name: &str) -> Place {
-        let scratch =
-            std::env::temp_dir().join(format!("sv-hook-answered-{name}-{}", std::process::id()));
+        let scratch = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-hook-answered-{name}-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&scratch).ok();
         let (app, home) = (scratch.join("app"), scratch.join("home"));
         std::fs::create_dir_all(&app).unwrap();
         std::fs::create_dir_all(&home).unwrap();
         Place {
             app: app.canonical().unwrap(),
-            scratch,
+            _scratch: scratch,
             home,
         }
     }
@@ -92,12 +95,6 @@ impl Place {
             .iter()
             .map(|line| line["event"].as_str().unwrap().to_owned())
             .collect()
-    }
-}
-
-impl Drop for Place {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.scratch).ok();
     }
 }
 

@@ -296,7 +296,7 @@ fn past_the_most_listed_the_rest_are_counted() {
 
 #[test]
 fn sv_s_own_reading_of_the_record_is_what_it_was_with_the_three_kinds_on_its_lines() {
-    let dir = std::env::temp_dir().join(format!(
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-kept-claims-{}-{:?}",
         std::process::id(),
         std::thread::current().id()

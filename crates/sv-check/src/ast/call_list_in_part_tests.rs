@@ -20,7 +20,10 @@ fn rules() -> &'static AstRules {
 /// The credit `rule` gives for `requirement` on an app of one file, `name`, holding `code`; the rule
 /// must have found nothing in it.
 fn credit(tag: &str, name: &str, code: &str, rule: &str, requirement: &str) -> crate::Verified {
-    let dir = std::env::temp_dir().join(format!("sv-ast-call-lists-{tag}-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-ast-call-lists-{tag}-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join(name), code).unwrap();
     let scan = scan_dir(rules(), &dir);

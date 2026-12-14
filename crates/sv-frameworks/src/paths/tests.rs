@@ -58,7 +58,7 @@ fn a_path_without_the_prefix_is_not_changed() {
 
 #[test]
 fn the_real_place_is_the_standard_librarys_without_the_prefix() {
-    let dir = std::env::temp_dir().join(format!("sv-paths-{}", std::process::id()));
+    let dir = crate::scratch::Scratch::unmade(format!("sv-paths-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("a")).unwrap();
     let real = canonical(dir.join("a/..")).unwrap();
     let standard = std::fs::canonicalize(&dir).unwrap();

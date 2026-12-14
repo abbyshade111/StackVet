@@ -8,8 +8,11 @@ use std::process::Command;
 /// The status column of the row for `id` in compliance.md.
 use sv_check::test_support::status_of;
 
-fn fresh(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-decisions-{name}-{}", std::process::id()));
+fn fresh(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-decisions-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("app.py"), "def home():\n    return 'hi'\n").unwrap();

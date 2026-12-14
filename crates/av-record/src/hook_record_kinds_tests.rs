@@ -60,7 +60,7 @@ fn a_sentence_can_claim_two_kinds_and_the_tests_too() {
 
 #[test]
 fn the_record_counts_each_kind_by_turn_and_keeps_none_of_the_words() {
-    let dir = std::env::temp_dir().join(format!(
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-hook-kinds-{}-{:?}",
         std::process::id(),
         std::thread::current().id()

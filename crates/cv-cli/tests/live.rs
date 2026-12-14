@@ -7,7 +7,7 @@
 
 #![cfg(unix)]
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 const FAKE_CURL: &str = r#"#!/usr/bin/env python3
@@ -32,8 +32,9 @@ with open(body_file, "w") as f:
 sys.stdout.write("%d " % status)
 "#;
 
-fn scratch(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("cv-live-{test}-{}", std::process::id()));
+fn scratch(test: &str) -> sv_frameworks::scratch::Scratch {
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("cv-live-{test}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -247,7 +248,7 @@ fn cv_check_never_reads_a_live_account() {
     // cv check is files only: given a token in the environment, it still asks nothing (ADR-157, decision 5).
     let dir = scratch("check");
     std::fs::write(dir.join("Dockerfile"), "FROM node:24-alpine\nUSER node\n").unwrap();
-    let app = dir.clone();
+    let app = dir.to_path_buf();
     let token = fine();
     let ran = cv(
         &dir,

@@ -2,11 +2,14 @@
 //! history folder when a panic reaches `main`. Neither holds the arguments, the paths the owner typed, or a panic's
 //! message.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
-fn scratch(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("sv-own-files-{name}-{}", std::process::id()));
+fn scratch(name: &str) -> sv_frameworks::scratch::Scratch {
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-own-files-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(&root).unwrap();
     root

@@ -19,8 +19,11 @@ use std::process::Command;
 
 const RULE: &str = "ast.sql-built-by-hand";
 
-fn app(name: &str, language: &str, files: &[(&str, &str)]) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-orm-held-{name}-{}", std::process::id()));
+fn app(name: &str, language: &str, files: &[(&str, &str)]) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-orm-held-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
@@ -55,7 +58,10 @@ fn copy_dir(from: &Path, to: &Path) {
 fn stand_in_data() -> &'static Path {
     static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     DIR.get_or_init(|| {
-        let dir = std::env::temp_dir().join(format!("sv-orm-held-data-{}", std::process::id()));
+        let dir = sv_frameworks::scratch::removed_at_exit(format!(
+            "sv-orm-held-data-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&dir).ok();
         copy_dir(
             &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data"),

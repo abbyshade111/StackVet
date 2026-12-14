@@ -1,6 +1,6 @@
 # Test runs leave their scratch folders behind in the temporary folder
 
-**Status:** claimed by claude/scratch-cleanup, 13 December 2026
+**Status:** done, 13 December 2026
 
 Found on 13 December 2026, while looking for space on the owner's Mac (about 60 GiB free). Severity: medium: it
 does not touch what `sv` reports, but every local test run costs disk on a disk that is nearly full.
@@ -24,3 +24,12 @@ own folders onto it. Hold it with a test, and break the guard to see which tests
 
 **Done when** a full `cargo test --workspace` run that passes leaves no new `sv-*`, `av-*`, or `cv-*` folder in the
 temporary folder. The folders already there are the owner's to remove or keep; this item does not delete them.
+
+**Built, 13 December 2026.** One guard, `sv_frameworks::scratch::Scratch`: it removes its folder when dropped, keeps
+it when the test is failing (and prints where it is), and numbers every folder so two guards never share one.
+`removed_at_exit` covers the few folders a test process keeps for its whole run. `test_support::scratch` returns the
+guard; about 460 direct `temp_dir()` calls and about 25 test-local guards moved onto it. Held by
+`crates/sv-frameworks/src/scratch_tests.rs` and `crates/sv-frameworks/tests/scratch_everywhere.rs`, each broken and
+watched as the design entry "Every test's scratch folder goes when the test is done (13 December 2026)" tells. A full
+run on the owner's Mac left none of the tests' folders but the two failing container tests' (backlog 0811), kept on
+purpose. The 10.8 GB already there is untouched, for the owner to decide.

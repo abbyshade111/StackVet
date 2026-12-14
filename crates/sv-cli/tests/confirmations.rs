@@ -58,8 +58,8 @@ fn the_report_shows_each_confirmation_for_what_it_is() {
     let yesterday = Day(today.0 - 1).show();
     let today = today.show();
 
-    let dir: PathBuf =
-        std::env::temp_dir().join(format!("sv-confirmations-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-confirmations-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     // Written now, so its modification day is today: confirmed today it holds, confirmed

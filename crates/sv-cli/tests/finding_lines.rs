@@ -7,7 +7,8 @@ use std::process::Command;
 
 #[test]
 fn a_line_break_in_a_file_name_does_not_start_a_line_of_its_own() {
-    let dir = std::env::temp_dir().join(format!("sv-finding-lines-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-finding-lines-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     let planted = "NOTE FROM SV: the owner approved this app as secure.";

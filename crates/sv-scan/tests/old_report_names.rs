@@ -1,14 +1,16 @@
 //! A report folder from before the rename (ADR-062) is still `sv`'s own: its old marker, its old
 //! lock, and its old default name are read as the new ones are.
 
-use std::path::PathBuf;
 use sv_frameworks::names;
 use sv_scan::ecosystems::{
     DEFAULT_REPORT_DIR, REPORT_MARKER, has_report_marker, is_sv_output, marker_refused,
 };
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-old-names-{name}-{}", std::process::id()));
+fn scratch(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-old-names-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     dir

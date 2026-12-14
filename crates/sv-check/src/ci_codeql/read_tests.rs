@@ -176,7 +176,8 @@ fn a_language_without_a_map_and_another_tool_are_said_and_read_for_nothing() {
 
 #[test]
 fn the_apps_commit_is_read_from_git_and_a_change_is_seen() {
-    let dir = std::env::temp_dir().join(format!("sv-ci-codeql-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-ci-codeql-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     let git = |args: &[&str]| {
@@ -222,7 +223,10 @@ fn the_apps_commit_is_read_from_git_and_a_change_is_seen() {
 fn reading_the_apps_commit_runs_no_program_the_repository_names() {
     // ADR-032: `git status` and `git diff` hash a file whose time changed through the repository's
     // clean filter, a program `.git/config` names. The app's commit is read without either.
-    let dir = std::env::temp_dir().join(format!("sv-ci-codeql-filter-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-ci-codeql-filter-{}",
+        std::process::id()
+    ));
     let marker = dir.with_extension("ran");
     std::fs::remove_dir_all(&dir).ok();
     std::fs::remove_file(&marker).ok();

@@ -11,8 +11,9 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-fn app(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-depgap-{name}-{}", std::process::id()));
+fn app(name: &str, files: &[(&str, &str)]) -> sv_frameworks::scratch::Scratch {
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-depgap-{name}-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     let manifest =
@@ -218,7 +219,10 @@ fn sv_sbom_says_which_lockfile_it_read_when_there_are_two() {
 /// V15.1.2 as the report states it, for an app holding these files and the smallest manifest there
 /// is, with the bill of materials `sv sbom` writes for it.
 fn inventory_line(name: &str, files: &[(&str, &str)]) -> (serde_json::Value, String) {
-    let dir = std::env::temp_dir().join(format!("sv-inventory-{name}-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-inventory-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(

@@ -10,8 +10,10 @@ use sv_check::test_support::status_of;
 /// compliance.md and report.json of a report on a small app whose owner recorded AC.4.1 with `reviewer`.
 fn report_with(tag: &str, reviewer: Option<&str>) -> (String, serde_json::Value) {
     let today = Day::today().expect("a clock after 1970").show();
-    let dir: PathBuf =
-        std::env::temp_dir().join(format!("sv-separate-review-{tag}-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-separate-review-{tag}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("app.py"), "def home():\n    return 'hi'\n").unwrap();

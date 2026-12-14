@@ -5,8 +5,11 @@
 use super::*;
 use crate::build_loop::{Line, record};
 
-fn app(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("av-checkpoint-{name}-{}", std::process::id()));
+fn app(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "av-checkpoint-{name}-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir

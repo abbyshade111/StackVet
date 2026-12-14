@@ -20,7 +20,11 @@ fn copy_dir(from: &Path, to: &Path) {
 
 /// Runs `sv report` on a copy of an example app, with `crash` naming the check to make panic, if any.
 fn report(name: &str, crash: Option<&str>) -> (std::process::Output, PathBuf) {
-    let root = std::env::temp_dir().join(format!("sv-stage-crash-{name}-{}", std::process::id()));
+    // Its paths outlive this function, so the folder stays until the tests end (backlog 0813).
+    let root = sv_frameworks::scratch::removed_at_exit(format!(
+        "sv-stage-crash-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&root).ok();
     let app = root.join("app");
     copy_dir(

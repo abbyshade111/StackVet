@@ -6,7 +6,8 @@
 /// census that counted credits built by tests would fail on this one in CI.
 #[test]
 fn a_credit_is_written_down_with_the_place_that_gave_it() {
-    let dir = std::env::temp_dir().join(format!("sv-credit-log-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-credit-log-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let mine = dir.join("credits.log");
     let ci = std::env::var_os("SV_CREDIT_LOG");

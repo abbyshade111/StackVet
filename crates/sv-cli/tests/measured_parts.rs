@@ -1,11 +1,13 @@
 //! Backlog 0610: the hand check on data protection (V14.2.4) shows the checks that measure parts of it, each with this
 //! report's own verdict, and says they do not answer the question.
 
-use std::path::PathBuf;
 use std::process::Command;
 
-fn app() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-measured-parts-{}", std::process::id()));
+fn app() -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-measured-parts-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("app.py"), "def home():\n    return 'hi'\n").unwrap();

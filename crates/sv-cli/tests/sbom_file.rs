@@ -13,7 +13,8 @@ fn sv(args: &[&str]) -> std::process::Output {
 
 #[test]
 fn the_report_folder_holds_the_bill_of_materials_sv_sbom_prints() {
-    let dir = std::env::temp_dir().join(format!("sv-sbom-file-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-sbom-file-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(

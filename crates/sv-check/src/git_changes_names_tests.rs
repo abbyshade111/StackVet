@@ -9,8 +9,11 @@ use super::*;
 
 /// A repository with a person's commit, then an AI tool's commit that adds `name` with a comment telling a scanner to
 /// look away, and changes a line of it in a third commit, also the tool's.
-fn planted(test: &str, name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-git-names-{test}-{}", std::process::id()));
+fn planted(test: &str, name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-git-names-{test}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     run(&dir, &["init", "-q", "-b", "main"]);

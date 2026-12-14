@@ -75,7 +75,10 @@ fn an_app_started_on_loopback_is_said_before_it_is_run() {
 
 #[test]
 fn a_folder_with_no_manifest_says_to_write_one() {
-    let dir = std::env::temp_dir().join(format!("sv-preflight-empty-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-preflight-empty-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     let out = sv(&["preflight", dir.to_str().unwrap()]);

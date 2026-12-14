@@ -32,7 +32,10 @@ fn level_one_app(root: &Path) -> PathBuf {
 
 #[test]
 fn a_hints_file_that_cannot_be_read_is_a_gap_in_the_report() {
-    let root = std::env::temp_dir().join(format!("sv-hints-unreadable-{}", std::process::id()));
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-hints-unreadable-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&root).ok();
     let data = root.join("data");
     copy(

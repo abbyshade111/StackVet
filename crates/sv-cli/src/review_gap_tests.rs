@@ -2,8 +2,11 @@
 
 use super::*;
 
-fn app(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-review-gap-{name}-{}", std::process::id()));
+fn app(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-review-gap-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     dir

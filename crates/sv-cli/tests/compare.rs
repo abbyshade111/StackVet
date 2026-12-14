@@ -34,7 +34,8 @@ fn snapshot(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
 
 #[test]
 fn two_reports_are_compared_and_nothing_is_written() {
-    let root = std::env::temp_dir().join(format!("sv-compare-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-compare-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     let home = root.join("home");
     std::fs::create_dir_all(&home).unwrap();

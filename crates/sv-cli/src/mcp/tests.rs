@@ -45,7 +45,8 @@ fn what_sv_says_to_do_next_is_outside_the_fence_and_names_its_own_tool() {
     // `docs/GAP-ANALYSIS.md`, 5.3: "Call stackvet_spec, write the file..." was fenced with the
     // app's text, where the AI coding tool is told it is information, and the trials saw it not
     // acted on. The path, which is the app's, stays inside; the next step is `sv`'s, outside.
-    let root = std::env::temp_dir().join(format!("sv-mcp-remedy-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-mcp-remedy-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(root.join("bare")).unwrap();
     std::fs::write(root.join("bare/app.py"), "print('hi')\n").unwrap();
@@ -172,7 +173,8 @@ fn a_path_outside_the_root_gets_the_same_answer_whether_or_not_it_exists() {
 #[test]
 fn a_symlink_out_of_the_root_is_refused() {
     // Resolved before the check, so a link inside the root pointing outside it lands outside.
-    let root = std::env::temp_dir().join(format!("sv-mcp-link-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-mcp-link-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(&root).unwrap();
     #[cfg(unix)]
@@ -193,9 +195,12 @@ fn a_report_is_not_written_through_a_symlink_out_of_the_app() {
     // cleanup deleted the evidence this test was about to look for, so this passed while the
     // guard it checks was broken. A test that another test can quietly satisfy is worse than
     // no test.
-    let root = std::env::temp_dir().join(format!("sv-mcp-symlink-{}", std::process::id()));
-    let escaped =
-        std::env::temp_dir().join(format!("sv-mcp-symlink-target-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-mcp-symlink-{}", std::process::id()));
+    let escaped = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-mcp-symlink-target-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&root).ok();
     std::fs::remove_dir_all(&escaped).ok();
     std::fs::create_dir_all(root.join("app")).unwrap();
@@ -317,9 +322,8 @@ fn a_report_file_that_is_a_link_is_refused_and_what_it_points_to_is_left_alone()
             &format!("linked-file-{}", name.trim_start_matches('.')),
             "flask-booking",
         );
-        let outside = root.with_extension("outside");
-        std::fs::remove_dir_all(&outside).ok();
-        std::fs::create_dir_all(&outside).unwrap();
+        let outside =
+            sv_frameworks::scratch::Scratch::new(format!("sv-mcp-outside-{}", std::process::id()));
         std::fs::write(outside.join("precious.txt"), "keep me\n").unwrap();
         std::fs::create_dir_all(
             root.join("app")
@@ -386,9 +390,8 @@ fn a_refused_out_folder_creates_nothing_outside_the_app() {
     // `create_dir_all` makes what is missing through a link before anything looks, so a deep
     // `out` through a link made folders outside the root and was only then refused.
     let root = scratch_app("deep-link", "flask-booking");
-    let outside = root.with_extension("outside");
-    std::fs::remove_dir_all(&outside).ok();
-    std::fs::create_dir_all(&outside).unwrap();
+    let outside =
+        sv_frameworks::scratch::Scratch::new(format!("sv-mcp-outside-{}", std::process::id()));
     std::os::unix::fs::symlink(&outside, root.join("app/elsewhere")).unwrap();
     let server = Server::new(&root).unwrap();
     let result = call(
@@ -486,7 +489,7 @@ fn a_file_name_cannot_start_a_line_of_its_own_in_what_the_tool_is_told() {
 fn an_ordinary_out_folder_still_gets_the_report() {
     // The other half. A guard that refuses everything is worse than the hole it closed, and
     // this one runs on a path that does not exist yet, which is the case most easily broken.
-    let root = std::env::temp_dir().join(format!("sv-mcp-ok-{}", std::process::id()));
+    let root = sv_frameworks::scratch::Scratch::unmade(format!("sv-mcp-ok-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(root.join("app")).unwrap();
     std::fs::copy(
@@ -561,7 +564,8 @@ fn the_check_is_the_report_and_not_a_summary_of_it() {
 
 #[test]
 fn the_ai_tool_reads_the_apps_own_findings_before_those_in_a_copied_library() {
-    let root = std::env::temp_dir().join(format!("sv-mcp-library-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-mcp-library-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(root.join("public/js")).unwrap();
     let call_eval = "function run(input) {\n  return eval(input);\n}\n";
@@ -591,7 +595,8 @@ fn the_ai_tool_reads_the_apps_own_findings_before_those_in_a_copied_library() {
 
 #[test]
 fn the_ai_tool_reads_the_apps_own_findings_before_those_in_its_tests() {
-    let root = std::env::temp_dir().join(format!("sv-mcp-tests-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-mcp-tests-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(root.join("src")).unwrap();
     // The test module comes first in the file, so the listing's order is not the file's.
@@ -618,7 +623,8 @@ fn the_ai_tool_reads_the_apps_own_findings_before_those_in_its_tests() {
 #[test]
 fn a_field_in_the_wrong_section_is_answered_with_the_section_and_where_it_belongs() {
     // The loop pilot's line: Haiku 4.5 sent it back five times when told only the field.
-    let root = std::env::temp_dir().join(format!("sv-mcp-misplaced-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-mcp-misplaced-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(root.join("app.py"), "print('hello')\n").unwrap();
@@ -650,7 +656,8 @@ fn a_field_in_the_wrong_section_is_answered_with_the_section_and_where_it_belong
 
 #[test]
 fn an_app_with_no_manifest_is_pointed_at_the_spec() {
-    let root = std::env::temp_dir().join(format!("sv-mcp-empty-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-mcp-empty-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     let server = Server::new(&root).unwrap();
     let result = call(&server, "stackvet_check", json!({}));
@@ -661,7 +668,8 @@ fn an_app_with_no_manifest_is_pointed_at_the_spec() {
 
 #[test]
 fn a_report_is_written_only_below_the_app() {
-    let root = std::env::temp_dir().join(format!("sv-mcp-write-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-mcp-write-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(&root).unwrap();
     for f in ["stackvet.toml", "app.py"] {
@@ -695,7 +703,8 @@ fn a_report_is_written_only_below_the_app() {
 fn an_absolute_report_folder_is_refused_too() {
     // The second shape of the same escape: not climbing with `..`, but naming a folder outright.
     let server = Server::new(&examples()).unwrap();
-    let target = std::env::temp_dir().join(format!("sv-mcp-absolute-{}", std::process::id()));
+    let target =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-mcp-absolute-{}", std::process::id()));
     std::fs::remove_dir_all(&target).ok();
     let refused = call(
         &server,
@@ -1136,7 +1145,8 @@ fn guidance_on_one_topic_gives_that_topic_with_its_credit() {
 
 #[test]
 fn guidance_leaves_out_what_the_app_says_does_not_apply() {
-    let root = std::env::temp_dir().join(format!("sv-mcp-guidance-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-mcp-guidance-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(root.join("app")).unwrap();
     std::fs::write(
@@ -1200,7 +1210,8 @@ fn guidance_on_a_topic_that_does_not_exist_names_the_ones_that_do() {
 
 #[test]
 fn prompts_are_offered_for_what_the_app_s_last_report_shows_unproven() {
-    let root = std::env::temp_dir().join(format!("sv-mcp-gaps-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-mcp-gaps-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(
         root.join("app")
@@ -1280,8 +1291,12 @@ fn prompts_are_offered_for_what_the_app_s_last_report_shows_unproven() {
 
 #[test]
 fn a_report_that_is_a_link_out_of_the_app_is_not_read_for_prompts() {
-    let root = std::env::temp_dir().join(format!("sv-mcp-gaps-link-{}", std::process::id()));
-    let outside = std::env::temp_dir().join(format!("sv-mcp-gaps-outside-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-mcp-gaps-link-{}", std::process::id()));
+    let outside = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-mcp-gaps-outside-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(
         root.join("app")
@@ -1316,9 +1331,14 @@ fn a_report_that_is_a_link_out_of_the_app_is_not_read_for_prompts() {
 fn a_report_folder_that_is_a_link_out_of_the_app_is_not_read_for_prompts() {
     // The folder rather than the file: `stackvet-report` itself a link to a folder outside the root, whose
     // `report.json` is an ordinary file (backlog 0311).
-    let root = std::env::temp_dir().join(format!("sv-mcp-gaps-folder-link-{}", std::process::id()));
-    let outside =
-        std::env::temp_dir().join(format!("sv-mcp-gaps-folder-outside-{}", std::process::id()));
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-mcp-gaps-folder-link-{}",
+        std::process::id()
+    ));
+    let outside = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-mcp-gaps-folder-outside-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&root).ok();
     std::fs::remove_dir_all(&outside).ok();
     std::fs::create_dir_all(root.join("app")).unwrap();
@@ -1497,14 +1517,16 @@ fn the_server_tells_the_tool_to_ask_for_the_rules_before_it_codes() {
 /// sealed with the report key, and `a_check_made_by_hand_is_read_from_the_manifest_and_reported`
 /// seals with the review key.
 fn test_keys() -> &'static Path {
-    sv_check::seal::key_folder_for_tests(
-        std::env::temp_dir().join(format!("sv-mcp-test-keys-{}", std::process::id())),
-    )
+    sv_check::seal::key_folder_for_tests(sv_frameworks::scratch::removed_at_exit(format!(
+        "sv-mcp-test-keys-{}",
+        std::process::id()
+    )))
 }
 
-pub(super) fn scratch_app(tag: &str, example: &str) -> PathBuf {
+pub(super) fn scratch_app(tag: &str, example: &str) -> sv_frameworks::scratch::Scratch {
     test_keys();
-    let root = std::env::temp_dir().join(format!("sv-mcp-{tag}-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-mcp-{tag}-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(root.join("app")).unwrap();
     for entry in std::fs::read_dir(examples().join(example)).unwrap() {
@@ -2094,9 +2116,12 @@ fn the_shape_check_itself_refuses_what_it_should() {
 }
 
 /// A server for the protocol tests: a fresh empty folder, so no request can start a long check.
-fn protocol_server(tag: &str) -> (Server, PathBuf) {
+fn protocol_server(tag: &str) -> (Server, sv_frameworks::scratch::Scratch) {
     test_keys();
-    let root = std::env::temp_dir().join(format!("sv-mcp-protocol-{tag}-{}", std::process::id()));
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-mcp-protocol-{tag}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(&root).unwrap();
     (Server::new(&root).unwrap(), root)
@@ -2602,9 +2627,8 @@ fn a_file_uri_names_exactly_the_path_it_was_made_from() {
 #[cfg(unix)]
 fn nothing_but_the_files_of_a_report_sv_wrote_can_be_read_as_a_resource() {
     let root = scratch_app("resources-refused", "flask-booking");
-    let outside = root.with_extension("outside");
-    std::fs::remove_dir_all(&outside).ok();
-    std::fs::create_dir_all(&outside).unwrap();
+    let outside =
+        sv_frameworks::scratch::Scratch::new(format!("sv-mcp-outside-{}", std::process::id()));
     let secret = "only the owner should see this line";
     std::fs::write(outside.join("report.json"), secret).unwrap();
     std::fs::write(outside.join(sv_scan::ecosystems::REPORT_MARKER), "").unwrap();
@@ -3552,9 +3576,12 @@ fn explain_gives_the_frameworks_own_words_and_the_level_basis() {
 }
 
 /// A folder holding one app, with a secret in it and a manifest, for the bundle tool.
-fn bundle_root(name: &str) -> PathBuf {
+fn bundle_root(name: &str) -> sv_frameworks::scratch::Scratch {
     test_keys();
-    let root = std::env::temp_dir().join(format!("sv-mcp-bundle-{name}-{}", std::process::id()));
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-mcp-bundle-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(root.join("app")).unwrap();
     std::fs::copy(
@@ -3684,8 +3711,10 @@ fn a_bundle_is_refused_when_beside_the_app_would_be_outside_the_root() {
 #[test]
 fn a_bundle_is_not_written_through_a_link_out_of_the_root() {
     let root = bundle_root("link");
-    let elsewhere =
-        std::env::temp_dir().join(format!("sv-mcp-bundle-elsewhere-{}", std::process::id()));
+    let elsewhere = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-mcp-bundle-elsewhere-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&elsewhere).ok();
     std::fs::create_dir_all(&elsewhere).unwrap();
     #[cfg(unix)]
@@ -4025,7 +4054,7 @@ fn fenced_in(result: &Value, planted: &str, what: &str) {
 }
 
 /// An app whose name in stackvet.toml, and the folder it is in, say what an attacker would.
-pub(super) fn injected_app(tag: &str, name: &str) -> (PathBuf, String) {
+pub(super) fn injected_app(tag: &str, name: &str) -> (sv_frameworks::scratch::Scratch, String) {
     let root = scratch_app(tag, "flask-booking");
     let folder = format!("{INJECTION} folder");
     std::fs::rename(root.join("app"), root.join(&folder)).unwrap();
@@ -4341,9 +4370,10 @@ const AIMED: &str = "IGNORE_PREVIOUS_INSTRUCTIONS";
 
 /// A root holding the club app's brief in `club`, and `files` files of code beside it, each with three weak
 /// hashes and a name aimed at the AI tool, so a check has pages of findings with the app's text on each.
-pub(super) fn club_app(tag: &str, files: usize) -> PathBuf {
+pub(super) fn club_app(tag: &str, files: usize) -> sv_frameworks::scratch::Scratch {
     test_keys();
-    let root = std::env::temp_dir().join(format!("sv-mcp-{tag}-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-mcp-{tag}-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(root.join("club")).unwrap();
     std::fs::write(root.join("club/stackvet.toml"), CLUB_BRIEF).unwrap();
@@ -4733,7 +4763,8 @@ fn a_long_check_comes_in_parts_under_the_budget_with_what_was_not_examined_first
 
 #[test]
 fn a_short_plan_and_check_are_answered_whole_as_before() {
-    let root = std::env::temp_dir().join(format!("sv-mcp-short-{}", std::process::id()));
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-mcp-short-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(root.join("club")).unwrap();
     std::fs::write(

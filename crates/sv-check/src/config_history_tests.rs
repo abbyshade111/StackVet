@@ -21,7 +21,10 @@ fn the_narrowed_history_finds_every_secrets_file_the_whole_history_does() {
         println!("no git here; this needs it");
         return;
     }
-    let dir = std::env::temp_dir().join(format!("sv-config-pathspecs-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-config-pathspecs-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     git(&dir, &["init", "-q"]);

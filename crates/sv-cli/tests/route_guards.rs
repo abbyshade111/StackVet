@@ -1,7 +1,6 @@
 //! The app's routes and what is written on each, shown beside the authorization questions (backlog 0493): in `sv
 //! questions` and report.html, as where to look and never as evidence.
 
-use std::path::PathBuf;
 use std::process::Command;
 
 const APP: &str = "\
@@ -19,8 +18,11 @@ def admin():
     return \"admin\"
 ";
 
-fn app(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-route-guards-{name}-{}", std::process::id()));
+fn app(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-route-guards-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("app.py"), APP).unwrap();

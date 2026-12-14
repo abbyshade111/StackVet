@@ -4,13 +4,12 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use sv_frameworks::paths::Canonical;
 
-fn folder(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("av-report-{test}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.canonical().unwrap()
+fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
+    sv_frameworks::scratch::Scratch::new_canonical(format!(
+        "av-report-{test}-{}",
+        std::process::id()
+    ))
 }
 
 /// Runs `av` with `state` as the folder `sv` keeps its own records under, so a test never reads this computer's.
@@ -222,7 +221,8 @@ fn a_folder_name_with_an_escape_character_does_not_reach_the_terminal() {
     // The folder's own name is the one piece of text `av` prints that no record cleaned first: the hook record
     // writes an escape character out as it keeps a command. This name carries the sequence that sets a terminal's
     // title.
-    let app = folder("escape").join("app\u{1b}]0;owned\u{7}");
+    let scratch = folder("escape");
+    let app = scratch.join("app\u{1b}]0;owned\u{7}");
     std::fs::create_dir_all(&app).unwrap();
     let state = folder("escape-state");
     let (code, out, err) = av(&["report", app.to_str().unwrap()], &state);

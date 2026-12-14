@@ -5,7 +5,7 @@ use super::*;
 use std::path::PathBuf;
 
 fn answers_on(windows: bool, backend: &dyn Fn() -> Result<(), CannotRun>) -> Vec<Line> {
-    let dir = std::env::temp_dir().join(format!(
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-doctor-windows-{windows}-{}",
         std::process::id()
     ));

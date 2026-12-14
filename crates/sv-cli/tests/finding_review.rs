@@ -93,8 +93,10 @@ fn status(run: &Run, id: &str) -> String {
 fn config() -> PathBuf {
     static MADE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     MADE.get_or_init(|| {
-        let dir =
-            std::env::temp_dir().join(format!("sv-finding-review-config-{}", std::process::id()));
+        let dir = sv_frameworks::scratch::removed_at_exit(format!(
+            "sv-finding-review-config-{}",
+            std::process::id()
+        ));
         sv_check::seal::Key::load_or_make_in(&dir.join(sv_frameworks::names::CONFIG_DIR)).unwrap();
         dir
     })
@@ -147,8 +149,10 @@ fn entry(
 
 #[test]
 fn a_persons_review_sets_findings_aside_and_the_tools_proposal_does_not() {
-    let dir: PathBuf =
-        std::env::temp_dir().join(format!("sv-finding-review-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-finding-review-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     app(&dir, REDIRECT);
@@ -380,7 +384,8 @@ fn sv_check_counts_what_sv_report_counts_on_the_same_folder() {
     // ADR-023, Later, 8 October 2026. Until then `sv check` counted every finding toward its exit
     // status and `sv report` the findings left after a person's reviews, so `sv check --fail-on
     // attention` failed a CI pipeline on a finding the owner had set aside.
-    let dir: PathBuf = std::env::temp_dir().join(format!("sv-check-agrees-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-check-agrees-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     // One finding at medium (the open redirect) and one at low (no SECURITY.md); nothing else.
@@ -525,8 +530,10 @@ fn mcp_reply(app: &Path) -> Value {
 /// With A2, an entry written with the fingerprint used before 5 October 2026 still counts.
 #[test]
 fn an_entry_that_matches_nothing_says_whether_its_rule_looked_and_an_earlier_one_still_counts() {
-    let dir: PathBuf =
-        std::env::temp_dir().join(format!("sv-finding-review-r3-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-finding-review-r3-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(dir.join("tests")).unwrap();
     app(&dir, REDIRECT);
@@ -710,8 +717,10 @@ fn an_entry_that_matches_nothing_says_whether_its_rule_looked_and_an_earlier_one
 /// from which a short one could be guessed back.
 #[test]
 fn no_fingerprint_given_for_a_credential_is_over_its_value_as_written() {
-    let dir: PathBuf =
-        std::env::temp_dir().join(format!("sv-finding-review-r4-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-finding-review-r4-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     // A test password built at run time, so this file holds none.

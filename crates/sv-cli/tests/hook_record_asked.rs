@@ -29,7 +29,11 @@ struct Place {
 }
 
 fn place(name: &str) -> Place {
-    let scratch = std::env::temp_dir().join(format!("sv-hook-asked-{name}-{}", std::process::id()));
+    // Its paths outlive this function, so the folder stays until the tests end (backlog 0813).
+    let scratch = sv_frameworks::scratch::removed_at_exit(format!(
+        "sv-hook-asked-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&scratch).ok();
     let (app, home) = (scratch.join("app"), scratch.join("home"));
     // An example app, so `sv report` has something to read.

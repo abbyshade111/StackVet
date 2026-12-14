@@ -11,9 +11,10 @@ const MANIFEST: &str = "manifest-version = 1\n[app]\nname = \"Ticks\"\ndeploymen
 /// A scratch app with a report sealed where it was written, and the checklist lines that report holds.
 /// The folder the report's own checker reads trusted keys from in this test process.
 fn report_keys() -> &'static std::path::Path {
-    sv_check::seal::key_folder_for_tests(
-        std::env::temp_dir().join(format!("sv-review-ticks-keys-{}", std::process::id())),
-    )
+    sv_check::seal::key_folder_for_tests(sv_frameworks::scratch::removed_at_exit(format!(
+        "sv-review-ticks-keys-{}",
+        std::process::id()
+    )))
 }
 
 /// Trusts the scratch app's review key where the report checks seals, as one key folder in a person's home does.

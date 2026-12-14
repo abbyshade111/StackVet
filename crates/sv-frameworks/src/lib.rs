@@ -7,6 +7,7 @@ pub mod home;
 pub mod load;
 pub mod names;
 pub mod paths;
+pub mod scratch;
 
 pub use applicability::{ApplicabilityConfig, ConditionContext, VerificationClass};
 pub use condition::{Condition, Source};

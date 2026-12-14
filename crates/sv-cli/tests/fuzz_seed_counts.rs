@@ -3,11 +3,14 @@
 //! the seeding was right. Here a `wc` that pads as macOS's does is put first on the `PATH`.
 #![cfg(unix)]
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
-fn scratch() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-fuzz-seed-counts-{}", std::process::id()));
+fn scratch() -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-fuzz-seed-counts-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     for folder in ["fuzz", "examples/app", "crates", "data", "bin"] {
         std::fs::create_dir_all(dir.join(folder)).unwrap();

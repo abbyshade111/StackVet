@@ -26,7 +26,8 @@ fn adapter(id: &str, name: &str, tool: &str) -> Adapter {
 
 #[test]
 fn each_tool_is_named_as_it_begins_in_the_order_they_run() {
-    let dir = std::env::temp_dir().join(format!("sv-tool-progress-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-tool-progress-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(dir.join("app")).unwrap();
     std::fs::write(dir.join("app/app.py"), "print(1)\n").unwrap();
@@ -74,7 +75,8 @@ fn waiting(mine: &std::path::Path, theirs: &std::path::Path) -> String {
 fn a_small_tool_runs_beside_a_heavy_one_and_the_results_keep_the_adapters_order() {
     // Each tool waits for the other's mark: run one after the other, the first would wait out its ten
     // seconds and fail, so both finishing cleanly shows they ran at the same time (backlog 0368).
-    let dir = std::env::temp_dir().join(format!("sv-tool-beside-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-tool-beside-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(dir.join("app")).unwrap();
     std::fs::write(dir.join("app/app.py"), "print(1)\n").unwrap();

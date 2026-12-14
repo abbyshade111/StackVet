@@ -10,7 +10,8 @@ use std::process::Command;
 fn a_report_keeps_its_options_and_says_when_it_drops_the_running_app_checks() {
     let sv = env!("CARGO_BIN_EXE_sv");
     let app = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/flask-booking");
-    let out = std::env::temp_dir().join(format!("sv-options-kept-{}", std::process::id()));
+    let out =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-options-kept-{}", std::process::id()));
     std::fs::remove_dir_all(&out).ok();
     let report = || {
         Command::new(sv)

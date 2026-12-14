@@ -6,7 +6,6 @@
 
 use super::*;
 use serde_json::json;
-use std::path::PathBuf;
 
 const APP: &str = "/work/app";
 const SESSION: &str = "session-one";
@@ -16,8 +15,8 @@ fn rules() -> &'static SecretRules {
 }
 
 /// A folder of its own for one test.
-fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
+fn folder(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "av-helper-files-{name}-{}-{:?}",
         std::process::id(),
         std::thread::current().id()

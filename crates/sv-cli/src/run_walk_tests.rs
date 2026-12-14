@@ -14,7 +14,8 @@ fn asks_for(requests: &[probes::ProbeRequest], path: &str) -> bool {
 
 #[test]
 fn the_private_files_asked_for_are_the_ones_given_and_the_folder_is_not_walked_again() {
-    let dir = std::env::temp_dir().join(format!("sv-run-walk-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-run-walk-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     // A settings file the probes ask the running app for, long enough to be asked about.

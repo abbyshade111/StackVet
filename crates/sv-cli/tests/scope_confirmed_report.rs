@@ -10,12 +10,14 @@ use sv_frameworks::names::CONFIG_DIR;
 
 const APP: &str = "manifest-version = 1\n\n[app]\nname = \"Notes\"\ndescription = \"Notes.\"\naudience = \"just-me\"\n\n[stack]\nlanguages = [\"python\"]\n\n[data]\ncategories = [\"contact\"]\n";
 
-struct Scratch(PathBuf);
+struct Scratch(sv_frameworks::scratch::Scratch);
 
 impl Scratch {
     fn new(name: &str) -> Scratch {
-        let dir =
-            std::env::temp_dir().join(format!("sv-scope-report-{name}-{}", std::process::id()));
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-scope-report-{name}-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(dir.join("app")).unwrap();
         std::fs::write(dir.join("app/app.py"), "print('hello')\n").unwrap();
@@ -99,12 +101,6 @@ impl Scratch {
             .unwrap();
         let page = std::fs::read_to_string(out.join("compliance.md")).unwrap();
         (json, page)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
     }
 }
 

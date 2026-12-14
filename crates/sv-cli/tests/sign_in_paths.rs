@@ -1,7 +1,6 @@
 //! The ways into the app the code shows, beside the sign-in pathway questions (backlog 0491): in `sv questions` and
 //! report.html, as where to look and never as evidence.
 
-use std::path::PathBuf;
 use std::process::Command;
 
 const APP: &str = "\
@@ -23,8 +22,11 @@ def notes():
     return \"no\"
 ";
 
-fn app(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-sign-in-paths-{name}-{}", std::process::id()));
+fn app(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-sign-in-paths-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("app.py"), APP).unwrap();

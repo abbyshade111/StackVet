@@ -77,7 +77,10 @@ fn the_ai_tools_container_is_given_the_list_alone_and_read_only() {
             || step.contains("`sv connect` with `--keys \"$HOME/.config/stackvet\"`"),
         "step 5 names --keys: {step}"
     );
-    let dir = std::env::temp_dir().join(format!("sv-review-container-keys-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-review-container-keys-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_sv"))
         .current_dir(&dir)
@@ -138,7 +141,10 @@ fn the_ai_tools_container_is_given_the_list_alone_and_read_only() {
 /// list read-only and no signing key anywhere in it. A signed answer still counts as the owner's.
 #[test]
 fn a_folder_with_only_the_list_is_enough_to_count_a_signed_answer() {
-    let dir = std::env::temp_dir().join(format!("sv-review-container-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-review-container-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     let app_dir = dir.join("app");

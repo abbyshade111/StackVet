@@ -6,8 +6,10 @@ use std::path::PathBuf;
 use std::process::Command;
 
 fn compliance(deployment: &str) -> String {
-    let app =
-        std::env::temp_dir().join(format!("sv-live-list-{deployment}-{}", std::process::id()));
+    let app = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-live-list-{deployment}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&app).ok();
     std::fs::create_dir_all(&app).unwrap();
     std::fs::write(app.join("app.py"), "def hello():\n    return 'hello'\n").unwrap();

@@ -5,11 +5,11 @@
 
 #![cfg(unix)]
 
-use std::path::PathBuf;
 use std::process::Command;
 
-fn scratch() -> PathBuf {
-    let root = std::env::temp_dir().join(format!("cv-tools-offline-{}", std::process::id()));
+fn scratch() -> sv_frameworks::scratch::Scratch {
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("cv-tools-offline-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("bin")).unwrap();
     std::fs::create_dir_all(root.join("app")).unwrap();

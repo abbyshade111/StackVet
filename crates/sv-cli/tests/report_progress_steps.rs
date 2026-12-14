@@ -8,7 +8,8 @@ use std::process::Command;
 
 #[test]
 fn each_outside_tool_is_said_under_its_stage_on_stderr() {
-    let dir = std::env::temp_dir().join(format!("sv-report-steps-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-report-steps-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(dir.join("bin")).unwrap();
     let app = flask_with_codeql_on(&dir);

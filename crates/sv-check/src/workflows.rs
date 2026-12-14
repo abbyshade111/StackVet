@@ -881,11 +881,13 @@ mod tests {
         name: &str,
         workflows: &[(&str, &str)],
         other: &[&str],
-    ) -> std::path::PathBuf {
+    ) -> sv_frameworks::scratch::Scratch {
         static MADE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let dir =
-            std::env::temp_dir().join(format!("sv-workflows-{name}-{}-{n}", std::process::id()));
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-workflows-{name}-{}-{n}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join(".github/workflows")).unwrap();
         for (file, text) in workflows {
@@ -1319,7 +1321,10 @@ jobs:
 
     #[test]
     fn no_workflows_is_nothing_to_say() {
-        let dir = std::env::temp_dir().join(format!("sv-workflows-none-{}", std::process::id()));
+        let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-workflows-none-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let report = check(&dir);

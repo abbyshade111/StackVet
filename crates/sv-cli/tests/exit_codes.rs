@@ -30,8 +30,9 @@ fn s(path: &Path) -> &str {
 }
 
 /// A fresh folder for one test.
-fn root(tag: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("sv-exit-{tag}-{}", std::process::id()));
+fn root(tag: &str) -> sv_frameworks::scratch::Scratch {
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-exit-{tag}-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(&root).unwrap();
     root

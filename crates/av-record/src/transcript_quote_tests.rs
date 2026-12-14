@@ -19,7 +19,7 @@ fn said(text: &str) -> Value {
 }
 
 fn read_lines(name: &str, lines: &[Value]) -> Seen {
-    let dir = std::env::temp_dir().join(format!(
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "av-quote-{name}-{}-{:?}",
         std::process::id(),
         std::thread::current().id()

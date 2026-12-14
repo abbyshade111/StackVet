@@ -8,6 +8,8 @@ use crate::build_loop::{Line, record};
 /// set for the test and put back, one test at a time; nothing else in this crate's tests reads it.
 struct Scratch {
     app: PathBuf,
+    /// Held for the folder: dropped, it is removed (backlog 0813).
+    _folder: sv_frameworks::scratch::Scratch,
     _held: std::sync::MutexGuard<'static, ()>,
     before: Option<std::ffi::OsString>,
 }
@@ -17,11 +19,12 @@ static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 impl Scratch {
     fn new(name: &str) -> Scratch {
         let held = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        let root = std::env::temp_dir().join(format!("av-note-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = sv_frameworks::scratch::Scratch::new_canonical(format!(
+            "av-note-{name}-{}",
+            std::process::id()
+        ));
         std::fs::create_dir_all(root.join("app")).unwrap();
         std::fs::create_dir_all(root.join("state")).unwrap();
-        let root = sv_frameworks::paths::canonical(&root).unwrap();
         let before = std::env::var_os("XDG_STATE_HOME");
         // SAFETY: set and put back under a lock every test here takes.
         unsafe { std::env::set_var("XDG_STATE_HOME", root.join("state")) };
@@ -29,6 +32,7 @@ impl Scratch {
             app: root.join("app"),
             _held: held,
             before,
+            _folder: root,
         }
     }
 

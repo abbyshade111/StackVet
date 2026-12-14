@@ -6,7 +6,10 @@
 #[test]
 fn a_file_name_with_an_escape_in_it_is_printed_with_the_escape_written_out() {
     use std::process::Command;
-    let dir = std::env::temp_dir().join(format!("sv-terminal-escape-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-terminal-escape-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("app.py"), "print('hello')\n").unwrap();
@@ -88,7 +91,10 @@ sys.exit(p.wait())
 #[test]
 fn the_review_shows_an_escape_in_a_proposal_rather_than_sending_it() {
     use std::process::Command;
-    let root = std::env::temp_dir().join(format!("sv-terminal-review-{}", std::process::id()));
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-terminal-review-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&root).ok();
     let (app, home) = (root.join("app"), root.join("home"));
     std::fs::create_dir_all(&app).unwrap();

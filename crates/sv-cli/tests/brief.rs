@@ -83,7 +83,8 @@ fn a_feature_with_no_brief_is_refused_naming_those_with_one() {
 fn a_brief_before_securevibe_toml_says_what_waits_for_it_and_gives_the_rest() {
     // A builder asks for the brief before writing the settings file (the delivery test of 6
     // October 2026). An empty folder: no stackvet.toml, no code.
-    let dir = std::env::temp_dir().join(format!("sv-brief-none-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-brief-none-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     let out = sv(&["brief", dir.to_str().unwrap(), "--feature", "ai"]);

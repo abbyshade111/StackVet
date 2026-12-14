@@ -10,9 +10,10 @@ use sv_check::test_support::scratch;
 #[test]
 fn a_sealed_report_is_counted_from() {
     // Keys of this test process's own, so no key is read or made on the computer running it.
-    sv_check::seal::key_folder_for_tests(
-        std::env::temp_dir().join(format!("sv-review-read-test-keys-{}", std::process::id())),
-    );
+    sv_check::seal::key_folder_for_tests(sv_frameworks::scratch::removed_at_exit(format!(
+        "sv-review-read-test-keys-{}",
+        std::process::id()
+    )));
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/flask-booking");
     let app = scratch("sealed");
     for entry in std::fs::read_dir(&example).unwrap() {
@@ -80,7 +81,7 @@ fn a_pipe_in_place_of_the_report_is_not_waited_on() {
     assert!(made.success(), "the setup: a pipe named report.json");
     // Run where a hang would show as a failure, not as a test that never ends.
     let (sent, got) = std::sync::mpsc::channel();
-    let dir = app.clone();
+    let dir = app.to_path_buf();
     std::thread::spawn(move || {
         let _ = sent.send(findings_without_entries(&dir));
     });

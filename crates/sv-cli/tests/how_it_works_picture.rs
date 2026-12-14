@@ -16,7 +16,8 @@ fn read(relative: &str) -> String {
 
 #[test]
 fn the_picture_is_what_its_script_draws_and_both_first_pages_show_it() {
-    let dir = std::env::temp_dir().join(format!("sv-how-it-works-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-how-it-works-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let fresh = dir.join("how-it-works.svg");
     let out = Command::new("python3")

@@ -5,11 +5,12 @@
 //! On a computer without a tool, its part takes the honest-absence path and says so, as `sv`'s tests that start an
 //! app do without Docker.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
-fn folder(test: &str, files: &[(&str, &str)]) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("cv-tools-{test}-{}", std::process::id()));
+fn folder(test: &str, files: &[(&str, &str)]) -> sv_frameworks::scratch::Scratch {
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("cv-tools-{test}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     for (path, text) in files {
@@ -19,8 +20,8 @@ fn folder(test: &str, files: &[(&str, &str)]) -> PathBuf {
 }
 
 fn cv(folder: &Path, path_env: Option<&str>) -> (i32, String, serde_json::Value) {
-    let out_dir = folder.with_extension("report");
-    let _ = std::fs::remove_dir_all(&out_dir);
+    let out_dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("cv-tools-report-{}", std::process::id()));
     let mut command = Command::new(env!("CARGO_BIN_EXE_cv"));
     // From inside the app, as `cv check .` is run: Trivy reads `trivy.yaml` and `.trivyignore` from where it starts, so
     // started anywhere else this test would never meet the app's (it did not, until it was started here).

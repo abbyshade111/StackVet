@@ -53,7 +53,10 @@ fn kept(home: &Path) -> (Vec<Value>, Value) {
 
 #[test]
 fn a_run_that_failed_is_kept_as_failed_and_the_page_says_the_report_is_older() {
-    let root = std::env::temp_dir().join(format!("sv-history-failed-{}", std::process::id()));
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-history-failed-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&root).ok();
     let home = root.join("home");
     std::fs::create_dir_all(&home).unwrap();
@@ -144,7 +147,10 @@ fn a_run_stopped_with_ctrl_c_is_kept_as_stopped() {
     use std::process::Stdio;
     use std::time::{Duration, Instant};
 
-    let dir = std::env::temp_dir().join(format!("sv-history-stopped-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-history-stopped-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     let (bin, tmp, home) = (dir.join("bin"), dir.join("tmp"), dir.join("home"));
     for d in [&bin, &tmp, &home] {

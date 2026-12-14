@@ -327,7 +327,8 @@ fn copy(from: &Path, to: &Path) {
 #[test]
 fn sv_report_and_sv_export_write_the_same_valid_document_and_refuse_a_changed_report() {
     let sv = env!("CARGO_BIN_EXE_sv");
-    let scratch = std::env::temp_dir().join(format!("sv-oscal-{}", std::process::id()));
+    let scratch =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-oscal-{}", std::process::id()));
     std::fs::remove_dir_all(&scratch).ok();
     let app = scratch.join("app");
     copy(

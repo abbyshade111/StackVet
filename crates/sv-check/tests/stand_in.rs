@@ -134,7 +134,8 @@ fn runs(
 
 #[test]
 fn semgrep_runs_quietly_and_opengrep_only_in_its_place() {
-    let dir = std::env::temp_dir().join(format!("sv-stand-in-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-stand-in-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).unwrap();

@@ -22,8 +22,11 @@ const SV_ONLY: [&str; 5] = [
     "report.pdf",
 ];
 
-fn scratch(test: &str) -> std::path::PathBuf {
-    let root = std::env::temp_dir().join(format!("cv-report-pages-{test}-{}", std::process::id()));
+fn scratch(test: &str) -> sv_frameworks::scratch::Scratch {
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "cv-report-pages-{test}-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("app/api")).unwrap();
     std::fs::create_dir_all(root.join("app/worker")).unwrap();

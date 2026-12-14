@@ -35,7 +35,8 @@ fn ids(list: &Value) -> Vec<String> {
 
 #[test]
 fn a_bare_manifest_leaves_the_pipeline_requirements_not_assessed() {
-    let dir = std::env::temp_dir().join(format!("sv-unanswered-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-unanswered-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(

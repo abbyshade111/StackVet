@@ -2,11 +2,14 @@
 //! so such a file became two paths that do not exist and `set -eu` stopped the seeding step at the first one.
 #![cfg(unix)]
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
-fn scratch() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-fuzz-seed-spaces-{}", std::process::id()));
+fn scratch() -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-fuzz-seed-spaces-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     for folder in ["fuzz", "examples/my app", "crates", "data"] {
         std::fs::create_dir_all(dir.join(folder)).unwrap();

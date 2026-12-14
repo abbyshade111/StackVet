@@ -4,9 +4,8 @@
 //! contradicted and never unsettles what the hook record settled.
 
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
-use sv_frameworks::paths::Canonical;
 
 fn no_git() -> bool {
     if Command::new("git").arg("--version").output().is_err() {
@@ -16,11 +15,11 @@ fn no_git() -> bool {
     false
 }
 
-fn folder(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("av-transcript-git-{test}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.canonical().unwrap()
+fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
+    sv_frameworks::scratch::Scratch::new_canonical(format!(
+        "av-transcript-git-{test}-{}",
+        std::process::id()
+    ))
 }
 
 fn git(dir: &Path, args: &[&str]) -> String {
@@ -73,8 +72,8 @@ fn commit(dir: &Path, message: &str, wanted: fn(&str) -> bool) -> String {
 
 /// A made-up session in an app that is a git checkout with one commit on `main`.
 struct Place {
-    app: PathBuf,
-    home: PathBuf,
+    app: sv_frameworks::scratch::Scratch,
+    home: sv_frameworks::scratch::Scratch,
     /// The short name of the app's one commit.
     commit: String,
     transcript: Vec<Value>,

@@ -167,7 +167,8 @@ fn github() -> Address {
 
 #[test]
 fn a_redirect_to_the_download_host_is_followed_and_any_other_is_not() {
-    let to = scratch("redirect").join("a.zip");
+    let dir = scratch("redirect");
+    let to = dir.join("a.zip");
     let codeload = "https://codeload.github.com/owner/project/zip/refs/heads/main";
     let mut host = StandIn::new(
         vec![Answer::Redirect(codeload.to_owned()), Answer::Saved],
@@ -238,12 +239,12 @@ fn archive(entries: &[(&str, &str)], comment: &str) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-fn unpacked(bytes: &[u8], limits: Limits) -> (PathBuf, Result<Unpacked>) {
+/// What `bytes` unpacks to, in a folder of its own that goes when the caller lets go of it.
+fn unpacked(bytes: &[u8], limits: Limits) -> (sv_frameworks::scratch::Scratch, Result<Unpacked>) {
     let dir = scratch("unpack");
     let zip = dir.join("a.zip");
     std::fs::write(&zip, bytes).unwrap();
-    let into = dir.join("into");
-    std::fs::create_dir(&into).unwrap();
+    let into = scratch("unpack-into");
     let result = unpack(&zip, &into, limits);
     (into, result)
 }
@@ -351,7 +352,8 @@ fn a_second_entry_for_a_file_already_written_is_left_out_not_written_over() {
 #[test]
 fn a_hook_in_the_archive_is_written_as_data_and_never_runs() {
     use std::os::unix::fs::PermissionsExt;
-    let marker = scratch("hook-marker").join("ran");
+    let dir = scratch("hook-marker");
+    let marker = dir.join("ran");
     let hook = format!("#!/bin/sh\ntouch '{}'\n", marker.display());
     let bytes = archive(
         &[

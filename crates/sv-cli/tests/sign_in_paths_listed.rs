@@ -27,7 +27,10 @@ const RULE: &str = "config.sign-in-pathway-not-listed";
 
 /// compliance.md and the findings' rule ids from report.json, for the app with this `[stack.auth]` section.
 fn report(name: &str, auth: &str) -> (String, Vec<(String, usize)>) {
-    let dir = std::env::temp_dir().join(format!("sv-pathways-{name}-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-pathways-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("app.py"), APP).unwrap();

@@ -7,8 +7,10 @@ use sv_check::ai_tool::{AiToolFiles, read};
 use sv_scan::files::Listing;
 
 fn folder(name: &str, files: &[(&str, &str)]) -> AiToolFiles {
-    let dir: PathBuf =
-        std::env::temp_dir().join(format!("sv-ai-marks-{name}-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-ai-marks-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     for (path, text) in files {
         let path = dir.join(path);

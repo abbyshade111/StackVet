@@ -25,11 +25,14 @@ fn s(path: &Path) -> &str {
     path.to_str().unwrap()
 }
 
-struct Scratch(PathBuf);
+struct Scratch(sv_frameworks::scratch::Scratch);
 
 impl Scratch {
     fn new(tag: &str) -> Scratch {
-        let root = std::env::temp_dir().join(format!("sv-baseline-{tag}-{}", std::process::id()));
+        let root = sv_frameworks::scratch::Scratch::unmade(format!(
+            "sv-baseline-{tag}-{}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&root).ok();
         let app = root.join("app");
         std::fs::create_dir_all(&app).unwrap();
@@ -58,12 +61,6 @@ impl Scratch {
     }
     fn read(&self, out: &str, file: &str) -> String {
         std::fs::read_to_string(self.dir(out).join(file)).unwrap()
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
     }
 }
 

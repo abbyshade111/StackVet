@@ -12,7 +12,10 @@ fn repo() -> PathBuf {
 /// What `--credits` says about `check` given a log of `lines`, each a line of the census without its
 /// place; every one is given a place in code that ships, so none is left out as a test's own.
 fn said(tag: &str, check: &str, lines: &[&str]) -> String {
-    let dir = std::env::temp_dir().join(format!("sv-census-in-part-{tag}-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-census-in-part-{tag}-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let log = dir.join("credits.log");
     let text: String = lines

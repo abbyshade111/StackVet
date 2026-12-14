@@ -7,8 +7,8 @@ use std::fs;
 
 const LOCK: &str = r#"{"lockfileVersion":3,"packages":{"":{"name":"app"},"node_modules/lodash":{"version":"4.17.21"}}}"#;
 
-fn app(name: &str, manifest: &[u8]) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
+fn app(name: &str, manifest: &[u8]) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-sbom-not-compared-{name}-{}",
         std::process::id()
     ));

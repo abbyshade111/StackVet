@@ -8,8 +8,11 @@
 
 use std::process::Command;
 
-fn app(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("sv-untaught-{name}-{}", std::process::id()));
+fn app(name: &str) -> sv_frameworks::scratch::Scratch {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-untaught-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("app.py"), "def home():\n    return 'hi'\n").unwrap();

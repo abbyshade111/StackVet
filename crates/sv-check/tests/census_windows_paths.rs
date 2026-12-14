@@ -12,7 +12,10 @@ fn repo() -> PathBuf {
 
 /// What `--credits` says for a log whose only credit names its place as `place`.
 fn said(tag: &str, place: &str) -> String {
-    let dir = std::env::temp_dir().join(format!("sv-census-place-{tag}-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-census-place-{tag}-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let log = dir.join("credits.log");
     std::fs::write(
@@ -54,7 +57,10 @@ fn a_place_written_with_backslashes_is_the_same_place() {
 
 /// What `--withheld` counts, for a log whose credit and finding name their place as `place`.
 fn withheld(tag: &str, place: &str) -> String {
-    let dir = std::env::temp_dir().join(format!("sv-withheld-place-{tag}-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-withheld-place-{tag}-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let log = dir.join("credits.log");
     let check = "probe.admin-action-ordinary-user";

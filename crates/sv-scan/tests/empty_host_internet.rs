@@ -14,7 +14,10 @@ fn data(file: &str) -> PathBuf {
 
 /// What the scan of a one-file Python app says about `internet`: the pattern it found, or none.
 fn internet(name: &str, code: &str) -> Option<String> {
-    let dir = std::env::temp_dir().join(format!("sv-empty-host-{name}-{}", std::process::id()));
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "sv-empty-host-{name}-{}",
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("server.py"), code).unwrap();

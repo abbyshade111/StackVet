@@ -16,7 +16,8 @@ fn data(file: &str) -> PathBuf {
 }
 
 fn scan_files(name: &str, files: &[(&str, &[u8])]) -> ScanReport {
-    let dir = std::env::temp_dir().join(format!("sv-unread-{name}-{}", std::process::id()));
+    let dir =
+        sv_frameworks::scratch::Scratch::unmade(format!("sv-unread-{name}-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     for (path, contents) in files {
         let path = dir.join(path);
