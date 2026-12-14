@@ -1,6 +1,6 @@
 # A cv live test trusts the computer's own GitHub token, so it fails wherever one is set
 
-**Status:** claimed by bold-roentgen, 14 December 2026
+**Status:** done, 14 December 2026
 
 Found by the twelfth weekly review of the decision records (0815), 14 December 2026, running
 `cargo test --workspace` in a cloud container, where `GH_TOKEN` and `GITHUB_TOKEN` are set for the `gh` command.
@@ -33,3 +33,31 @@ helper says why it removes them.
 **Claimed 14 December 2026,** at the owner's word ("it looks like there's one new item in the backlog to tackle"),
 checked against `main` first: `live_cloudflare.rs`'s helper still removes only the three Cloudflare settings. The fix,
 then the look for the same shape in other tests that start `sv`, `av`, or `cv`.
+
+**The same shape elsewhere, found by a run (14 December 2026).** The whole workspace was run on the owner's Mac with
+each setting the three programs read from the environment, which a computer may hold for its own use, set to a harmless
+stand-in (none of them a real key). Ten tests went red. Each was then run with one setting at a time:
+
+| Setting | What the test did with it | Tests |
+|---|---|---|
+| `GH_TOKEN`, `GITHUB_TOKEN` | `cv` took the token and read the repository (this item) | `live_cloudflare.rs`: 1 |
+| `SV_LOG` (a relative name) | `sv` wrote its log into the folder the test watches for writes | `compare`, `connect`, `connect_notes`, `options`: 1 each |
+| `SV_IN_CONTAINER` | `sv` behaved as inside its own image | `mcp_stdio`, `mcp_stdio_quoted_path`, `tools_on_screen`: 1 each |
+| `SV_ADVISORY_DIR` | the test of having no advisory database had one | `audit_not_the_app`: 1 |
+| `SV_TRUSTED_SEALS` | it came before the list of trusted keys the test writes | `review::ticks_tests` (in-process): 1 |
+
+`CLOUDFLARE_*`, `STACKVET_IMAGE`, `SV_HOST_FOLDER`, and the three `XDG_*` folders turned no test red. The run also found
+that tests write into the person's own stackvet folders, which is filed as backlog 0817.
+
+**What was built.**
+
+- `live_cloudflare.rs`'s helper removes `GH_TOKEN` and `GITHUB_TOKEN`, as `live.rs` does, and says why.
+- `sv_cli::test_support::sv_command` (test-only, `#[doc(hidden)]`) starts `sv` without `SV_LOG`, `SV_IN_CONTAINER`,
+  `SV_HOST_FOLDER`, `SV_ADVISORY_DIR`, and `SV_TRUSTED_SEALS`, and the eight test files above start `sv` through it.
+- The ticks test runs inside the test process, where it cannot remove a setting for itself without racing the tests
+  beside it. It asserts first that `SV_TRUSTED_SEALS` is unset, and says why when it is not.
+
+**Checked on the owner's Mac.** With every stand-in set, 162 of the 163 tests in those files pass. The one that fails
+is the ticks test, at its setup, saying `SV_TRUSTED_SEALS` is set. With the guards switched off (the helper removing
+nothing, and the two lines gone from `live_cloudflare.rs`), all ten go red again. With the guards back, and nothing set,
+all pass.

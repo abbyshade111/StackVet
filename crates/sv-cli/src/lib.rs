@@ -1218,6 +1218,9 @@ mod report_again_tests;
 
 pub mod report_seal;
 
+#[doc(hidden)]
+pub mod test_support;
+
 pub mod seen;
 
 /// The coding prompts shown to work, in full, for the place every builder reads before any code:

@@ -5,7 +5,6 @@
 //! the screen now says which did not run and how to install each, once, whatever the status.
 
 use std::path::Path;
-use std::process::Command;
 
 const SV: &str = env!("CARGO_BIN_EXE_sv");
 
@@ -23,7 +22,7 @@ fn scratch(tag: &str) -> sv_frameworks::scratch::Scratch {
 fn report(dir: &Path, extra: &[&str]) -> (Option<i32>, String) {
     // CodeQL turned on, as this test is about its install hint too (ADR-115).
     let app = flask_with_codeql_on(dir);
-    let out = Command::new(SV)
+    let out = sv_cli::test_support::sv_command(SV)
         .arg("report")
         .arg(&app)
         .arg("--tools")

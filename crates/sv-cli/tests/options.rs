@@ -1,7 +1,7 @@
 //! What `sv` makes of the words after a command: an option is never read as a folder, `--help` works
 //! after any command, and `sv --version` says which build this is.
 
-use std::process::{Command, Output};
+use std::process::Output;
 
 /// Every command `sv --help` lists.
 const COMMANDS: &[&str] = &[
@@ -35,7 +35,7 @@ const COMMANDS: &[&str] = &[
 ];
 
 fn sv(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_sv"))
+    sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(args)
         .env_remove("RUST_BACKTRACE")
         .output()
@@ -151,14 +151,14 @@ fn a_value_that_starts_with_a_dash_is_a_value_and_a_dashed_folder_can_be_named()
     .unwrap();
 
     // The control: the folder is really there and really checked when named plainly.
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["check", "./-app"])
         .current_dir(&dir)
         .output()
         .unwrap();
     assert!(out.status.success(), "{}", text(&out));
     // Named bare, it is taken for an option, and the message says how to name it.
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["check", "-app"])
         .current_dir(&dir)
         .output()
@@ -169,7 +169,7 @@ fn a_value_that_starts_with_a_dash_is_a_value_and_a_dashed_folder_can_be_named()
         text(&out)
     );
     // Two folders are refused, and neither is checked.
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["check", "./-app", "./-app"])
         .current_dir(&dir)
         .output()
@@ -180,13 +180,13 @@ fn a_value_that_starts_with_a_dash_is_a_value_and_a_dashed_folder_can_be_named()
         text(&out)
     );
     // A value is whatever follows its option, dash or not.
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["rules", "./-app", "--print"])
         .current_dir(&dir)
         .output()
         .unwrap();
     assert!(out.status.success(), "{}", text(&out));
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["report", "./-app", "--out", "-out"])
         .current_dir(&dir)
         .output()
@@ -245,7 +245,7 @@ fn help_writes_nothing_even_where_the_command_would() {
     )
     .unwrap();
     let run = |args: &[&str]| {
-        Command::new(env!("CARGO_BIN_EXE_sv"))
+        sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
             .args(args)
             .current_dir(&dir)
             .output()
@@ -291,7 +291,7 @@ fn an_option_given_where_a_value_belongs_is_refused_and_nothing_is_written() {
         "manifest-version = 1\n[app]\nname = \"Valued\"\n[stack]\nlanguages = [\"python\"]\n",
     )
     .unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["report", "app", "--out", "--run"])
         .current_dir(&dir)
         .output()
