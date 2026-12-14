@@ -12,7 +12,6 @@
 #![cfg(unix)]
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// One more cookie set beside the session at sign-in, larger than the 4,096 bytes a browser keeps of
 /// a cookie's name and value. Plain requests carry it; the browser refuses it.
@@ -91,7 +90,7 @@ fn docker_ok() -> bool {
 #[test]
 fn a_host_prefixed_cookie_signs_the_browser_in_and_a_weakened_start_is_warned_about() {
     let app = app();
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(&app)
         .arg("--run")

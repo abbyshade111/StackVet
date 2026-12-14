@@ -2,7 +2,7 @@
 //! 0589, ADR-121): no report, or a checklist changed since it was sealed, is said, and nothing is printed.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 fn copy(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
@@ -31,7 +31,7 @@ fn the_checklist_is_printed_from_the_sealed_report_and_refused_when_changed() {
     let home = scratch.join("home");
     std::fs::create_dir_all(&home).unwrap();
     let run = |args: &[&str]| -> Output {
-        Command::new(sv)
+        sv_cli::test_support::sv_command(sv)
             .args(args)
             .env("HOME", &home)
             .env("XDG_CONFIG_HOME", home.join(".config"))

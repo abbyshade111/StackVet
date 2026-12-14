@@ -1,8 +1,6 @@
 //! ADR-054: a template that holds code is named in what `sv` says, and so are `.sql` files, which no
 //! rule reads and which hold nothing back.
 
-use std::process::Command;
-
 fn app(name: &str) -> sv_frameworks::scratch::Scratch {
     let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-templates-{name}-{}",
@@ -19,7 +17,7 @@ fn app(name: &str) -> sv_frameworks::scratch::Scratch {
 #[test]
 fn the_terminal_names_the_template_and_the_sql() {
     let dir = app("check");
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("check")
         .arg(&dir)
         .output()
@@ -46,7 +44,7 @@ fn the_report_names_them_as_gaps() {
         .join("../../examples/tested-notes/stackvet.toml");
     std::fs::copy(manifest, dir.join("stackvet.toml")).unwrap();
     let out_dir = dir.join("report");
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(&dir)
         .arg("--out")

@@ -5,7 +5,6 @@
 use av_record::task_word;
 use serde_json::Value;
 use std::path::Path;
-use std::process::Command;
 
 const TASK: &str =
     "envelope-version = 1\n\n[task]\ngoal = \"Add a search box\"\n\n[may]\nwrite = [\"src/\"]\n";
@@ -19,7 +18,7 @@ fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
 }
 
 fn av(app: &Path, state: &Path, options: &[&str]) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_av"))
+    let out = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"))
         .args(["report", app.to_str().unwrap()])
         .args(options)
         .env("XDG_STATE_HOME", state)
@@ -226,7 +225,7 @@ fn a_word_signed_with_a_key_this_computer_does_not_trust_is_read_as_no_word() {
 fn av_checkpoint_with_the_task_file_option_is_still_only_for_a_terminal() {
     let (app, state, _key) = app_with_key("terminal");
     let run = |args: &[&str]| {
-        let out = Command::new(env!("CARGO_BIN_EXE_av"))
+        let out = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"))
             .arg("checkpoint")
             .args(args)
             .env("XDG_STATE_HOME", &state)

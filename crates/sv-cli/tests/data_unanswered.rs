@@ -3,8 +3,6 @@
 //! Level 1 is a claim that nothing sensitive is held; a list nobody filled in makes no claim, so the
 //! app is held to level 2 and the report says why. `categories = []` is an answer, and gets level 1.
 
-use std::process::Command;
-
 /// Runs `sv report` on a one-file app with this `[data]` section, and returns compliance.md.
 fn compliance_with(name: &str, data: &str) -> String {
     let dir =
@@ -21,7 +19,7 @@ fn compliance_with(name: &str, data: &str) -> String {
     )
     .unwrap();
     let out_dir = dir.join("report");
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(&dir)
         .arg("--out")

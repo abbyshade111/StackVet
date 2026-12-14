@@ -3,7 +3,6 @@
 //! finding 17; ADR-024, Later, 9 October 2026), end to end through the binary.
 
 use std::path::PathBuf;
-use std::process::Command;
 use sv_check::seal::App;
 use sv_check::signed::{SigningKey, trust_here};
 use sv_frameworks::names::CONFIG_DIR;
@@ -74,7 +73,7 @@ impl Scratch {
     fn report(&self, list: Option<&str>) -> (serde_json::Value, String) {
         let out = self.0.join("report");
         std::fs::remove_dir_all(&out).ok();
-        let mut sv = Command::new(env!("CARGO_BIN_EXE_sv"));
+        let mut sv = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"));
         sv.env_remove("RUST_BACKTRACE")
             .env_remove(sv_check::signed::TRUSTED_VARIABLE);
         match list {

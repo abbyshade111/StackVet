@@ -1,8 +1,6 @@
 //! `cv check` as a person runs it: what it prints, the `report.json` it writes, and its exit codes (ADR-029's, as
 //! ConfigVet follows them).
 
-use std::process::Command;
-
 fn folder(test: &str, files: &[(&str, &str)]) -> sv_frameworks::scratch::Scratch {
     let root =
         sv_frameworks::scratch::Scratch::unmade(format!("cv-cli-{test}-{}", std::process::id()));
@@ -22,7 +20,7 @@ fn cv(args: &[&str]) -> (i32, String, String) {
     if args.first() == Some(&"check") {
         args.push("--no-tools");
     }
-    let out = Command::new(env!("CARGO_BIN_EXE_cv"))
+    let out = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_cv"))
         .args(&args)
         .output()
         .unwrap();

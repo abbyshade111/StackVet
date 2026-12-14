@@ -42,7 +42,7 @@ fn place(name: &str) -> Place {
         &app,
     );
     std::fs::create_dir_all(&home).unwrap();
-    let printed = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let printed = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["connect", "claude", "--hook"])
         .current_dir(&app)
         .env_remove("SV_CONNECT_IN_CONTAINER")
@@ -149,7 +149,7 @@ fn an_asking_that_is_not_followed_by_a_run_stays_as_the_only_line_and_sv_s_repor
 
     // sv's own report reads the same record and counts one command, no file written: an asking is not a command,
     // and is not a file write.
-    let report = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let report = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["report", "--no-tools", "--hook-record"])
         .current_dir(&place.app)
         .env("HOME", &place.home)

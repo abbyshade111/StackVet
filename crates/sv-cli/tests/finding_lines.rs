@@ -3,8 +3,6 @@
 //! is now written on one line, its breaks shown as `\n`.
 #![cfg(unix)]
 
-use std::process::Command;
-
 #[test]
 fn a_line_break_in_a_file_name_does_not_start_a_line_of_its_own() {
     let dir =
@@ -16,7 +14,7 @@ fn a_line_break_in_a_file_name_does_not_start_a_line_of_its_own() {
     // A password the scan reports, so the finding names this file. Built from pieces.
     let value = ["Qv7r", "Lm2x", "Tz9k", "Wp4n"].concat();
     std::fs::write(dir.join(&name), format!("DB_PASSWORD = \"{value}\"\n")).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("check")
         .arg(&dir)
         .output()

@@ -6,7 +6,7 @@
 use serde_json::{Value, json};
 use std::io::Write;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use sv_frameworks::paths::Canonical;
 
 const TOOL: &str = "mcp__notes__delete";
@@ -42,7 +42,7 @@ impl Place {
             "tool_input": { "id": id, "note": "NOTE-WORDS" },
             "tool_response": { "content": "ANSWER-WORDS" },
         });
-        let mut child = Command::new(env!("CARGO_BIN_EXE_sv"))
+        let mut child = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
             .args(["hook-record", "--app"])
             .arg(&self.app)
             .current_dir(&self.app)

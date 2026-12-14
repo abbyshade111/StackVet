@@ -8,12 +8,11 @@
 //! thirty-two.
 
 use std::path::Path;
-use std::process::Command;
 
 use sv_check::test_support::scratch;
 
 fn check(app: &Path) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("check")
         .arg(app)
         .output()
@@ -29,7 +28,7 @@ fn check(app: &Path) -> String {
 
 fn report(app: &Path) -> serde_json::Value {
     let out_dir = app.join("report");
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "report",
             app.to_str().unwrap(),

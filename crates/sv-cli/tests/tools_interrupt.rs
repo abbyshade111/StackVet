@@ -88,7 +88,7 @@ fn ctrl_c_while_a_tool_runs_stops_it_and_writes_nothing() {
 
     let app = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/flask-booking");
     let report = dir.join("report");
-    let mut sv = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let mut sv = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(&app)
         .arg("--tools")

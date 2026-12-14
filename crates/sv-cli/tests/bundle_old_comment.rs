@@ -29,7 +29,7 @@ fn a_bundle_with_the_old_comment_is_still_svs_own_and_a_strangers_zip_is_not() {
     ] {
         let zip = dir.join(format!("{}.zip", comment.len()));
         std::fs::write(&zip, empty_zip_with_comment(comment)).unwrap();
-        let out = std::process::Command::new(sv)
+        let out = sv_cli::test_support::sv_command(sv)
             .arg("bundle")
             .arg(&app)
             .arg("--out")

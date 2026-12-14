@@ -3,7 +3,6 @@
 //! Advanced Security license, so a report must not send the owner of a private app to install it.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use sv_check::test_support::scratch;
 
@@ -61,7 +60,7 @@ fn run(name: &str, tools: &str) -> String {
         bin.display(),
         std::env::var("PATH").unwrap_or_default()
     );
-    let ran = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let ran = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(&app)
         .args(["--tools", "--out"])

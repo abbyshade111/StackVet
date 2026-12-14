@@ -3,8 +3,6 @@
 //! misplaced field names its section"). In the loop pilot an AI coding tool told only the field
 //! sent the same line back five times.
 
-use std::process::Command;
-
 #[test]
 fn every_command_that_reads_the_manifest_names_the_section() {
     let root =
@@ -25,7 +23,7 @@ fn every_command_that_reads_the_manifest_names_the_section() {
         vec!["audit", app],
         vec!["rules", app],
     ] {
-        let done = Command::new(env!("CARGO_BIN_EXE_sv"))
+        let done = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
             .args(&args)
             .env_remove("SV_ADVISORY_DIR")
             .output()

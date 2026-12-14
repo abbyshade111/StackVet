@@ -1,10 +1,10 @@
 //! `sv explain` at the command line. The explanation's parts are tested beside the code
 //! (`src/explain/tests.rs`); this holds the command itself.
 
-use std::process::{Command, Output};
+use std::process::Output;
 
 fn sv(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_sv"))
+    sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(args)
         .env_remove("RUST_BACKTRACE")
         .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))

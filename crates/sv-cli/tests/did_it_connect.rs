@@ -4,7 +4,6 @@
 //! whether or not StackVet is connected. Held here to the tools the server really has.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const SV: &str = env!("CARGO_BIN_EXE_sv");
 
@@ -22,7 +21,7 @@ fn tool_names() -> Vec<String> {
     let root =
         sv_frameworks::scratch::Scratch::unmade(format!("sv-connect-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
-    let mut child = Command::new(SV)
+    let mut child = sv_cli::test_support::sv_command(SV)
         .args(["mcp", "--root", root.to_str().unwrap()])
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -154,12 +153,12 @@ fn agents_md_tells_the_tool_to_stop_when_the_tools_are_missing() {
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     let rule = "stop and tell the person before you write any code";
-    let printed = Command::new(SV)
+    let printed = sv_cli::test_support::sv_command(SV)
         .args(["rules", dir.to_str().unwrap(), "--print"])
         .output()
         .unwrap();
     let printed = String::from_utf8_lossy(&printed.stdout).into_owned();
-    let wrote = Command::new(SV)
+    let wrote = sv_cli::test_support::sv_command(SV)
         .args(["rules", dir.to_str().unwrap()])
         .output()
         .unwrap();

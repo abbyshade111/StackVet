@@ -1,8 +1,6 @@
 //! A data category `sv` does not know, end to end: the report names it and holds the app to
 //! level 2 (the documentation review of 6 October 2026, item 7; ADR-024, Later).
 
-use std::process::Command;
-
 #[test]
 fn a_misspelled_data_category_is_named_in_the_report() {
     let app = sv_frameworks::scratch::Scratch::unmade(format!(
@@ -23,7 +21,7 @@ fn a_misspelled_data_category_is_named_in_the_report() {
         .unwrap();
         let out = app.join("report");
         std::fs::remove_dir_all(&out).ok();
-        let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+        let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
             .args(["report"])
             .arg(&app)
             .arg("--out")

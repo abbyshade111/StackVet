@@ -6,7 +6,6 @@
 
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const HIGH: &str = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N";
 
@@ -71,7 +70,7 @@ fn report(dir: &Path, with_database: bool) -> Value {
         args.push("--advisories".to_owned());
         args.push(dir.join("osv").to_str().unwrap().to_owned());
     }
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(&args)
         .output()
         .expect("sv runs");

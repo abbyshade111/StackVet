@@ -4,7 +4,6 @@
 
 use serde_json::Value;
 use std::path::PathBuf;
-use std::process::Command;
 
 #[test]
 fn a_report_keeps_its_options_and_says_when_it_drops_the_running_app_checks() {
@@ -14,7 +13,7 @@ fn a_report_keeps_its_options_and_says_when_it_drops_the_running_app_checks() {
         sv_frameworks::scratch::Scratch::unmade(format!("sv-options-kept-{}", std::process::id()));
     std::fs::remove_dir_all(&out).ok();
     let report = || {
-        Command::new(sv)
+        sv_cli::test_support::sv_command(sv)
             .args([
                 "report",
                 app.to_str().unwrap(),

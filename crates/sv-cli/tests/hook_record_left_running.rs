@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 use std::io::Write;
 use std::path::PathBuf;
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 use sv_frameworks::paths::Canonical;
 
 const TASK: &str = "bxv39ry4u";
@@ -45,7 +45,7 @@ impl Place {
             "tool_input": input,
             "tool_response": answer,
         });
-        let mut child = Command::new(env!("CARGO_BIN_EXE_sv"))
+        let mut child = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
             .args(["hook-record", "--app"])
             .arg(&self.app)
             .current_dir(&self.app)
@@ -127,7 +127,7 @@ fn a_command_left_running_is_kept_as_that_and_nothing_else_of_the_answer_is_writ
 #[test]
 fn the_person_is_told_what_is_kept_of_a_command_left_running_before_they_add_the_hook() {
     let place = Place::new("told");
-    let printed = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let printed = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["connect", "claude", "--hook"])
         .current_dir(&place.app)
         .env("HOME", &place.home)

@@ -4,7 +4,6 @@
 //! names the code uses, and, natively, to what that container would see.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -82,7 +81,7 @@ fn the_ai_tools_container_is_given_the_list_alone_and_read_only() {
         std::process::id()
     ));
     std::fs::create_dir_all(&dir).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .current_dir(&dir)
         .args(["connect", "claude", "--docker", "/usr/local/bin/docker"])
         .args(["--keys", "/Users/you/.config/stackvet"])
@@ -196,7 +195,7 @@ fn a_folder_with_only_the_list_is_enough_to_count_a_signed_answer() {
     );
 
     let out_dir = dir.join("report");
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .env("XDG_CONFIG_HOME", dir.join("sv-config"))
         .env_remove(sv_check::signed::TRUSTED_VARIABLE)
         .arg("report")

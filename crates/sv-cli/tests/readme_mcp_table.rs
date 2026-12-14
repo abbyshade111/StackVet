@@ -3,7 +3,6 @@
 //! itself: a tool added, renamed, or dropped without its row fails, and so does a count in words that has moved.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const SV: &str = env!("CARGO_BIN_EXE_sv");
 
@@ -17,7 +16,7 @@ fn tool_names() -> Vec<String> {
     let root =
         sv_frameworks::scratch::Scratch::unmade(format!("sv-readme-mcp-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
-    let mut child = Command::new(SV)
+    let mut child = sv_cli::test_support::sv_command(SV)
         .args(["mcp", "--root", root.to_str().unwrap()])
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())

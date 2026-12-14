@@ -4,8 +4,6 @@
 //! app is installed from. Nothing matching in the file that was compared is then not a clean result,
 //! so the exit status must not be 0, and the owner is told which file was not read.
 
-use std::process::Command;
-
 fn app(name: &str) -> sv_frameworks::scratch::Scratch {
     let root = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-audit-two-{name}-{}",
@@ -37,7 +35,7 @@ fn app(name: &str) -> sv_frameworks::scratch::Scratch {
 }
 
 fn audit(dir: &std::path::Path) -> (Option<i32>, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "audit",
             dir.to_str().unwrap(),

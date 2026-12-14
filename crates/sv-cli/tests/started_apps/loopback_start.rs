@@ -8,7 +8,6 @@
 #![cfg(unix)]
 
 use std::path::PathBuf;
-use std::process::Command;
 
 /// Printed by the loopback app once it has answered itself on 127.0.0.1, so the test knows the app
 /// really was up and listening there, and that `sv` not reaching it is the address, not a dead app.
@@ -44,7 +43,7 @@ fn docker_ok() -> bool {
 /// `sv run` on the app, to the end: what it printed to standard output and to standard error, and
 /// its exit status.
 fn sv_run(app: &PathBuf) -> (String, String, Option<i32>) {
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("run")
         .arg(app)
         .output()

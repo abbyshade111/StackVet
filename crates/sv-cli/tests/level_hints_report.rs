@@ -3,7 +3,6 @@
 //! Later, 9 October 2026).
 
 use std::path::Path;
-use std::process::Command;
 
 fn app(name: &str, audience: &str, code: &str) -> sv_frameworks::scratch::Scratch {
     app_with(
@@ -45,7 +44,7 @@ fn app_with(
 /// The report's JSON, and its compliance page.
 fn report(dir: &Path) -> (serde_json::Value, String) {
     let out = dir.join("report");
-    let ran = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let ran = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "report",
             dir.to_str().unwrap(),
@@ -115,7 +114,7 @@ fn level_one_with_nothing_to_ask_says_nothing_more() {
 fn every_page_with_the_level_line_carries_the_question() {
     let dir = app("pages", "just-me", CODE);
     let out = dir.join("report");
-    let ran = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let ran = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "report",
             dir.to_str().unwrap(),

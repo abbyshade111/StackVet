@@ -4,12 +4,14 @@
 
 use serde_json::Value;
 use std::path::PathBuf;
-use std::process::Command;
 
 #[test]
 fn every_form_of_the_report_names_the_version_and_commit_sv_version_names() {
     let sv = env!("CARGO_BIN_EXE_sv");
-    let version = Command::new(sv).arg("--version").output().expect("sv runs");
+    let version = sv_cli::test_support::sv_command(sv)
+        .arg("--version")
+        .output()
+        .expect("sv runs");
     let line = String::from_utf8(version.stdout).unwrap();
     // `sv 0.1.0 (commit 9573c0d...)`
     let commit = line
@@ -23,7 +25,7 @@ fn every_form_of_the_report_names_the_version_and_commit_sv_version_names() {
     let app = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/flask-booking");
     let out = sv_frameworks::scratch::Scratch::unmade(format!("sv-made-by-{}", std::process::id()));
     std::fs::remove_dir_all(&out).ok();
-    let run = Command::new(sv)
+    let run = sv_cli::test_support::sv_command(sv)
         .args([
             "report",
             app.to_str().unwrap(),

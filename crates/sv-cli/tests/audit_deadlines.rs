@@ -5,7 +5,6 @@
 //! frame" would undo the check without failing any of its tests.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const HIGH: &str = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N";
 const CRITICAL: &str = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H";
@@ -58,7 +57,7 @@ fn app(name: &str, securevibe_toml: Option<&str>) -> (PathBuf, PathBuf) {
 }
 
 fn audit(dir: &Path, osv: &Path) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "audit",
             dir.to_str().unwrap(),

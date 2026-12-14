@@ -3,7 +3,6 @@
 //! names.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn scratch(name: &str) -> sv_frameworks::scratch::Scratch {
     let dir = sv_frameworks::scratch::Scratch::unmade(format!(
@@ -43,7 +42,7 @@ fn each_left_out_gap_says_its_kind_and_every_path() {
          why = \"Recorded answers kept to replay in tests.\"\n",
     );
     let out = root.join("report");
-    let ran = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let ran = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(&app)
         .arg("--out")

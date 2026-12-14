@@ -3,14 +3,13 @@
 //! the page a person reads (`docs/prompts/report.md`) holds the same words.
 
 use std::path::PathBuf;
-use std::process::Command;
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 fn sv(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_sv"))
+    sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(args)
         .output()
         .expect("sv runs")

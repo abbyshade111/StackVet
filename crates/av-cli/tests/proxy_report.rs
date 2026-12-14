@@ -4,7 +4,6 @@
 
 use av_record::passthrough::{Answer, Call, append, line_of};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
     sv_frameworks::scratch::Scratch::new_canonical(format!(
@@ -15,7 +14,7 @@ fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
 
 /// Runs `av` with `state` as the folder its records are kept under, so a test never reads this computer's.
 fn av(args: &[&str], state: &Path) -> (i32, String, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_av"))
+    let out = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"))
         .args(args)
         .env("XDG_STATE_HOME", state)
         .env("XDG_CONFIG_HOME", state)

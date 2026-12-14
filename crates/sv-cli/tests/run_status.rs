@@ -6,7 +6,6 @@
 //! be started, which is said rather than left to be noticed.
 
 use serde_json::Value;
-use std::process::Command;
 
 fn report(name: &str, run: bool) -> (String, Value) {
     report_with(name, run, "")
@@ -35,7 +34,7 @@ fn report_with(name: &str, run: bool, manifest_extra: &str) -> (String, Value) {
     if run {
         args.push("--run");
     }
-    let done = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let done = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(&args)
         .output()
         .expect("sv runs");

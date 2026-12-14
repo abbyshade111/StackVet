@@ -4,7 +4,7 @@
 
 use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 const SV: &str = env!("CARGO_BIN_EXE_sv");
 
@@ -17,7 +17,7 @@ fn folder(name: &str) -> sv_frameworks::scratch::Scratch {
 
 /// Starts `sv mcp` for `app`, makes `calls` calls to a tool, and waits for it to end.
 fn serve(app: &Path, state: &Path, calls: usize, record: Option<&str>) {
-    let mut command = Command::new(SV);
+    let mut command = sv_cli::test_support::sv_command(SV);
     command
         .args(["mcp", "--root", app.to_str().unwrap()])
         .env("XDG_STATE_HOME", state)

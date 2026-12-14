@@ -1,10 +1,8 @@
 //! `sv report` writes the app's bill of materials beside the report, `sbom.cdx.json` (backlog 0382): the same document
 //! `sv sbom` prints, sealed with the other report files. Before, the report built it to check it and wrote it nowhere.
 
-use std::process::Command;
-
 fn sv(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_sv"))
+    sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(args)
         .env_remove("SV_CONNECT_IN_CONTAINER")
         .output()

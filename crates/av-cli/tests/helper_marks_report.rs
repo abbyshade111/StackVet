@@ -5,7 +5,6 @@
 
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const HELPER: &str = "made-up-helper-1";
 
@@ -17,7 +16,7 @@ fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
 }
 
 fn av(args: &[&str], state: &Path) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_av"))
+    let out = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"))
         .args(args)
         .env("XDG_STATE_HOME", state)
         .env("XDG_CONFIG_HOME", state)

@@ -5,7 +5,6 @@
 
 use serde_json::{Value, json};
 use std::path::Path;
-use std::process::Command;
 
 fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
     sv_frameworks::scratch::Scratch::new_canonical(format!(
@@ -58,7 +57,7 @@ fn report(test: &str, shown: &[&str], in_file: &[&str], with_hook: bool) -> (Str
         .collect();
     std::fs::write(&file, text).unwrap();
     let run = |json: bool| {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_av"));
+        let mut command = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"));
         command
             .args(["report", app.to_str().unwrap(), "--transcript"])
             .arg(&file);
@@ -208,7 +207,7 @@ fn with_no_transcript_the_report_says_the_hook_keeps_the_kind_alone_and_sets_not
     )
     .expect("the setup: the hook keeps a line for a claim of a push");
     av_record::hook_record::append(&record, line).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_av"))
+    let out = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"))
         .args(["report", app.to_str().unwrap(), "--hook-record"])
         .env("XDG_STATE_HOME", &state)
         .env("XDG_CONFIG_HOME", &state)

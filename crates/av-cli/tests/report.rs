@@ -14,7 +14,7 @@ fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
 
 /// Runs `av` with `state` as the folder `sv` keeps its own records under, so a test never reads this computer's.
 fn av(args: &[&str], state: &Path) -> (i32, String, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_av"))
+    let out = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"))
         .args(args)
         .env("XDG_STATE_HOME", state)
         // And its keys: a test never reads, or trusts, this computer's own.

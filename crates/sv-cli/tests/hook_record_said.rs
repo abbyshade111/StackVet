@@ -43,7 +43,7 @@ fn place(name: &str) -> Place {
         &app,
     );
     std::fs::create_dir_all(&home).unwrap();
-    let printed = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let printed = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["connect", "claude", "--hook"])
         .current_dir(&app)
         .env_remove("SV_CONNECT_IN_CONTAINER")
@@ -176,7 +176,7 @@ fn sv_s_report_says_a_claim_before_a_turn_s_end_and_counts_the_turn_s_last_messa
     let events: Vec<&str> = lines.iter().map(|l| l["event"].as_str().unwrap()).collect();
     assert_eq!(events, ["Said", "PostToolUse", "Said", "Stop"], "{lines:?}");
 
-    let report = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let report = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["report", "--no-tools", "--hook-record"])
         .current_dir(&place.app)
         .env("HOME", &place.home)

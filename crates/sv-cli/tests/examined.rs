@@ -35,7 +35,7 @@ fn report(dir: &Path, extra: &[&str]) -> Value {
         out.to_str().unwrap().to_owned(),
     ];
     args.extend(extra.iter().map(|a| (*a).to_owned()));
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(&args)
         .output()
         .expect("sv runs");
@@ -469,7 +469,7 @@ fn sbom_and_audit_say_when_the_manifest_asks_for_something_else() {
     // so with the two files in step the audit is clean.
     advisory(&dir, "GHSA-0000-0000-0004", "npm", "left-pad");
     let run = |args: &[&str]| {
-        let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+        let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
             .args(args)
             .output()
             .expect("sv runs");

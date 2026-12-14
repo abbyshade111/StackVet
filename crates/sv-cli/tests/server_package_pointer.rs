@@ -3,7 +3,6 @@
 //! the owner's word: the requirement is no more met for either.
 
 use serde_json::Value;
-use std::process::Command;
 
 /// A Flask app; with `server`, `gunicorn` is pinned beside it.
 fn app(name: &str, server: bool) -> sv_frameworks::scratch::Scratch {
@@ -33,7 +32,7 @@ fn app(name: &str, server: bool) -> sv_frameworks::scratch::Scratch {
 }
 
 fn sv(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_sv"))
+    sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(args)
         .output()
         .expect("sv runs")

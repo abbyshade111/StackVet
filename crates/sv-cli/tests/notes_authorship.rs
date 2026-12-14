@@ -6,12 +6,11 @@
 //! reads.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const PLACEHOLDER: &str = "_Nobody has written this yet._";
 
 fn sv(args: &[&str], dir: &Path) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_sv"))
+    sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .env("XDG_CONFIG_HOME", dir.join("config"))
         .args(args)
         .arg(dir)
@@ -86,7 +85,7 @@ fn the_report_credits_only_what_the_owner_wrote_to_the_owner() {
     std::fs::write(dir.join("security-notes.md"), &written).unwrap();
 
     let out_dir = dir.join("report");
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .env("XDG_CONFIG_HOME", dir.join("config"))
         .arg("report")
         .arg(&dir)

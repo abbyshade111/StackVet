@@ -9,7 +9,6 @@
 
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// A locked npm app, lodash past its fix, and a database holding one record about lodash and one
 /// about Django below 2.2.1, so both ecosystems are covered.
@@ -72,7 +71,7 @@ fn pipfile_lock(django: &str) -> String {
 }
 
 fn audit(dir: &Path) -> (Option<i32>, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "audit",
             dir.to_str().unwrap(),
@@ -93,7 +92,7 @@ fn audit(dir: &Path) -> (Option<i32>, String) {
 
 fn report(dir: &Path) -> Value {
     let out = dir.join("report");
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "report",
             dir.to_str().unwrap(),

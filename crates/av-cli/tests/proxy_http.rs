@@ -6,7 +6,7 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -167,7 +167,7 @@ impl Drop for Running {
 
 /// Starts `av proxy --to <to> --port 0` for `app`, and reads the address it prints.
 fn start(app: &Path, state: &Path, to: &str) -> Running {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_av"))
+    let mut child = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"))
         .args([
             "proxy",
             "--app",
@@ -526,7 +526,7 @@ fn an_address_off_this_computer_is_refused_before_anything_is_opened() {
         "https://127.0.0.1:8931/mcp",
         "http://localhost.example.com/mcp",
     ] {
-        let child = Command::new(env!("CARGO_BIN_EXE_av"))
+        let child = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"))
             .args([
                 "proxy",
                 "--app",
@@ -570,7 +570,7 @@ fn an_address_off_this_computer_is_refused_before_anything_is_opened() {
         ][..],
         &["proxy", "--to", "http://127.0.0.1:1/mcp"][..],
     ] {
-        let out = Command::new(env!("CARGO_BIN_EXE_av"))
+        let out = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"))
             .args(args)
             .env("XDG_STATE_HOME", &state)
             .output()
@@ -621,7 +621,7 @@ fn a_report_says_which_calls_went_over_http_and_how_they_were_answered() {
             &call(10, "strict_tool", "{}"),
         );
     }
-    let out = Command::new(env!("CARGO_BIN_EXE_av"))
+    let out = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"))
         .args(["report", app.to_str().unwrap(), "--proxy-record"])
         .env("XDG_STATE_HOME", &state)
         .env("XDG_CONFIG_HOME", &state)

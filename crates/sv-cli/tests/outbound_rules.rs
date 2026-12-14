@@ -1,8 +1,6 @@
 //! The outbound rules a folder's infrastructure files set, shown beside V13.2.5 (backlog 0496): in `sv questions`, as
 //! where to look and never as evidence, and nothing of them in report.json.
 
-use std::process::Command;
-
 const TERRAFORM: &str = "\
 resource \"aws_security_group\" \"web\" {
   egress {
@@ -54,7 +52,7 @@ fn app(name: &str) -> sv_frameworks::scratch::Scratch {
 }
 
 fn sv(args: &[&str]) -> (bool, String, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(args)
         .output()
         .expect("sv runs");

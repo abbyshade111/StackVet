@@ -2,7 +2,6 @@
 //! 0491; ADR-123), and a list that names every one, or no list at all, credits nothing.
 
 use std::path::PathBuf;
-use std::process::Command;
 
 const APP: &str = "\
 from flask import Flask, request
@@ -44,7 +43,7 @@ fn report(name: &str, auth: &str) -> (String, Vec<(String, usize)>) {
     )
     .unwrap();
     let out_dir: PathBuf = dir.join("report");
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["report", dir.to_str().unwrap(), "--no-tools", "--out"])
         .arg(&out_dir)
         .output()

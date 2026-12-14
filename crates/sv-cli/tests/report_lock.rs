@@ -43,7 +43,7 @@ fn docker_ok() -> bool {
 }
 
 fn sv(args: &[&str], app: &Path) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_sv"))
+    sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(app)
         .args(args)
@@ -52,7 +52,7 @@ fn sv(args: &[&str], app: &Path) -> Output {
 }
 
 fn start(args: &[&str], app: &Path) -> Child {
-    Command::new(env!("CARGO_BIN_EXE_sv"))
+    sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(app)
         .args(args)

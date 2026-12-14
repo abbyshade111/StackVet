@@ -2,11 +2,9 @@
 //! line and 101 (backlog 226, part 1, item 5). The panic is asked for with a switch only a debug
 //! build has.
 
-use std::process::Command;
-
 #[test]
 fn a_panic_exits_3_and_says_it_is_sv_s_fault_and_nothing_was_assessed() {
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("--version")
         .env("SV_PANIC_FOR_TEST", "1")
         .env_remove("RUST_BACKTRACE")
@@ -27,4 +25,19 @@ fn a_panic_exits_3_and_says_it_is_sv_s_fault_and_nothing_was_assessed() {
         !said.contains("thread 'main' panicked"),
         "Rust's own line too: {said}"
     );
+    // The crash note went to the test's own home, not the person's (backlog 0817): this test used to leave one in the
+    // person's history on every run, and the dashboard read each as a crash of theirs.
+    let history = sv_cli::test_support::test_home()
+        .join("data")
+        .join(sv_frameworks::names::CONFIG_DIR)
+        .join("history");
+    let notes = std::fs::read_dir(&history)
+        .map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .filter(|e| e.file_name().to_string_lossy().starts_with("crash-"))
+                .count()
+        })
+        .unwrap_or(0);
+    assert_eq!(notes, 1, "no crash note in {}", history.display());
 }

@@ -3,10 +3,9 @@
 //! file of no results is never read as a clean run.
 
 use std::path::Path;
-use std::process::Command;
 
 fn cv(app: &Path, out: &Path) -> (serde_json::Value, serde_json::Value, i32) {
-    let ran = Command::new(env!("CARGO_BIN_EXE_cv"))
+    let ran = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_cv"))
         .arg("check")
         .arg(app)
         .arg("--out")
@@ -147,7 +146,7 @@ fn a_second_run_writes_over_its_own_two_files_and_nothing_else() {
         "a second run into its own report folder was refused"
     );
     std::fs::write(out.join("notes.txt"), "mine\n").unwrap();
-    let ran = Command::new(env!("CARGO_BIN_EXE_cv"))
+    let ran = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_cv"))
         .args(["check"])
         .arg(root.join("app"))
         .arg("--out")
@@ -184,7 +183,7 @@ fn an_outside_tool_s_finding_is_a_result_too() {
         "FROM node:24-alpine\nRUN apt-get install curl\nUSER node\n",
     )
     .unwrap();
-    Command::new(env!("CARGO_BIN_EXE_cv"))
+    sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_cv"))
         .current_dir(root.join("app"))
         .args(["check", "."])
         .arg("--out")
@@ -223,7 +222,7 @@ fn an_outside_tool_s_finding_is_a_result_too() {
 
 /// Runs `cv verify <folder>`, with HOME set so the report key is the test's own.
 fn verify(folder: &Path, home: &Path) -> (i32, String) {
-    let ran = Command::new(env!("CARGO_BIN_EXE_cv"))
+    let ran = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_cv"))
         .arg("verify")
         .arg(folder)
         .env("HOME", home)
@@ -247,7 +246,7 @@ fn cv_check_seals_its_report_and_cv_verify_says_whether_it_still_holds() {
     std::fs::create_dir_all(&home).unwrap();
     std::fs::write(root.join("app/Dockerfile"), "FROM node:24-alpine\n").unwrap();
     let out = root.join("out");
-    let ran = Command::new(env!("CARGO_BIN_EXE_cv"))
+    let ran = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_cv"))
         .arg("check")
         .arg(root.join("app"))
         .arg("--out")
@@ -273,7 +272,7 @@ fn cv_check_seals_its_report_and_cv_verify_says_whether_it_still_holds() {
     );
 
     // A second run seals again, over its own files.
-    let again = Command::new(env!("CARGO_BIN_EXE_cv"))
+    let again = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_cv"))
         .arg("check")
         .arg(root.join("app"))
         .arg("--out")
@@ -314,7 +313,7 @@ fn sv_s_marker_is_never_written_into_cv_s_report() {
     std::fs::create_dir_all(&home).unwrap();
     std::fs::write(root.join("app/Dockerfile"), "FROM node:24-alpine\n").unwrap();
     let out = root.join("out");
-    Command::new(env!("CARGO_BIN_EXE_cv"))
+    sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_cv"))
         .arg("check")
         .arg(root.join("app"))
         .arg("--out")

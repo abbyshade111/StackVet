@@ -3,7 +3,6 @@
 //! shows, the seal catches a change, and a folder inside the app's is refused before anything is read or written.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
     sv_frameworks::scratch::Scratch::new_canonical(format!("av-out-{test}-{}", std::process::id()))
@@ -12,7 +11,7 @@ fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
 /// Runs `av` with `state` as the folder `sv` keeps its records and keys under, so a test never reads, or writes
 /// with, this computer's own.
 fn av(args: &[&dyn AsRef<std::ffi::OsStr>], state: &Path) -> (i32, String, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_av"))
+    let out = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"))
         .args(args.iter().map(|a| a.as_ref()))
         .env("XDG_STATE_HOME", state)
         .env("XDG_CONFIG_HOME", state)

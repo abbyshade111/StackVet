@@ -4,7 +4,6 @@
 //! checked, their findings still count, listed apart, and they cannot change what applies.
 
 use std::path::Path;
-use std::process::Command;
 
 fn app(name: &str, not_the_app: &str) -> sv_frameworks::scratch::Scratch {
     let dir = sv_frameworks::scratch::Scratch::unmade(format!(
@@ -36,7 +35,7 @@ fn app(name: &str, not_the_app: &str) -> sv_frameworks::scratch::Scratch {
 }
 
 fn sv(args: &[&str], app: &Path) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(args)
         .arg(app)
         .output()
@@ -51,7 +50,7 @@ fn sv(args: &[&str], app: &Path) -> String {
 
 fn report(app: &Path) -> (String, String) {
     let out = app.join("report");
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(app)
         .arg("--out")

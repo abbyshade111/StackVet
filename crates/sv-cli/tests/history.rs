@@ -4,7 +4,6 @@
 
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const SV: &str = env!("CARGO_BIN_EXE_sv");
 
@@ -24,7 +23,7 @@ impl Home {
     }
 
     fn sv(&self, args: &[&str]) -> (Option<i32>, String) {
-        let out = Command::new(SV)
+        let out = sv_cli::test_support::sv_command(SV)
             .args(args)
             .env("HOME", self.root.join("home"))
             .env_remove("XDG_CONFIG_HOME")

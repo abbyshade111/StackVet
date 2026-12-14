@@ -2,14 +2,13 @@
 //! (the review of 8 October 2026, item 6), and holds no script for the policy to refuse.
 
 use std::path::PathBuf;
-use std::process::Command;
 
 #[test]
 fn the_written_report_page_carries_the_policy() {
     let app = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/partly-passing");
     let out = sv_frameworks::scratch::Scratch::unmade(format!("sv-csp-{}", std::process::id()));
     std::fs::remove_dir_all(&out).ok();
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(&app)
         .arg("--out")

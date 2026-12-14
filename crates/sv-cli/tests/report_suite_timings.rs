@@ -5,7 +5,6 @@
 
 use serde_json::Value;
 use std::path::Path;
-use std::process::Command;
 
 #[test]
 fn each_suite_and_the_app_s_own_tests_are_timed_in_the_report() {
@@ -13,7 +12,7 @@ fn each_suite_and_the_app_s_own_tests_are_timed_in_the_report() {
     let out =
         sv_frameworks::scratch::Scratch::unmade(format!("sv-suite-timings-{}", std::process::id()));
     std::fs::remove_dir_all(&out).ok();
-    let ran = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let ran = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "report",
             app.to_str().unwrap(),

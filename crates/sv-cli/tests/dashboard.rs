@@ -3,12 +3,14 @@
 
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const SV: &str = env!("CARGO_BIN_EXE_sv");
 
 fn sv(args: &[&str]) -> (Option<i32>, String) {
-    let out = Command::new(SV).args(args).output().unwrap();
+    let out = sv_cli::test_support::sv_command(SV)
+        .args(args)
+        .output()
+        .unwrap();
     (
         out.status.code(),
         format!(

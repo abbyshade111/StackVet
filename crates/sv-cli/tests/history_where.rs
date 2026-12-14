@@ -3,11 +3,10 @@
 //! `sv history forget` and the dashboard, which ask by the real place, never found them.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use sv_frameworks::paths::Canonical;
 
 fn sv(root: &Path, here: &Path, args: &[&str]) -> (Option<i32>, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .current_dir(here)
         .args(args)
         .env("HOME", root.join("home"))

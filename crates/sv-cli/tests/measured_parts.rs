@@ -1,8 +1,6 @@
 //! Backlog 0610: the hand check on data protection (V14.2.4) shows the checks that measure parts of it, each with this
 //! report's own verdict, and says they do not answer the question.
 
-use std::process::Command;
-
 fn app() -> sv_frameworks::scratch::Scratch {
     let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-measured-parts-{}",
@@ -23,7 +21,7 @@ fn app() -> sv_frameworks::scratch::Scratch {
 #[test]
 fn the_data_protection_check_lists_its_measured_parts_with_their_verdicts() {
     let dir = app();
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["questions", dir.to_str().unwrap()])
         .output()
         .expect("sv runs");

@@ -3,7 +3,6 @@
 //! or a tag that does not exist, sends the owner to an update that never comes.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -131,7 +130,7 @@ fn a_version_can_be_held_to_by_its_commit() {
     );
 
     // And `--version` prints the whole commit, as the guide says: 40 letters and digits.
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("--version")
         .output()
         .unwrap();

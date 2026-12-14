@@ -3,7 +3,6 @@
 //! there is one; and says nothing when part of the app is in a package list the locator does not read.
 
 use serde_json::Value;
-use std::process::Command;
 
 const NONE: &str = "None of the app's packages is a library for one-time codes";
 
@@ -38,7 +37,7 @@ fn app(name: &str, packages: &str, go: bool) -> sv_frameworks::scratch::Scratch 
 }
 
 fn sv(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_sv"))
+    sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(args)
         .output()
         .expect("sv runs")

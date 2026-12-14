@@ -3,7 +3,6 @@
 //! computer does not (the `sv probe` item's leftover, 6 October 2026).
 
 use std::path::PathBuf;
-use std::process::Command;
 
 fn compliance(deployment: &str) -> String {
     let app = sv_frameworks::scratch::Scratch::unmade(format!(
@@ -22,7 +21,7 @@ fn compliance(deployment: &str) -> String {
     )
     .unwrap();
     let out: PathBuf = app.join("report");
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(&app)
         .arg("--out")

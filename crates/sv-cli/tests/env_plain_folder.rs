@@ -8,7 +8,7 @@
 use serde_json::{Value, json};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 const RULE: &str = "config.gitignore-covers-env";
 const TITLE: &str = "Nothing stops the environment file being committed";
@@ -41,7 +41,7 @@ fn plain_app(name: &str) -> (sv_frameworks::scratch::Scratch, PathBuf) {
 
 /// What `sv check` said: Some(true) a finding, Some(false) a pass, None neither.
 fn by_check(dir: &Path) -> Option<bool> {
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("check")
         .arg(dir)
         .output()
@@ -58,7 +58,7 @@ fn by_check(dir: &Path) -> Option<bool> {
 /// What `sv report` said, from `report.json`.
 fn by_report(dir: &Path) -> Option<bool> {
     let out = dir.join("report");
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(dir)
         .arg("--out")
@@ -80,7 +80,7 @@ fn by_report(dir: &Path) -> Option<bool> {
 
 /// What the MCP server's `stackvet_check` said, spoken to over stdio as an AI tool does.
 fn by_mcp(root: &Path) -> Option<bool> {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let mut child = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["mcp", "--root"])
         .arg(root)
         .stdin(Stdio::piped())

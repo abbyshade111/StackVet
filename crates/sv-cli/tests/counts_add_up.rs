@@ -43,7 +43,7 @@ const COUNT_FIELDS: [&str; 9] = [
 ];
 
 fn sv(dir: &Path) -> Command {
-    let mut c = Command::new(env!("CARGO_BIN_EXE_sv"));
+    let mut c = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"));
     c.env("XDG_CONFIG_HOME", dir.join("config"));
     c
 }

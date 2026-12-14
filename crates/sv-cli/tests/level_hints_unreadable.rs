@@ -2,7 +2,6 @@
 //! MCP sees it, not a line on stderr nobody does (backlog 226, part 1, item 6).
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn copy(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
@@ -45,7 +44,7 @@ fn a_hints_file_that_cannot_be_read_is_a_gap_in_the_report() {
     std::fs::write(data.join("level-hints.json"), "not json").unwrap();
     let app = level_one_app(&root);
     let out = root.join("report");
-    let ran = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let ran = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "report",
             app.to_str().unwrap(),

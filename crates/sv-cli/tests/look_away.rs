@@ -4,7 +4,6 @@
 //! section.
 
 use std::path::PathBuf;
-use std::process::Command;
 
 /// `sv report --no-tools` on a small app whose `app.py` is `code`: compliance.md, report.html, and report.json.
 fn report(name: &str, code: &str) -> (String, String, serde_json::Value) {
@@ -22,7 +21,7 @@ fn report(name: &str, code: &str) -> (String, String, serde_json::Value) {
     )
     .unwrap();
     let out: PathBuf = app.join("report");
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(&app)
         .arg("--no-tools")

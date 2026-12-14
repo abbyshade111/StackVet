@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
     sv_frameworks::scratch::Scratch::new_canonical(format!(
@@ -30,7 +30,7 @@ fn place(test: &str) -> Place {
 impl Place {
     /// Runs `av`, with `typed` on its standard input when there is any. Never at a terminal.
     fn av(&self, args: &[&str], typed: Option<&str>) -> (i32, String, String) {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_av"))
+        let mut child = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"))
             .args(args)
             .env("HOME", &self.home)
             .env("XDG_STATE_HOME", self.home.join("state"))

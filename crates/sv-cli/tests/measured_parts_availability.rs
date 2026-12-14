@@ -2,8 +2,6 @@
 //! creating without limit (V2.4.1) and a file too large (V5.2.1), each with this report's own verdict, and says they do
 //! not answer the question.
 
-use std::process::Command;
-
 #[test]
 fn the_availability_check_lists_its_measured_parts_with_their_verdicts() {
     let dir = sv_frameworks::scratch::Scratch::unmade(format!(
@@ -20,7 +18,7 @@ fn the_availability_check_lists_its_measured_parts_with_their_verdicts() {
          uploads = true\n",
     )
     .unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["questions", dir.to_str().unwrap()])
         .output()
         .expect("sv runs");

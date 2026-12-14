@@ -28,7 +28,7 @@ fn checkov_and_trivy_saying_no_healthcheck_is_one_finding_naming_both() {
         "FROM node:24-alpine\nUSER node\nCMD [\"node\", \"index.js\"]\n",
     )
     .unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_cv"))
+    let out = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_cv"))
         .current_dir(root.join("app"))
         .args(["check", "."])
         .arg("--out")

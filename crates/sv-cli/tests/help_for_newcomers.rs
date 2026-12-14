@@ -3,10 +3,9 @@
 //! section with the whole flow, as `review`'s does (0254). Each section named is checked to be there.
 
 use std::path::Path;
-use std::process::Command;
 
 fn help(args: &[&str]) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(args)
         .output()
         .unwrap();

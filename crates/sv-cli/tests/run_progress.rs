@@ -4,12 +4,11 @@
 //! (`SV_REQUIRE_BACKEND=1`), its absence is a failure.
 
 use std::path::Path;
-use std::process::Command;
 
 #[test]
 fn a_run_says_each_suite_and_the_app_s_own_tests_as_each_begins() {
     let app = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/tested-notes");
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("run")
         .arg(&app)
         .output()

@@ -41,7 +41,7 @@ fn docker_ok() -> bool {
 }
 
 fn start_run(app: &Path) -> Child {
-    Command::new(env!("CARGO_BIN_EXE_sv"))
+    sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("run")
         .arg(app)
         .stdout(Stdio::piped())
@@ -190,7 +190,7 @@ fn a_run_killed_outright_is_cleaned_up_by_the_next_one_and_said_to_be() {
 
     // Followed by `sv run`, which says so on the terminal.
     let left = leave_a_run_behind("killed-run");
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("run")
         .arg(&quick)
         .output()
@@ -205,7 +205,7 @@ fn a_run_killed_outright_is_cleaned_up_by_the_next_one_and_said_to_be() {
     // Followed by `sv report --run`, which says so in the report.
     let left = leave_a_run_behind("killed-report");
     let out_dir = quick.join("report");
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(&quick)
         .args(["--run", "--out"])

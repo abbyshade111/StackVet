@@ -7,7 +7,6 @@
 
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const PROBE: &str = "probe.email-change-without-password";
 const ROLE_PROBE: &str = "probe.email-change-role-trusted";
@@ -35,7 +34,7 @@ fn app(tag: &str, change: impl Fn(String) -> String) -> PathBuf {
 
 /// `sv report --run` on the app, and its report file; `None` when there is no container backend.
 fn reported(app: &Path) -> Option<Value> {
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(app)
         .arg("--run")

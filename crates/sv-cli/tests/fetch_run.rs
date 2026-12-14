@@ -6,7 +6,7 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 use sv_check::test_support::scratch;
 
@@ -42,7 +42,7 @@ fn fake_curl(dir: &Path, entries: &[(&str, &str)]) -> PathBuf {
 }
 
 fn sv(dir: &Path, curl: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_sv"))
+    sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .args(args)
         .args(["--no-tools", "--quiet"])

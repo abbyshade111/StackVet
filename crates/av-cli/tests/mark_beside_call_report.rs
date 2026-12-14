@@ -5,7 +5,6 @@
 
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// What Claude Code's answer says, which must never reach a report.
 const ANSWER: &str = "The user doesn't want to proceed. ANSWER-WORDS-NEVER-SHOWN";
@@ -18,7 +17,7 @@ fn folder(test: &str) -> sv_frameworks::scratch::Scratch {
 }
 
 fn av(args: &[&str], state: &Path) -> (i32, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_av"))
+    let out = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"))
         .args(args)
         .env("XDG_STATE_HOME", state)
         .env("XDG_CONFIG_HOME", state)

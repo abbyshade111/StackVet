@@ -2,10 +2,8 @@
 //! touching anything the owner wrote there, leaving out what the manifest says does not apply, and
 //! crediting OWASP AISVS Appendix C, with its license, every time.
 
-use std::process::Command;
-
 fn sv(args: &[&str]) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(args)
         .output()
         .expect("sv runs");
@@ -108,7 +106,7 @@ fn broken_markers_leave_the_owners_file_alone() {
     let dir = folder("broken");
     let broken = "# Ours\n<!-- securevibe:coding-rules:begin -->\nhalf, and my notes\n";
     std::fs::write(dir.join("AGENTS.md"), broken).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["rules", dir.to_str().unwrap()])
         .output()
         .unwrap();

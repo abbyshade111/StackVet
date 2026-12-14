@@ -162,7 +162,7 @@ fn av(app: &Path, home: &Path, file: &Path, json: bool) -> String {
     if json {
         args.push("--json".to_owned());
     }
-    let out = Command::new(env!("CARGO_BIN_EXE_av"))
+    let out = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"))
         .args(&args)
         .env("HOME", home)
         .env("XDG_STATE_HOME", home.join("state"))

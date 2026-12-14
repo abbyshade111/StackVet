@@ -4,7 +4,6 @@
 //! requirement. The same app without those files has no such section.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// `sv report` on a small app, with whatever `extra` writes into its folder: compliance.md,
 /// report.html, and report.json.
@@ -24,7 +23,7 @@ fn report(name: &str, extra: impl Fn(&Path)) -> (String, String, serde_json::Val
     .unwrap();
     extra(&app);
     let out: PathBuf = app.join("report");
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(&app)
         .arg("--out")

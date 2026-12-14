@@ -77,7 +77,7 @@ fn interrupt(command: &[&str]) {
             }
         })
         .collect();
-    let mut sv = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let mut sv = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(&args[..1])
         .arg(&dir)
         .args(&args[1..])

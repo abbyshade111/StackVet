@@ -2,8 +2,6 @@
 //! requirements that do not apply on that word alone are counted beside the counts, with the answers named, and
 //! each capability answer says who gave it.
 
-use std::process::Command;
-
 /// Runs `sv report` on a one-file app with this `[capabilities]` section, and returns compliance.md.
 fn compliance_with(name: &str, capabilities: &str) -> String {
     let dir = sv_frameworks::scratch::Scratch::unmade(format!(
@@ -23,7 +21,7 @@ fn compliance_with(name: &str, capabilities: &str) -> String {
     )
     .unwrap();
     let out_dir = dir.join("report");
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(&dir)
         .arg("--out")

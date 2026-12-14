@@ -15,7 +15,6 @@
 //! these apps once hid is read now.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const RULE: &str = "ast.sql-built-by-hand";
 
@@ -101,7 +100,7 @@ fn v124_and_gaps(dir: &Path) -> (Vec<String>, Vec<(String, String)>) {
 /// The same, with `data` as `SV_DATA_DIR`, or the real data when `None`.
 fn v124_and_gaps_with(dir: &Path, data: Option<&Path>) -> (Vec<String>, Vec<(String, String)>) {
     let out_dir = dir.join("report");
-    let mut command = Command::new(env!("CARGO_BIN_EXE_sv"));
+    let mut command = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"));
     if let Some(data) = data {
         command.env("SV_DATA_DIR", data);
     }

@@ -82,7 +82,7 @@ fn report(app: &Path, bin: &Path) -> (String, String) {
         bin.display(),
         std::env::var("PATH").unwrap_or_default()
     );
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["report"])
         .arg(app)
         .args(["--tools", "--out"])
@@ -179,7 +179,7 @@ fn every_report_says_how_sure_it_is_and_whether_it_is_test_code_and_hides_nothin
     let app = root.join("lab");
     labelled_app(&app);
     let out = app.join("report");
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(&app)
         .arg("--out")
@@ -238,7 +238,7 @@ fn every_report_says_how_sure_it_is_and_whether_it_is_test_code_and_hides_nothin
     assert_eq!(props("tests/test_db.py")["inTestCode"], true);
 
     // What the AI coding tool is told: the possible one reaches it as one to check first.
-    let mut child = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let mut child = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["mcp", "--root"])
         .arg(&root)
         .stdin(std::process::Stdio::piped())

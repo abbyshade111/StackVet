@@ -2,11 +2,10 @@
 //! `report.json` (backlog 226, part 2, item 12): pages read apart can be told to be of one run.
 
 use std::path::Path;
-use std::process::Command;
 
 fn report(out: &Path) {
     let app = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/tested-notes");
-    let ran = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let ran = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "report",
             app.to_str().unwrap(),

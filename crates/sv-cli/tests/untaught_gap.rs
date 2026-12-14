@@ -6,8 +6,6 @@
 //! worth pinning: an empty section, or a gap row for nothing, would read as a hole where there is
 //! none.
 
-use std::process::Command;
-
 fn app(name: &str) -> sv_frameworks::scratch::Scratch {
     let dir = sv_frameworks::scratch::Scratch::unmade(format!(
         "sv-untaught-{name}-{}",
@@ -24,7 +22,7 @@ fn app(name: &str) -> sv_frameworks::scratch::Scratch {
 #[test]
 fn the_terminal_has_no_such_section() {
     let dir = app("check");
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("check")
         .arg(&dir)
         .output()
@@ -46,7 +44,7 @@ fn the_report_has_no_such_gap() {
         .join("../../examples/tested-notes/stackvet.toml");
     std::fs::copy(manifest, dir.join("stackvet.toml")).unwrap();
     let out_dir = dir.join("report");
-    let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(&dir)
         .arg("--out")

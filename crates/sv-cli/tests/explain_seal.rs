@@ -3,7 +3,7 @@
 //! coding tool can write.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 struct Scratch(sv_frameworks::scratch::Scratch);
 
@@ -27,7 +27,7 @@ impl Scratch {
         self.0.join("app")
     }
     fn sv(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_sv"))
+        sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
             .args(args)
             .env("HOME", self.0.join("home"))
             .env_remove("XDG_CONFIG_HOME")

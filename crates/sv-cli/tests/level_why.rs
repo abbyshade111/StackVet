@@ -3,7 +3,6 @@
 //! 2026), end to end through the binary.
 
 use std::path::Path;
-use std::process::Command;
 
 fn app(name: &str, audience: &str, data: &str) -> sv_frameworks::scratch::Scratch {
     let dir = sv_frameworks::scratch::Scratch::unmade(format!(
@@ -27,7 +26,7 @@ fn app(name: &str, audience: &str, data: &str) -> sv_frameworks::scratch::Scratc
 /// The report's JSON, and its compliance page.
 fn report(dir: &Path) -> (serde_json::Value, String) {
     let out = dir.join("report");
-    let ran = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let ran = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "report",
             dir.to_str().unwrap(),

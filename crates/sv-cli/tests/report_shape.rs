@@ -9,7 +9,6 @@
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::process::Command;
 
 struct Written {
     json: Value,
@@ -21,7 +20,7 @@ fn report_on_the_flask_example(tag: &str) -> Written {
     let out =
         sv_frameworks::scratch::Scratch::unmade(format!("sv-shape-{tag}-{}", std::process::id()));
     std::fs::remove_dir_all(&out).ok();
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "report",
             app.to_str().unwrap(),

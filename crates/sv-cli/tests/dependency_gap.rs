@@ -9,7 +9,6 @@
 //! and a test against one ecosystem would not have caught it.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn app(name: &str, files: &[(&str, &str)]) -> sv_frameworks::scratch::Scratch {
     let dir =
@@ -28,7 +27,7 @@ fn app(name: &str, files: &[(&str, &str)]) -> sv_frameworks::scratch::Scratch {
 /// The report's gap rows, and the bill of materials as `sv sbom` writes it, for the same app.
 fn report_gaps_and_sbom(dir: &Path) -> (Vec<(String, String)>, String) {
     let out_dir = dir.join("report");
-    let report = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let report = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "report",
             dir.to_str().unwrap(),
@@ -57,7 +56,7 @@ fn report_gaps_and_sbom(dir: &Path) -> (Vec<(String, String)>, String) {
         })
         .collect();
 
-    let sbom = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let sbom = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["sbom", dir.to_str().unwrap()])
         .output()
         .expect("sv runs");
@@ -198,7 +197,7 @@ fn sv_sbom_says_which_lockfile_it_read_when_there_are_two() {
             ("yarn.lock", "# yarn lockfile v1\n"),
         ],
     );
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["sbom", dir.to_str().unwrap()])
         .output()
         .expect("sv runs");
@@ -234,7 +233,7 @@ fn inventory_line(name: &str, files: &[(&str, &str)]) -> (serde_json::Value, Str
         std::fs::write(dir.join(file), contents).unwrap();
     }
     let out_dir = dir.join("report");
-    let report = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let report = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args([
             "report",
             dir.to_str().unwrap(),
@@ -251,7 +250,7 @@ fn inventory_line(name: &str, files: &[(&str, &str)]) -> (serde_json::Value, Str
     let json: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(out_dir.join("report.json")).unwrap())
             .unwrap();
-    let sbom = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let sbom = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["sbom", dir.to_str().unwrap()])
         .output()
         .expect("sv runs");

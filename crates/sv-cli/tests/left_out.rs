@@ -3,7 +3,6 @@
 //! reason always named in the report.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// A key's shape, built here so this file holds none.
 fn planted_key() -> String {
@@ -54,7 +53,7 @@ fn scratch(name: &str) -> sv_frameworks::scratch::Scratch {
 /// the file each is in and whether it holds a key.
 fn report(root: &Path, app: &Path) -> (String, Vec<(String, bool)>) {
     let out = root.join("report");
-    let run = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let run = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("report")
         .arg(app)
         .arg("--out")
@@ -264,7 +263,7 @@ fn what_a_folder_left_out_uses_cannot_overrule_the_manifest() {
             "flask-login==0.6.3\n",
         )
         .unwrap();
-        let out = Command::new(env!("CARGO_BIN_EXE_sv"))
+        let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
             .arg("scope")
             .arg(&dir)
             .env("XDG_CONFIG_HOME", root.join("config"))

@@ -2,7 +2,6 @@
 //! with the sentence that they are where to look and not evidence, redacted, and only as file and line in report.json.
 
 use serde_json::Value;
-use std::process::Command;
 
 const SAYS: &str = "where to look, not evidence";
 
@@ -41,7 +40,7 @@ fn app() -> (sv_frameworks::scratch::Scratch, String) {
 }
 
 fn sv(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_sv"))
+    sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(args)
         .output()
         .expect("sv runs")
