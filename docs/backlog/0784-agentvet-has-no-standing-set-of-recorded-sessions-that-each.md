@@ -1,6 +1,6 @@
 # AgentVet has no standing set of recorded sessions that each detector is tried on
 
-**Status:** partly done: a session recorded from a real run, kept as the owner said on 13 December 2026, which waits for the owner's go-ahead to run one in the practice calculator; and sessions from another tool or another version of Claude Code
+**Status:** claimed by bold-roentgen, 14 December 2026
 
 Filed by the stock-take of 10 December 2026, at the owner's word ("go ahead with stock-take first"): each note in ADR-159 and in the design entry (`docs/design/0397-agentvet-a-companion-that-vets-the-agent-what-it-did-what-it.md`) that names something not built was checked against `main`, and what is still true is an item of its own.
 
@@ -39,3 +39,11 @@ session's own file, the order and kinds of lines, the commands, the files' names
 with the person's words, the reasoning, files' text, and calls' answers replaced; every time moved by one amount,
 with the ids, the model, and the version kept; in the repository, committed only after the owner has read it.
 ADR-159, "Later, 13 December 2026: the owner's word on what of a real session the standing set may keep".
+
+**Claimed again, 14 December 2026, for a seventh step: a session recorded from a real run.** At the owner's word
+("I am ready to approve the real session for 0784 whenever", 13 December 2026). One session made for the purpose,
+following a script, in a practice calculator made afresh outside any session's scratch folder (the earlier one was
+deleted with a session's scratch folder on 13 December 2026), with the hook as `sv connect claude --hook` prints it.
+It is cut down as the owner said (ADR-159, "Later, 13 December 2026: the owner's word on what of a real session the
+standing set may keep"), and committed only after the owner has read it. Sessions from another tool or another
+version of Claude Code are not taken by this claim.
