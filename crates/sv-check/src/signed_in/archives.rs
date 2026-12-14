@@ -1410,6 +1410,24 @@ mod tests {
         \x20k+=1\n\
         print(k,n,zero)";
 
+    /// The setup of the tests that read a 7z with `py7zr`: it is there for `python3`. CI installs it pinned
+    /// (`tools/py7zr-requirements.txt`); a computer without it is told how, rather than failing at the import, which
+    /// a test that wants Python to refuse an archive would take for a refusal (backlog 0811).
+    fn needs_py7zr() {
+        let out = std::process::Command::new("python3")
+            .args(["-c", "import py7zr"])
+            .output()
+            .expect("python3 is needed to check the archives");
+        assert!(
+            out.status.success(),
+            "the setup: python3 cannot import py7zr. Install it pinned, apart from the system's Python: \
+             python3 -m venv ~/.venvs/sv-tests, then ~/.venvs/sv-tests/bin/python -m pip install \
+             --require-hashes -r tools/py7zr-requirements.txt, and put ~/.venvs/sv-tests/bin first on PATH \
+             (CLAUDE.md, \"Commands\"): {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+    }
+
     /// Unpacks a 7z with `py7zr`, which reads it whole and checks each file's CRC, and says how many files it
     /// held, how many bytes they came to, and whether every byte was zero (or the text). A package outside
     /// `sv`, so the writer above is not checked against itself (backlog 0242, ADR-089).
@@ -1476,6 +1494,7 @@ mod tests {
     /// most the check ever sends (backlog 0242, ADR-089).
     #[test]
     fn each_stored_7z_unpacks_to_exactly_what_it_says_in_py7zr() {
+        needs_py7zr();
         for n in [
             0u64,
             1,
@@ -1500,6 +1519,9 @@ mod tests {
     /// all, and does not pass on a file it never opened.
     #[test]
     fn a_7z_whose_data_is_altered_is_refused_by_py7zr() {
+        // Without py7zr, Python fails at the import and never reads the archive, and this passed for that
+        // (backlog 0811).
+        needs_py7zr();
         let mut bad = ordinary("7z");
         bad[32] ^= 0xff;
         assert!(python_fails(READ_SEVENZ, &bad), "py7zr read an altered 7z");

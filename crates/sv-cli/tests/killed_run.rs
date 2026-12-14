@@ -29,6 +29,8 @@ fn app(name: &str, test: &str) -> PathBuf {
         ),
     )
     .unwrap();
+    // The setup: the folder reaches a container, or the test says why it cannot run here (backlog 0811).
+    sv_run::test_support::assert_reaches_containers(&dir);
     dir
 }
 

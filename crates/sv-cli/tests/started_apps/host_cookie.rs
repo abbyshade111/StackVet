@@ -77,6 +77,8 @@ fn app() -> PathBuf {
         "start = \"FAMILY_HUB_INSECURE_COOKIES=1 python app.py\"",
     );
     std::fs::write(dir.join("stackvet.toml"), manifest).unwrap();
+    // The setup: the folder reaches a container, or the test says why it cannot run here (backlog 0811).
+    sv_run::test_support::assert_reaches_containers(&dir);
     dir
 }
 

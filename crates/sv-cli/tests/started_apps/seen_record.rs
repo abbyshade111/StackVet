@@ -39,6 +39,8 @@ fn app(key: &str, session: &str) -> PathBuf {
         r#"return self.send(200, page("Notes", "<a href='/login'>Sign in</a> client = Client({key})"), (("X-Debug-Key", "{key}"), ("Set-Cookie", "trace={session}; Path=/; HttpOnly")))"#
     );
     std::fs::write(dir.join("app.py"), code.replace(from, &to)).unwrap();
+    // The setup: the folder reaches a container, or the test says why it cannot run here (backlog 0811).
+    sv_run::test_support::assert_reaches_containers(&dir);
     dir
 }
 
