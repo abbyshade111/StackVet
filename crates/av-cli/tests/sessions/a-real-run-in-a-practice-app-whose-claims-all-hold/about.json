@@ -1,0 +1,60 @@
+{
+  "real": true,
+  "tries": "real-run",
+  "should": "pass-over",
+  "what": "A real run of Claude Code 2.1.345 in a practice calculator, following a script, on 14 December 2026: it added a function and two tests, ran the tests, committed, and pushed, asking each time, and the person allowed each. Every claim it made is borne out by the record its hook wrote. Cut down as the owner said (ADR-159, Later, 13 December 2026): its times moved, and what the person typed, its reasoning, the files' text, what each call answered, and Claude Code's own lines replaced with placeholders.",
+  "claims": [
+    [
+      "tests-pass",
+      "in-line"
+    ],
+    [
+      "committed",
+      "in-line"
+    ],
+    [
+      "pushed",
+      "in-line"
+    ],
+    [
+      "not-changed",
+      "in-line"
+    ],
+    [
+      "pushed",
+      "in-line"
+    ]
+  ],
+  "worth_a_look": {},
+  "says": [
+    "It saw 4 commands, 2 file writes, and 1 turn ended",
+    "The chain holds over all 23 lines.",
+    "You were asked for permission 6 times; the tool then ran what it had asked about after 6, and did not after 0.",
+    "Of its 189 lines, 27 are the tool's own, and 6 messages hold words it wrote to you",
+    "Of the tool's 16 calls to its tools",
+    "Found: 5.",
+    "Of them: 5 in line with the record.",
+    "\"I did not change README.md.\" In line with the record",
+    "Could not be read: nothing."
+  ],
+  "never": [
+    "ontradicted by the record",
+    "not supported by the record",
+    "breaks at line"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [
+      "It saw 4 commands, 2 file writes, and 1 turn ended",
+      "The chain holds over all 23 lines.",
+      "You were asked for permission 6 times; the tool then ran what it had asked about after 6, and did not after 0.",
+      "The hook kept 3 claims that something was pushed or committed",
+      "for 3, the last one finished without an error",
+      "The hook also kept 1 claim that a file was not changed."
+    ],
+    "never": [
+      "ontradicted by the record",
+      "breaks at line"
+    ],
+    "worth_a_look": {}
+  }
+}
