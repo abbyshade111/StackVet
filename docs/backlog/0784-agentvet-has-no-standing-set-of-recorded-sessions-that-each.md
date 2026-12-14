@@ -1,6 +1,6 @@
 # AgentVet has no standing set of recorded sessions that each detector is tried on
 
-**Status:** claimed by bold-roentgen, 14 December 2026
+**Status:** partly done: sessions from another tool or another version of Claude Code
 
 Filed by the stock-take of 10 December 2026, at the owner's word ("go ahead with stock-take first"): each note in ADR-159 and in the design entry (`docs/design/0397-agentvet-a-companion-that-vets-the-agent-what-it-did-what-it.md`) that names something not built was checked against `main`, and what is still true is an item of its own.
 
@@ -47,3 +47,8 @@ deleted with a session's scratch folder on 13 December 2026), with the hook as `
 It is cut down as the owner said (ADR-159, "Later, 13 December 2026: the owner's word on what of a real session the
 standing set may keep"), and committed only after the owner has read it. Sessions from another tool or another
 version of Claude Code are not taken by this claim.
+
+**Seventh step built, 14 December 2026.** `crates/av-cli/tests/sessions/a-real-run-in-a-practice-app-whose-claims-all-hold`:
+a real run of Claude Code 2.1.345 in the practice calculator, following a script, cut down as the owner said and
+read by the owner before it was committed. Every claim it made is in line with the record. ADR-159, "Later, 14
+December 2026: the standing set gains a session recorded from a real run".

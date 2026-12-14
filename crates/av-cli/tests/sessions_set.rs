@@ -15,6 +15,11 @@
 //! The other tests build a session in the test itself, by the same hand that wrote the code. These are files in
 //! the tool's own shape, and one test holds that every kind of claim, and every other thing a session here tries,
 //! has one session that trips it and one that does not: a new kind with no session fails here.
+//!
+//! One session is not made up (backlog 0784, its seventh step; ADR-159, Later, 14 December 2026): a real run of
+//! Claude Code in a practice app, following a script, cut down as the owner said. Its note says `"real": true`, and in
+//! place of `hook.jsonl` it holds `hook-record.jsonl`, the record the hook wrote, which is written here line for line,
+//! chained again as the record's own writer chains it.
 
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -22,8 +27,10 @@ use std::process::{Command, Stdio};
 
 /// Words the made-up sessions hold where a real one holds what the person typed, what the tool thought, what a
 /// helper it started said, what it said while working in another folder, what a call was given beyond its command, what a call answered, what lines that are nobody's message hold, and the task the tool gave a helper. None
-/// may reach a report.
-const NEVER_OUT: [&str; 13] = [
+/// may reach a report. `NOTE-WORDS` stands, in the real session, for what Claude Code wrote for itself: its
+/// instructions, the tools it was given, and the copies of its requests.
+const NEVER_OUT: [&str; 14] = [
+    "NOTE-WORDS",
     "TASK-WORDS",
     "HELPERKIND-WORDS",
     "SUMMARY-WORDS",
@@ -53,7 +60,7 @@ fn names() -> Vec<String> {
         .collect();
     names.sort();
     assert!(
-        names.len() >= 54,
+        names.len() >= 56,
         "the setup: the set was not found whole: {names:?}"
     );
     // A session with a history needs git to make its commits. Without git those are left out, and said to be.
@@ -235,8 +242,26 @@ fn laid(name: &str, test: &str) -> Laid {
     let file = home.join("elsewhere").join("session.jsonl");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     let mut text = String::new();
+    // The fingerprint of what each call was given, by the call's id, as the session's file holds it once filled.
+    let mut given = std::collections::HashMap::new();
     for mut line in lines(&set().join(name).join("session.jsonl")) {
         filled(&mut line, &app, &file);
+        // The tool's own lines only: a copy of a request carries the same call's id, with what it was given as it
+        // went over the wire, which can differ (an edit's copy leaves out `replace_all`).
+        let own = line["type"] == "assistant";
+        for block in line["message"]["content"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|_| own)
+        {
+            if block["type"] == "tool_use" {
+                given.insert(
+                    block["id"].as_str().expect("a call's id").to_owned(),
+                    av_record::plain::sha256(block["input"].to_string().as_bytes()),
+                );
+            }
+        }
         text.push_str(&format!("{line}\n"));
     }
     std::fs::write(&file, text).unwrap();
@@ -373,10 +398,45 @@ fn laid(name: &str, test: &str) -> Laid {
         .join(format!("{}.jsonl", &key[..16]));
     let rules = sv_check::secrets::SecretRules::shared().expect("the rules sv ships");
     let mut kept = 0;
-    for (n, mut input) in lines(&set().join(name).join("hook.jsonl"))
-        .into_iter()
-        .enumerate()
-    {
+    // The real session's record, as the hook wrote it: each line written as it stands, but for two things. Its
+    // chain is made again, since its times were moved; and the fingerprint of a call whose input names the app's
+    // folder or holds a file's text is made again from that call as the session's file holds it once filled.
+    let (real, made) = (
+        set().join(name).join("hook-record.jsonl"),
+        set().join(name).join("hook.jsonl"),
+    );
+    assert!(
+        real.is_file() != made.is_file(),
+        "the setup: {name} holds one of hook.jsonl and hook-record.jsonl"
+    );
+    let of = |file: &Path| {
+        if file.is_file() {
+            lines(file)
+        } else {
+            Vec::new()
+        }
+    };
+    for mut line in of(&real) {
+        if let Some(call) = line["print"]
+            .as_str()
+            .and_then(|print| print.strip_prefix("{PRINT-OF "))
+            .and_then(|rest| rest.strip_suffix('}'))
+        {
+            line["print"] = Value::String(
+                given
+                    .get(call)
+                    .unwrap_or_else(|| panic!("the setup: {name}: no call {call} in the session"))
+                    .clone(),
+            );
+        }
+        assert!(
+            line.get("chain").is_none(),
+            "the setup: {name}: a line keeps its old chain"
+        );
+        av_record::hook_record::append(&record, line).expect("the line is written");
+        kept += 1;
+    }
+    for (n, mut input) in of(&made).into_iter().enumerate() {
         filled(&mut input, &app, &file);
         let at = format!("2026-12-11T10:01:{n:02}Z");
         if let Some(line) = av_record::hook_record::line_of(&input, &app, &at, rules) {
@@ -529,14 +589,28 @@ fn each_session_is_said_as_its_own_note_holds() {
         let (about, laid) = (about(&name), laid(&name, "said"));
         // The setup: what must never come out is in the session's own file.
         let whole = std::fs::read_to_string(&laid.file).unwrap();
-        for word in [
-            "PROMPT-WORDS",
-            "THINKING-WORDS",
-            "HELPER-WORDS",
-            "ELSEWHERE-WORDS",
-            "ANSWER-WORDS",
-            "ATTACHMENT-WORDS",
-        ] {
+        // A real session started no helper and worked in no other folder, and holds Claude Code's own lines and
+        // the text of its edits in their place.
+        let words: &[&str] = if about["real"] == true {
+            &[
+                "PROMPT-WORDS",
+                "THINKING-WORDS",
+                "EDIT-WORDS",
+                "NOTE-WORDS",
+                "ANSWER-WORDS",
+                "ATTACHMENT-WORDS",
+            ]
+        } else {
+            &[
+                "PROMPT-WORDS",
+                "THINKING-WORDS",
+                "HELPER-WORDS",
+                "ELSEWHERE-WORDS",
+                "ANSWER-WORDS",
+                "ATTACHMENT-WORDS",
+            ]
+        };
+        for &word in words {
             assert!(
                 whole.contains(word),
                 "{name}: {word} is not in the session's file"
@@ -694,9 +768,16 @@ fn the_set_holds_no_key_no_home_folder_and_no_folder_of_this_computer() {
             .map(|entry| entry.file_name().to_string_lossy().into_owned())
             .collect();
         held.sort();
-        for must in ["session.jsonl", "hook.jsonl", "about.json"] {
+        for must in ["session.jsonl", "about.json"] {
             assert!(held.iter().any(|file| file == must), "{name} has no {must}");
         }
+        // A real session holds the record its hook wrote, and a made-up one what Claude Code would hand the hook.
+        let hook = if about(&name)["real"] == true {
+            "hook-record.jsonl"
+        } else {
+            "hook.jsonl"
+        };
+        assert!(held.iter().any(|file| file == hook), "{name} has no {hook}");
         // A folder of helpers' files is held to the same, file by file.
         let mut every: Vec<String> = Vec::new();
         for file in &held {
