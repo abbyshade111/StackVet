@@ -3,7 +3,6 @@
 //! show a report is `sv`'s.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn copy(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
@@ -46,7 +45,7 @@ fn two_reports_are_compared_and_nothing_is_written() {
     );
     std::fs::remove_dir_all(app.join(sv_scan::ecosystems::DEFAULT_REPORT_DIR)).ok();
     let sv = |args: &[&str], dir: &Path| {
-        Command::new(env!("CARGO_BIN_EXE_sv"))
+        sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
             .args(args)
             .current_dir(dir)
             .env("HOME", &home)

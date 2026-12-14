@@ -7,7 +7,7 @@
 
 use serde_json::{Value, json};
 use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 #[test]
 fn a_path_with_a_space_and_a_quote_is_quoted_in_the_command_the_tool_is_given() {
@@ -21,7 +21,7 @@ fn a_path_with_a_space_and_a_quote_is_quoted_in_the_command_the_tool_is_given() 
     std::fs::copy(built, &copy).expect("sv copies into the folder");
 
     let examples = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples");
-    let mut child = Command::new(&copy)
+    let mut child = sv_cli::test_support::sv_command(&copy)
         .args(["mcp", "--root"])
         .arg(&examples)
         .env("SV_BUILD_LOOP_RECORD", "off")

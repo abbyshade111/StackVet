@@ -3,11 +3,11 @@
 
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 use sv_frameworks::paths::Canonical;
 
 fn sv(folder: &Path, args: &[&str], in_container: bool) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_sv"));
+    let mut command = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"));
     command
         .current_dir(folder)
         .args(args)

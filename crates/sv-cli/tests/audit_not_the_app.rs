@@ -4,7 +4,7 @@
 //! this, so the status is the check: 0 only when everything was compared and nothing matched.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 const HIGH: &str = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N";
 const NOT_THE_APP: &str = "manifest-version = 1\n[app]\nname = \"Audited\"\n[stack]\nlanguages = [\"javascript\"]\n[repository]\nnot-the-app = [\"examples\"]\n";
@@ -69,7 +69,7 @@ fn setup(name: &str, manifest: &str, app_packages: &[(&str, &str)]) -> (PathBuf,
 }
 
 fn audit(dir: &Path, osv: Option<&Path>) -> (Option<i32>, String) {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_sv"));
+    let mut command = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"));
     command.args(["audit", dir.to_str().unwrap()]);
     if let Some(osv) = osv {
         command.args(["--advisories", osv.to_str().unwrap()]);

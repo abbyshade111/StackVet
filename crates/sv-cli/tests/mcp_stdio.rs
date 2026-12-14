@@ -3,12 +3,12 @@
 
 use serde_json::{Value, json};
 use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 #[test]
 fn a_whole_session_over_stdio() {
     let examples = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let mut child = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["mcp", "--root"])
         .arg(&examples)
         // The repository's own examples keep no record of this test's calls (ADR-076).
@@ -102,7 +102,7 @@ fn a_whole_session_over_stdio() {
 fn each_error_answer_leaves_a_line_on_stderr_and_no_app_text() {
     // Backlog 226, part 2, item 19: the AI coding tool's log of the server keeps its stderr.
     let examples = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_sv"))
+    let mut child = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["mcp", "--root"])
         .arg(&examples)
         .env("SV_BUILD_LOOP_RECORD", "off")

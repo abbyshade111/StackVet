@@ -90,7 +90,11 @@ fn cv(dir: &Path, token: Option<&str>, args: &[&str], canned: &serde_json::Value
         .env("FAKE_TOKEN", token.unwrap_or("none"))
         .env_remove("CLOUDFLARE_API_TOKEN")
         .env_remove("CLOUDFLARE_API_KEY")
-        .env_remove("CLOUDFLARE_EMAIL");
+        .env_remove("CLOUDFLARE_EMAIL")
+        // GitHub's too, since `--app` became GitHub's as well (backlog 0733): a computer with a GitHub token of its
+        // own, as a cloud container has for `gh`, would otherwise give one to a run that must have none (backlog 0816).
+        .env_remove("GH_TOKEN")
+        .env_remove("GITHUB_TOKEN");
     if let Some(token) = token {
         command.env("CLOUDFLARE_API_TOKEN", token);
     }

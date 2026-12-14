@@ -19,6 +19,15 @@ fn report_keys() -> &'static std::path::Path {
 
 /// Trusts the scratch app's review key where the report checks seals, as one key folder in a person's home does.
 fn trust_review_key(s: &Scratch) {
+    // The setup (backlog 0816): `SV_TRUSTED_SEALS` comes before the folder this test fills, so on a computer that sets
+    // it the review key is never trusted and the test fails far from why. A test cannot unset it for itself, since the
+    // tests share one process and run side by side, so it says so here instead.
+    assert!(
+        std::env::var_os(sv_check::signed::TRUSTED_VARIABLE).is_none(),
+        "the setup: {} is set on this computer, and it takes the place of the list of trusted keys this test \
+         writes; run the test with it unset",
+        sv_check::signed::TRUSTED_VARIABLE
+    );
     let line = std::fs::read_to_string(
         s.0.join("config")
             .join("stackvet")
