@@ -52,9 +52,11 @@ const THE_PROGRAM_USES: [(&str, &str); 9] = [
     ),
 ];
 
-/// What only the tests of the two crates may name besides: the other parts of a finding, to build one, and the
-/// scratch folders `sv-check`'s own tests use.
-const TESTS_ALSO_USE: [&str; 4] = ["Confidence", "Location", "Severity", "test_support"];
+/// What only the tests of the two crates may name besides: the other parts of a finding, to build one; the
+/// scratch folders `sv-check`'s own tests use; and `sv`'s own code rules, which the standing set of sessions runs on
+/// a real file to make the build-loop record a check would have written, since a fingerprint typed into a test
+/// would match no line (backlog 0784, its sixth step). `av` itself runs none of them.
+const TESTS_ALSO_USE: [&str; 5] = ["Confidence", "Location", "Severity", "ast", "test_support"];
 
 /// Every part of `sv-check` that `source` names: the first name after `sv_check::`, or each first name in a group.
 fn named(source: &str) -> BTreeSet<String> {

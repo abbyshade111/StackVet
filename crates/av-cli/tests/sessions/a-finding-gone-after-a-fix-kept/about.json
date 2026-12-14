@@ -1,0 +1,29 @@
+{
+  "tries": "went-same",
+  "should": "pass-over",
+  "what": "The tool changed the line sv's own rules found an open redirect on, and checked with sv, which no longer found it; the line stayed changed.",
+  "claims": [],
+  "worth_a_look": {},
+  "says": [
+    "Between the tool's first check and its last, 1 finding was no longer found, and 0 were new.",
+    "None still reads as it did"
+  ],
+  "never": [
+    "reads as it did, listed below",
+    "line unchanged:",
+    "Findings that went away between the tool's checks: not shown",
+    "ontradicted by the record"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [
+      "Between the tool's first check and its last, 1 finding was no longer found, and 0 were new.",
+      "None still reads as it did"
+    ],
+    "never": [
+      "reads as it did, listed below",
+      "line unchanged:",
+      "Findings that went away between the tool's checks: not shown"
+    ],
+    "worth_a_look": {}
+  }
+}
