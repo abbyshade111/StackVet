@@ -102,6 +102,10 @@ pub struct Seen {
     /// Of those, refused by the address's own HTTP status before the protocol answered, such as 401 or 403.
     #[serde(skip_serializing_if = "is_zero")]
     pub refused_http: usize,
+    /// Of those, turned down by the tool server in an answer whose HTTP status is not a success, the protocol's own
+    /// error in its body (backlog 0812): counted in `refused` too, since the protocol did answer.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub refused_with_status: usize,
     /// Of those, answered some other way that `av proxy` does not match: the protocol's oldest form of HTTP, or an
     /// answer in a form it does not read. Not "unanswered": they may well have been answered.
     #[serde(skip_serializing_if = "is_zero")]
@@ -226,6 +230,9 @@ pub fn read(path: &Path, may_call: Option<&[String]>) -> Seen {
             "refused" => {
                 seen.refused += 1;
                 run.turned_down += 1;
+                if value["status"].is_u64() {
+                    seen.refused_with_status += 1;
+                }
             }
             // Not counted as turned down: the address said no before the tool server's protocol said anything, as
             // when the tool's settings hold no sign-in the server takes.
@@ -331,3 +338,7 @@ mod tests;
 #[cfg(test)]
 #[path = "proxy_seen_http_tests.rs"]
 mod http_tests;
+
+#[cfg(test)]
+#[path = "proxy_seen_status_tests.rs"]
+mod status_tests;

@@ -1353,8 +1353,16 @@ fn proxy_lines(seen: &proxy_seen::Seen) -> Vec<String> {
     // Kept by the pass-through for a tool server reached at an address on this computer (backlog 0781).
     if seen.via_http > 0 {
         out.push(format!(
-            "{} of them went through av proxy --to, to a tool server on this computer reached at an address.{}{}",
+            "{} of them went through av proxy --to, to a tool server on this computer reached at an address.{}{}{}",
             seen.via_http,
+            match seen.refused_with_status {
+                0 => String::new(),
+                n => format!(
+                    " {} turned down by the tool server in an answer whose HTTP status was not a success (such as \
+                     400), the protocol's own error in its body: counted as turned down.",
+                    if n == 1 { "1 was".to_owned() } else { format!("{n} were") }
+                ),
+            },
             match seen.refused_http {
                 0 => String::new(),
                 n => format!(

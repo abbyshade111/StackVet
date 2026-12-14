@@ -24,7 +24,9 @@
 //! - **What it writes down** is what the pass-through for a command writes, marked as kept this way: for each call to
 //!   a tool, the time, the tool's name, how it was answered, a fingerprint and the size of what it was given, and a
 //!   summary of at most 200 characters with any key cut out. Two answers are its own: refused by the address's HTTP
-//!   status before the protocol answered, and answered some other way that it does not match. A call whose answer is
+//!   status before the protocol answered, and answered some other way that it does not match. An answer with a
+//!   status that is not a success whose body is the protocol's own error answering the call is a call turned down,
+//!   written down with the status beside the server's own number (backlog 0812). A call whose answer is
 //!   still on its way when the pass-through is stopped is not written down.
 //!
 //! This is the one file of `av` that opens a connection (`crates/av-cli/tests/report.rs` holds that).
@@ -778,7 +780,27 @@ fn one(mut client: TcpStream, shared: &Shared) {
                 (id.clone(), found)
             })
             .collect(),
-        status => all(Some(Answer::RefusedHttp { status })),
+        // Not a success: refused by the address before the protocol answered, unless the body is the protocol's own
+        // error answering the call, which is a call the server turned down, its status kept beside it (backlog 0812).
+        status => calls
+            .iter()
+            .map(|(id, _)| {
+                let protocol = (events || json)
+                    .then(|| reading.answers.iter().find(|(answered, _)| answered == id))
+                    .flatten()
+                    .and_then(|(_, a)| match a {
+                        Answer::Refused { code } => Some(Answer::RefusedWithStatus {
+                            code: *code,
+                            status,
+                        }),
+                        _ => None,
+                    });
+                (
+                    id.clone(),
+                    Some(protocol.unwrap_or(Answer::RefusedHttp { status })),
+                )
+            })
+            .collect(),
     };
     write(&answers);
     let _ = client.shutdown(std::net::Shutdown::Both);

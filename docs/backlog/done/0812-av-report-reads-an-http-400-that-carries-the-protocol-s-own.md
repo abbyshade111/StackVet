@@ -1,6 +1,6 @@
 # av report reads an HTTP 400 that carries the protocol's own error as refused before the protocol answered
 
-**Status:** claimed by bold-roentgen, 13 December 2026
+**Status:** done, 13 December 2026
 
 Found in the trial of backlog 0781, 13 December 2026 (ADR-159, Later, 13 December 2026, "the pass-through over HTTP
 tried in a real session"). Severity: low. It changes how one line of a report reads, and no call is missed.
@@ -47,3 +47,7 @@ pull request that builds it, as a dated entry on ADR-159:**
 - **Tests:** the stand-in server in `crates/av-cli/tests/proxy_http.rs` gains a 400 answered with a JSON-RPC error
   body, beside its 401 and 403 with none; the record's reader and the timeline each get a case; and each guard is
   broken on purpose to see what catches it.
+
+**Built 13 December 2026,** as proposed: ADR-159, "Later, 13 December 2026: an HTTP error status that carries the
+protocol's own error is a call turned down". The timeline also had no words for `answered-elsewhere`, and now has
+them.

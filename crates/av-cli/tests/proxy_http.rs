@@ -35,6 +35,33 @@ fn answer_to(path: &str, body: &str) -> Vec<u8> {
     if path.ends_with("/locked") {
         return b"HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Bearer\r\nContent-Length: 0\r\n\r\n".to_vec();
     }
+    // A status that is not a success (backlog 0812): with the protocol's own error answering the call, as the MCP
+    // project's example server answered a call missing a header its revision requires; with an error answering
+    // another call; and with a body that is not JSON.
+    if path.ends_with("/strict") {
+        let text = r#"{"jsonrpc":"2.0","id":10,"error":{"code":-32020,"message":"the request headers and body disagree"}}"#;
+        return format!(
+            "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{text}",
+            text.len()
+        )
+        .into_bytes();
+    }
+    if path.ends_with("/broken") {
+        let text = r#"{"jsonrpc":"2.0","id":99,"error":{"code":-32603,"message":"internal"}}"#;
+        return format!(
+            "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{text}",
+            text.len()
+        )
+        .into_bytes();
+    }
+    if path.ends_with("/plain") {
+        let text = r#"{"jsonrpc":"2.0","id":12,"error":{"code":-32020,"message":"x"}}"#;
+        return format!(
+            "HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\r\n{text}",
+            text.len()
+        )
+        .into_bytes();
+    }
     if path.ends_with("/moved") {
         return b"HTTP/1.1 302 Found\r\nLocation: http://example.com/elsewhere\r\nContent-Length: 0\r\n\r\n".to_vec();
     }
@@ -351,10 +378,22 @@ fn each_way_of_answering_is_written_down_as_it_was_answered() {
         moved.contains("Location: http://example.com/elsewhere"),
         "{moved}"
     );
+    // The protocol's own error in an answer whose status is not a success; an error answering another call; and a
+    // body that is not JSON. Each is handed back as it came.
+    let strict = post(port, "/mcp/strict", "", &call(10, "strict_tool", "{}"));
+    assert!(
+        strict.starts_with("HTTP/1.1 400 Bad Request") && strict.contains("-32020"),
+        "{strict}"
+    );
+    let broken = post(port, "/mcp/broken", "", &call(11, "broken_tool", "{}"));
+    assert!(broken.starts_with("HTTP/1.1 500"), "{broken}");
+    let plain = post(port, "/mcp/plain", "", &call(12, "plain_tool", "{}"));
+    assert!(plain.starts_with("HTTP/1.1 400 Bad Request"), "{plain}");
     let mut seen: Vec<(String, String)> = calls(&app, &state)
         .into_iter()
         .map(|(tool, answer, line)| {
             let extra = match (line.get("code"), line.get("status")) {
+                (Some(code), Some(status)) => format!(" {code} {status}"),
                 (Some(code), _) => format!(" {code}"),
                 (_, Some(status)) => format!(" {status}"),
                 _ => String::new(),
@@ -364,14 +403,17 @@ fn each_way_of_answering_is_written_down_as_it_was_answered() {
         .collect();
     seen.sort();
     let expected = [
+        ("broken_tool", "refused-http 500"),
         ("chunky", "ok"),
         ("first", "ok"),
         ("locked_tool", "refused-http 401"),
         ("moved_tool", "refused-http 302"),
         ("no_such", "refused -32601"),
+        ("plain_tool", "refused-http 400"),
         ("run_tests", "tool-error"),
         ("second", "refused -32602"),
         ("slow_tool", "answered-elsewhere"),
+        ("strict_tool", "refused -32020 400"),
     ];
     assert_eq!(
         seen,
@@ -572,6 +614,12 @@ fn a_report_says_which_calls_went_over_http_and_how_they_were_answered() {
             "",
             &call(8, "locked_tool", "{}"),
         );
+        post(
+            running.port,
+            "/mcp/strict",
+            "",
+            &call(10, "strict_tool", "{}"),
+        );
     }
     let out = Command::new(env!("CARGO_BIN_EXE_av"))
         .args(["report", app.to_str().unwrap(), "--proxy-record"])
@@ -581,13 +629,21 @@ fn a_report_says_which_calls_went_over_http_and_how_they_were_answered() {
         .output()
         .unwrap();
     let text = String::from_utf8_lossy(&out.stdout);
-    assert!(text.contains("3 calls written down"), "{text}");
+    assert!(text.contains("4 calls written down"), "{text}");
     assert!(
-        text.contains("1 answered, 0 turned down by the server."),
+        text.contains("1 answered, 1 turned down by the server."),
         "{text}"
     );
     assert!(
-        text.contains("3 of them went through av proxy --to, to a tool server on this computer reached at an address."),
+        text.contains("4 of them went through av proxy --to, to a tool server on this computer reached at an address."),
+        "{text}"
+    );
+    // The protocol answered the one sent without what its revision asks for: turned down, and said to be (backlog 0812).
+    assert!(
+        text.contains(
+            "1 was turned down by the tool server in an answer whose HTTP status was not a success (such as 400), \
+             the protocol's own error in its body: counted as turned down."
+        ),
         "{text}"
     );
     assert!(
