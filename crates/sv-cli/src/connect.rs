@@ -17,8 +17,9 @@
 //!   `docker` is on the person's computer (`which docker` prints it). A program inside the container
 //!   cannot see that, so it is never guessed; the folder it can see, because the container is started
 //!   with the folder mounted at its own path (`-v "$PWD":"$PWD" -w "$PWD"`).
-//! - without it: this copy of `sv`, installed on the computer, by its real place. Inside the container
-//!   that place means nothing outside it, so there it stops and asks for `--docker`.
+//! - without it: this copy of `sv`, installed on the computer, by a path that outlasts an upgrade: the copy the
+//!   `PATH` finds, or the package manager's lasting link, before its real place (`lasting`, backlog 0818). Inside the
+//!   container that place means nothing outside it, so there it stops and asks for `--docker`.
 //!
 //! With `--docker`, `--keys DIR` names the person's key folder on their computer (`~/.config/stackvet`), and the
 //! container is given its list of trusted keys, `allowed_signers`, one file, read-only, and nothing else of the
@@ -91,7 +92,7 @@ pub enum Runner {
         /// (backlog 0716, part 4).
         notes: Option<String>,
     },
-    /// This copy of `sv`, at its real place.
+    /// This copy of `sv`, by the path `lasting::this_program` chose.
     Installed(PathBuf),
 }
 
@@ -342,9 +343,9 @@ pub fn command(args: &[String]) -> Result<String> {
                         .unwrap_or_default()
                 );
             }
-            let program = std::env::current_exe()
-                .and_then(|p| p.canonical())
-                .context("could not find where this copy of `sv` is")?;
+            let program = lasting::this_program()
+                .context("could not find where this copy of `sv` is")?
+                .path;
             Runner::Installed(program)
         }
     };
@@ -370,15 +371,28 @@ fn hook_for(tool: Option<Tool>, docker: bool, folder: &Path) -> Result<String> {
              needs a copy of sv installed on your computer (docs/INSTALL.md)"
         );
     }
-    let program = std::env::current_exe()
-        .and_then(|p| p.canonical())
-        .context("could not find where this copy of `sv` is")?;
+    let program = lasting::this_program()
+        .context("could not find where this copy of `sv` is")?
+        .path;
     let text = serde_json::to_string_pretty(&hook_block(&program, folder))?;
     Ok(format!("{text}\n"))
 }
 
 /// The line that says where the block goes, for standard error, so standard output is the block alone.
 pub fn where_it_goes(args: &[String]) -> String {
+    let said = where_it_goes_alone(args);
+    // Which path to this `sv` the settings name, and why (backlog 0818): not for the container, which names docker.
+    if args.iter().any(|a| a == "--docker") || in_a_container() {
+        return said;
+    }
+    match lasting::this_program() {
+        Ok(program) => format!("{said} {}", lasting::said(&program)),
+        Err(_) => said,
+    }
+}
+
+/// `where_it_goes`, without the sentence on which path to `sv` the settings name.
+fn where_it_goes_alone(args: &[String]) -> String {
     if args.iter().any(|a| a == "--hook") {
         return "Add this to .claude/settings.local.json in the app's folder, under \"hooks\" with any hooks already \
                 there, then restart Claude Code. It runs sv after each tool Claude Code uses, before each command \
@@ -636,8 +650,13 @@ pub fn in_a_container() -> bool {
     Path::new("/.dockerenv").exists() || std::env::var_os("SV_CONNECT_IN_CONTAINER").is_some()
 }
 
+pub mod lasting;
+
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod lasting_tests;
 
 #[cfg(test)]
 mod windows_docker_tests;

@@ -21,6 +21,8 @@
 
 use sv_run::CannotRun;
 
+mod hook;
+
 /// How one answer came out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
@@ -57,7 +59,8 @@ fn line(topic: &'static str, state: State, said: impl Into<String>) -> Line {
         state,
         said: said.into(),
         // The two answers read from stackvet.toml quote it: its parse error, the image it names.
-        quotes_app: matches!(topic, "stackvet.toml" | "how to start the app"),
+        // The hook's answer quotes the program Claude Code's settings in the app's folder name (backlog 0818).
+        quotes_app: matches!(topic, "stackvet.toml" | "how to start the app" | "hook"),
     }
 }
 
@@ -187,6 +190,7 @@ pub fn answers(app_dir: &std::path::Path, asked: &Asked) -> Vec<Line> {
     });
 
     lines.push(rules_for_the_tool(app_dir));
+    lines.extend(hook::hook_program(app_dir));
 
     lines.push(if asked.in_container {
         line(
@@ -321,3 +325,7 @@ mod windows_tests;
 #[cfg(test)]
 #[path = "doctor/unreachable_tests.rs"]
 mod unreachable_tests;
+
+#[cfg(test)]
+#[path = "doctor/hook_tests.rs"]
+mod hook_tests;
