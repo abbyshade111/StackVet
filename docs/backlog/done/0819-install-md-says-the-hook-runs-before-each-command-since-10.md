@@ -1,6 +1,6 @@
 # INSTALL.md says the hook runs before each command since 10 December, but sv 0.4.0 was cut before that work merged
 
-**Status:** claimed by kind-mestorf-5f908a, 18 December 2026
+**Status:** done, 18 December 2026
 
 Found 18 December 2026, at the owner's word, while wiring a new app (`/Users/abigail/watch-later`) for the first real
 trial of ConfigVet and AgentVet, after `brew upgrade sv av` to 0.4.0.
@@ -21,3 +21,15 @@ helper's id on a line, the three more claims), which were not checked against 0.
 and until that release is out, say that a copy built from `main` has it and the newest release does not. A test that
 fails when the page names a hook event that the released `sv connect claude --hook` does not print would keep the
 two together. Cutting a release that holds 0799 also closes it.
+
+**Done, 18 December 2026.** Each dated change in the hook's paragraphs of `docs/INSTALL.md` now names the release that
+first has it, read from git, not guessed: the 9 December change, and the first two of 10 December (the commit's name,
+the command left running), are in `v0.4.0`; the line before a call (0799), the run kept until the asked call (0801),
+the three more claims (0780, with 0806's paragraph under it), and the helper's id (0785) came after it, and are marked
+"after sv 0.4.0: in a copy built from `main`, in no release yet". A sentence before them says what that means and that
+printing the hook again with 0.4.0 does not bring them. Confirmed on the tag: `v0.4.0`'s `hook_block` prints no
+`PreToolUse`. `crates/sv-cli/tests/install_releases.rs` fails when a dated change names no release, names one past the
+version in `Cargo.toml`, or says "after sv X" once `Cargo.toml`'s version has moved past X, which a release must do
+(ADR-108); so cutting the next release turns it red until the page names that release. Tried by taking a marker out:
+the test named that paragraph. The item's suggested test, on hook event names, does not fit: the page names no events,
+so the test reads the releases the page names instead. The AgentVet page has the same fault, filed as backlog 0830.

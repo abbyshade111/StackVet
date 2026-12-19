@@ -363,43 +363,52 @@ Two things it reads are kept by something you install first:
 - **The hook record** is kept by a hook in Claude Code's settings. `sv connect claude --hook` prints it. The hook runs a
   copy of `sv` installed on your computer, so it is not offered for `sv` in its container; build `sv` the same way
   (`-p sv-cli`) or install it as above.
-  Since 9 December 2026 the hook is also handed each message the tool writes you, and keeps only the kind of claim a
-  message makes (such as that the tests pass), never its words. A hook you added before then is not handed them:
-  print it again and replace the old one to have what the tool said before a turn's end set against the record too.
-  Since 10 December 2026, after a command that runs `git commit`, the hook also asks git which commit the app's folder
-  then stands at and keeps that commit's name on the command's line, and nothing else about it. It fetches nothing.
-  Also since 10 December 2026, for a command Claude Code leaves running in the background, the hook keeps that it was
-  left running. Claude Code runs the hook when such a command starts and not when it ends, so a report says "started
-  and left running", never "finished without an error", and a claim that rests on it could not be checked. Nothing of
-  what the command printed is kept, as before.
-  Nothing changes in your settings for those two: the copy of `sv` the hook runs does them once it is this version or
+  Each change below names the first release that has it. One marked "after sv 0.4.0" is in a copy of `sv` built
+  from `main` and in no release yet: `brew upgrade` or `scoop update` to 0.4.0, the newest release, does not bring it,
+  and printing the hook again with 0.4.0 does not either.
+  Since 9 December 2026 (first in sv 0.4.0) the hook is also handed each message the tool writes you, and keeps only the
+  kind of claim a message makes (such as that the tests pass), never its words. A hook you added before then is not
+  handed them: print it again and replace the old one to have what the tool said before a turn's end set against the
+  record too.
+  Since 10 December 2026 (first in sv 0.4.0), after a command that runs `git commit`, the hook also asks git which
+  commit the app's folder then stands at and keeps that commit's name on the command's line, and nothing else about it.
+  It fetches nothing.
+  Also since 10 December 2026 (first in sv 0.4.0), for a command Claude Code leaves running in the background, the hook
+  keeps that it was left running. Claude Code runs the hook when such a command starts and not when it ends, so a report
+  says "started and left running", never "finished without an error", and a claim that rests on it could not be checked.
+  Nothing of what the command printed is kept, as before.
+  Nothing changes in your settings for those two: the copy of `sv` the hook runs does them once it is 0.4.0 or
   later.
-  And since 10 December 2026 the hook is also run before each command and each file write, and keeps a line then that
-  says the tool went to make the call: what the line after the call holds, and never a file's contents. Claude Code
-  runs it before it asks you, so the line does not show that the call started. A report says for how many of these
-  no end is recorded, and `av report --hook-record` lists the ones nobody was asked about. No end means one of these,
-  and the record cannot tell which: the call was stopped partway, after which Claude Code runs no hook at all; it was
-  refused before it ran, by you, by a setting, or by another hook; the session ended first; what the tool was given
-  was changed before it ran; or it was still running when the record was read. `sv` prints nothing then and never
-  stops the call. This one does change your settings: a hook you added before then is not run before a call, so
-  print it again and replace the old one. Until you do, a report says the record holds no such line.
-  Also since 10 December 2026, for a tool that is not a command or a file write (a tool server's tool, say): after
-  you are asked about one call, the hook keeps each run of that tool in that session until the call you were asked
-  about runs, or to the session's end if it never does. Before, the first run of that tool ended it, whatever it
-  was given, so a later run of the very call you had been asked about was not on the record. A run's line holds the
-  tool's name and a fingerprint, and nothing of what the tool was given. Nothing changes in your settings for this.
-  And since 11 December 2026, for a message of the tool's, the hook keeps the kind of three more claims beside that
-  the tests pass: that something was pushed, that something was committed, and that a file was not changed. The kind
-  alone, never the words, the file's name, or the commit's. A transcript is the tool's own file, and the tool could
-  rewrite it: with both `--hook-record` and `--transcript`, `av report` says when the hook kept such a claim in a
-  session and the transcript read holds none of that kind. Nothing changes in your settings for this either.
+  And since 10 December 2026 (after sv 0.4.0: in a copy built from `main`, in no release yet) the hook is also run
+  before each command and each file write, and keeps a line then that says the tool went to make the call: what the line
+  after the call holds, and never a file's contents. Claude Code runs it before it asks you, so the line does not show
+  that the call started. A report says for how many of these no end is recorded, and `av report --hook-record` lists the
+  ones nobody was asked about. No end means one of these, and the record cannot tell which: the call was stopped
+  partway, after which Claude Code runs no hook at all; it was refused before it ran, by you, by a setting, or by
+  another hook; the session ended first; what the tool was given was changed before it ran; or it was still running when
+  the record was read. `sv` prints nothing then and never stops the call. This one does change your settings: a hook you
+  added before then is not run before a call, so print it again, with a copy of `sv` that has this, and replace the old
+  one. Until you do, a report says the record holds no such line.
+  Also since 10 December 2026 (after sv 0.4.0: in a copy built from `main`, in no release yet), for a tool that is not a
+  command or a file write (a tool server's tool, say): after you are asked about one call, the hook keeps each run of
+  that tool in that session until the call you were asked about runs, or to the session's end if it never does. Before,
+  the first run of that tool ended it, whatever it was given, so a later run of the very call you had been asked about
+  was not on the record. A run's line holds the tool's name and a fingerprint, and nothing of what the tool was given.
+  Nothing changes in your settings for this.
+  And since 11 December 2026 (after sv 0.4.0: in a copy built from `main`, in no release yet), for a message of the
+  tool's, the hook keeps the kind of three more claims beside that the tests pass: that something was pushed, that
+  something was committed, and that a file was not changed. The kind alone, never the words, the file's name, or the
+  commit's. A transcript is the tool's own file, and the tool could rewrite it: with both `--hook-record` and
+  `--transcript`, `av report` says when the hook kept such a claim in a session and the transcript read holds none of
+  that kind. Nothing changes in your settings for this either.
   With `--hook-record` alone, `av report` also says, for each "pushed" or "committed" the hook kept, what the
   record holds before it of a `git push` or a `git commit` (finished, failed, no end, or none), and lists the ones
   that did not finish cleanly as not supported by the record, never as contradicted.
-  Also since 11 December 2026, when a helper the tool started (Claude Code calls one a subagent) runs a command or
-  writes a file, the hook keeps Claude Code's own id for that helper on the line. Never the helper's kind, which
-  can be a name you chose, and never a word the helper wrote. A report then says how many of the commands and file
-  writes were a helper's, and, where the tests behind "the tests pass" were run by a helper, that they were.
+  Also since 11 December 2026 (after sv 0.4.0: in a copy built from `main`, in no release yet), when a helper the tool
+  started (Claude Code calls one a subagent) runs a command or writes a file, the hook keeps Claude Code's own id for
+  that helper on the line. Never the helper's kind, which can be a name you chose, and never a word the helper wrote. A
+  report then says how many of the commands and file writes were a helper's, and, where the tests behind "the tests
+  pass" were run by a helper, that they were.
   Helpers can work at the same time, so the last test command before something the tool said may be one helper's
   while the tool meant another's: the report says this too, and does not guess. Nothing changes in your settings
   for this. A line written before then has no mark, and counts as the session's own.
