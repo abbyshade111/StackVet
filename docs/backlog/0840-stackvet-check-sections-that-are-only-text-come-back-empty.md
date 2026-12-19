@@ -1,0 +1,24 @@
+# stackvet_check sections that are only text come back empty to a tool that reads the structured result
+
+**Status:** open
+
+Found 19 December 2026, at the owner's word, by the session building Watch Later (`/Users/abigail/watch-later`; see
+backlogs 0820 to 0833), reading the owner's `av report` with the hook record, the pass-through's record and the
+transcript, using Homebrew's `av` 0.4.0 (`f5cbf90`) and `sv`'s MCP image `904046d`. Checked against `main` at
+`2585a83e8` before filing.
+
+**What happens.** `stackvet_check` from the MCP image gave "Findings set aside as false alarms (1)" and "Reviews in
+stackvet.toml that were not counted (7)" in its list of sections. Asked for `set-aside`, `not-counted`, or `all`, the
+answer had the counts and the list of sections, and no entries. `contradicted`, `threats` and `tests` came back the same
+way. The seven reasons were only readable from `report.json`, written with `stackvet_write_report`. So the AI coding
+tool could not tell the owner which of their reviews counted, or why the rest did not (see backlog 0831).
+
+**Why, very likely.** These sections are built as text only: in `crates/sv-cli/src/mcp/check_text.rs` they are made
+with no structured fields (`Section::new(..., &[])`, about line 403 for `set-aside`), and the part list shows `"fields":
+[]` for each. A client that shows a tool the structured result rather than its text, as Claude Code did here, gets
+nothing for them. Not confirmed by reading the raw MCP response.
+
+**What to do.** Give each of these sections a structured field (`setAside`, `notCounted`, `contradicted`, `threats`,
+`tests`) with its entries, as `findings` and `questions` have. Or, for a section that stays text only, put its text in
+the structured result too. Add a test that every section named in the part list carries its entries in the structured
+result.
