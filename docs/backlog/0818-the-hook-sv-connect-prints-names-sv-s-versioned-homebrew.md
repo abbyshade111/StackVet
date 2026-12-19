@@ -1,6 +1,6 @@
 # The hook sv connect prints names sv's versioned Homebrew folder, which the next brew upgrade deletes
 
-**Status:** open
+**Status:** claimed by kind-mestorf-5f908a, 18 December 2026
 
 Found 18 December 2026, at the owner's word, while wiring a new app (`/Users/abigail/watch-later`) for the first real
 trial of ConfigVet and AgentVet, with `sv` installed by Homebrew.
