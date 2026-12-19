@@ -1,0 +1,27 @@
+# In the container, a sealed review not counted for want of trusted keys says to run sv review, not to connect with --keys
+
+**Status:** open
+
+Found 19 December 2026, at the owner's word, by the session building Watch Later (`/Users/abigail/watch-later`; see backlogs 0820 to 0829), using Homebrew's `sv` and `av` 0.4.0 (`f5cbf90`) and `sv`'s MCP container. Checked against `main` at `f5fe520bb` before filing.
+
+**What happens.** The owner sealed a false alarm with `sv review` at their terminal (`ast.sql-built-by-hand`,
+`by = "owner"`, a signed `v3:` seal). Their terminal `sv report` set it aside. `stackvet_check` from the MCP container
+still listed the finding, showed "set-aside (0)", and put the sealed entry among "Reviews in stackvet.toml that were
+not counted". It also kept V1.2.4 as needing attention. So an AI coding tool reading the check sees a decision the owner
+already made as still open, and may "fix" code the owner cleared.
+
+**Why, very likely.** The app's `.mcp.json` mounts only the app's folder and the loop-notes folder, not the list of
+trusted keys. Without the list, a signed seal is not counted (`Unrecorded::NoTrustedList`,
+`crates/sv-check/src/seal.rs`, about line 652). The way to give the container the list exists: `sv connect --docker
+... --keys DIR` (backlog 0581). Not confirmed by running the container on this app. The two builds were also different
+commits (backlog 0826).
+
+**What is wrong on `main`.** The reason printed beside the entry says "run `sv review` once on this computer, or set
+SV_TRUSTED_SEALS". In the container that does not help: `sv review` there cannot see the owner's key, and the variable
+is not passed in. And nothing at setup says that without `--keys` the owner's sealed reviews will not count in the
+container.
+
+**What to do.** In the container, give the reason that fits: this container was started without `--keys`, so it
+cannot check the owner's seals; reconnect with `sv connect <tool> --docker <path> --keys <the key folder>`. Say this once
+at the top of the check's not-counted section rather than on every entry. Consider whether the setup prompt and `sv
+connect --docker` should offer `--keys` by default when the key folder exists.
