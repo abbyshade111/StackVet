@@ -15,3 +15,15 @@ warns beside it.
 release of the same number. Consider whether a version number on an image built from `main` should carry the commit,
 or a `-dev` mark, so two builds never share one name. The untagged image stays the owner's decision unless they
 revisit it.
+
+**More evidence, 19 December 2026** (from the Watch Later session, at the owner's word). The owner ran `docker pull
+ghcr.io/abbyshade111/stackvet-sv`, as `sv connect` advises. Docker reported a newer image (digest
+`sha256:b440f3d2ee351fa854bce94e58bea61690c1d778ea8a6fb1e5667eefacce87a0`), and `docker run --rm --network none
+ghcr.io/abbyshade111/stackvet-sv --version` then printed `sv 0.4.0 (commit 904046dffe87585ebb52dbfaec29091b7c2b8584)`.
+So three builds call themselves 0.4.0: Homebrew's (`f5cbf90`), the image before the pull (`92b9d73`), and the image
+after it (`904046d`). `sv connect` says to pull "or the tool may start an older sv than the one that printed this",
+which reads as if the pull gives you that one. It does not: the untagged image follows `main`. The session suggests
+that `sv connect` pin the image to the tag or digest of the release that printed it, and that a build from `main` call
+itself something other than a bare release number (`0.4.0+904046d`, or `0.5.0-dev`). Pinning reopens the owner's
+choice of 22 November 2026 (backlog 0721, part 5), so it is theirs to make; the wording of the advice is not, and is
+wrong as it stands.
