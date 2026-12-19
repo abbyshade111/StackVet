@@ -25,3 +25,13 @@ container.
 cannot check the owner's seals; reconnect with `sv connect <tool> --docker <path> --keys <the key folder>`. Say this once
 at the top of the check's not-counted section rather than on every entry. Consider whether the setup prompt and `sv
 connect --docker` should offer `--keys` by default when the key folder exists.
+
+**More evidence, 19 December 2026 (still open).** With `sv`'s MCP image `904046d`, and the app's `.mcp.json` mounting
+the owner's list of trusted keys by hand (`~/.config/stackvet/allowed_signers` at
+`/sv-config/stackvet/allowed_signers`, read-only, with `XDG_CONFIG_HOME=/sv-config`), the owner-sealed
+`ast.sql-built-by-hand` review (`v2-6043acbd12640ba6`) was set aside, its seal read as `signed`, `from:
+this-computer`. The app's seven other sealed reviews, all of Semgrep findings, were listed as not counted, each "not
+looked for this time (outside tools left out with --no-tools)": the MCP server runs no outside tools, so their
+findings never came up. That is not about the seal. So giving the container the trusted list fixes what was seen.
+The wording this item asks for (say the container was started without the keys, and how to connect with `--keys`) is
+still open. The reasons could be read only from `report.json` (backlog 0840).
