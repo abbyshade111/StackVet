@@ -1,6 +1,6 @@
 # INSTALL.md says the hook runs before each command since 10 December, but sv 0.4.0 was cut before that work merged
 
-**Status:** open
+**Status:** claimed by kind-mestorf-5f908a, 18 December 2026
 
 Found 18 December 2026, at the owner's word, while wiring a new app (`/Users/abigail/watch-later`) for the first real
 trial of ConfigVet and AgentVet, after `brew upgrade sv av` to 0.4.0.
