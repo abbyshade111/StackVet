@@ -336,9 +336,18 @@ pub(super) fn output_schema(tool: &str) -> Option<Value> {
                 // The folder this server serves and the app named there (backlog 0541).
                 "root": string,
                 "appName": { "type": ["string", "null"] },
+                // The folder's own name, never the app's (backlog 0829).
+                "folderName": string,
                 "creditsNothing": { "type": "boolean" },
             }),
-            &["lines", "notReady", "root", "appName", "creditsNothing"],
+            &[
+                "lines",
+                "notReady",
+                "root",
+                "appName",
+                "folderName",
+                "creditsNothing",
+            ],
         ),
         "stackvet_preflight" => {
             let items = json!({
