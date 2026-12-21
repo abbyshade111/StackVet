@@ -52,6 +52,9 @@ fn probe(dir: &Path, answers: bool) -> std::process::Output {
     sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["probe", "https://example.com"])
         .env("SV_CURL_FOR_TEST", &curl)
+        // And its one name lookup is answered without a name server (backlog 0844), with a public address, so the
+        // test needs no network to reach the stand-in.
+        .env("SV_RESOLVE_FOR_TEST", "93.184.215.14")
         .env("PROBE_EXIT_ANSWERS", if answers { "1" } else { "0" })
         .output()
         .unwrap()
