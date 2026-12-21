@@ -125,14 +125,149 @@ fn below(path: &str) -> Option<String> {
     Some(path.to_owned())
 }
 
-/// The programs a command line starts, as far as its text shows: the first word of each part between `&&`, `||`,
-/// `;`, `|`, and `&`, past any `NAME=value` set before it, each by its name alone. A word that only passes the
-/// next one on (`sudo`, `env`, `time`, `nohup`, `xargs`) is listed, and so is the word after it. Nothing a quoted
-/// script, a subshell, or a started program goes on to do is seen, and the caller says so.
+/// The parts of a command line, as a shell runs them one after another: split at `&&`, `||`, `;`, `|`, `|&`, `&`,
+/// and the end of a line, but never inside single or double quotes, never at a redirection (`2>&1`, `>&2`, `&>`,
+/// `<&`), and never inside a heredoc's body (from `<<WORD` or `<<-WORD` to the line that is `WORD`), which is left out
+/// whole (backlog 0834). A backslash outside single quotes keeps the next character as it is. What a quoted script or
+/// a heredoc holds is text handed to a program, not a program started, so its lines are never parts of their own.
+pub fn parts(command: &str) -> Vec<String> {
+    let chars: Vec<char> = command.chars().collect();
+    let mut out: Vec<String> = Vec::new();
+    let mut part = String::new();
+    // The heredocs opened on this line, each by its end word and whether `<<-` lets the end line be indented.
+    let mut heredocs: Vec<(String, bool)> = Vec::new();
+    let (mut single, mut double) = (false, false);
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        let next = chars.get(i + 1).copied();
+        if single {
+            single = c != '\'';
+            part.push(c);
+            i += 1;
+            continue;
+        }
+        if c == '\\' {
+            part.push(c);
+            if let Some(n) = next {
+                part.push(n);
+            }
+            i += 2;
+            continue;
+        }
+        if double {
+            double = c != '"';
+            part.push(c);
+            i += 1;
+            continue;
+        }
+        match c {
+            '\'' => single = true,
+            '"' => double = true,
+            '<' if next == Some('<') && chars.get(i + 2) != Some(&'<') => {
+                // A heredoc: its end word, past `-` and any quotes around it.
+                let mut j = i + 2;
+                let indented = chars.get(j) == Some(&'-');
+                if indented {
+                    j += 1;
+                }
+                while chars.get(j).is_some_and(|c| *c == ' ' || *c == '\t') {
+                    j += 1;
+                }
+                let start = j;
+                while chars.get(j).is_some_and(|c| {
+                    !c.is_whitespace() && !matches!(c, ';' | '&' | '|' | '<' | '>' | '(' | ')')
+                }) {
+                    j += 1;
+                }
+                let word: String = chars[start..j]
+                    .iter()
+                    .filter(|c| !matches!(c, '\'' | '"' | '\\'))
+                    .collect();
+                part.extend(&chars[i..j]);
+                if !word.is_empty() {
+                    heredocs.push((word, indented));
+                }
+                i = j;
+                continue;
+            }
+            '\n' => {
+                end_part(&mut part, &mut out);
+                // Each heredoc opened on the line just ended takes the lines after it, to its end word.
+                let mut at = i + 1;
+                for (word, indented) in heredocs.drain(..) {
+                    loop {
+                        let line_end = chars[at..]
+                            .iter()
+                            .position(|c| *c == '\n')
+                            .map_or(chars.len(), |n| at + n);
+                        let line: String = chars[at..line_end].iter().collect();
+                        at = (line_end + 1).min(chars.len());
+                        let line = if indented {
+                            line.trim_start_matches('\t')
+                        } else {
+                            line.as_str()
+                        };
+                        if line.trim_end() == word || line_end >= chars.len() {
+                            break;
+                        }
+                    }
+                }
+                i = at;
+                continue;
+            }
+            ';' => {
+                end_part(&mut part, &mut out);
+                i += 1;
+                continue;
+            }
+            '|' => {
+                // `||`, `|&`, and `|` each end a part.
+                end_part(&mut part, &mut out);
+                i += if matches!(next, Some('|' | '&')) {
+                    2
+                } else {
+                    1
+                };
+                continue;
+            }
+            '&' => {
+                let after_redirect = part.ends_with(['>', '<']);
+                if after_redirect || next == Some('>') {
+                    // `2>&1`, `>&2`, `<&3`, `&>file`, `&>>file`: a redirection, part of this part.
+                    part.push(c);
+                    i += 1;
+                    continue;
+                }
+                end_part(&mut part, &mut out);
+                i += if next == Some('&') { 2 } else { 1 };
+                continue;
+            }
+            _ => {}
+        }
+        part.push(c);
+        i += 1;
+    }
+    end_part(&mut part, &mut out);
+    out
+}
+
+/// Ends the part being read, keeping it when it holds anything.
+fn end_part(part: &mut String, out: &mut Vec<String>) {
+    if !part.trim().is_empty() {
+        out.push(part.trim().to_owned());
+    }
+    part.clear();
+}
+
+/// The programs a command line starts, as far as its text shows: the first word of each of its `parts`, past any
+/// `NAME=value` set before it, each by its name alone. A word that only passes the next one on (`sudo`, `env`,
+/// `time`, `nohup`, `xargs`) is listed, and so is the word after it. Nothing a quoted script, a heredoc, a subshell,
+/// or a started program goes on to do is seen, and the caller says so.
 pub fn programs(command: &str) -> Vec<String> {
     const PASSES_ON: [&str; 6] = ["sudo", "env", "time", "nohup", "xargs", "exec"];
     let mut out: Vec<String> = Vec::new();
-    for part in command.split(['&', '|', ';', '\n']) {
+    for part in parts(command) {
         let mut words = part
             .split_whitespace()
             .skip_while(|w| is_assignment(w))

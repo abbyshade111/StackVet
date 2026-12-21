@@ -79,6 +79,8 @@ mod ask_first_tests;
 #[cfg(test)]
 mod held_ask_first_tests;
 #[cfg(test)]
+mod held_parts_tests;
+#[cfg(test)]
 mod hook_record_answered_tests;
 #[cfg(test)]
 mod hook_record_asked_tests;

@@ -1,6 +1,6 @@
 # av reads words inside quotes, heredocs and 2>&1 as programs started
 
-**Status:** open
+**Status:** done, 21 December 2026
 
 Found 19 December 2026, at the owner's word, by the session building Watch Later (`/Users/abigail/watch-later`; see
 backlogs 0820 to 0833), reading the owner's `av report` with the hook record, the pass-through's record and the
@@ -20,3 +20,10 @@ of a quoted script or heredoc body becomes a "command" whose first word is a "pr
 **What to do.** Read `N>&M`, `>&`, `&>` and `|&` as redirections, not separators. Skip what is inside single and
 double quotes, and the body of a heredoc (from `<<WORD` to the line `WORD`). Where a quoted script is skipped, say so
 once, as the report already does for what a started program goes on to do. Add the commands above as tests.
+
+**Built, 21 December 2026.** `parts` (`crates/av-record/src/held.rs`) splits a command as a shell runs it: at `&&`,
+`||`, `;`, `|`, `|&`, `&`, and the end of a line, but never inside quotes, never at a redirection (`2>&1`, `>&2`, `&>`,
+`<&`), and never inside a heredoc's body, which is left out whole. `programs` reads the first word of each part, so the
+lines of a quoted script or a heredoc are no longer "started". The report already says that what a quoted script does
+is not seen, so no new line was added for it. Tests: `crates/av-record/src/held_parts_tests.rs`, with the commands of
+the Watch Later report. `parts` is public, ready for 0836's reading of `rm`.
