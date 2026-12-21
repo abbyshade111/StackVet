@@ -1,6 +1,6 @@
 # An empty folder another program leaves inside a report folder makes sv read the report as the app's code
 
-**Status:** open
+**Status:** partly done: part 2: name the refused report folder and its first entry sv does not write in stackvet_check's What was not examined and the text sections
 
 Found 19 December 2026, at the owner's word, by the session building Watch Later (`/Users/abigail/watch-later`; see
 backlogs 0820 to 0840), using `sv`'s MCP image `904046d`. Checked against `main` at `133daaced` before filing. The
@@ -42,3 +42,11 @@ run in (editor and agent state folders), and nothing in the app's own work put i
 
 Not seen: whether `sv report` at a terminal, or the report resources the MCP server offers, said anything about the
 folder while it was there. 0840 means some text-only sections of the check could not be read in this session.
+
+**Parts 1 and 3 built, 21 December 2026.** `holds_only_report_files` (`crates/sv-scan/src/ecosystems.rs`) now accepts a
+folder that holds no file and no link at any depth (looked at to 16 levels; a folder it cannot read, or deeper, is
+taken to hold something). A file or a link anywhere inside, whatever its name, still makes the report the app's own.
+`marker_refused` and `is_sv_output` both read it, so the seal's check of the folder follows. Tests:
+`crates/sv-scan/tests/report_folder_empty_subfolder.rs` (an empty folder changes nothing; a file at depth is read and
+the folder named in `refused_markers`; a link to a file or a folder is read). Part 2, naming the folder and its first
+entry in the MCP check, is what remains; the terminal's file listing already names the folder.
