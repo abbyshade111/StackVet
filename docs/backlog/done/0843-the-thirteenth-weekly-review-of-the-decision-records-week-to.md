@@ -1,6 +1,6 @@
 # The thirteenth weekly review of the decision records (week to 21 December 2026)
 
-**Status:** claimed by stackvet-weekly-adr-13, 21 December 2026
+**Status:** done, 21 December 2026
 
 The scheduled routine "Weekly decision-record review" (Monday 21 December 2026). Procedure: 0091 and
 `docs/adr/README.md`, "When a record is written, and how it stays true". The twelfth review is 0815.
@@ -89,13 +89,17 @@ list: six were governed by nothing, and each was read. Two (`lasting.rs`, `docto
 gap above, mended; the other four are the test-only files named above.
 
 *Checks run here,* on `main` at `5ae7123` in a Linux cloud container: `cargo fmt --all --check` passes; `cargo clippy
---all-targets -- -D warnings` passes; `python3 tools/adr_check.py --self-test` passes; `cargo test --workspace`: see
-below.
+--all-targets -- -D warnings` passes; `python3 tools/adr_check.py --self-test` passes; `cargo test --workspace` (with `GH_TOKEN` unset, as 0816's
+fix allows for) ran 439 test programs: 5,699 passed, 2 ignored, and 2 failed. Both failures are `sv probe` tests that
+look `example.com` up for real, and this container has no DNS (filed as 0844; they pass in CI). The reference test,
+`crates/sv-cli/tests/decision_records.rs`, passed.
 
 *Could not be checked from here.* No Docker in this container, so nothing that starts the app or an image was run:
 the tests that need it took the honest-absence path. The image was not built, and the moved browser image was not
 tried. The lasting path was not tried through a real Homebrew or Scoop install, as ADR-101's entry also says. No test
 a record names was replayed with its guard removed by this review.
+
+*Filed by this review:* backlog 0844, above.
 
 *Left for the owner:* nothing new. The pattern of one reason pasted across many records (#2788), named last week,
 recurred once; it is the owner's to say whether the check should ask for more than that.
