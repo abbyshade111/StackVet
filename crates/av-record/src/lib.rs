@@ -69,6 +69,8 @@ mod tool_behavior_installs_tests;
 #[cfg(test)]
 mod tool_behavior_markers_tests;
 #[cfg(test)]
+mod tool_behavior_rm_tests;
+#[cfg(test)]
 mod tool_behavior_tests;
 
 #[cfg(test)]

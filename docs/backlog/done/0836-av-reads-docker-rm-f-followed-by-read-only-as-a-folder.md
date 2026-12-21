@@ -1,6 +1,6 @@
 # av reads docker rm -f followed by --read-only as a folder deleted with everything in it
 
-**Status:** open
+**Status:** done, 21 December 2026
 
 Found 19 December 2026, at the owner's word, by the session building Watch Later (`/Users/abigail/watch-later`; see
 backlogs 0820 to 0833), reading the owner's `av report` with the hook record, the pass-through's record and the
@@ -22,3 +22,11 @@ so `docker rm` matches. It then takes words until a standalone `&&`, `;` or `|`.
 Read its options only up to the end of its own part of the command, including separators glued to a word. Count as
 recursive only `-r`, `-R`, `--recursive` and short-option groups made of `rm`'s own letters. Add the command above as a
 test that finds nothing.
+
+**Built, 21 December 2026.** `rm_calls` (`crates/av-record/src/tool_behavior.rs`) finds `rm` as the program of a part
+of the command, read by 0834's `parts`, past `NAME=value` and words that pass the next on (`sudo`, `env`, `xargs`,
+`nohup`, `time`, `exec`, `command`), or as what `find ... -exec` runs; `docker rm` and `podman rm` are not `rm`. Its
+words end with its own part. `is_recursive_option` takes only `-r`, `-R`, `--recursive`, and groups of `rm`'s own
+short options holding `r` or `R`. A redirection glued to a target (`data>/dev/null`) leaves the target. Tests:
+`crates/av-record/src/tool_behavior_rm_tests.rs`, with the Watch Later command. `xargs rm -rf` with no target named
+is not flagged, as before.
