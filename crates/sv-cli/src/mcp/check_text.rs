@@ -188,7 +188,7 @@ fn sections_since(
             "What stackvet.toml says that the code contradicts ({})",
             contradicted.len()
         ),
-        &[],
+        &["contradicted"],
     );
     if !contradicted.is_empty() {
         contradictions.lead =
@@ -199,16 +199,20 @@ fn sections_since(
                 .to_owned();
     }
     for claim in contradicted {
-        contradictions.items.push(Item::text(format!(
-            "- {}\n",
-            one_line(&format!("{}: {}", claim.name, claim.note))
-        )));
+        contradictions.items.push(Item::with(
+            format!(
+                "- {}\n",
+                one_line(&format!("{}: {}", claim.name, claim.note))
+            ),
+            "contradicted",
+            json!(claim),
+        ));
     }
 
     let mut threats = Section::new(
         "threats",
         format!("The threats ({})", report.threats.len()),
-        &[],
+        &["threats"],
     );
     if !report.threats.is_empty() {
         use sv_report::threats::ThreatStatus;
@@ -222,25 +226,33 @@ fn sections_since(
             .iter()
             .filter(|t| t.status == ThreatStatus::Found)
         {
-            threats.items.push(Item::text(format!(
-                "- found: {} {}: {} ({})\n",
-                t.id,
-                one_line(&t.element_name),
-                one_line(&t.description),
-                one_line(&t.found.join(", "))
-            )));
+            threats.items.push(Item::with(
+                format!(
+                    "- found: {} {}: {} ({})\n",
+                    t.id,
+                    one_line(&t.element_name),
+                    one_line(&t.description),
+                    one_line(&t.found.join(", "))
+                ),
+                "threats",
+                threat_json(t),
+            ));
         }
         for t in report
             .threats
             .iter()
             .filter(|t| t.status == ThreatStatus::NotVerified)
         {
-            threats.items.push(Item::text(format!(
-                "- not verified: {} {}: {}\n",
-                t.id,
-                one_line(&t.element_name),
-                one_line(&t.description)
-            )));
+            threats.items.push(Item::with(
+                format!(
+                    "- not verified: {} {}: {}\n",
+                    t.id,
+                    one_line(&t.element_name),
+                    one_line(&t.description)
+                ),
+                "threats",
+                threat_json(t),
+            ));
         }
     }
 
@@ -251,7 +263,7 @@ fn sections_since(
             report.tests_to_write.len(),
             report.tests_to_write.len().min(TESTS_SHOWN)
         ),
-        &[],
+        &["tests"],
     );
     if !report.tests_to_write.is_empty() {
         tests.lead = format!(
@@ -261,10 +273,11 @@ fn sections_since(
             report.tests_to_write.len()
         );
         for t in report.tests_to_write.iter().take(TESTS_SHOWN) {
-            tests.items.push(Item::text(format!(
-                "- {} (level {}): {}\n",
-                t.id, t.level, t.description
-            )));
+            tests.items.push(Item::with(
+                format!("- {} (level {}): {}\n", t.id, t.level, t.description),
+                "tests",
+                json!({ "id": t.id, "level": t.level }),
+            ));
         }
         if report.tests_to_write.len() > TESTS_SHOWN {
             tests.items.push(Item::text(format!(
@@ -402,7 +415,7 @@ fn sections_since(
     let mut aside = Section::new(
         "set-aside",
         format!("Findings set aside as false alarms ({})", set_aside.len()),
-        &[],
+        &["setAside"],
     );
     if !set_aside.is_empty() {
         aside.lead = format!(
@@ -413,11 +426,15 @@ fn sections_since(
             sv_report::FALSE_ALARM_TOOL_NOTE
         );
         for (line, report_it) in &set_aside {
-            aside.items.push(Item::text(format!(
-                "- {}\n  report it against the rule: {}\n",
-                one_line(line),
-                one_line(report_it)
-            )));
+            aside.items.push(Item::with(
+                format!(
+                    "- {}\n  report it against the rule: {}\n",
+                    one_line(line),
+                    one_line(report_it)
+                ),
+                "setAside",
+                json!({ "entry": line, "reportIt": report_it }),
+            ));
         }
     }
 
@@ -427,7 +444,7 @@ fn sections_since(
             "Reviews in stackvet.toml that were not counted ({})",
             report.reviews_not_counted.len()
         ),
-        &[],
+        &["notCounted"],
     );
     if !report.reviews_not_counted.is_empty() {
         not_counted.lead = "\nNOT COUNTED in `[[finding-review]]`, so the findings they name still count. A proposal \
@@ -438,9 +455,11 @@ fn sections_since(
              was fixed: never remove it or tell the owner the finding is gone. Each says which:\n"
             .to_owned();
         for line in &report.reviews_not_counted {
-            not_counted
-                .items
-                .push(Item::text(format!("- {}\n", one_line(line))));
+            not_counted.items.push(Item::with(
+                format!("- {}\n", one_line(line)),
+                "notCounted",
+                json!(line),
+            ));
         }
     }
 
@@ -485,7 +504,20 @@ fn sections_since(
     ]
 }
 
-/// How many of the tests to write the check lists; the rest are in compliance.md.
+/// A threat as the structured check gives it: what the text line says, field by field (backlog 0840).
+fn threat_json(t: &sv_report::threats::ThreatLine) -> Value {
+    json!({
+        "id": t.id,
+        "element": t.element_name,
+        "description": t.description,
+        "status": t.status,
+        "found": t.found,
+    })
+}
+
+/// How many of the tests to write the check lists; the rest are in compliance.md. In the structured result each is
+/// its id and level alone: the requirement's words are in the text and in `stackvet_spec`, and with them the whole
+/// check of a small app no longer fitted one answer (backlog 0840).
 pub(super) const TESTS_SHOWN: usize = 30;
 
 /// The fields of the structured check every part of it carries (`crate::parts`).
@@ -654,7 +686,7 @@ pub(super) fn structured_since(report: &sv_report::Report, delta: &Delta) -> Val
 
 /// The same, as data, for a client that reads structured results.
 pub(super) fn structured(report: &sv_report::Report) -> Value {
-    json!({
+    let mut out = json!({
         "app": report.app_name,
         "targetLevel": report.target_level,
         "counts": report.counts,
@@ -668,7 +700,62 @@ pub(super) fn structured(report: &sv_report::Report) -> Value {
             .collect::<Vec<_>>(),
         "claims": report.claims,
         "undecided": report.undecided,
-    })
+    });
+    // The lists that were text alone until backlog 0840, as their sections give them. The whole answer gives every
+    // list, empty or not, as it gives `claims`; a part leaves out a list it holds none of (`crate::parts`).
+    use sv_report::threats::ThreatStatus;
+    let threat = |status: ThreatStatus| {
+        report
+            .threats
+            .iter()
+            .filter(move |t| t.status == status)
+            .map(threat_json)
+    };
+    let lists: [(&str, Vec<Value>); 5] = [
+        (
+            "contradicted",
+            report
+                .claims
+                .iter()
+                .filter(|c| c.state == "contradicted")
+                .map(|c| json!(c))
+                .collect(),
+        ),
+        (
+            "threats",
+            threat(ThreatStatus::Found)
+                .chain(threat(ThreatStatus::NotVerified))
+                .collect(),
+        ),
+        (
+            "tests",
+            report
+                .tests_to_write
+                .iter()
+                .take(TESTS_SHOWN)
+                .map(|t| json!({ "id": t.id, "level": t.level }))
+                .collect(),
+        ),
+        (
+            "setAside",
+            sv_report::false_alarm_entries(report)
+                .iter()
+                .map(|(line, report_it)| json!({ "entry": line, "reportIt": report_it }))
+                .collect(),
+        ),
+        (
+            "notCounted",
+            report
+                .reviews_not_counted
+                .iter()
+                .map(|l| json!(l))
+                .collect(),
+        ),
+    ];
+    for (field, items) in lists {
+        out[field] = Value::Array(items);
+    }
+    out
 }
 
 /// The interview's text in items, so a page ends between two questions or before a group's heading and
