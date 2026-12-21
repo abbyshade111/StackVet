@@ -1069,15 +1069,38 @@ pub fn default_report_dir_in(app_dir: &Path) -> std::path::PathBuf {
 }
 
 /// Every entry is one of the names `sv` writes, compared without regard to capitals, and each is a
-/// plain file. An empty folder holds nothing to hide.
+/// plain file, or a folder that holds no file and no link at any depth. An empty folder holds nothing
+/// to hide, and other programs leave them where they run: the Claude Code app left an empty
+/// `.claude/.cc-writes/` in a report folder, and the report was then read as the app's code (backlog
+/// 0842). A folder holding anything at all, whatever its name, still makes the report the app's own.
 fn holds_only_report_files(dir: &Path) -> bool {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return false;
     };
     entries.flatten().all(|entry| {
         let name = entry.file_name().to_string_lossy().to_lowercase();
-        REPORT_FOLDER_NAMES.iter().any(|n| n.to_lowercase() == name)
-            && entry.file_type().is_ok_and(|k| k.is_file())
+        match entry.file_type() {
+            Ok(k) if k.is_file() => REPORT_FOLDER_NAMES.iter().any(|n| n.to_lowercase() == name),
+            Ok(k) if k.is_dir() => holds_nothing(&entry.path(), 0),
+            _ => false,
+        }
+    })
+}
+
+/// How deep `holds_nothing` looks before it stops and says the folder may hold something.
+const EMPTY_DEPTH: usize = 16;
+
+/// A folder with no file and no link in it at any depth: only folders, each as empty. A folder it
+/// cannot read, or one nested past `EMPTY_DEPTH`, is taken to hold something.
+fn holds_nothing(dir: &Path, depth: usize) -> bool {
+    if depth >= EMPTY_DEPTH {
+        return false;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    entries.flatten().all(|entry| {
+        entry.file_type().is_ok_and(|k| k.is_dir()) && holds_nothing(&entry.path(), depth + 1)
     })
 }
 
