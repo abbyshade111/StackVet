@@ -1,6 +1,6 @@
 # Two sv probe tests look example.com up for real, so they fail where there is no DNS
 
-**Status:** open
+**Status:** done, 21 December 2026
 
 Found by the thirteenth weekly review of the decision records (0843, 21 December 2026), running `cargo test
 --workspace` in a Linux cloud container whose only way out is an HTTPS proxy, with no name lookups.
@@ -17,3 +17,9 @@ test meant to need no network needs one, and asks a real name server about a rea
 (`docs/ARCHITECTURE.md`) allows `sv probe` but not, by intent, its tests. A fix might give the debug build a stand-in
 for the lookup as it has for `curl`, or a test-only address that needs none; whichever, the honest-absence rule holds:
 a test that cannot run says so, never passes.
+
+**Built, 21 December 2026.** In a debug build only, `SV_RESOLVE_FOR_TEST` gives the addresses `sv probe`'s one lookup
+returns (`SystemResolver`, `crates/sv-check/src/production.rs`), as `SV_CURL_FOR_TEST` gives its `curl`. What it gives
+is checked as any answer is, so a private address is still refused. `probe_exit.rs` and `probe_said.rs` set it to a
+public address; `crates/sv-cli/tests/probe_resolve_stand_in.rs` shows a private one from it is refused and `curl` is
+never asked. With the switch taken out, `probe_exit` fails again in a container with no DNS.

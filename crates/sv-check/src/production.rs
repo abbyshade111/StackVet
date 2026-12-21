@@ -382,6 +382,22 @@ pub struct SystemResolver;
 impl Resolve for SystemResolver {
     fn addresses(&mut self, host: &str) -> Result<Vec<std::net::IpAddr>, String> {
         use std::net::ToSocketAddrs;
+        // Only in a debug build, `SV_RESOLVE_FOR_TEST` gives the addresses every name looks up to, as
+        // `SV_CURL_FOR_TEST` gives the `curl`, so a test of the whole command asks no real name server and passes
+        // where there is none (backlog 0844). What comes back is still checked as an answer is: a name that looks
+        // up to an address that is not public is refused. A released `sv` has no such switch.
+        #[cfg(debug_assertions)]
+        if let Some(given) = std::env::var_os("SV_RESOLVE_FOR_TEST") {
+            return given
+                .to_string_lossy()
+                .split(',')
+                .map(|a| {
+                    a.trim().parse().map_err(|_| {
+                        format!("{host} could not be looked up (SV_RESOLVE_FOR_TEST holds {a:?})")
+                    })
+                })
+                .collect();
+        }
         let found = (host, 443)
             .to_socket_addrs()
             .map_err(|e| format!("{host} could not be looked up ({e})"))?;
