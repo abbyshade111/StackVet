@@ -1,6 +1,6 @@
 # stackvet_check sections that are only text come back empty to a tool that reads the structured result
 
-**Status:** open
+**Status:** done, 21 December 2026
 
 Found 19 December 2026, at the owner's word, by the session building Watch Later (`/Users/abigail/watch-later`; see
 backlogs 0820 to 0833), reading the owner's `av report` with the hook record, the pass-through's record and the
@@ -22,3 +22,14 @@ nothing for them. Not confirmed by reading the raw MCP response.
 `tests`) with its entries, as `findings` and `questions` have. Or, for a section that stays text only, put its text in
 the structured result too. Add a test that every section named in the part list carries its entries in the structured
 result.
+
+**Built, 21 December 2026.** The five sections that were text alone now carry their entries in the structured result:
+`contradicted` (each claim, as `claims` gives it), `threats` (id, element, description, status, and what was found),
+`tests` (id and level), `setAside` (the entry and where to report it against the rule), and `notCounted` (each line,
+with its reason). The whole answer gives each list, empty or not, and a part leaves out one it holds none of, as for
+the other lists (`crates/sv-cli/src/mcp/check_text.rs`; their schema in `crates/sv-cli/src/mcp/catalog.rs`). `tests`
+gives the id and level alone: with the requirement's words as well, the whole check of a small app no longer fitted
+one answer, and the words are in the text and in `stackvet_spec`. Tests:
+`crates/sv-cli/src/mcp/check_sections_structured_tests.rs` (each section's listed entries equal its structured ones,
+for a sealed review set aside, an AI tool's proposal not counted, and flask-booking's contradiction, threats, and tests),
+and the existing test that joins every page of a long check and holds it to the whole.

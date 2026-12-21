@@ -213,6 +213,38 @@ pub(super) fn output_schema(tool: &str) -> Option<Value> {
                     &["id", "description", "chapter", "blocked_on"],
                 ) },
                 "questions": { "type": "array", "items": question.clone() },
+                // The sections that were text alone until backlog 0840: a client that reads the structured result
+                // rather than the text got none of their entries.
+                "contradicted": { "type": "array", "items": object(
+                    json!({
+                        "name": string,
+                        "claimed": { "type": ["boolean", "null"] },
+                        "found_in_code": { "type": ["boolean", "null"] },
+                        "state": string,
+                        "note": string,
+                        "by": { "type": ["string", "null"] },
+                    }),
+                    &["name", "claimed", "found_in_code", "state", "note", "by"],
+                ) },
+                "threats": { "type": "array", "items": object(
+                    json!({
+                        "id": string,
+                        "element": string,
+                        "description": string,
+                        "status": { "type": "string", "enum": ["found", "not-verified"] },
+                        "found": strings,
+                    }),
+                    &["id", "element", "description", "status", "found"],
+                ) },
+                "tests": { "type": "array", "items": object(
+                    json!({ "id": string, "level": count }),
+                    &["id", "level"],
+                ) },
+                "setAside": { "type": "array", "items": object(
+                    json!({ "entry": string, "reportIt": string }),
+                    &["entry", "reportIt"],
+                ) },
+                "notCounted": strings,
                 "part": part.clone(),
                 // Asked for with no section, the findings given before in this session and still
                 // found, and those gone since, named a line each (backlog 0336).

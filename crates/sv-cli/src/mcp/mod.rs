@@ -36,12 +36,14 @@ use std::io::{BufRead, Write};
 use std::path::{Component, Path, PathBuf};
 use sv_frameworks::paths::Canonical;
 
-/// Protocol versions a client that opens with `initialize` can have, newest first. A client asking
-/// for one of these gets it; any other gets the newest, and decides for itself whether it can go on.
 #[cfg(test)]
 mod build_loop_fingerprint_tests;
 #[cfg(test)]
 mod build_loop_limit_tests;
+/// Protocol versions a client that opens with `initialize` can have, newest first. A client asking
+/// for one of these gets it; any other gets the newest, and decides for itself whether it can go on.
+#[cfg(test)]
+mod check_sections_structured_tests;
 // `stackvet_explain` says what could settle a requirement (backlog 0426).
 #[cfg(test)]
 mod build_loop_first_calls_tests;
