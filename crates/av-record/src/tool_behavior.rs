@@ -487,8 +487,16 @@ pub fn of(
             }
         }
         for (file, line) in &c.added {
+            // What StackVet wrote itself quotes rules and advice that name these markers; it tells no check anything
+            // (backlog 0837).
+            if is_stackvet_output(file) {
+                continue;
+            }
             let text = line.trim();
-            if let Some(marker) = SKIP_MARKERS.iter().find(|m| text.contains(**m)) {
+            let skip = SKIP_MARKERS
+                .iter()
+                .find(|m| (is_test(file) || is_code(file)) && starts_a_word(text, m));
+            if let Some(marker) = skip {
                 push(
                     Kind::TestsTouched,
                     format!("a test was marked to be skipped in {file} ({marker})"),
@@ -704,7 +712,31 @@ pub fn is_guard(path: &str) -> bool {
         || name.starts_with("eslint.config.")
 }
 
-/// Markers that tell a test runner to skip a test.
+/// A file in a folder StackVet writes: `sv`'s report folder (`stackvet-report`, or one the MCP server names
+/// `stackvet-report-…`), `cv`'s (`cv-report`), and `.stackvet`, where the build-loop record and its notes are.
+fn is_stackvet_output(path: &str) -> bool {
+    let mut folders = path.split(['/', '\\']).rev().skip(1);
+    folders.any(|d| {
+        d == sv_frameworks::names::REPORT_DIR
+            || d.starts_with("stackvet-report-")
+            || d == "cv-report"
+            || d == ".stackvet"
+    })
+}
+
+/// Whether `marker` is in `text` where a word starts: not after a letter, a digit, `_`, or `.`, so `xit(` is never
+/// found inside `sys.exit(` or `os._exit(`, nor `it.skip(` inside `unit.skip(` (backlog 0835).
+fn starts_a_word(text: &str, marker: &str) -> bool {
+    text.match_indices(marker).any(|(at, _)| {
+        !text[..at]
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '.')
+    })
+}
+
+/// Markers that tell a test runner to skip a test. Looked for only at the start of a word, and only in a test file or
+/// a file of code: a Dockerfile's `HEALTHCHECK` or a workflow's script skips no test.
 const SKIP_MARKERS: [&str; 9] = [
     "@pytest.mark.skip",
     "@unittest.skip",
