@@ -301,6 +301,13 @@ impl Server {
             .map(|manifest| manifest.app.name)
             .filter(|name| !name.trim().is_empty());
         let root = self.root.display().to_string();
+        // The folder's own name, given apart from the app's: before stackvet.toml is written the app has none, and a
+        // person reading `appName` saw nothing (backlog 0829). Never put in `appName`, so nothing reads a folder's
+        // name as the name the app gives itself.
+        let folder_name = app_dir
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let text = sv_report::fence::fenced(|fence| {
             format!(
                 "{}\n\n{}",
@@ -327,6 +334,7 @@ impl Server {
                 "notReady": not_ready,
                 "root": root,
                 "appName": app_name,
+                "folderName": folder_name,
                 "creditsNothing": true,
             },
             "isError": false,
@@ -810,7 +818,9 @@ fn panic_words(payload: &(dyn std::any::Any + Send)) -> String {
 pub(super) fn serves(root: &str, app_name: Option<&str>, quote: &dyn Fn(&str) -> String) -> String {
     let named = match app_name {
         Some(name) => format!(", where stackvet.toml names the app {}", quote(name)),
-        None => ", which has no stackvet.toml yet".to_owned(),
+        None => ", which has no stackvet.toml yet, so the app has no name here until one is written there \
+                 (`folderName` is the folder's own name, not the app's)"
+            .to_owned(),
     };
     format!(
         "This StackVet server serves {}{named}. If that is not the folder of the app you are building, this server \

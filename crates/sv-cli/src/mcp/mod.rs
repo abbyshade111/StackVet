@@ -105,6 +105,8 @@ mod smoke_list_tests;
 #[cfg(test)]
 mod spec_parts_tests;
 #[cfg(test)]
+mod status_folder_name_tests;
+#[cfg(test)]
 mod status_serves_tests;
 #[cfg(test)]
 mod status_tests;
