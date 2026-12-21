@@ -154,6 +154,9 @@ fn command_and_args_on(runner: &Runner, folder: &Path, windows: bool) -> (String
                 // The MCP server needs no network, and is given none (design entry 0043, "sv in a container").
                 "--network".to_owned(),
                 "none".to_owned(),
+                // Writable, not `:ro`, on purpose (backlog 0827): `sv` writes its report folder into the app's folder
+                // (with its marker, lock, and holder files), and the MCP tools record answers in `security-notes.md`.
+                // It changes nothing of the app's own code; the guide says so beside these settings.
                 "-v".to_owned(),
                 format!("{folder}:{}", inside.as_deref().unwrap_or(&folder)),
             ];
@@ -443,7 +446,7 @@ fn where_it_goes_alone(args: &[String]) -> String {
     };
     let said = where_the_block_goes(args);
     let not_kept = if args.iter().any(|a| a == "--docker") {
-        format!(" {NOT_KEPT_IN_A_CONTAINER}")
+        format!(" {NOT_KEPT_IN_A_CONTAINER} {WRITES_IN_THE_FOLDER}")
     } else {
         String::new()
     };
@@ -458,6 +461,12 @@ pub const NOT_KEPT_IN_A_CONTAINER: &str = "Two things do not carry over when sv 
      even if you turned history on; and a report the container wrote in an earlier session is not offered again as \
      one sv wrote, so your AI coding tool asks for a new report each session. The report's files stay in your app's \
      folder either way.";
+
+/// Why the settings give the container the app's folder to write and not only to read (backlog 0827): the guidance
+/// describes `sv` as reading the app, and a session took the writable mount for a mistake. Said beside the settings.
+pub const WRITES_IN_THE_FOLDER: &str = "The container may write into your app's folder, on purpose: StackVet writes \
+     its report into a folder of its own there, `stackvet-report`, and the answers your AI tool records into \
+     `security-notes.md`. It never changes your app's own code.";
 
 /// The commands that make the folder of notes under `dir`, readable by the person alone.
 fn make_notes(dir: &str) -> String {
