@@ -13,16 +13,13 @@ fn a_private_address_from_the_stand_in_is_refused_and_nothing_is_asked() {
     // anything else.
     let asked = dir.join("asked");
     let never = dir.join("curl");
-    std::fs::write(
+    sv_check::test_support::executable(
         &never,
-        format!(
+        &format!(
             "#!/bin/sh\n[ \"$1\" = --version ] && {{ echo 'curl 8.0.0'; exit 0; }}\ntouch '{}'\nexit 7\n",
             asked.display()
         ),
-    )
-    .unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&never, std::fs::Permissions::from_mode(0o755)).unwrap();
+    );
     for private in ["127.0.0.1", "10.0.0.5", "93.184.215.14,192.168.1.1"] {
         let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
             .args(["probe", "https://example.com"])
