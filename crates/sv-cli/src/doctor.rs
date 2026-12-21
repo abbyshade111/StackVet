@@ -190,6 +190,7 @@ pub fn answers(app_dir: &std::path::Path, asked: &Asked) -> Vec<Line> {
     });
 
     lines.push(rules_for_the_tool(app_dir));
+    lines.extend(ai_tools_list(app_dir));
     lines.extend(hook::hook_program(app_dir));
 
     lines.push(if asked.in_container {
@@ -277,6 +278,63 @@ fn rules_for_the_tool(app_dir: &std::path::Path) -> Line {
         said.push_str(note);
     }
     line(TOPIC, state, said)
+}
+
+/// Where the rules for the AI tool name the list of approved AI tools.
+pub const AI_TOOLS_FILE: &str = "docs/ai-tools.md";
+
+/// Whether the list of approved AI tools is there when the app's rules ask for it (backlog 0828). The rule
+/// `ai-tools-are-named-first` has the AI coding tool stop and ask the owner when `docs/ai-tools.md` is missing, and
+/// nothing said so before the tool met it partway through a build. Answered only when the StackVet section of
+/// AGENTS.md names the file, which is when the rule was given to this app; otherwise there is nothing to say.
+fn ai_tools_list(app_dir: &std::path::Path) -> Option<Line> {
+    const TOPIC: &str = "list of AI tools";
+    let agents = app_dir.join("AGENTS.md");
+    if std::fs::symlink_metadata(&agents).is_ok_and(|m| m.file_type().is_symlink()) {
+        return None;
+    }
+    let text = std::fs::read_to_string(&agents).ok()?;
+    let rules = [
+        (
+            sv_frameworks::names::RULES_BEGIN,
+            sv_frameworks::names::RULES_END,
+        ),
+        (
+            sv_frameworks::names::OLD_RULES_BEGIN,
+            sv_frameworks::names::OLD_RULES_END,
+        ),
+    ]
+    .iter()
+    .find_map(|(begin, end)| {
+        let start = text.find(begin)?;
+        let rest = &text[start..];
+        Some(rest.find(end).map_or(rest, |stop| &rest[..stop]))
+    })?;
+    if !rules.contains(AI_TOOLS_FILE) {
+        return None;
+    }
+    let file = app_dir.join(AI_TOOLS_FILE);
+    Some(
+        if std::fs::symlink_metadata(&file).is_ok_and(|m| m.is_file()) {
+            line(
+                TOPIC,
+                State::Ready,
+                format!(
+                    "{AI_TOOLS_FILE} is there, which the rules for the AI tool ask it to read before using any AI tool."
+                ),
+            )
+        } else {
+            line(
+                TOPIC,
+                State::NotReady,
+                format!(
+                    "The rules for the AI tool say to use only the AI tools {AI_TOOLS_FILE} names, and to stop and ask \
+                 you when it is missing, which it is. Write it before the build starts: which AI tools may be used \
+                 on this app, and what kinds of data each may be given."
+                ),
+            )
+        },
+    )
 }
 
 /// The answers as the terminal prints them.
