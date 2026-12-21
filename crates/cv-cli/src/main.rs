@@ -48,6 +48,35 @@ cv live github and cv live cloudflare, only when asked for by name, read one Git
 token in GH_TOKEN, or one Cloudflare zone's with the token in CLOUDFLARE_API_TOKEN: every request a GET to
 api.github.com or api.cloudflare.com, each listed in its report. See `cv live --help`.";
 
+/// Each subcommand's own usage, printed for `--help` or `-h` after it (backlog 0822).
+const CHECK_USAGE: &str = "\
+Usage:
+  cv check <folder> [--out <folder>] [--fail-on attention|not-assessed] [--no-tools]
+
+Reads the folder's deployment files and says for each setting whether it is set safely, set unsafely, missing with a
+safe or an unsafe default, or not assessed. Writes its report into --out, by default <folder>/cv-report, and seals it.
+  --out <folder>     where the report goes
+  --fail-on attention     exit 1 when anything needs attention
+  --fail-on not-assessed  exit 2 when any setting, file, or tool was not assessed
+  --no-tools         run none of hadolint, Checkov, Trivy, or kube-linter";
+
+const VERIFY_USAGE: &str = "\
+Usage:
+  cv verify <report folder>
+
+Says whether cv on this computer wrote that report and nothing has changed it since.";
+
+const EXPORT_USAGE: &str = "\
+Usage:
+  cv export --oscal <report folder> [--out <file>]
+
+Writes a sealed report of cv check as OSCAL assessment results, to <file> or to standard output.";
+
+/// Whether `--help` or `-h` is among a subcommand's words: its usage is printed, and nothing else is done.
+fn asks_for_help(args: &[String]) -> bool {
+    args.iter().any(|a| a == "--help" || a == "-h")
+}
+
 #[derive(Debug, PartialEq, Eq)]
 enum FailOn {
     Nothing,
@@ -97,6 +126,22 @@ fn parse(args: &[String]) -> Result<Options, String> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if let (Some(sub), true) = (
+        args.first(),
+        asks_for_help(args.get(1..).unwrap_or_default()),
+    ) {
+        let usage = match sub.as_str() {
+            "check" => Some(CHECK_USAGE.to_owned()),
+            "live" => Some(format!("Usage:\n{}", live::USAGE)),
+            "verify" => Some(VERIFY_USAGE.to_owned()),
+            "export" => Some(EXPORT_USAGE.to_owned()),
+            _ => None,
+        };
+        if let Some(usage) = usage {
+            println!("{usage}");
+            return ExitCode::from(CLEAN);
+        }
+    }
     match args.first().map(String::as_str) {
         Some("--version" | "-V") => {
             // With the commit it was built from, as `sv --version` and `av --version` say theirs (backlog 0738).
