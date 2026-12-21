@@ -41,8 +41,13 @@ const OVERRIDES: [&str; 8] = [
 /// `git ls-files` in a folder they are given and CodeQL may run git too, so without this they would
 /// keep to ADR-032 only by being handed files rather than folders (6 October 2026). The last line
 /// tells git 2.44 and later to fetch no missing history, whatever its settings say.
-pub(crate) const ENV_OVERRIDES: [(&str, &str); 10] = [
-    ("GIT_CONFIG_COUNT", "4"),
+///
+/// One more than `OVERRIDES` (21 December 2026): `sv` knows which git commands it runs, and none of them
+/// runs a hook, but it does not know which commands an outside tool runs. `core.hooksPath` points at
+/// `/dev/null`, where no hook can be, so a hook the app's author planted (`pre-commit`, `post-checkout`,
+/// `post-index-change`) never starts under an outside tool. `git_outside_tools_run_nothing_tests.rs` plants one.
+pub(crate) const ENV_OVERRIDES: [(&str, &str); 12] = [
+    ("GIT_CONFIG_COUNT", "5"),
     ("GIT_CONFIG_KEY_0", "core.fsmonitor"),
     ("GIT_CONFIG_VALUE_0", "false"),
     ("GIT_CONFIG_KEY_1", "protocol.allow"),
@@ -51,6 +56,8 @@ pub(crate) const ENV_OVERRIDES: [(&str, &str); 10] = [
     ("GIT_CONFIG_VALUE_2", "false"),
     ("GIT_CONFIG_KEY_3", "safe.bareRepository"),
     ("GIT_CONFIG_VALUE_3", "explicit"),
+    ("GIT_CONFIG_KEY_4", "core.hooksPath"),
+    ("GIT_CONFIG_VALUE_4", "/dev/null"),
     ("GIT_NO_LAZY_FETCH", "1"),
 ];
 
@@ -522,6 +529,10 @@ mod ai_tests;
 #[cfg(test)]
 #[path = "git_nothing_is_fetched_tests.rs"]
 mod nothing_is_fetched_tests;
+
+#[cfg(test)]
+#[path = "git_outside_tools_run_nothing_tests.rs"]
+mod outside_tools_run_nothing_tests;
 
 #[cfg(test)]
 #[path = "git_separator_tests.rs"]
