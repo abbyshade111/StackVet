@@ -271,8 +271,10 @@ impl Catalog {
         self.sections.iter().find(|s| s.id == id)
     }
 
-    /// The section a heading line belongs to: by the id it starts with, or, for a section that
-    /// goes by a heading of its own, by that heading.
+    /// The section a heading line belongs to: by the id it starts with; for a section that goes by
+    /// a heading of its own, by that heading; or by the section's title alone, which is what the
+    /// design-time prompts tell the AI coding tool to write under ("Business limits", "What the
+    /// app logs"), so an answer written as the prompt says is counted (backlog 0825).
     fn section_of(&self, line: &str) -> Option<String> {
         section_id(line).or_else(|| {
             let rest = line
@@ -285,6 +287,11 @@ impl Catalog {
                     s.heading
                         .as_deref()
                         .is_some_and(|h| plain_heading(h) == said)
+                })
+                .or_else(|| {
+                    self.sections
+                        .iter()
+                        .find(|s| plain_heading(&s.title) == said)
                 })
                 .map(|s| s.id.clone())
         })
@@ -1562,9 +1569,11 @@ mod tests {
                 "{heading}"
             );
         }
-        // The notes are unchanged: a catalog without headings finds nothing by words alone.
+        // In the notes, words that are no section's own heading or title find nothing; a section's title alone
+        // finds it, as the design-time prompts tell the tool to write it (backlog 0825,
+        // `crates/sv-check/tests/design_prompt_headings.rs`).
         let text = format!(
-            "## How sign-in is protected against guessing\n\nWritten by: AI coding tool\n\n{PLAN}\n"
+            "## How we keep people from guessing passwords\n\nWritten by: AI coding tool\n\n{PLAN}\n"
         );
         assert!(read_answers(&catalog(), &text).answered().is_empty());
     }
