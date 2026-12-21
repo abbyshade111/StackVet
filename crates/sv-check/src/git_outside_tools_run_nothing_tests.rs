@@ -47,16 +47,13 @@ fn fresh(name: &str) -> sv_frameworks::scratch::Scratch {
     dir
 }
 
-/// A program at `path` that leaves `mark` behind when it runs.
+/// A program at `path` that leaves `mark` behind when it runs, written through `test_support::executable`.
 #[cfg(unix)]
 fn marker_program(path: &Path, mark: &Path) {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::write(
+    crate::test_support::executable(
         path,
-        format!("#!/bin/sh\ntouch '{}'\nexit 0\n", mark.display()),
-    )
-    .unwrap();
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        &format!("#!/bin/sh\ntouch '{}'\nexit 0\n", mark.display()),
+    );
 }
 
 /// A hook the repository's own settings point at runs under plain git, and not under the outside tools' environment.
