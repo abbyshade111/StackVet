@@ -1,6 +1,6 @@
 # The OSCAL export writes an empty findings list when nothing was concluded, which the schema refuses
 
-**Status:** open
+**Status:** done, 21 December 2026
 
 Filed 19 December 2026 by the cato-pipeline session, at the owner's word. That session reads `sv`'s `report.json`
 and keeps the file `sv report --oscal` writes beside its own OSCAL, in a continuous-authorization pipeline.
@@ -37,3 +37,8 @@ waits on this. The file it keeps is then no longer byte for byte what `sv` wrote
 - Check `cv`'s export for the same: it reads the same module.
 - A test that runs NIST's schema over an export built from a report with no finding-making rows, and over one with
   no rows. ADR-156 is the record.
+
+**Built, 21 December 2026.** The result leaves out `findings` and `observations` when either would be empty
+(`crates/sv-report/src/oscal.rs`, the end of `assessment_results`); nothing is added to fill them. `cv`'s export goes
+through the same builder. `crates/sv-cli/tests/oscal_empty_lists.rs` holds both exports to NIST's schema with no
+finding and with neither list, and shows the schema refuses an empty list. ADR-156, Later, 21 December 2026.
