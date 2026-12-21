@@ -488,7 +488,7 @@ pub fn assessment_results(
         }));
     }
 
-    Ok(json!({
+    let mut document = json!({
         "assessment-results": {
             "uuid": id("document"),
             "metadata": {
@@ -574,5 +574,17 @@ pub fn assessment_results(
                 ],
             },
         }
-    }))
+    });
+    // OSCAL has no empty list: every array in NIST's schema has `minItems: 1`, and a result that observed or concluded
+    // nothing leaves the key out (backlog 0841). A report whose rows are all *not verified* has no observation, and one
+    // with no *checked* or *needs attention* row has no finding; nothing is made up to fill either (ADR-156).
+    let result = document["assessment-results"]["results"][0]
+        .as_object_mut()
+        .expect("written just above as an object");
+    for key in ["observations", "findings"] {
+        if result[key].as_array().is_some_and(Vec::is_empty) {
+            result.remove(key);
+        }
+    }
+    Ok(document)
 }
