@@ -74,7 +74,9 @@ pub(crate) fn whole_repository() -> Fake {
         .ok(&format!("{R}/rulesets?includes_parents=true&per_page=30"), r#"[{"id":1},{"id":2}]"#)
         .ok(&format!("{R}/rulesets/1"), r#"{"name":"Main","target":"branch","enforcement":"active","rules":[{"type":"pull_request"},{"type":"deletion"}],"bypass_actors":[],"current_user_can_bypass":"never"}"#)
         .ok(&format!("{R}/rulesets/2"), r#"{"name":"Release tags","target":"tag","enforcement":"active","rules":[{"type":"creation"}],"bypass_actors":[{"actor_id":5}],"current_user_can_bypass":"always"}"#)
-        .ok(&format!("{R}/rules/branches/main"), r#"[{"type":"pull_request"},{"type":"deletion"}]"#)
+        // The count of approvals is 1 here, where GitHub gave 0 with the code owners' review: a fixture that credits
+        // review (backlog 0846; the other counts are in judge_review_tests.rs).
+        .ok(&format!("{R}/rules/branches/main"), r#"[{"type":"pull_request","parameters":{"required_approving_review_count":1}},{"type":"deletion"}]"#)
         .ok(&format!("{R}/actions/permissions"), r#"{"enabled":true,"allowed_actions":"all","sha_pinning_required":false}"#)
         .ok(&format!("{R}/actions/permissions/workflow"), r#"{"default_workflow_permissions":"read","can_approve_pull_request_reviews":false}"#)
         .ok(&format!("{R}/actions/permissions/fork-pr-contributor-approval"), r#"{"approval_policy":"first_time_contributors"}"#)
