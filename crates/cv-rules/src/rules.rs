@@ -3,6 +3,8 @@
 //! - [`NODE_ENV`]: an Express app's containers run with `NODE_ENV` unset or not `production`.
 //! - [`SESSION_COOKIE_SECURE`] and [`CSRF_COOKIE_SECURE`]: a Django app's settings leave its cookies without `Secure`.
 //! - [`CONTAINER_ROOT`]: a container runs as root.
+//! - [`KUBERNETES_PRIVILEGED`]: a Kubernetes container is privileged, shares the host's namespaces, or adds a
+//!   capability (backlog 0849).
 //!
 //! Each is asked of every deployment unit and answers with one of the five outcomes. A setting left out is a finding
 //! only when the table of defaults holds the default for the version in use; otherwise it is not assessed.
@@ -77,6 +79,24 @@ pub const CONTAINER_ROOT: Rule = Rule {
     scope: "The user of",
 };
 
+pub const KUBERNETES_PRIVILEGED: Rule = Rule {
+    id: "cv.kubernetes-privileged",
+    setting: "privileged, the host's namespaces, and added capabilities",
+    // No ASVS 5.0 requirement asks this of a container; like `CONTAINER_ROOT`, the finding cites none.
+    requirement_ids: &[],
+    cwe: &["CWE-250"],
+    severity: Severity::High,
+    title: "A Kubernetes container is privileged, shares the host's namespaces, or adds capabilities",
+    impact: "Whoever takes over the app's process gets much of the node it runs on: a privileged container has the \
+             host's devices and every capability, `hostNetwork` puts it on the node's own network, `hostPID` and \
+             `hostIPC` let it see and signal the node's processes, and an added capability such as SYS_ADMIN undoes \
+             much of what keeps a container apart.",
+    fix: "Remove `privileged: true` and the added capabilities from the container's securityContext, and \
+          `hostNetwork`, `hostPID`, and `hostIPC` from the pod spec, unless the workload is a node agent that needs \
+          them; an app does not.",
+    scope: "The privileges of",
+};
+
 /// Every rule, with what it settled.
 pub fn run(folder: &Folder, table: &Table) -> Vec<(&'static Rule, Vec<Assessed>)> {
     vec![
@@ -90,6 +110,7 @@ pub fn run(folder: &Folder, table: &Table) -> Vec<(&'static Rule, Vec<Assessed>)
             django_setting(folder, table, &CSRF_COOKIE_SECURE),
         ),
         (&CONTAINER_ROOT, container_root(folder, table)),
+        (&KUBERNETES_PRIVILEGED, kubernetes_privileged(folder)),
         (
             &crate::joins::PROXY_HEADER_OPEN_PORT,
             crate::joins::proxy_header_open_port(folder),
@@ -614,6 +635,42 @@ fn django_setting(folder: &Folder, table: &Table, rule: &'static Rule) -> Vec<As
     }]
 }
 
+// ---- Kubernetes privileges --------------------------------------------------------------------------------------
+
+/// Each Kubernetes container: a finding for what the manifest writes that hands it more of the node, and otherwise not
+/// assessed. Kubernetes leaves all of these off unless asked, but the table of defaults holds no Kubernetes entry
+/// (as for `CONTAINER_ROOT`), so a manifest that writes none is not credited (backlog 0849).
+fn kubernetes_privileged(folder: &Folder) -> Vec<Assessed> {
+    folder
+        .units
+        .iter()
+        .filter(|u| u.layer == Layer::Kubernetes)
+        .map(|u| {
+            let outcome = match u.escalated.first() {
+                Some((_, line)) => Outcome::SetUnsafe {
+                    value: u
+                        .escalated
+                        .iter()
+                        .map(|(said, _)| said.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    at: Place {
+                        file: u.file.clone(),
+                        line: *line,
+                        layer: Layer::Kubernetes,
+                    },
+                },
+                None => unknown(
+                    "the manifest sets none of `privileged`, `hostNetwork`, `hostPID`, `hostIPC`, or an added \
+                     capability; Kubernetes leaves them off unless asked, but cv's table of defaults holds no \
+                     Kubernetes entry to credit that with",
+                ),
+            };
+            assessed(&KUBERNETES_PRIVILEGED, &Target::Unit(u), outcome, None)
+        })
+        .collect()
+}
+
 // ---- Root -------------------------------------------------------------------------------------------------------
 
 fn container_root(folder: &Folder, table: &Table) -> Vec<Assessed> {
@@ -697,6 +754,15 @@ fn kubernetes_user(u: &Unit) -> Outcome {
         line,
         layer: Layer::Kubernetes,
     };
+    // A privileged container's user holds the node's devices and every capability whatever its number, so it is
+    // never credited as not root (backlog 0849): `KUBERNETES_PRIVILEGED` has the finding.
+    if let Some(line) = u.privileged {
+        return unknown(format!(
+            "the container is privileged ({} line {line}), so whatever user it runs as holds the node's devices and \
+             every capability",
+            u.file
+        ));
+    }
     if let Some((user, line)) = &u.user {
         return match user.parse::<u64>() {
             Ok(0) => Outcome::SetUnsafe {
