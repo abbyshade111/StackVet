@@ -101,6 +101,12 @@ pub struct Unit {
     /// Compose `network_mode: host`, with its line: the container shares the host's network, so every port it listens
     /// on is the host's.
     pub host_network: Option<usize>,
+    /// Kubernetes `privileged: true`, with its line (backlog 0849).
+    pub privileged: Option<usize>,
+    /// Each Kubernetes setting that hands the container more of the host than a container has by default, as the file
+    /// writes it, with its line: `privileged: true`, the pod's `hostNetwork`, `hostPID`, or `hostIPC` set to true, and
+    /// each capability added beyond `NET_BIND_SERVICE` (backlog 0849).
+    pub escalated: Vec<(String, usize)>,
 }
 
 impl Unit {
@@ -118,6 +124,8 @@ impl Unit {
             run_as_non_root: None,
             published: Vec::new(),
             host_network: None,
+            privileged: None,
+            escalated: Vec::new(),
         }
     }
 

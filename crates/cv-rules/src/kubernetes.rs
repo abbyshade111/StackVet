@@ -20,20 +20,9 @@ pub fn read(relative: &str, text: &str) -> Result<Vec<Unit>, String> {
         let Some(kind) = document.get("kind").and_then(Value::text) else {
             continue;
         };
-        let spec = document.get("spec");
-        let pod = match kind {
-            "Pod" => spec,
-            "Deployment" | "StatefulSet" | "DaemonSet" | "ReplicaSet" | "Job" => spec
-                .and_then(|s| s.get("template"))
-                .and_then(|t| t.get("spec")),
-            "CronJob" => spec
-                .and_then(|s| s.get("jobTemplate"))
-                .and_then(|j| j.get("spec"))
-                .and_then(|s| s.get("template"))
-                .and_then(|t| t.get("spec")),
-            _ => None,
+        let Some(pod) = pod_of(&document, kind) else {
+            continue;
         };
-        let Some(pod) = pod else { continue };
         let workload = document
             .get("metadata")
             .and_then(|m| m.get("name"))
@@ -64,10 +53,136 @@ pub fn read(relative: &str, text: &str) -> Result<Vec<Unit>, String> {
             unit.user = field(own, "runAsUser").or_else(|| field(pod_context, "runAsUser"));
             unit.run_as_non_root =
                 field(own, "runAsNonRoot").or_else(|| field(pod_context, "runAsNonRoot"));
+            // What hands the container more of the host (backlog 0849): the container's own `privileged` and added
+            // capabilities, and the pod's host namespaces, which every container in it shares.
+            if let Some((value, line)) = field(own, "privileged")
+                && value == "true"
+            {
+                unit.privileged = Some(line);
+                unit.escalated.push(("privileged: true".to_owned(), line));
+            }
+            for namespace in HOST_NAMESPACES {
+                if let Some((value, line)) = field(Some(pod), namespace)
+                    && value == "true"
+                {
+                    unit.escalated.push((format!("{namespace}: true"), line));
+                }
+            }
+            if let Some(Value::Seq(added)) = own
+                .and_then(|c| c.get("capabilities"))
+                .and_then(|c| c.get("add"))
+            {
+                for capability in added {
+                    let Value::Scalar(name, line) = capability else {
+                        continue;
+                    };
+                    let bare = name.trim_start_matches("CAP_");
+                    if !bare.eq_ignore_ascii_case("NET_BIND_SERVICE") {
+                        unit.escalated
+                            .push((format!("capabilities.add: {name}"), *line));
+                    }
+                }
+            }
             out.push(unit);
         }
     }
     Ok(out)
+}
+
+/// The pod settings that share one of the host's namespaces with every container in the pod.
+const HOST_NAMESPACES: [&str; 3] = ["hostNetwork", "hostPID", "hostIPC"];
+
+/// A container's settings `cv` reads; the rest are read past.
+const READ: &[&str] = &["name", "image", "env", "envFrom", "securityContext"];
+
+/// The `securityContext` settings `cv` reads, a container's or a pod's; the rest are read past.
+const READ_SECURITY: &[&str] = &["runAsUser", "runAsNonRoot", "privileged", "capabilities"];
+
+/// Each container read, and each pod whose `securityContext` sets something more, with its line and the settings it
+/// sets that `cv` reads past and so does not assess, in the file's order (backlog 0849; compose's and the
+/// Dockerfile's are backlog 0820). A container's own `securityContext` settings are named `securityContext.<name>`.
+pub fn read_past(text: &str) -> Vec<(String, usize, Vec<String>)> {
+    let Ok(documents) = parse_documents(text) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for document in &documents {
+        let Some(kind) = document.get("kind").and_then(Value::text) else {
+            continue;
+        };
+        let Some(pod) = pod_of(document, kind) else {
+            continue;
+        };
+        let workload = document
+            .get("metadata")
+            .and_then(|m| m.get("name"))
+            .and_then(Value::text)
+            .unwrap_or("unnamed");
+        if let Some(context @ Value::Map(settings)) = pod.get("securityContext") {
+            let past = unread_security(settings);
+            if !past.is_empty() {
+                out.push((
+                    format!("the pod of {kind} `{workload}`"),
+                    context.line().unwrap_or(1),
+                    past,
+                ));
+            }
+        }
+        let Some(Value::Seq(containers)) = pod.get("containers") else {
+            continue;
+        };
+        for container in containers {
+            let Value::Map(settings) = container else {
+                continue;
+            };
+            let name = container
+                .get("name")
+                .and_then(Value::text)
+                .unwrap_or("unnamed");
+            let mut past: Vec<String> = settings
+                .iter()
+                .map(|(key, _)| key.clone())
+                .filter(|key| !READ.contains(&key.as_str()))
+                .collect();
+            if let Some(Value::Map(security)) = container.get("securityContext") {
+                past.extend(unread_security(security));
+            }
+            if !past.is_empty() {
+                out.push((
+                    format!("container `{name}` of {kind} `{workload}`"),
+                    container.line().unwrap_or(1),
+                    past,
+                ));
+            }
+        }
+    }
+    out
+}
+
+fn unread_security(settings: &[(String, Value)]) -> Vec<String> {
+    settings
+        .iter()
+        .map(|(key, _)| key)
+        .filter(|key| !READ_SECURITY.contains(&key.as_str()))
+        .map(|key| format!("securityContext.{key}"))
+        .collect()
+}
+
+/// The pod spec a workload of `kind` runs, if it is one `cv` reads.
+fn pod_of<'a>(document: &'a Value, kind: &str) -> Option<&'a Value> {
+    let spec = document.get("spec");
+    match kind {
+        "Pod" => spec,
+        "Deployment" | "StatefulSet" | "DaemonSet" | "ReplicaSet" | "Job" => spec
+            .and_then(|s| s.get("template"))
+            .and_then(|t| t.get("spec")),
+        "CronJob" => spec
+            .and_then(|s| s.get("jobTemplate"))
+            .and_then(|j| j.get("spec"))
+            .and_then(|s| s.get("template"))
+            .and_then(|t| t.get("spec")),
+        _ => None,
+    }
 }
 
 fn field(context: Option<&Value>, name: &str) -> Option<(String, usize)> {

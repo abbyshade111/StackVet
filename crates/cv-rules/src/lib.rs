@@ -245,6 +245,17 @@ impl Folder {
                 Err(why) => self.unread(relative, why),
             }
         } else if yaml && kubernetes::looks_like(&text) {
+            self.read_past
+                .extend(
+                    kubernetes::read_past(&text)
+                        .into_iter()
+                        .map(|(part, line, settings)| ReadPast {
+                            file: relative.to_owned(),
+                            part,
+                            line,
+                            settings,
+                        }),
+                );
             self.layer(
                 unit::Layer::Kubernetes,
                 relative,
@@ -357,3 +368,7 @@ mod proxies_tests;
 #[cfg(test)]
 #[path = "platforms_tests.rs"]
 mod platforms_tests;
+
+#[cfg(test)]
+#[path = "kubernetes_privileged_tests.rs"]
+mod kubernetes_privileged_tests;
