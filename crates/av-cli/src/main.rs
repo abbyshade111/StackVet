@@ -739,6 +739,9 @@ fn read(
         }
         _ => None,
     };
+    // The seals the tool's commits added to stackvet.toml that hold, checked as the checkpoints are (backlog 0839).
+    let owner_sealed =
+        commit_list.map(|commits| av_record::owner_sealed::read(&real, commits, &checker));
     let gathered = groups::gather(&groups::Read {
         noted: &noted,
         proxy: proxy.as_ref(),
@@ -750,6 +753,7 @@ fn read(
         behavior: &behavior,
         held: held.as_ref(),
         commits: commit_list,
+        owner_sealed: owner_sealed.as_deref(),
     });
     // What the hook kept by its kind, set beside the record's own commands: whenever the hook record was asked for.
     let kept_against = with_hook

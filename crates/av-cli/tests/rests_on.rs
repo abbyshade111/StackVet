@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// The parts of `sv-check` the two crates' own code may name, and what each is used for.
-const THE_PROGRAM_USES: [(&str, &str); 9] = [
+const THE_PROGRAM_USES: [(&str, &str); 10] = [
     (
         "Finding",
         "the shape of a finding, as the build-loop record and the bill-of-materials reader hold one",
@@ -20,6 +20,11 @@ const THE_PROGRAM_USES: [(&str, &str); 9] = [
     (
         "git",
         "git read with the settings that keep a repository's own configuration from running anything",
+    ),
+    (
+        "owner_seals",
+        "every seal in stackvet.toml, checked over its entry's fields as `sv report` checks it, to tell an entry the \
+         owner sealed and the tool only committed from one the tool wrote in their name (backlog 0839)",
     ),
     (
         "report_seal",

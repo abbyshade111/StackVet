@@ -102,6 +102,8 @@ pub struct Read<'r> {
     pub held: Option<&'r Held>,
     /// The commits read, when git could say.
     pub commits: Option<&'r [Commit]>,
+    /// The seals those commits added to `stackvet.toml` that hold, when they were checked (backlog 0839).
+    pub owner_sealed: Option<&'r [crate::owner_sealed::Committed]>,
     /// How each record that was read stands against the owner's checkpoints.
     pub checkpoints: &'r [(crate::checkpoint::Kind, crate::checkpoint::Standing)],
     /// How the build-loop record stands against the notes kept outside its folder.
@@ -633,7 +635,7 @@ fn lines_changed(lines: &mut Vec<Line>, kind: crate::checkpoint::Kind, at: &str,
 }
 
 /// The files an owner's word is recorded in: `stackvet.toml` (and its old name), and the notes files.
-fn holds_the_owner_s_word(path: &str) -> Option<bool> {
+pub(crate) fn holds_the_owner_s_word(path: &str) -> Option<bool> {
     let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
     match name {
         "stackvet.toml" | "securevibe.toml" => Some(true),
@@ -642,9 +644,25 @@ fn holds_the_owner_s_word(path: &str) -> Option<bool> {
     }
 }
 
+/// Whether a line of `stackvet.toml` gives an entry as the owner's: `by = "owner"` as a whole key, at the start of the
+/// line or after the `{` or `,` of a table written on one line, on a line that is not a comment.
+pub(crate) fn given_as_owner(line: &str) -> bool {
+    let squeezed: String = line
+        .to_ascii_lowercase()
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    !squeezed.starts_with('#')
+        && ["by=\"owner\"", "by='owner'"].iter().any(|key| {
+            squeezed
+                .match_indices(key)
+                .any(|(at, _)| at == 0 || matches!(squeezed.as_bytes()[at - 1], b'{' | b','))
+        })
+}
+
 /// What a line added to one of those files says in the owner's name, when it does: an entry given as the owner's, a
 /// notes answer marked as the owner's, or a seal, which only `sv review` at the owner's own terminal writes.
-fn in_the_owner_s_name(toml: bool, line: &str) -> Option<&'static str> {
+pub(crate) fn in_the_owner_s_name(toml: bool, line: &str) -> Option<&'static str> {
     let text: String = line.split_whitespace().collect::<Vec<_>>().join(" ");
     let lower = text.to_ascii_lowercase();
     if toml {
@@ -652,13 +670,7 @@ fn in_the_owner_s_name(toml: bool, line: &str) -> Option<&'static str> {
             return None;
         }
         let squeezed: String = lower.chars().filter(|c| !c.is_whitespace()).collect();
-        // `by` as a whole key: at the start of the line, or after the `{` or `,` of a table written on one line.
-        let given_as_owner = ["by=\"owner\"", "by='owner'"].iter().any(|key| {
-            squeezed
-                .match_indices(key)
-                .any(|(at, _)| at == 0 || matches!(squeezed.as_bytes()[at - 1], b'{' | b','))
-        });
-        if given_as_owner {
+        if given_as_owner(line) {
             return Some("an entry was given as yours (`by = \"owner\"`)");
         }
         if squeezed.starts_with("seal=") {
@@ -680,9 +692,15 @@ fn as_owner(read: &Read) -> (Vec<Line>, Vec<String>) {
         "An entry written in your name and not committed, or committed without naming a tool: only a commit whose \
          message names a tool is read as the tool's."
             .to_owned(),
-        "Whether a seal is one `sv review` made: av reads that a tool's commit added one, and does not check it; \
-         `sv report` does."
-            .to_owned(),
+        match read.owner_sealed {
+            Some(_) => "Whether a seal in a notes file is one `sv review` made: av checks the seals a tool's commit \
+                        added to stackvet.toml against your review key and your list of trusted keys, and a notes \
+                        file's it reads as written; `sv report` checks them all."
+                .to_owned(),
+            None => "Whether a seal is one `sv review` made: av reads that a tool's commit added one, and does not \
+                     check it; `sv report` does."
+                .to_owned(),
+        },
     ];
     let Some(commits) = read.commits else {
         not_shown.insert(
@@ -693,11 +711,28 @@ fn as_owner(read: &Read) -> (Vec<Line>, Vec<String>) {
     };
     let mut lines = Vec::new();
     for c in commits.iter().rev().filter(|c| c.tool.is_some()) {
+        // The lines in the owner's name on entries the owner sealed, said once for each file (backlog 0839).
+        let mut sealed: Vec<(String, usize, usize)> = Vec::new();
         for (file, line) in &c.added {
             let Some(toml) = holds_the_owner_s_word(file) else {
                 continue;
             };
             if let Some(what) = in_the_owner_s_name(toml, line) {
+                if toml && owners_own(read.owner_sealed, c, file, line) {
+                    match sealed.iter_mut().find(|(f, _, _)| f == file) {
+                        Some((_, _, n)) => *n += 1,
+                        None => {
+                            sealed.push((file.clone(), lines.len(), 1));
+                            lines.push(Line {
+                                what: String::new(),
+                                place: String::new(),
+                                from: FROM_GIT,
+                                verdict: None,
+                            });
+                        }
+                    }
+                    continue;
+                }
                 let subject: String = c.subject.chars().take(60).collect();
                 lines.push(Line {
                     what: format!("in {file}, {what}"),
@@ -711,8 +746,72 @@ fn as_owner(read: &Read) -> (Vec<Line>, Vec<String>) {
                 });
             }
         }
+        for (file, at, n) in sealed {
+            let subject: String = c.subject.chars().take(60).collect();
+            lines[at] = Line {
+                what: format!(
+                    "in {file}, {}, on entries you sealed through `sv review`: each seal holds against your review key \
+                     or your list of trusted keys, so the entry is yours and the tool only committed it",
+                    match n {
+                        1 => "1 line in your name".to_owned(),
+                        n => format!("{n} lines in your name"),
+                    }
+                ),
+                place: format!(
+                    "commit {} \"{subject}\", by {}",
+                    c.hash.chars().take(8).collect::<String>(),
+                    c.tool.as_deref().unwrap_or("a tool not named")
+                ),
+                from: FROM_GIT,
+                verdict: None,
+            };
+        }
     }
     (lines, not_shown)
+}
+
+/// Whether a line in the owner's name that commit `c` added to `file` is on an entry the owner sealed (backlog 0839):
+/// a seal the commit added that holds, or a `by = "owner"` when every such entry the commit added or changed carries a
+/// seal that holds. A seal line is cut short in the commit's lines, so it is matched by its start, and only while no
+/// more lines start that way than holding seals do, so a seal copied onto a second entry leaves both listed.
+fn owners_own(
+    sealed: Option<&[crate::owner_sealed::Committed]>,
+    c: &Commit,
+    file: &str,
+    line: &str,
+) -> bool {
+    let Some(committed) = sealed
+        .unwrap_or_default()
+        .iter()
+        .find(|s| s.commit == c.hash && s.file == file)
+    else {
+        return false;
+    };
+    let Some(start) = seal_start(line) else {
+        return given_as_owner(line) && committed.owner_lines_held;
+    };
+    let holding = committed
+        .new_holding
+        .iter()
+        .filter(|e| e.seal.starts_with(start))
+        .count();
+    let added = c
+        .added
+        .iter()
+        .filter(|(f, l)| f == file && seal_start(l) == Some(start))
+        .count();
+    holding > 0 && added <= holding
+}
+
+/// The start of the seal a `seal = "…"` line of `stackvet.toml` holds, as far as the line goes.
+fn seal_start(line: &str) -> Option<&str> {
+    let (key, value) = line.split_once('=')?;
+    if key.trim() != "seal" {
+        return None;
+    }
+    let value = value.trim().trim_start_matches(['"', '\'']);
+    let value = value.strip_suffix(['"', '\'']).unwrap_or(value);
+    (value.len() >= 16).then_some(value)
 }
 
 /// A no given at the tool's own prompt is handed to no record: said every time, whatever was read.

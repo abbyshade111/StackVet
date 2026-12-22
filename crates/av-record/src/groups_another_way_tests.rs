@@ -48,6 +48,7 @@ fn said(not_run: Vec<NotRun>) -> (Vec<String>, Vec<String>, Vec<Option<Verdict>>
         behavior: &ToolBehavior::default(),
         held: None,
         commits: None,
+        owner_sealed: None,
         checkpoints: &[],
         noted: &crate::outside_note::Standing::None,
         proxy: None,

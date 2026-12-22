@@ -194,6 +194,21 @@ pub fn every_version(app_dir: &Path, path: &str) -> Option<Vec<Option<Vec<u8>>>>
     )
 }
 
+/// The bytes of `path` (named from the repository's top, as a commit's changes name it) as `commit` left it, or as its
+/// first parent left it when `parent`: `None` when git could not say, or that commit has no such file (backlog 0839).
+/// Read with `git cat-file blob`, which runs no driver a repository names.
+pub fn file_at(app_dir: &Path, commit: &str, path: &str, parent: bool) -> Option<Vec<u8>> {
+    if commit.is_empty() || !commit.bytes().all(|b| b.is_ascii_hexdigit()) || path.is_empty() {
+        return None;
+    }
+    let rev = format!("{commit}{}:{path}", if parent { "^" } else { "" });
+    let out = git(app_dir)
+        .args(["cat-file", "blob", &rev])
+        .output()
+        .ok()?;
+    out.status.success().then_some(out.stdout)
+}
+
 /// Whether the repository holds only its most recent commits (a shallow copy), so the history
 /// `ever_added` reads is not all of it: `None` when git could not say.
 pub fn is_shallow(app_dir: &Path) -> Option<bool> {

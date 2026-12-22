@@ -54,6 +54,7 @@ pub mod mcp_server;
 pub mod model_files;
 pub mod notes;
 pub mod oidc;
+pub mod owner_seals;
 pub mod personal_fields;
 pub mod policy_word;
 pub mod probes;
