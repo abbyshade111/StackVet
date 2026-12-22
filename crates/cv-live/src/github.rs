@@ -158,6 +158,18 @@ pub struct Settings {
     /// Whether classic branch protection binds administrators too (`enforce_admins`), when it was read: without it, an
     /// administrator, or an agent acting as one, may push past it (backlog 0745).
     pub classic_binds_admins: Option<bool>,
+    /// How many of the repository's rulesets were listed but not read whole (a refused or failed answer, or past the
+    /// first `MOST_EACH`): any of them may let someone bypass the default branch's review (backlog 0846).
+    pub rulesets_not_read: usize,
+    /// The approvals the default branch's pull request rules ask for, the most of any; `None` when a rule's count was
+    /// not read (backlog 0846).
+    pub branch_approvals: Option<u64>,
+    /// Whether a pull request rule on the default branch asks for the code owners' review.
+    pub branch_code_owners: bool,
+    /// The approvals classic branch protection asks for, when it asks for reviews and the count was read.
+    pub classic_approvals: Option<u64>,
+    /// Whether classic branch protection asks for the code owners' review.
+    pub classic_code_owners: bool,
     pub actions_enabled: Option<bool>,
     pub allowed_actions: Option<String>,
     pub sha_pinning_required: Option<bool>,
@@ -314,6 +326,7 @@ fn read_into(client: &mut Client, base: &str, reading: &mut Reading) {
             let mut rulesets = Vec::new();
             for item in list.iter().take(MOST_EACH) {
                 let Some(id) = item["id"].as_u64() else {
+                    s.rulesets_not_read += 1;
                     continue;
                 };
                 match client.get(&format!("{base}/rulesets/{id}")) {
@@ -333,14 +346,19 @@ fn read_into(client: &mut Client, base: &str, reading: &mut Reading) {
                             .map(str::to_owned),
                     }),
                     Ok(Got::Status(status, answer)) => {
+                        s.rulesets_not_read += 1;
                         reading
                             .unread
                             .push(unanswered(&format!("Ruleset {id}"), status, &answer))
                     }
-                    Err(why) => reading.unread.push(format!("Ruleset {id}: {why}")),
+                    Err(why) => {
+                        s.rulesets_not_read += 1;
+                        reading.unread.push(format!("Ruleset {id}: {why}"))
+                    }
                 }
             }
             if list.len() > MOST_EACH {
+                s.rulesets_not_read += list.len() - MOST_EACH;
                 reading.unread.push(format!(
                     "Rulesets after the first {MOST_EACH}: not read, of {}",
                     list.len()
@@ -370,6 +388,26 @@ fn read_into(client: &mut Client, base: &str, reading: &mut Reading) {
                 kinds.dedup();
                 asks_pull_request = kinds.iter().any(|k| k == "pull_request");
                 s.branch_rules = Some(kinds);
+                // How many approvals the pull request rules ask for: GitHub applies every rule that reaches the
+                // branch, so the most of any is the count in force, and one rule whose count was not read leaves it
+                // unknown unless another already asks for at least one (backlog 0846).
+                let pull: Vec<&Value> = list
+                    .iter()
+                    .filter(|r| r["type"] == "pull_request")
+                    .collect();
+                let counts: Vec<Option<u64>> = pull
+                    .iter()
+                    .map(|r| r["parameters"]["required_approving_review_count"].as_u64())
+                    .collect();
+                let most = counts.iter().flatten().max().copied();
+                s.branch_approvals = match most {
+                    Some(n) if n > 0 => Some(n),
+                    _ if counts.iter().all(Option::is_some) => most,
+                    _ => None,
+                };
+                s.branch_code_owners = pull
+                    .iter()
+                    .any(|r| r["parameters"]["require_code_owner_review"].as_bool() == Some(true));
             }
             Ok(Got::Json(..)) => reading
                 .unread
@@ -386,8 +424,11 @@ fn read_into(client: &mut Client, base: &str, reading: &mut Reading) {
         if !asks_pull_request {
             match client.get(&format!("{base}/branches/{}/protection", segment(&branch))) {
                 Ok(Got::Json(protection, _)) => {
-                    s.classic_reviews =
-                        Some(protection["required_pull_request_reviews"].is_object());
+                    let reviews = &protection["required_pull_request_reviews"];
+                    s.classic_reviews = Some(reviews.is_object());
+                    s.classic_approvals = reviews["required_approving_review_count"].as_u64();
+                    s.classic_code_owners =
+                        reviews["require_code_owner_reviews"].as_bool() == Some(true);
                     s.classic_binds_admins = protection["enforce_admins"]["enabled"].as_bool();
                 }
                 Ok(Got::Status(404, answer))
