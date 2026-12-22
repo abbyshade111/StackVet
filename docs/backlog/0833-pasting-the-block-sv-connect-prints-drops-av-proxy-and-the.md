@@ -1,6 +1,6 @@
 # Pasting the block sv connect prints drops av proxy and the other parts of a server entry already there
 
-**Status:** open
+**Status:** partly done: the setup prompts that run `sv connect` saying the same (docs/prompts is code-owned)
 
 Found 19 December 2026, at the owner's word, by the session building Watch Later (`/Users/abigail/watch-later`; see
 backlogs 0820 to 0832).
@@ -19,3 +19,11 @@ cannot see what is already there.
 says on standard error what the printed block would drop: an `av proxy` wrapping, a mount, an environment variable. It
 also says how to keep them, or prints the block with the `av proxy` wrapping kept. It still writes nothing. The setup
 prompts that run `sv connect` say the same.
+
+**Built in part, 21 December 2026.** When the named tool's settings file in the folder already has a `stackvet` entry,
+`sv connect` reads it and says on standard error what pasting the printed block over it would drop: an `av proxy`
+wrapping (so AgentVet's pass-through would stop keeping its record), another program the server is started with, a
+mount, an environment variable, or another setting of the entry; and how to keep them. A file that is not plain JSON
+is said to need a look. It still writes nothing (`what_pasting_drops`, `crates/sv-cli/src/connect.rs`). Tests:
+`crates/sv-cli/tests/connect_existing_entry.rs`. What remains is the setup prompts that run `sv connect` saying the
+same; they are code-owned.

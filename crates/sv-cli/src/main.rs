@@ -232,8 +232,12 @@ fn run() -> Result<i32> {
         }
         "bundle" => finished(cmd_bundle(rest)),
         "connect" => {
-            print!("{}", sv_cli::connect::command(rest)?);
+            let printed = sv_cli::connect::command(rest)?;
+            print!("{printed}");
             eprintln!("{}", sv_cli::connect::where_it_goes(rest));
+            if let Some(dropped) = sv_cli::connect::what_pasting_drops(rest, &printed) {
+                eprintln!("{dropped}");
+            }
             Ok(exit::CLEAN)
         }
         "hook-record" => finished(sv_cli::hook_record::command(rest)),

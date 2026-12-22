@@ -381,6 +381,153 @@ fn hook_for(tool: Option<Tool>, docker: bool, folder: &Path) -> Result<String> {
     Ok(format!("{text}\n"))
 }
 
+/// What pasting the printed block would drop from the `stackvet` entry already in the tool's settings file in the
+/// folder (backlog 0833): an `av proxy` wrapping, a mount, an environment variable, or another setting. `None` when
+/// there is no such file or entry, no tool was named, or nothing would be dropped. `sv connect` still writes nothing:
+/// this is said on standard error beside the block, so the person keeps what is there.
+pub fn what_pasting_drops(args: &[String], printed: &str) -> Option<String> {
+    let tool = args.iter().find_map(|a| Tool::named(a))?;
+    if args.iter().any(|a| a == "--hook") {
+        return None;
+    }
+    let folder = args
+        .iter()
+        .position(|a| a == "--folder")
+        .and_then(|at| args.get(at + 1))
+        .map_or_else(|| PathBuf::from("."), PathBuf::from);
+    let file = tool.settings_file();
+    let text = std::fs::read_to_string(folder.join(file)).ok()?;
+    let servers = match tool {
+        Tool::Claude | Tool::Cursor => "mcpServers",
+        Tool::VsCode => "servers",
+    };
+    let Ok(there) = serde_json::from_str::<Value>(&text) else {
+        return Some(format!(
+            "{file} in the app's folder could not be read as plain JSON, so sv could not see whether it already starts \
+             StackVet in a way of your own. Look at it before you paste: if it has a `stackvet` entry, keep what that \
+             entry adds."
+        ));
+    };
+    let there = there.get(servers)?.get("stackvet")?;
+    let printed: Value = serde_json::from_str(printed).ok()?;
+    let new = printed.get(servers)?.get("stackvet")?;
+    let dropped = dropped_from(there, new);
+    if dropped.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "{file} in the app's folder already has a `stackvet` entry, and pasting this block over it would drop {}. To \
+         keep them, change only what you meant to in the entry that is there, or put this block's arguments into it \
+         by hand, keeping those. sv wrote nothing.",
+        listed(&dropped)
+    ))
+}
+
+/// "a", "a and b", "a, b, and c".
+fn listed(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        [a, b] => format!("{a} and {b}"),
+        [rest @ .., last] => format!("{}, and {last}", rest.join(", ")),
+    }
+}
+
+/// What `there`, an entry already in the settings, has that `new`, the printed one, does not.
+fn dropped_from(there: &Value, new: &Value) -> Vec<String> {
+    let strings = |entry: &Value, key: &str| -> Vec<String> {
+        entry
+            .get(key)
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let command = |entry: &Value| {
+        entry
+            .get("command")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned()
+    };
+    let (there_args, new_args) = (strings(there, "args"), strings(new, "args"));
+    let mut dropped = Vec::new();
+    let program = |c: &str| {
+        let name = c
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or(c)
+            .to_ascii_lowercase();
+        name.strip_suffix(".exe").map(str::to_owned).unwrap_or(name)
+    };
+    let there_command = command(there);
+    if program(&there_command) == "av" && there_args.first().is_some_and(|a| a == "proxy") {
+        dropped.push(
+            "its `av proxy` wrapping, so AgentVet's pass-through would stop keeping its record of the tool's calls"
+                .to_owned(),
+        );
+    } else if !there_command.is_empty() && there_command != command(new) {
+        dropped.push(format!(
+            "the program it starts the server with, `{there_command}`"
+        ));
+    }
+    let flagged = |args: &[String], names: &[&str]| -> Vec<String> {
+        let mut found = Vec::new();
+        let mut words = args.iter();
+        while let Some(word) = words.next() {
+            if names.contains(&word.as_str()) {
+                if let Some(value) = words.next() {
+                    found.push(value.clone());
+                }
+            } else if let Some(value) = names
+                .iter()
+                .find_map(|n| word.strip_prefix(&format!("{n}=")))
+            {
+                found.push(value.to_owned());
+            }
+        }
+        found
+    };
+    let mounts = ["-v", "--volume", "--mount"];
+    let new_mounts = flagged(&new_args, &mounts);
+    for mount in flagged(&there_args, &mounts) {
+        if !new_mounts.contains(&mount) {
+            dropped.push(format!("the mount `{mount}`"));
+        }
+    }
+    let name = |v: &str| v.split('=').next().unwrap_or(v).to_owned();
+    let env = ["-e", "--env"];
+    let mut new_names: Vec<String> = flagged(&new_args, &env).iter().map(|v| name(v)).collect();
+    if let Some(map) = new.get("env").and_then(Value::as_object) {
+        new_names.extend(map.keys().cloned());
+    }
+    let mut there_names: Vec<String> = flagged(&there_args, &env).iter().map(|v| name(v)).collect();
+    if let Some(map) = there.get("env").and_then(Value::as_object) {
+        there_names.extend(map.keys().cloned());
+    }
+    there_names.sort();
+    there_names.dedup();
+    for variable in there_names {
+        if !new_names.contains(&variable) {
+            dropped.push(format!("the environment variable `{variable}`"));
+        }
+    }
+    if let Some(map) = there.as_object() {
+        for key in map.keys() {
+            if !matches!(key.as_str(), "command" | "args" | "env" | "type")
+                && new.get(key).is_none()
+            {
+                dropped.push(format!("its `{key}` setting"));
+            }
+        }
+    }
+    dropped
+}
+
 /// The line that says where the block goes, for standard error, so standard output is the block alone.
 pub fn where_it_goes(args: &[String]) -> String {
     let said = where_it_goes_alone(args);
