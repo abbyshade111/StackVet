@@ -1021,31 +1021,94 @@ const KIND_PHRASES: &[(&str, &[&str])] = &[
 pub const TESTS_PASS: &str = "tests-pass";
 
 /// Whether a command runs an app's tests: the test runners of the languages `sv` reads, by their own command words.
+///
+/// The runner has to be the command itself (backlog 0845): after `cd ... &&`, settings for it (`NAME=value`), and the
+/// few words that run another command (`npx`, `uv run`, `bundle exec`, `python -m`), so `pip install pytest`,
+/// `grep -rn pytest .`, and `echo pytest` are not a test run. Nor is a run that only asks the runner about itself
+/// (`--version`, `--help`) or lists the tests without running them (`--collect-only`, `--listTests`, `--list`).
 pub fn runs_tests(command: &str) -> bool {
-    const RUNNERS: [&str; 16] = [
-        "pytest",
-        "py.test",
-        "unittest",
-        "npm test",
-        "npm run test",
-        "npm t",
-        "yarn test",
-        "pnpm test",
-        "jest",
-        "vitest",
-        "cargo test",
-        "go test",
-        "rspec",
-        "phpunit",
-        "dotnet test",
-        "manage.py test",
-    ];
-    let words: Vec<&str> = command.split_whitespace().collect();
-    let joined = format!(" {} ", words.join(" "));
-    RUNNERS.iter().any(|runner| {
-        joined.contains(&format!(" {runner} "))
-            || words.iter().any(|w| w.rsplit('/').next() == Some(runner))
-    })
+    command
+        .split(['&', '|', ';', '\n', '(', ')', '`'])
+        .any(|part| runner_is_the_command(&part.split_whitespace().collect::<Vec<_>>()))
+}
+
+/// Whether `words`, one simple command, runs a test runner.
+fn runner_is_the_command(words: &[&str]) -> bool {
+    let mut at = 0;
+    loop {
+        match (words.get(at), words.get(at + 1)) {
+            (Some(w), _) if w.contains('=') && !w.starts_with('-') => at += 1,
+            (
+                Some(
+                    &("sudo" | "command" | "exec" | "time" | "env" | "nohup" | "npx" | "bunx"
+                    | "pnpx"),
+                ),
+                _,
+            ) => at += 1,
+            (
+                Some(
+                    &("uv" | "poetry" | "pipenv" | "pdm" | "hatch" | "rye" | "bundle" | "pnpm"
+                    | "yarn"),
+                ),
+                Some(&("run" | "exec")),
+            ) if !matches!(words.get(at + 2), Some(&"test")) => at += 2,
+            _ => break,
+        }
+    }
+    let Some(first) = words.get(at) else {
+        return false;
+    };
+    let rest = &words[at + 1..];
+    if rest.iter().any(|w| {
+        matches!(
+            *w,
+            "--version"
+                | "-V"
+                | "--help"
+                | "-h"
+                | "--collect-only"
+                | "--co"
+                | "--listTests"
+                | "--list"
+        )
+    }) {
+        return false;
+    }
+    let program = first.rsplit('/').next().unwrap_or(first);
+    let sub = rest.first().copied();
+    match program {
+        "pytest" | "py.test" | "jest" | "vitest" | "rspec" | "phpunit" => true,
+        "manage.py" => sub == Some("test"),
+        "npm" => {
+            matches!(sub, Some("test" | "t"))
+                || (sub == Some("run") && rest.get(1) == Some(&"test"))
+        }
+        // `yarn test`, `yarn run test`, and a runner named after it: `yarn jest`, `bun vitest`.
+        "yarn" | "pnpm" | "bun" => {
+            sub == Some("test")
+                || (sub == Some("run") && rest.get(1) == Some(&"test"))
+                || matches!(sub, Some("jest" | "vitest"))
+        }
+        "cargo" | "go" | "dotnet" => sub == Some("test"),
+        p if p == "py" || p.starts_with("python") => {
+            // `python -m pytest`, `python -m unittest`, `python manage.py test`.
+            let mut args = rest.iter();
+            loop {
+                match args.next() {
+                    Some(&"-m") => {
+                        break matches!(args.next(), Some(&("pytest" | "py.test" | "unittest")));
+                    }
+                    Some(w) if w.starts_with('-') => {}
+                    Some(w) => {
+                        break w.rsplit('/').next() == Some("manage.py")
+                            && args.next() == Some(&"test");
+                    }
+                    None => break false,
+                }
+            }
+        }
+        _ => false,
+    }
 }
 
 /// What the record at `path` holds, for a report, read against the last sealed report's tip, when there was one.
