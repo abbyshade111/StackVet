@@ -49,6 +49,7 @@ pub mod kept_against;
 pub mod kept_claims;
 pub mod marks;
 pub mod outside_note;
+pub mod owner_sealed;
 pub mod passthrough;
 pub mod plain;
 pub mod prose;

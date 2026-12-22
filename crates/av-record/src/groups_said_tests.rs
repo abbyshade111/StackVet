@@ -11,6 +11,7 @@ fn read<'r>(build_loop: &'r BuildLoop, behavior: &'r ToolBehavior, hook: &'r Hoo
         behavior,
         held: None,
         commits: None,
+        owner_sealed: None,
         checkpoints: &[],
         noted: &crate::outside_note::Standing::None,
         proxy: None,

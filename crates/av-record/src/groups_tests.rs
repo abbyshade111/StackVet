@@ -13,6 +13,7 @@ fn nothing<'r>(build_loop: &'r BuildLoop, behavior: &'r ToolBehavior) -> Read<'r
         behavior,
         held: None,
         commits: None,
+        owner_sealed: None,
         checkpoints: &[],
         noted: &crate::outside_note::Standing::None,
         proxy: None,
@@ -336,6 +337,7 @@ fn an_entry_or_a_seal_a_tool_s_commit_wrote_in_the_owner_s_name_is_listed() {
     )];
     let all = gather(&Read {
         commits: Some(&commits),
+        owner_sealed: None,
         ..nothing(&b, &t)
     });
     let lines = &group(&all, Group::AsOwner).lines;
@@ -387,6 +389,7 @@ fn what_only_looks_like_the_owner_s_name_or_is_the_owner_s_own_commit_is_not_lis
     ] {
         let all = gather(&Read {
             commits: Some(&commits),
+            owner_sealed: None,
             ..nothing(&b, &t)
         });
         assert_eq!(

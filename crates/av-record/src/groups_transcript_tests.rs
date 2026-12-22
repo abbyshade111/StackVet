@@ -25,6 +25,7 @@ fn claims(hook: Option<&HookSeen>, said: Option<&[Judged]>) -> Gathered {
         behavior: &t,
         held: None,
         commits: None,
+        owner_sealed: None,
         checkpoints: &[],
         noted: &crate::outside_note::Standing::None,
         proxy: None,

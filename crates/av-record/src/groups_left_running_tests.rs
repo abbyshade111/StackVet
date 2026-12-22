@@ -13,6 +13,7 @@ fn claims(hook: &HookSeen) -> Gathered {
         behavior: &behavior,
         held: None,
         commits: None,
+        owner_sealed: None,
         checkpoints: &[],
         noted: &crate::outside_note::Standing::None,
         proxy: None,
