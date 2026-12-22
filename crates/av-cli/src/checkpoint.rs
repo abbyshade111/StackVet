@@ -137,6 +137,9 @@ pub fn run(
     }
     if to_sign.is_empty() {
         writeln!(out, "No record of this app has anything to sign.").map_err(io)?;
+        if let Some(note) = task_file_note(app, keys) {
+            writeln!(out, "{note}").map_err(io)?;
+        }
         return Ok(false);
     }
     let Some(key) = signing_key(keys, input, out)? else {
@@ -185,7 +188,57 @@ pub fn run(
     }
     writeln!(out, "Signed with key {}.", key.fingerprint()).map_err(io)?;
     writeln!(out, "{WHAT_IT_SHOWS}").map_err(io)?;
+    if let Some(note) = task_file_note(app, keys) {
+        writeln!(out, "{note}").map_err(io)?;
+    }
     Ok(true)
+}
+
+/// What a plain `av checkpoint` says of the task file, when the folder has one (backlog 0832): it signs the records
+/// alone, and an owner who edited the task file mid-run was not told that their edit stayed unsigned, so a report could
+/// not tell their edit from the tool's. Whether the file is signed as it stands now, checked as a report on this
+/// computer checks it, and how to sign it when it is not. `None` when there is no task file.
+pub fn task_file_note(app: &Path, keys: &Path) -> Option<String> {
+    use av_record::{envelope, task_word};
+    let text = match envelope::text(app) {
+        Ok(Some(text)) => text,
+        Ok(None) => return None,
+        Err(_) => {
+            return Some(format!(
+                "The task file, {}, could not be read, so whether your word for it stands was not checked. This \
+                 command signs the records alone.",
+                envelope::FILE
+            ));
+        }
+    };
+    let now = task_word::print_of(&text);
+    let checker = sv_check::seal::Checker::in_folder(Some(keys), app);
+    let why = match task_word::standing(app, Some(&now), &checker) {
+        task_word::Standing::Kept { at, .. } => {
+            return Some(format!(
+                "The task file, {}, is signed as it stands now, by your word of {at}. This command signs the records \
+                 alone, never the task file.",
+                envelope::FILE
+            ));
+        }
+        task_word::Standing::None => "no word of yours was ever recorded for it".to_owned(),
+        task_word::Standing::Changed { at } => format!("it has changed since your word of {at}"),
+        task_word::Standing::Older { at, newest } => format!(
+            "it is as it was for your word of {at}, not as it was for your newest, of {newest}"
+        ),
+        task_word::Standing::Unchecked { at, why } => {
+            format!(
+                "your word of {at} could not be checked: {}",
+                sv_report::one_line(&why)
+            )
+        }
+    };
+    Some(format!(
+        "The task file, {file}, is not signed as it stands now: {why}. This command signs the records alone, so a \
+         report cannot tell an edit of yours to it from the tool's. `av checkpoint <folder> --task-file` shows it and \
+         signs your word for it.",
+        file = envelope::FILE
+    ))
 }
 
 const WHAT_A_WORD_SHOWS: &str = "A later report says your word for this file was recorded today, and whether the \
@@ -305,6 +358,10 @@ mod tests;
 #[cfg(test)]
 #[path = "checkpoint_task_file_tests.rs"]
 mod task_file_tests;
+
+#[cfg(test)]
+#[path = "checkpoint_task_file_note_tests.rs"]
+mod task_file_note_tests;
 
 #[cfg(test)]
 #[path = "checkpoint_trust_tests.rs"]
