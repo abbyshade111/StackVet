@@ -55,17 +55,21 @@ impl StaticScan {
         // and an empty list is not an empty app: so no reader runs, and each is recorded as crashed through this one
         // entry (backlog 0234).
         let mut crashed = Vec::new();
-        let listing =
-            match crate::assemble::guarded("file_list", || sv_scan::files::Listing::of(app_dir)) {
-                Ok(listing) => listing,
-                Err(place) => {
-                    crashed.push(Crashed {
-                        scanner: "file_list",
-                        place,
-                    });
-                    sv_scan::files::Listing::empty(app_dir)
-                }
-            };
+        let listing = match crate::assemble::guarded("file_list", || {
+            let mut listing = sv_scan::files::Listing::of(app_dir);
+            // What git tracks in a folder left out as installed or built code was not read, and says so (backlog 0847).
+            listing.note_tracked(&sv_check::git::ls_files(app_dir).unwrap_or_default());
+            listing
+        }) {
+            Ok(listing) => listing,
+            Err(place) => {
+                crashed.push(Crashed {
+                    scanner: "file_list",
+                    place,
+                });
+                sv_scan::files::Listing::empty(app_dir)
+            }
+        };
         starting(1);
         let scan_report = if listed_crashed(&crashed) {
             sv_scan::ScanReport::default()

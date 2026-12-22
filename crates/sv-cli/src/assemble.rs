@@ -1744,8 +1744,8 @@ fn what_was_not_read(
             why: format!(
                 "a folder named like an ecosystem's output, beside the file that makes it so, or a Python \
                  virtual environment under any name, holds code the app installed or built rather than \
-                 wrote, and no check read it, which is normal: {}{}. If one holds the app's own code, \
-                 move it or rename the folder.",
+                 wrote, and no check read it: {}{}. If one holds the app's own code, move it or rename the \
+                 folder.",
                 shown.join(", "),
                 if listing.skipped.len() > 5 {
                     format!(", and {} more", listing.skipped.len() - 5)
@@ -1757,6 +1757,43 @@ fn what_was_not_read(
             requirements: Vec::new(),
             kind: Some(sv_report::GapKind::InstalledCode),
             paths: listing.skipped.iter().map(|(dir, _)| dir.clone()).collect(),
+        });
+    }
+    if !listing.skipped_tracked.is_empty() {
+        // Folders left out as installed or built code that hold files git tracks (backlog 0847): the app's author put
+        // them there, so they may be the app's own code, and no check read them.
+        let files: usize = listing.skipped_tracked.iter().map(|(_, n)| n).sum();
+        let shown: Vec<String> = listing
+            .skipped_tracked
+            .iter()
+            .take(5)
+            .map(|(dir, n)| format!("`{dir}/` ({n} file{})", if *n == 1 { "" } else { "s" }))
+            .collect();
+        gaps.push(sv_report::Gap {
+            what: format!(
+                "{files} file{} git tracks, in folders left out as installed or built code",
+                if files == 1 { "" } else { "s" }
+            ),
+            why: format!(
+                "these folders are left out by their name, or by the `pyvenv.cfg` in them, as installed or built \
+                 code, but git tracks files in them, so they may hold the app's own code, and no check read it: \
+                 {}{}. Installed code is not usually kept in git; if this is the app's own code, move it or rename \
+                 the folder.",
+                shown.join(", "),
+                if listing.skipped_tracked.len() > 5 {
+                    format!(", and {} more", listing.skipped_tracked.len() - 5)
+                } else {
+                    String::new()
+                }
+            ),
+            reason: sv_report::GapReason::Partial,
+            requirements: Vec::new(),
+            kind: None,
+            paths: listing
+                .skipped_tracked
+                .iter()
+                .map(|(dir, _)| dir.clone())
+                .collect(),
         });
     }
     if !listing.special.is_empty() {

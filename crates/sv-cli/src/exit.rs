@@ -189,8 +189,8 @@ impl Gaps {
     ///   rules read text); a file in a language the code rules read that was not opened; a file the
     ///   parser could not make sense of; a language present that nothing reads; a code rule whose
     ///   query would not compile.
-    /// - with `--fail-on not-assessed`: a symbolic link not followed, and an entry that is not an
-    ///   ordinary file. Common and usually harmless (`CLAUDE.md` pointing at `AGENTS.md`), so not by
+    /// - with `--fail-on not-assessed`: a symbolic link not followed, an entry that is not an
+    ///   ordinary file, and a file git tracks in a folder left out as installed or built code (backlog 0847). Common and usually harmless (`CLAUDE.md` pointing at `AGENTS.md`), so not by
     ///   default; what they point at was still not read.
     pub fn of_files(
         listing: &sv_scan::files::Listing,
@@ -258,6 +258,16 @@ impl Gaps {
                 "{} symbolic link(s) were not followed, such as {}",
                 listing.links.len(),
                 listing.links[0]
+            ));
+        }
+        if let Some((folder, _)) = listing.skipped_tracked.first() {
+            // Left out by its name, or by a `pyvenv.cfg` in it, and still what the app's author put in git: no check
+            // read it (backlog 0847).
+            let files: usize = listing.skipped_tracked.iter().map(|(_, n)| n).sum();
+            gaps.partly.push(format!(
+                "{files} file(s) git tracks are in {} folder(s) left out as installed or built code and were not \
+                 read, such as {folder}/",
+                listing.skipped_tracked.len()
             ));
         }
         if !listing.special.is_empty() {

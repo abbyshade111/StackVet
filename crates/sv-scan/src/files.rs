@@ -368,6 +368,11 @@ pub struct Listing {
     /// report names them, so a skip is never silent (deep review H6). The folders every app has
     /// (`.git`, `node_modules`) and `sv`'s own reports are not listed.
     pub skipped: Vec<(String, String)>,
+    /// Folders left out as installed or built code, `venv/` and `node_modules/` among them, that hold files git
+    /// tracks, each with how many (backlog 0847): what git tracks the app's author put there, and no check read it,
+    /// so a folder named `venv`, or one given a `pyvenv.cfg`, cannot take code out of grading unsaid. Filled by
+    /// `note_tracked`; empty when git was not asked.
+    pub skipped_tracked: Vec<(String, usize)>,
     /// Folders carrying `sv`'s report marker, or named as its report folder, that hold something `sv`
     /// does not write. They were read as the app's own code, since the marker proves nothing there.
     pub refused_markers: Vec<String>,
@@ -395,6 +400,39 @@ impl Listing {
             self.links.len(),
             shown.join(", ")
         ))
+    }
+
+    /// Records, of `tracked` (the files git tracks, named from the root as `git ls-files` names them), those in a
+    /// folder the walk left out as installed or built code (backlog 0847). Editor settings and `sv`'s own reports and
+    /// record are not counted: the first are read for credentials, the others are `sv`'s.
+    pub fn note_tracked(&mut self, tracked: &[String]) {
+        let mut verdict: std::collections::HashMap<String, bool> = std::collections::HashMap::new();
+        let mut counts: std::collections::BTreeMap<String, usize> =
+            std::collections::BTreeMap::new();
+        for file in tracked {
+            let parts: Vec<&str> = file.split('/').collect();
+            for end in 1..parts.len() {
+                let folder = parts[..end].join("/");
+                let left_out = *verdict.entry(folder.clone()).or_insert_with(|| {
+                    let name = parts[end - 1];
+                    if EDITOR_DIRS.contains(&name) || name == crate::ecosystems::STATE_DIR {
+                        return false;
+                    }
+                    let path = self.root.join(&folder);
+                    // Only a folder that is there, not a link: the walk does not enter links, and lists them.
+                    std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_dir())
+                        && matches!(
+                            skip_reason(&path),
+                            Some(Skip::Always | Skip::Environment | Skip::Output { .. })
+                        )
+                });
+                if left_out {
+                    *counts.entry(folder).or_default() += 1;
+                    break;
+                }
+            }
+        }
+        self.skipped_tracked = counts.into_iter().collect();
     }
 
     pub fn of(root: &Path) -> Listing {
@@ -1161,3 +1199,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "files_tracked_tests.rs"]
+mod files_tracked_tests;
