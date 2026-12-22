@@ -520,8 +520,7 @@ pub(super) fn not_counted_here(
     in_container: bool,
     lines: &[String],
 ) -> (Option<String>, Vec<String>) {
-    let advice = sv_check::seal::no_trusted_list_advice();
-    let unchecked = |line: &String| line.contains(sv_check::seal::NO_TRUSTED_LIST);
+    let unchecked = |line: &String| line.contains(sv_check::seal::UNCHECKED_SIGNATURE);
     if !in_container || !lines.iter().any(unchecked) {
         return (None, lines.to_vec());
     }
@@ -537,7 +536,7 @@ pub(super) fn not_counted_here(
         .map(|line| {
             if unchecked(line) {
                 line.replace(
-                    &advice,
+                    sv_check::seal::UNCHECKED_SIGNATURE_ADVICE,
                     "Why it cannot be checked here, and how to change that, is said above",
                 )
             } else {

@@ -53,3 +53,10 @@ fn the_reason_still_reads_as_it_did_where_the_advice_fits() {
     let why = Unrecorded::NoTrustedList.why();
     assert!(why.starts_with("it is signed, but this computer has no list of trusted keys to check the signature against, and a made-up one would look the same. To count it, run `sv review` once on this computer, or set SV_TRUSTED_SEALS"), "{why}");
 }
+
+#[test]
+fn the_advice_names_the_variable_that_holds_the_list() {
+    assert!(
+        sv_check::seal::UNCHECKED_SIGNATURE_ADVICE.contains(sv_check::signed::TRUSTED_VARIABLE)
+    );
+}
