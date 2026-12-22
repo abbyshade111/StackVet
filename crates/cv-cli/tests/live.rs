@@ -53,7 +53,7 @@ fn answers(scopes: Option<&str>) -> serde_json::Value {
         r: [200, repo_headers, {"default_branch": "main", "security_and_analysis": {"secret_scanning": {"status": "enabled"}, "secret_scanning_push_protection": {"status": "enabled"}}}],
         format!("{r}/rulesets?includes_parents=true&per_page=30"): [200, {}, [{"id": 1}]],
         format!("{r}/rulesets/1"): [200, {}, {"name": "Main", "target": "branch", "enforcement": "active", "rules": [{"type": "pull_request"}], "bypass_actors": []}],
-        format!("{r}/rules/branches/main"): [200, {}, [{"type": "pull_request"}]],
+        format!("{r}/rules/branches/main"): [200, {}, [{"type": "pull_request", "parameters": {"required_approving_review_count": 1}}]],
         format!("{r}/actions/permissions"): [200, {}, {"enabled": true, "allowed_actions": "all", "sha_pinning_required": false}],
         format!("{r}/actions/permissions/workflow"): [200, {}, {"default_workflow_permissions": "read", "can_approve_pull_request_reviews": false}],
         format!("{r}/actions/permissions/fork-pr-contributor-approval"): [200, {}, {"approval_policy": "first_time_contributors"}],

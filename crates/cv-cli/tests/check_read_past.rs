@@ -92,3 +92,43 @@ fn a_dockerfile_of_from_env_and_user_alone_has_nothing_read_past() {
     assert!(!stdout.contains("Read past in"), "{stdout}");
     assert_eq!(report["checked"]["read_past"], serde_json::json!([]));
 }
+
+#[test]
+fn a_setting_read_past_counts_for_fail_on_not_assessed() {
+    // Backlog 0848: what is listed as not examined counts for --fail-on not-assessed, a setting read past included,
+    // and not by default.
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "cv-read-past-exit-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("app")).unwrap();
+    std::fs::write(
+        root.join("app/Dockerfile"),
+        "FROM node:24-alpine\nUSER node\nWORKDIR /app\n",
+    )
+    .unwrap();
+    let run = |strict: bool| {
+        let mut cmd = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_cv"));
+        cmd.arg("check")
+            .arg(root.join("app"))
+            .arg("--out")
+            .arg(root.join(if strict { "strict" } else { "plain" }))
+            .arg("--no-tools");
+        if strict {
+            cmd.args(["--fail-on", "not-assessed"]);
+        }
+        let ran = cmd.output().unwrap();
+        (
+            ran.status.code().unwrap(),
+            String::from_utf8_lossy(&ran.stdout).into_owned(),
+        )
+    };
+    let (plain, said) = run(false);
+    let (strict, strict_said) = run(true);
+    let _ = std::fs::remove_dir_all(&root);
+    // The setup: WORKDIR is read past, and nothing else is left unsettled.
+    assert!(said.contains("Read past in Dockerfile"), "{said}");
+    assert_eq!(plain, 0, "{said}");
+    assert_eq!(strict, 2, "{strict_said}");
+}
