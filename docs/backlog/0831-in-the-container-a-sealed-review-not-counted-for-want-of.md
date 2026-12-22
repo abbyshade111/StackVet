@@ -1,6 +1,6 @@
 # In the container, a sealed review not counted for want of trusted keys says to run sv review, not to connect with --keys
 
-**Status:** open
+**Status:** partly done: whether the setup prompt and `sv connect --docker` offer --keys by default when the key folder exists (the setup prompts are code-owned)
 
 Found 19 December 2026, at the owner's word, by the session building Watch Later (`/Users/abigail/watch-later`; see backlogs 0820 to 0829), using Homebrew's `sv` and `av` 0.4.0 (`f5cbf90`) and `sv`'s MCP container. Checked against `main` at `f5fe520bb` before filing.
 
@@ -35,3 +35,11 @@ looked for this time (outside tools left out with --no-tools)": the MCP server r
 findings never came up. That is not about the seal. So giving the container the trusted list fixes what was seen.
 The wording this item asks for (say the container was started without the keys, and how to connect with `--keys`) is
 still open. The reasons could be read only from `report.json` (backlog 0840).
+
+**Built in part, 21 December 2026.** In the container, `stackvet_check` says once, before the reviews that were not
+counted, that the container was started without the list of trusted keys (`sv connect` without `--keys`), so it cannot
+check the owner's seals though their own `sv report` counts them, and how to connect it again with `--keys`; each such
+entry points there in place of advice that cannot help in the container (`not_counted_here`,
+`crates/sv-cli/src/mcp/check_text.rs`; the reason's text is shared from `crates/sv-check/src/seal.rs`). Outside the
+container the lines stand as written. Tests: `crates/sv-cli/src/mcp/not_counted_container_tests.rs`. What remains is
+whether the setup prompt and `sv connect --docker` should offer `--keys` by default when the key folder exists.
