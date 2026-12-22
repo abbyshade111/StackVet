@@ -5,7 +5,7 @@
 //!
 //! Exit codes follow `sv`'s (ADR-029): 0 when the run finished; 1 only with `--fail-on attention` and a finding; 2 when
 //! a deployment file could not be read or the folder holds none (always), or with `--fail-on not-assessed` and anything
-//! not assessed; 3 when `cv` itself failed and there is no result. 1 outranks 2.
+//! not assessed, a setting read past included; 3 when `cv` itself failed and there is no result. 1 outranks 2.
 
 mod live;
 mod pages;
@@ -301,9 +301,12 @@ fn exit_code(checked: &Checked, tools: Option<&tools::Tools>, fail_on: &FailOn) 
     let in_part = !checked.in_part.is_empty();
     // A tool that did not run, or ran over part of what it was given, left something not assessed.
     let tool_gaps = tools.is_some_and(|t| t.tools.iter().any(|l| l.status != "ran"));
+    // A setting read past, with no rule for it, was not assessed either (backlog 0848): listed with what was not
+    // examined, so it counts as the rest of that list does.
+    let read_past = !checked.read_past.is_empty();
     if gaps
         || (*fail_on == FailOn::NotAssessed
-            && (!checked.evidence.not_assessed.is_empty() || tool_gaps || in_part))
+            && (!checked.evidence.not_assessed.is_empty() || tool_gaps || in_part || read_past))
     {
         return NOT_ASSESSED;
     }
