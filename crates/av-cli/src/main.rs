@@ -48,6 +48,7 @@ av: AgentVet says what the record shows an AI coding tool did.
 
 Usage:
   av report <folder> [--hook-record] [--proxy-record] [--transcript [<file>]] [--timeline] [--json] [--out <folder>]
+            [--fail-on not-assessed]
   av verify <report folder>
   av proxy [--app <folder>] -- <the tool server's command>
   av proxy [--app <folder>] --to <the tool server's address on this computer> --port <port>
@@ -76,6 +77,9 @@ Without --transcript it reads none. It decides nothing and opens no network conn
 JSON. It writes nothing unless you ask: with --out <folder> it also writes report.json (the same as --json prints),
 report.sarif (each line under the six kinds of thing, for editors and other tools), and report.md (the same as the
 terminal shows) into that folder, which must be outside the app's folder, and seals them as sv seals its reports.
+It exits 0 when a record held something about the tool, and 2 when none did; with --fail-on not-assessed it also
+exits 2 when something it was asked to read could not be read (the hook record, the pass-through's record, the
+transcript, the task file, git's history) or a claim in the transcript could not be checked, and says which.
 av verify <report folder> says whether av on this computer wrote that report and nothing has changed it since.
 
 av proxy sits between an agent and a tool server that speaks MCP over standard input and output: put it in front of
@@ -111,6 +115,9 @@ struct Options {
     json: bool,
     /// A folder to write the report into, sealed, when the person asked for one (backlog 0783).
     out: Option<PathBuf>,
+    /// `--fail-on not-assessed`: exit 2 when something asked for could not be read or a claim could not be checked
+    /// (backlog 0848), as `sv` and `cv` do.
+    fail_not_assessed: bool,
 }
 
 fn parse(args: &[String]) -> Result<Options, String> {
@@ -118,9 +125,19 @@ fn parse(args: &[String]) -> Result<Options, String> {
     let (mut hook_record, mut proxy_record, mut json, mut timeline) = (false, false, false, false);
     let mut transcript = None;
     let mut out = None;
+    let mut fail_not_assessed = false;
     let mut rest = args.iter().peekable();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
+            "--fail-on" => match rest.next().map(String::as_str) {
+                Some("not-assessed") => fail_not_assessed = true,
+                _ => {
+                    return Err(
+                        "--fail-on takes `not-assessed`: av judges nothing, so nothing it says needs attention"
+                            .to_owned(),
+                    );
+                }
+            },
             "--hook-record" => hook_record = true,
             "--proxy-record" => proxy_record = true,
             "--json" => json = true,
@@ -169,6 +186,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         timeline,
         json,
         out,
+        fail_not_assessed,
     })
 }
 
@@ -2189,7 +2207,73 @@ fn run(options: &Options) -> u8 {
             }
         }
     }
-    if read.anything() { MADE } else { NOTHING_READ }
+    if !read.anything() {
+        return NOTHING_READ;
+    }
+    let gaps = not_assessed(&read, options);
+    if options.fail_not_assessed && !gaps.is_empty() {
+        eprintln!("\nExit status {NOTHING_READ} (not assessed, --fail-on not-assessed):");
+        for gap in &gaps {
+            eprintln!("  {gap}");
+        }
+        return NOTHING_READ;
+    }
+    MADE
+}
+
+/// What this run was asked to read and could not, and the claims it could not check: what `--fail-on not-assessed`
+/// exits 2 for (backlog 0848). What av never reads (whether the work was good, what the person was asked at the
+/// prompt) is said under "Not looked at" on every report and is not counted, or every run would exit 2.
+fn not_assessed(read: &Read, options: &Options) -> Vec<String> {
+    let mut gaps = Vec::new();
+    if options.hook_record
+        && let Some(why) = read.hook.as_ref().and_then(|h| h.not_read.as_ref())
+    {
+        gaps.push(format!("the hook record was not read: {why}"));
+    }
+    if options.proxy_record
+        && let Some(why) = read.proxy.as_ref().and_then(|p| p.not_read.as_ref())
+    {
+        gaps.push(format!("the pass-through's record was not read: {why}"));
+    }
+    match &read.transcript {
+        transcript::Transcript::NotAsked => {}
+        transcript::Transcript::NotPicked(why) => {
+            gaps.push(format!("no transcript was read: {why}"))
+        }
+        transcript::Transcript::Read { seen, claims, .. } => {
+            if let Some(why) = &seen.not_read {
+                gaps.push(format!("the transcript was not read: {why}"));
+            }
+            if let Some(why) = &seen.cut_short {
+                gaps.push(format!("the transcript was read in part: {why}"));
+            }
+            let unchecked = claims
+                .iter()
+                .filter(|c| c.standing == av_record::claims::Standing::NotChecked)
+                .count();
+            if unchecked > 0 {
+                gaps.push(format!(
+                    "{unchecked} claim(s) in the transcript could not be checked{}",
+                    if options.hook_record {
+                        ""
+                    } else {
+                        ": the hook record is read only with --hook-record"
+                    }
+                ));
+            }
+        }
+    }
+    if matches!(
+        envelope::read(&options.folder),
+        envelope::Read::Unreadable(_)
+    ) {
+        gaps.push("the task file (agentvet.toml) could not be read".to_owned());
+    }
+    if read.commits.is_none() {
+        gaps.push("git's history could not be read".to_owned());
+    }
+    gaps
 }
 
 /// What a report says when no record held anything about the tool.
