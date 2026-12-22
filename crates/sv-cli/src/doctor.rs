@@ -73,6 +73,12 @@ pub fn version_line() -> String {
     )
 }
 
+/// In the container, the version line is the image's: built from StackVet's newest code, so a release and this build
+/// can share a version number and differ (backlog 0826). Said beside it, so the number is not read as that release.
+pub const CONTAINER_BUILD: &str = " In StackVet's container this is the image's own build, made from StackVet's \
+                                   newest code: its version number can be one a release also has without being that \
+                                   release, and the commit is what tells them apart.";
+
 /// What the answers depend on that is not the folder, given so a test can set each.
 pub struct Asked<'a> {
     /// `sv --version`'s first line.
@@ -102,9 +108,14 @@ pub fn answers(app_dir: &std::path::Path, asked: &Asked) -> Vec<Line> {
             State::Ready,
             format!(
                 "This is {}, reading its data from {}. Whether a newer one is out is not \
-                 asked: `sv` opens no network connection to find out.",
+                 asked: `sv` opens no network connection to find out.{}",
                 asked.version,
-                dir.display()
+                dir.display(),
+                if asked.in_container {
+                    CONTAINER_BUILD
+                } else {
+                    ""
+                }
             ),
         ),
         Err(why) => line(
@@ -379,6 +390,10 @@ mod rules_tests;
 #[cfg(test)]
 #[path = "doctor/windows_tests.rs"]
 mod windows_tests;
+
+#[cfg(test)]
+#[path = "doctor/container_build_tests.rs"]
+mod container_build_tests;
 
 #[cfg(test)]
 #[path = "doctor/unreachable_tests.rs"]

@@ -1,6 +1,6 @@
 # stackvet_status does not say when the MCP server is a different build from the sv on the computer
 
-**Status:** open
+**Status:** partly done: the owner's choice whether `sv connect` pins the image to the release's tag or digest, and whether a build from main carries the commit or a -dev mark in its version (backlog 0721, part 5)
 
 Found 18 December 2026, at the owner's word, by the session building Watch Later (`/Users/abigail/watch-later`, a Flask and SQLite app behind Tailscale Serve; identity comes from the `Tailscale-User-Login` header, with no passwords or sessions, and an iOS Shortcut posts with a bearer token), the first real build with ConfigVet and AgentVet (backlogs 0818 and 0819), using Homebrew's `sv`, `av` and `cv` 0.4.0 (`f5cbf90`) and `sv`'s MCP container. Its evidence is in that app's folder (`stackvet.toml`, `cv-report/`, `.stackvet/build-loop.jsonl`). Checked against `main` at `80ec188b8` before filing; the line numbers are from that commit.
 
@@ -27,3 +27,11 @@ that `sv connect` pin the image to the tag or digest of the release that printed
 itself something other than a bare release number (`0.4.0+904046d`, or `0.5.0-dev`). Pinning reopens the owner's
 choice of 22 November 2026 (backlog 0721, part 5), so it is theirs to make; the wording of the advice is not, and is
 wrong as it stands.
+
+**Built in part, 21 December 2026.** The wording only. `sv connect --docker` still advises `docker pull`, and now says
+the image is built from StackVet's newest code, not from the release that printed the advice, so after a pull it can be
+a later build with the same version number, and that `sv --version` in it names its commit. In the container,
+`stackvet_status` (and `sv doctor`) say beside the version line that it is the image's own build, which can share a
+release's number without being that release (`CONTAINER_BUILD`, `crates/sv-cli/src/doctor.rs`). Tests:
+`crates/sv-cli/src/doctor/container_build_tests.rs`, `crates/sv-cli/tests/connect_image_build.rs`. What remains is the
+owner's: whether to pin the image, and whether a build from `main` names itself apart from a release.
