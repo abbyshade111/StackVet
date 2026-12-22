@@ -1,6 +1,6 @@
 # av calls a tests-pass claim unsupported when only docs were written after the tests, without naming them
 
-**Status:** open
+**Status:** partly done: a claim seen in both the hook record and the transcript listed once with both sources; a table row the tool quoted from another tool's output not taken as its own claim
 
 Found 19 December 2026, at the owner's word, by the session building Watch Later (`/Users/abigail/watch-later`; see
 backlogs 0820 to 0833), reading the owner's `av report` with the hook record, the pass-through's record and the
@@ -22,3 +22,11 @@ gives the count of files and not their names.
 documentation (`*.md`, `docs/`) that the tests do not read, and do not call the claim unsupported for those alone. List
 one claim seen in both records once, with both sources. Consider not taking a table row quoted from a tool's output as
 a claim in the tool's own words.
+
+**Built in part, 21 December 2026.** A tests-pass claim with files written after the last test run now names them (up
+to three, then how many more, each file once), and when every one is documentation (Markdown, reStructuredText, or
+AsciiDoc anywhere, or plain text or a picture under a `docs` folder) the claim reads as in line, saying only
+documentation was written after it, which the tests do not read (`claims.rs`, `is_documentation` and `name_files`). A
+plain-text file elsewhere, such as `requirements.txt`, is not documentation. Tests: `crates/av-record/src/claims_docs_after_tests.rs`.
+What remains: one claim seen in both records listed once with both sources, and whether a table row the tool copied
+from `sv`'s report counts as a claim in the tool's own words.

@@ -249,7 +249,7 @@ fn a_file_written_after_the_last_passing_test_leaves_the_claim_not_supported() {
     let (standing, why) = session.stands("written-since");
     assert_eq!(standing, Standing::NotSupported, "{why}");
     assert!(
-        why.ends_with("finished without an error, and 1 file was written after it"),
+        why.ends_with("finished without an error, and 1 file was written after it (`src/app.py`)"),
         "{why}"
     );
     // A write before the test is not one after it.
@@ -647,3 +647,6 @@ mod no_end;
 
 #[path = "claims_git_no_end_tests.rs"]
 mod git_no_end;
+
+#[path = "claims_docs_after_tests.rs"]
+mod docs_after;

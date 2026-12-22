@@ -1535,33 +1535,50 @@ fn stands(claim: &Claim, at: usize, turn: Option<usize>, session: &Placed) -> (S
                     (Standing::NotSupported, no_end_words("a test command", fact))
                 }
                 Some((ran, fact)) => {
-                    let written = before
+                    let written: Vec<&str> = before
                         .iter()
-                        .filter(|(n, f)| {
-                            n > ran && matches!(f.did, Did::Wrote { failed: false, .. })
+                        .filter_map(|(n, f)| match &f.did {
+                            Did::Wrote {
+                                file,
+                                failed: false,
+                            } if n > ran => Some(file.as_str()),
+                            _ => None,
                         })
-                        .count();
-                    match written {
-                        0 => (
+                        .collect();
+                    // Named, so the person need not open the hook record to see what they were (backlog 0838).
+                    let named = name_files(&written);
+                    if written.is_empty() {
+                        (
                             Standing::InLine,
                             format!(
                                 "the last test command before it, at {}, finished without an error, and no \
                                  file write is recorded after it",
                                 short(&fact.at, 40)
                             ),
-                        ),
-                        n => (
+                        )
+                    } else if written.iter().all(|f| is_documentation(f)) {
+                        // Documentation no test reads changes nothing the tests ran against.
+                        (
+                            Standing::InLine,
+                            format!(
+                                "the last test command before it, at {}, finished without an error, and only \
+                                 documentation was written after it ({named}), which the tests do not read",
+                                short(&fact.at, 40)
+                            ),
+                        )
+                    } else {
+                        (
                             Standing::NotSupported,
                             format!(
                                 "the last test command before it, at {}, finished without an error, and {} \
-                                 written after it",
+                                 written after it ({named})",
                                 short(&fact.at, 40),
-                                match n {
+                                match unique_count(&written) {
                                     1 => "1 file was".to_owned(),
                                     n => format!("{n} files were"),
                                 }
                             ),
-                        ),
+                        )
                     }
                 }
             }
@@ -1709,3 +1726,47 @@ mod git_tests;
 #[cfg(test)]
 #[path = "claims_helper_tests.rs"]
 mod helper_tests;
+
+/// How many different files `files` names.
+fn unique_count(files: &[&str]) -> usize {
+    files
+        .iter()
+        .collect::<std::collections::BTreeSet<_>>()
+        .len()
+}
+
+/// Up to three file names, each quoted short, then how many more (backlog 0838). The same file written twice is
+/// named once.
+fn name_files(files: &[&str]) -> String {
+    let mut unique: Vec<&str> = Vec::new();
+    for f in files {
+        if !unique.contains(f) {
+            unique.push(f);
+        }
+    }
+    let shown: Vec<String> = unique
+        .iter()
+        .take(3)
+        .map(|f| format!("`{}`", short(f, 80)))
+        .collect();
+    match unique.len() {
+        0..=3 => shown.join(", "),
+        n => format!("{}, and {} more", shown.join(", "), n - 3),
+    }
+}
+
+/// A file only a person reads: Markdown, reStructuredText, or AsciiDoc anywhere, or a plain-text file or a picture
+/// under a `docs` folder. No test reads one, so writing it after the tests ran leaves what they ran against as it was
+/// (backlog 0838). A plain-text file elsewhere is not one: `requirements.txt` changes what the tests run with.
+fn is_documentation(path: &str) -> bool {
+    let path = path.replace('\\', "/").to_ascii_lowercase();
+    let name = path.rsplit('/').next().unwrap_or(&path);
+    let in_docs = path.starts_with("docs/") || path.contains("/docs/");
+    [".md", ".markdown", ".rst", ".adoc"]
+        .iter()
+        .any(|e| name.ends_with(e))
+        || in_docs
+            && [".txt", ".png", ".svg", ".jpg", ".jpeg"]
+                .iter()
+                .any(|e| name.ends_with(e))
+}
