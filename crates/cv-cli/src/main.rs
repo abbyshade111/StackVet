@@ -546,6 +546,13 @@ fn listing(folder: &Path, checked: &Checked) -> String {
     for unread in &checked.unread {
         out.push_str(&format!("Could not read {}: {}\n", unread.file, unread.why));
     }
+    for past in &checked.read_past {
+        out.push_str(&format!(
+            "Read past in {}: {}\n",
+            past.file,
+            read_past_said(past)
+        ));
+    }
     let mut last_rule = "";
     for one in &checked.assessed {
         if one.rule_id != last_rule {
@@ -817,7 +824,30 @@ fn not_examined(checked: &Checked, tools: Option<&tools::Tools>) -> Vec<String> 
             .iter()
             .map(|p| format!("{} line {}, {}: {}", p.file, p.line, p.part, p.why)),
     );
+    out.extend(
+        checked
+            .read_past
+            .iter()
+            .map(|p| format!("{}: {}", p.file, read_past_said(p))),
+    );
     out
+}
+
+/// What `cv` read past in one part of a file, in a person's words (backlog 0820): neither a finding nor a credit.
+pub(crate) fn read_past_said(past: &cv_rules::ReadPast) -> String {
+    let names: Vec<String> = past.settings.iter().map(|s| format!("`{s}`")).collect();
+    format!(
+        "{} (line {}) sets {}, which cv read past: it has no rule for {}, so {} not assessed, safe or not",
+        past.part,
+        past.line,
+        names.join(", "),
+        if names.len() == 1 { "it" } else { "them" },
+        if names.len() == 1 {
+            "it was"
+        } else {
+            "they were"
+        },
+    )
 }
 
 /// Writes `report.json`, `report.sarif`, and the four pages (`pages`) into `out`, refusing a folder that holds anything else, so `cv` never
