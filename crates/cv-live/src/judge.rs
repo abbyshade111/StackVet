@@ -248,7 +248,37 @@ pub fn judge(reading: &Reading) -> Evidence {
         .as_ref()
         .map(|k| k.iter().any(|k| k == "pull_request"));
     let branch = s.default_branch.as_deref().unwrap_or("the default branch");
+    // A review that needs no approval is no review (backlog 0846): whoever opens the pull request, an agent included,
+    // may merge it. With the code owners' review asked for, some changes still wait for one, so it is not assessed.
+    let no_approval = |out: &mut Evidence, code_owners: bool, how: &str| {
+        if code_owners {
+            out.not_assessed.push(unknown(
+                rule,
+                repo,
+                &format!(
+                    "{how} asks for a pull request, but no approving review except of files with code owners; whether every change an AI coding agent makes needs one was not read"
+                ),
+            ))
+        } else {
+            out.findings.push(found(
+                rule,
+                place(reading, "rules"),
+                format!(
+                    "{how} asks for a pull request on {branch}, but no approving review, so whoever opens one, an AI \
+                     coding agent included, may merge it."
+                ),
+            ))
+        }
+    };
     match (by_rules, s.classic_reviews) {
+        (Some(true), _) if s.branch_approvals == Some(0) => {
+            no_approval(&mut out, s.branch_code_owners, "The default branch's ruleset")
+        }
+        (Some(true), _) if s.branch_approvals.is_none() => out.not_assessed.push(unknown(
+            rule,
+            repo,
+            "a pull request is required, but how many approvals it needs was not read",
+        )),
         (Some(true), _) => match bypass(reading) {
             Bypass::Nobody => out.verified.push(credit(
                 rule,
@@ -260,6 +290,14 @@ pub fn judge(reading: &Reading) -> Evidence {
                 "a pull request is required, but who may bypass the default branch's rulesets was not shown to \
                  this token",
             )),
+            Bypass::Unread(count) => out.not_assessed.push(unknown(
+                rule,
+                repo,
+                &format!(
+                    "a pull request is required, but {count} of the repository's rulesets could not be read, and any \
+                     of them may let someone bypass it"
+                ),
+            )),
             Bypass::Named(names) => out.not_assessed.push(unknown(
                 rule,
                 repo,
@@ -269,6 +307,14 @@ pub fn judge(reading: &Reading) -> Evidence {
                 ),
             )),
         },
+        (_, Some(true)) if s.classic_approvals == Some(0) => {
+            no_approval(&mut out, s.classic_code_owners, "Classic branch protection")
+        }
+        (_, Some(true)) if s.classic_approvals.is_none() => out.not_assessed.push(unknown(
+            rule,
+            repo,
+            "classic branch protection asks for reviews, but how many approvals it needs was not read",
+        )),
         (_, Some(true)) => match s.classic_binds_admins {
             Some(true) => out.verified.push(credit(
                 rule,
@@ -482,12 +528,17 @@ enum Bypass {
     Hidden,
     /// The rulesets whose list names someone.
     Named(String),
+    /// How many of the repository's rulesets were not read whole: any may name someone (backlog 0846).
+    Unread(usize),
 }
 
 fn bypass(reading: &Reading) -> Bypass {
     let Some(rulesets) = &reading.settings.rulesets else {
         return Bypass::Hidden;
     };
+    if reading.settings.rulesets_not_read > 0 {
+        return Bypass::Unread(reading.settings.rulesets_not_read);
+    }
     let branch: Vec<_> = rulesets
         .iter()
         .filter(|r| r.target == "branch" && r.enforcement == "active")
@@ -535,3 +586,7 @@ mod judge_tests;
 #[cfg(test)]
 #[path = "judge_citations_tests.rs"]
 mod judge_citations_tests;
+
+#[cfg(test)]
+#[path = "judge_review_tests.rs"]
+mod judge_review_tests;
