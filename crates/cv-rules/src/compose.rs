@@ -87,6 +87,43 @@ pub fn read(relative: &str, text: &str) -> Result<(Vec<Unit>, Vec<NotRead>), Str
     Ok((out, not_read))
 }
 
+/// The settings of a compose service that `cv` reads; any other is read past (backlog 0820).
+pub const READ: [&str; 7] = [
+    "image",
+    "build",
+    "environment",
+    "env_file",
+    "user",
+    "ports",
+    "network_mode",
+];
+
+/// Each service read, with its line and the settings it sets that `cv` reads past and so does not assess, in the file's
+/// order (backlog 0820). A service with none is left out, and so is one `read` could not read, which is said apart.
+pub fn read_past(text: &str) -> Vec<(String, usize, Vec<String>)> {
+    let Ok(document) = parse_marking_aliases(text) else {
+        return Vec::new();
+    };
+    let Some(Value::Map(services)) = document.get("services") else {
+        return Vec::new();
+    };
+    services
+        .iter()
+        .filter(|(_, service)| !service.has_unread())
+        .filter_map(|(name, service)| {
+            let Value::Map(settings) = service else {
+                return None;
+            };
+            let past: Vec<String> = settings
+                .iter()
+                .map(|(key, _)| key.clone())
+                .filter(|key| !READ.contains(&key.as_str()))
+                .collect();
+            (!past.is_empty()).then(|| (name.clone(), service.line().unwrap_or(1), past))
+        })
+        .collect()
+}
+
 /// `build: ./api` or `build: { context: ., dockerfile: docker/Dockerfile.prod }`: the Dockerfile, relative to the
 /// folder. A context that is a web address or leaves the folder is not followed.
 fn build(service: &Value, dir: &str) -> Option<Build> {

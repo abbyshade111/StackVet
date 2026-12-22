@@ -27,6 +27,30 @@ pub struct Stage {
     pub user: Option<(String, usize)>,
 }
 
+/// The instructions of a Dockerfile that `cv` reads past and so does not assess, each once, in the file's order
+/// (backlog 0820): every one but `FROM`, `ENV`, and `USER`; with the line of the first.
+pub fn read_past(text: &str) -> (usize, Vec<String>) {
+    let mut past: Vec<String> = Vec::new();
+    let mut first = 1;
+    for (line, instruction) in logical_lines(text) {
+        let word = instruction
+            .split_whitespace()
+            .next()
+            .unwrap_or("")
+            .to_ascii_uppercase();
+        if !word.is_empty()
+            && !matches!(word.as_str(), "FROM" | "ENV" | "USER")
+            && !past.contains(&word)
+        {
+            if past.is_empty() {
+                first = line;
+            }
+            past.push(word);
+        }
+    }
+    (first, past)
+}
+
 /// What the final stage starts with, after following the stages it is built from in this file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Effective {

@@ -1,0 +1,94 @@
+//! `cv check` says which compose and Dockerfile settings it read past, with no rule for them, so a reader does not take
+//! them as checked (backlog 0820). They are listed with what was not examined and in `report.json`, never as credits,
+//! and the exit code is as before.
+
+use std::path::Path;
+
+const COMPOSE: &str = "services:\n  web:\n    build: .\n    read_only: true\n    cap_drop: [ALL]\n    security_opt:\n      - no-new-privileges:true\n    ports:\n      - \"127.0.0.1:8770:8000\"\n    mem_limit: 512m\n    user: \"1000\"\n";
+const DOCKERFILE: &str = "FROM python:3.12-slim\nWORKDIR /app\nCOPY . .\nRUN pip install -r requirements.txt\nUSER 1000\nEXPOSE 8000\nCMD [\"python\", \"app.py\"]\n";
+
+fn folder() -> sv_frameworks::scratch::Scratch {
+    let root =
+        sv_frameworks::scratch::Scratch::unmade(format!("cv-read-past-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("app")).unwrap();
+    std::fs::write(root.join("app/compose.yaml"), COMPOSE).unwrap();
+    std::fs::write(root.join("app/Dockerfile"), DOCKERFILE).unwrap();
+    root
+}
+
+fn cv(root: &Path) -> (i32, String, serde_json::Value, String) {
+    let out_dir = root.join("out");
+    let ran = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_cv"))
+        .arg("check")
+        .arg(root.join("app"))
+        .arg("--out")
+        .arg(&out_dir)
+        .arg("--no-tools")
+        .output()
+        .unwrap();
+    let report = std::fs::read_to_string(out_dir.join("report.json")).unwrap_or_default();
+    let not_examined = std::fs::read_to_string(out_dir.join("not-examined.md")).unwrap_or_default();
+    (
+        ran.status.code().unwrap(),
+        String::from_utf8_lossy(&ran.stdout).into_owned(),
+        serde_json::from_str(&report).unwrap_or_default(),
+        not_examined
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" "),
+    )
+}
+
+#[test]
+fn the_settings_cv_reads_past_are_named_as_not_assessed() {
+    let root = folder();
+    let (code, stdout, report, not_examined) = cv(&root);
+    let compose_said = "compose service `web` (line 3) sets `read_only`, `cap_drop`, `security_opt`, `mem_limit`, which cv \
+                        read past: it has no rule for them, so they were not assessed, safe or not";
+    let docker_said = "the Dockerfile (line 2) sets `WORKDIR`, `COPY`, `RUN`, `EXPOSE`, `CMD`, which cv read past";
+    let stdout_flat = stdout.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        stdout_flat.contains(&format!("Read past in compose.yaml: {compose_said}")),
+        "{stdout}"
+    );
+    assert!(
+        stdout_flat.contains(&format!("Read past in Dockerfile: {docker_said}")),
+        "{stdout}"
+    );
+    assert!(not_examined.contains(compose_said), "{not_examined}");
+    assert!(not_examined.contains(docker_said), "{not_examined}");
+    let past = report["checked"]["read_past"]
+        .as_array()
+        .expect("report.json lists what was read past");
+    assert_eq!(past.len(), 2, "{past:?}");
+    let web = past.iter().find(|p| p["file"] == "compose.yaml").unwrap();
+    assert_eq!(
+        web["settings"],
+        serde_json::json!(["read_only", "cap_drop", "security_opt", "mem_limit"])
+    );
+    // The settings it does read are not said to be read past.
+    for read in ["`build`", "`ports`", "`user`"] {
+        assert!(!stdout_flat.contains(&format!("sets {read}")), "{stdout}");
+    }
+    // Neither a finding nor a credit, and the exit code is as it was: only --fail-on not-assessed asks about gaps.
+    assert_ne!(code, 3, "{stdout}");
+}
+
+#[test]
+fn a_dockerfile_of_from_env_and_user_alone_has_nothing_read_past() {
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "cv-read-past-none-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("app")).unwrap();
+    std::fs::write(
+        root.join("app/Dockerfile"),
+        "FROM node:24-alpine\nENV NODE_ENV=production\nUSER node\n",
+    )
+    .unwrap();
+    let (_, stdout, report, _) = cv(&root);
+    assert!(!stdout.contains("Read past in"), "{stdout}");
+    assert_eq!(report["checked"]["read_past"], serde_json::json!([]));
+}

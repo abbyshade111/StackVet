@@ -56,6 +56,18 @@ pub struct InPart {
     pub why: String,
 }
 
+/// Settings a file sets that `cv` read past and has no rule for, so they were not assessed (backlog 0820): a compose
+/// service's settings other than those `compose::READ` names, or a Dockerfile's instructions other than `FROM`, `ENV`,
+/// and `USER`. Said with what was not examined, never counted as safe.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReadPast {
+    pub file: String,
+    /// The part of the file, such as "compose service `web`", or "the Dockerfile".
+    pub part: String,
+    pub line: usize,
+    pub settings: Vec<String>,
+}
+
 /// A file the rules wanted and could not read, and why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Unread {
@@ -88,6 +100,8 @@ pub struct Folder {
     pub unread: Vec<Unread>,
     /// The parts of files read that could not be read.
     pub in_part: Vec<InPart>,
+    /// The settings read past, with no rule for them (backlog 0820).
+    pub read_past: Vec<ReadPast>,
 }
 
 /// Whether a file's name says it is a Dockerfile: `Dockerfile`, `Dockerfile.prod`, `api.Dockerfile`.
@@ -190,6 +204,15 @@ impl Folder {
         } else if is_dockerfile(name) {
             match dockerfile::parse(&text) {
                 Ok(stages) => {
+                    let (line, past) = dockerfile::read_past(&text);
+                    if !past.is_empty() {
+                        self.read_past.push(ReadPast {
+                            file: relative.to_owned(),
+                            part: "the Dockerfile".to_owned(),
+                            line,
+                            settings: past,
+                        });
+                    }
                     self.read
                         .push((unit::Layer::Dockerfile, relative.to_owned()));
                     self.dockerfiles.push(Dockerfile {
@@ -202,6 +225,15 @@ impl Folder {
         } else if yaml && compose::is_compose(name) {
             match compose::read(relative, &text) {
                 Ok((units, not_read)) => {
+                    self.read_past
+                        .extend(compose::read_past(&text).into_iter().map(
+                            |(name, line, settings)| ReadPast {
+                                file: relative.to_owned(),
+                                part: format!("compose service `{name}`"),
+                                line,
+                                settings,
+                            },
+                        ));
                     self.in_part.extend(not_read.into_iter().map(|n| InPart {
                         file: relative.to_owned(),
                         part: format!("compose service `{}`", n.name),
@@ -265,6 +297,8 @@ pub struct Checked {
     pub unread: Vec<Unread>,
     /// The parts of files read that could not be read (backlog 0750).
     pub in_part: Vec<InPart>,
+    /// The settings read past, with no rule for them (backlog 0820).
+    pub read_past: Vec<ReadPast>,
     /// Every rule that was run, whether or not it found anything to settle: what the requirement rows of the OSCAL
     /// export are made from (backlog 0735). Each rule's id and citations are in `report.json` already, through what it
     /// settled.
@@ -291,6 +325,7 @@ pub fn check(root: &Path, table: &defaults::Table) -> Checked {
         read: folder.read,
         unread: folder.unread,
         in_part: folder.in_part,
+        read_past: folder.read_past,
         rules: ran,
     }
 }
