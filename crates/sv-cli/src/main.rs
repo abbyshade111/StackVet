@@ -1581,6 +1581,20 @@ fn say_what_was_not_read(static_scan: &static_scan::StaticScan) {
             println!("  … and {} more", listing.skipped.len() - 10);
         }
     }
+    if !listing.skipped_tracked.is_empty() {
+        println!(
+            "\nLeft out as installed or built code, though git tracks files in them, so nothing read those files:"
+        );
+        for (dir, n) in listing.skipped_tracked.iter().take(10) {
+            println!(
+                "  {dir}/ ({n} tracked file{})",
+                if *n == 1 { "" } else { "s" }
+            );
+        }
+        if listing.skipped_tracked.len() > 10 {
+            println!("  … and {} more", listing.skipped_tracked.len() - 10);
+        }
+    }
     if !listing.refused_markers.is_empty() {
         println!(
             "\nMarked as a report of `sv`'s but holding other files, so read as the app's own code:"
