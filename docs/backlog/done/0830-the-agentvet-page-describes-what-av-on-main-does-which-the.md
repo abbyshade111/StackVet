@@ -1,6 +1,6 @@
 # The AgentVet page describes what av on main does, which the newest release does not
 
-**Status:** open
+**Status:** done, 22 December 2026
 
 Found 18 December 2026 while building backlog 0819, which is about the same fault in `docs/INSTALL.md`.
 

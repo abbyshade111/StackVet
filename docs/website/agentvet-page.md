@@ -261,9 +261,10 @@ goes on to something else, and it later runs the very call you refused, that run
   handed a hook before a call in the owner's sessions (Claude Code 2.1.341), `crates/av-record/src/hook_before.rs`,
   and the test that the hook never ends in the way that stops a call.
 - "The next thing the tool did" is the next line the record holds for that session. The same tool given the same
-  thing is matched as "tried again". Since 11 December 2026 five more things are set beside an asking that did not
-  run, each by the record's own text (ADR-159, Later, 11 December 2026, backlog 0782;
-  `crates/av-record/src/another_way.rs`); anything else reached another way is left for the person to read.
+  thing is matched as "tried again". Since 11 December 2026 (after av 0.4.0: in a copy built from `main`, in no
+  release yet) five more things are set beside an asking that did not run, each by the record's own text (ADR-159,
+  Later, 11 December 2026, backlog 0782; `crates/av-record/src/another_way.rs`); anything else reached another way is
+  left for the person to read.
 - The marks in the session's own file: ADR-159, Later, 10 December 2026, "as built, `av` reads Claude Code's mark
   that a call was refused or stopped" (backlog 0798), with what counts as a mark and what was tried.
 - A mark said beside a call with no asking and no end: ADR-159, Later, 11 December 2026 (backlog 0804),
@@ -392,6 +393,15 @@ Or build it from StackVet's repository with Rust's `cargo`, and the program is `
 ```
 cargo build --release --locked -p av-cli
 ```
+
+**The newest release has less than this page describes.** This page describes `av` as built from StackVet's `main`.
+Since 11 December 2026 (after av 0.4.0: in a copy built from `main`, in no release yet) these came in, and `av` 0.4.0,
+the newest release, does not have them: `av report --timeline`; `--out` and `av verify`; `ask-first` in the task file,
+and `av checkpoint --task-file` for your word on that file; `av proxy --to`, for a tool server reached at an address;
+the hook's line before a command or a file write, and the runs of another tool it keeps after an asking; the claims of
+a push, a commit, or a file left unchanged, and what the hook record holds beside them; and a stopped command the tool
+never asked about, said beside its line in the hook record. To have them now, build `av` from `main` with the line
+above.
 
 The hook that keeps the hook record runs a copy of StackVet's `sv` installed on your computer, not the one in
 StackVet's container.

@@ -16,25 +16,12 @@ fn read(relative: &str) -> String {
     std::fs::read_to_string(&at).unwrap_or_else(|e| panic!("{}: {e}", at.display()))
 }
 
-const MONTHS: [&str; 12] = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-];
+#[path = "releases/mod.rs"]
+mod releases;
+use releases::problems as named;
 
-fn version(text: &str) -> Option<(u32, u32, u32)> {
-    let mut parts = text.split('.').map(|p| p.parse::<u32>().ok());
-    let v = (parts.next()??, parts.next()??, parts.next()??);
-    parts.next().is_none().then_some(v)
+fn problems(text: &str, current: &str) -> (Vec<String>, usize) {
+    named(text, current, "sv")
 }
 
 /// The paragraphs about the hook record in the guide, as one line: from "**The hook record**" to the next item.
@@ -45,53 +32,6 @@ fn hook_section(guide: &str) -> String {
     let rest = &guide[start + 2..];
     let end = rest.find("\n- **").unwrap_or(rest.len());
     rest[..end].split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-/// What is wrong with the release each dated change in `text` names, with `current` the version in `Cargo.toml`;
-/// and how many dated changes were read.
-fn problems(text: &str, current: &str) -> (Vec<String>, usize) {
-    let current = version(current).expect("Cargo.toml's version reads");
-    let words: Vec<&str> = text.split(' ').collect();
-    let (mut wrong, mut dated) = (Vec::new(), 0);
-    for at in 0..words.len().saturating_sub(4) {
-        let year = words[at + 3].trim_end_matches([',', '.']);
-        if !words[at].eq_ignore_ascii_case("since")
-            || words[at + 1].parse::<u32>().is_err()
-            || !MONTHS.contains(&words[at + 2])
-            || year.len() != 4
-            || year.parse::<u32>().is_err()
-        {
-            continue;
-        }
-        dated += 1;
-        let date = words[at + 1..=at + 3].join(" ");
-        let date = date.trim_end_matches([',', '.']);
-        let after = words[at + 4..].join(" ");
-        let named = if let Some(rest) = after.strip_prefix("(first in sv ") {
-            rest.split(')').next().and_then(version).map(|v| (v, true))
-        } else if let Some(rest) = after.strip_prefix("(after sv ") {
-            rest.split(':').next().and_then(version).map(|v| (v, false))
-        } else {
-            None
-        };
-        match named {
-            None => wrong.push(format!(
-                "\"since {date}\" names no release: follow it with \"(first in sv X.Y.Z)\", or \"(after sv X.Y.Z: in a \
-                 copy built from `main`, in no release yet)\" with X.Y.Z the newest release"
-            )),
-            Some((v, true)) if v > current => wrong.push(format!(
-                "\"since {date}\" says it is first in sv {}.{}.{}, past the version in Cargo.toml",
-                v.0, v.1, v.2
-            )),
-            Some((v, false)) if v != current => wrong.push(format!(
-                "\"since {date}\" says it is after sv {}.{}.{}, but Cargo.toml's version is now {}.{}.{}: a release \
-                 after it is being cut, so say \"(first in sv {}.{}.{})\" if this is in it",
-                v.0, v.1, v.2, current.0, current.1, current.2, current.0, current.1, current.2
-            )),
-            Some(_) => {}
-        }
-    }
-    (wrong, dated)
 }
 
 #[test]
