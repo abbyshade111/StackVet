@@ -436,8 +436,9 @@ fn where_it_goes_alone(args: &[String]) -> String {
     let image = if args.iter().any(|a| a == "--docker") {
         format!(
             " These settings start {image} with no tag: the newest copy already on your computer, which Docker \
-             does not refresh by itself. Run `docker pull {image}` first, and again whenever you update, or the \
-             tool may start an older sv than the one that printed this ({}).",
+             does not refresh by itself. Run `docker pull {image}` first, and again whenever you update. The \
+             image is built from StackVet's newest code, not from the release that printed this ({}), so after a \
+             pull it can be a later build with the same version number: `sv --version` in it names its commit.",
             crate::doctor::version_line(),
             image = sv_frameworks::names::IMAGE,
         )
