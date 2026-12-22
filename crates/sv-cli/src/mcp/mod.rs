@@ -44,6 +44,8 @@ mod build_loop_limit_tests;
 /// for one of these gets it; any other gets the newest, and decides for itself whether it can go on.
 #[cfg(test)]
 mod check_sections_structured_tests;
+#[cfg(test)]
+mod not_counted_container_tests;
 // `stackvet_explain` says what could settle a requirement (backlog 0426).
 #[cfg(test)]
 mod build_loop_first_calls_tests;

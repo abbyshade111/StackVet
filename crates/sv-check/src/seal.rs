@@ -615,6 +615,17 @@ pub enum Unrecorded {
     TrustedForAnotherApp(String, crate::signed::ListFrom),
 }
 
+/// The start of the reason given for a signed seal where there is no list of trusted keys to check it against. The
+/// MCP server in its container finds the entries this is said of by it (backlog 0831).
+pub const UNCHECKED_SIGNATURE: &str = "it is signed, but this computer has no list of trusted keys to check the \
+                                       signature against, and a made-up one would look the same";
+
+/// What that reason goes on to advise: a place where the advice cannot help, such as the MCP server's container, puts
+/// its own in place of it (backlog 0831). It names `crate::signed::TRUSTED_VARIABLE`, as a test checks.
+pub const UNCHECKED_SIGNATURE_ADVICE: &str = "To count it, run `sv review` once on this computer, or set \
+                                              SV_TRUSTED_SEALS to the line `sv review` showed you (on CI, from a \
+                                              repository variable)";
+
 impl Unrecorded {
     /// Why, as a clause about the entry: "it was not recorded through `sv review`, …".
     pub fn why(&self) -> String {
@@ -649,13 +660,7 @@ impl Unrecorded {
             Unrecorded::Mismatch => "its seal does not match what it says: it was changed after \
                                      `sv review` recorded it, or the seal was not made by `sv review`"
                 .to_owned(),
-            Unrecorded::NoTrustedList => format!(
-                "it is signed, but this computer has no list of trusted keys to check the \
-                 signature against, and a made-up one would look the same. To count it, run \
-                 `sv review` once on this computer, or set {} to the line `sv review` showed you \
-                 (on CI, from a repository variable)",
-                crate::signed::TRUSTED_VARIABLE
-            ),
+            Unrecorded::NoTrustedList => format!("{UNCHECKED_SIGNATURE}. {UNCHECKED_SIGNATURE_ADVICE}"),
             Unrecorded::TrustBroken(why) => format!(
                 "it is signed, but the list of trusted keys cannot be used ({why}), and no \
                  signature can be checked here"

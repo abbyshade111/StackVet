@@ -454,7 +454,14 @@ fn sections_since(
              this time, or whose rule this version of `sv` does not have, is not a sign the finding \
              was fixed: never remove it or tell the owner the finding is gone. Each says which:\n"
             .to_owned();
-        for line in &report.reviews_not_counted {
+        let (top, lines) = not_counted_here(
+            std::env::var_os(super::IN_CONTAINER).is_some(),
+            &report.reviews_not_counted,
+        );
+        if let Some(top) = top {
+            not_counted.lead.push_str(&format!("{top}\n"));
+        }
+        for line in &lines {
             not_counted.items.push(Item::with(
                 format!("- {}\n", one_line(line)),
                 "notCounted",
@@ -505,6 +512,41 @@ fn sections_since(
 }
 
 /// A threat as the structured check gives it: what the text line says, field by field (backlog 0840).
+/// In the container, a signed seal not counted for want of a list of trusted keys is for want of `--keys`: running
+/// `sv review` there, or setting a variable the container is not given, cannot help. So the container says once, before
+/// the entries, why and how to connect it so that they count, and each such entry points there instead of repeating
+/// advice that does not fit (backlog 0831). Elsewhere the lines stand as written.
+pub(super) fn not_counted_here(
+    in_container: bool,
+    lines: &[String],
+) -> (Option<String>, Vec<String>) {
+    let unchecked = |line: &String| line.contains(sv_check::seal::UNCHECKED_SIGNATURE);
+    if !in_container || !lines.iter().any(unchecked) {
+        return (None, lines.to_vec());
+    }
+    let top = "This server runs in a container that was started without your list of trusted keys (`sv connect` \
+               without `--keys`), so it cannot check the seals you made with `sv review` at your own terminal, and \
+               those reviews are not counted here though your own `sv report` counts them. To count them here, \
+               connect it again with your key folder, which it reads the list of trusted keys from, read-only: `sv \
+               connect <tool> --docker <where docker is> --keys \"$HOME/.config/stackvet\"`. Never tell the owner a \
+               review of theirs is missing or unsealed for this reason."
+        .to_owned();
+    let lines = lines
+        .iter()
+        .map(|line| {
+            if unchecked(line) {
+                line.replace(
+                    sv_check::seal::UNCHECKED_SIGNATURE_ADVICE,
+                    "Why it cannot be checked here, and how to change that, is said above",
+                )
+            } else {
+                line.clone()
+            }
+        })
+        .collect();
+    (Some(top), lines)
+}
+
 fn threat_json(t: &sv_report::threats::ThreatLine) -> Value {
     json!({
         "id": t.id,
