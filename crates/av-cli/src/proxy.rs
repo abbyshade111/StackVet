@@ -22,9 +22,15 @@ use std::sync::{Arc, Mutex};
 /// (`proxy_http`), which writes its lines the same way.
 pub(crate) struct Record {
     pub(crate) path: Option<PathBuf>,
-    waiting: HashMap<String, Call>,
+    /// By the message's id: the call, and its number in this run.
+    waiting: HashMap<String, (u64, Call)>,
+    /// How many calls this run has written down as asked.
+    asked: u64,
     /// Lines that could not be written, said once and counted.
     pub(crate) unwritten: usize,
+    /// The calls, by number, with a line that could not be written: a call has two, one when it is asked and one
+    /// when it is answered, and is one call all the same.
+    short: std::collections::BTreeSet<u64>,
     /// When this run of the pass-through began, until the line that says so is written: before the first call's
     /// line, so a run in which no tool was called writes nothing.
     started: Option<String>,
@@ -36,19 +42,53 @@ impl Record {
         Record {
             path,
             waiting: HashMap::new(),
+            asked: 0,
             unwritten: 0,
+            short: Default::default(),
             started: Some(now()),
         }
     }
 
-    fn write(&mut self, call: &Call, answer: Option<Answer>) {
-        self.write_line(passthrough::line_of(&now(), call, answer));
+    /// Writes that `call` was asked, before it is passed on, and gives its number in this run: the line written
+    /// when its answer comes carries the same one. So a call being carried out when `av proxy` is stopped is in the
+    /// record all the same.
+    pub(crate) fn asked(&mut self, call: &Call, http: bool) -> u64 {
+        self.asked += 1;
+        let mut line = passthrough::asked_line(&now(), self.asked, call);
+        if http {
+            line[passthrough::VIA] = serde_json::json!(passthrough::HTTP);
+        }
+        self.write_line(line);
+        self.asked
+    }
+
+    /// Writes down that the agent asked `call`, and keeps it until the message with `id` is answered.
+    fn ask(&mut self, id: String, call: Call) {
+        let number = self.asked(&call, false);
+        // Never more kept than `MOST_WAITING`: a server that answers nothing must not grow this without end.
+        if self.waiting.len() < passthrough::MOST_WAITING {
+            self.waiting.insert(id, (number, call));
+        }
+    }
+
+    fn write(&mut self, number: u64, call: &Call, answer: Option<Answer>) {
+        self.write_line(passthrough::numbered(
+            passthrough::line_of(&now(), call, answer),
+            number,
+        ));
+    }
+
+    /// Writes down that a line of `bytes` bytes went on unread, from the `agent` or the `server`.
+    fn unread(&mut self, from: &str, bytes: usize) {
+        self.write_line(passthrough::unread_line(&now(), from, bytes));
     }
 
     /// Writes `line`, after the line that says this run began when it is the run's first.
     pub(crate) fn write_line(&mut self, line: serde_json::Value) {
+        let number = line[passthrough::CALL].as_u64();
         let Some(path) = &self.path else {
             self.unwritten += 1;
+            self.short.extend(number);
             return;
         };
         let start = match self.started.take() {
@@ -64,7 +104,18 @@ impl Record {
                 );
             }
             self.unwritten += 1;
+            self.short.extend(number);
         }
+    }
+
+    /// How many calls have a line that could not be written, in words, or `None` when every line was written.
+    pub(crate) fn not_written(&self) -> Option<String> {
+        (self.unwritten > 0).then(|| match (self.short.len(), self.unwritten) {
+            (0, 1) => "1 line was".to_owned(),
+            (0, n) => format!("{n} lines were"),
+            (1, _) => "1 call was".to_owned(),
+            (n, _) => format!("{n} calls were"),
+        })
     }
 }
 
@@ -76,21 +127,66 @@ pub(crate) fn now() -> String {
     )
 }
 
+/// A line as `relay` hands it on: whole, without its line end, or only how long it was, when it is longer than
+/// `av` reads.
+pub(crate) enum Line<'a> {
+    Whole(&'a [u8]),
+    TooLong(usize),
+}
+
 /// Reads `from` a line at a time and writes each to `to` as it came, handing each to `seen` first. Ends when `from`
-/// ends or `to` is closed.
-fn relay(from: impl std::io::Read, mut to: impl Write, mut seen: impl FnMut(&[u8])) {
+/// ends or `to` is closed. A line longer than `passthrough::MAX_LINE` is passed on as it arrives and never held
+/// whole: before 23 December 2026 a line with no end was held until memory ran out.
+pub(crate) fn relay(from: impl std::io::Read, mut to: impl Write, mut seen: impl FnMut(Line<'_>)) {
     let mut from = BufReader::new(from);
-    let mut line = Vec::new();
+    let mut line: Vec<u8> = Vec::new();
+    // How much of a line too long to read has been passed on already; 0 while the line may still be read.
+    let mut passed = 0usize;
     loop {
-        line.clear();
-        match from.read_until(b'\n', &mut line) {
-            Ok(0) | Err(_) => return,
-            Ok(_) => {}
+        let (used, ended) = {
+            let part = match from.fill_buf() {
+                Ok(part) if !part.is_empty() => part,
+                // The end, or a read that failed: what is held of a last line with no line end still goes on.
+                _ => break,
+            };
+            let end = part.iter().position(|b| *b == b'\n');
+            let part = &part[..end.map_or(part.len(), |at| at + 1)];
+            if passed == 0 && line.len() + part.len() <= passthrough::MAX_LINE + 1 {
+                line.extend_from_slice(part);
+            } else {
+                let held = std::mem::take(&mut line);
+                if to
+                    .write_all(&held)
+                    .and_then(|()| to.write_all(part))
+                    .and_then(|()| to.flush())
+                    .is_err()
+                {
+                    return;
+                }
+                passed += held.len() + part.len();
+            }
+            (part.len(), end.is_some())
+        };
+        from.consume(used);
+        if !ended {
+            continue;
         }
-        seen(line.strip_suffix(b"\n").unwrap_or(&line));
+        if passed > 0 {
+            seen(Line::TooLong(passed));
+            passed = 0;
+            continue;
+        }
+        seen(Line::Whole(line.strip_suffix(b"\n").unwrap_or(&line)));
         if to.write_all(&line).and_then(|()| to.flush()).is_err() {
             return;
         }
+        line.clear();
+    }
+    if passed > 0 {
+        seen(Line::TooLong(passed));
+    } else if !line.is_empty() {
+        seen(Line::Whole(&line));
+        let _ = to.write_all(&line).and_then(|()| to.flush());
     }
 }
 
@@ -125,10 +221,17 @@ pub fn run(app: &Path, server: &[String]) -> Result<u8, String> {
     let asked = Arc::clone(&record);
     let agent = std::thread::spawn(move || {
         relay(std::io::stdin().lock(), to_server, |line| {
-            if let Some((id, call)) = passthrough::call_in(line, rules)
-                && let Ok(mut record) = asked.lock()
-            {
-                record.waiting.insert(id, call);
+            let Ok(mut record) = asked.lock() else {
+                return;
+            };
+            match line {
+                // Written down as asked before the line goes on to the server.
+                Line::Whole(line) => {
+                    for (id, call) in passthrough::calls_in(line, rules) {
+                        record.ask(id, call);
+                    }
+                }
+                Line::TooLong(bytes) => record.unread("agent", bytes),
             }
         });
         // The agent closed its side: dropping `to_server` here tells the server so.
@@ -137,11 +240,18 @@ pub fn run(app: &Path, server: &[String]) -> Result<u8, String> {
     // The server's lines, to the agent: an answer is written down with the call it answers.
     let answered = Arc::clone(&record);
     relay(from_server, std::io::stdout().lock(), |line| {
-        if let Some((id, answer)) = passthrough::answer_in(line)
-            && let Ok(mut record) = answered.lock()
-            && let Some(call) = record.waiting.remove(&id)
-        {
-            record.write(&call, Some(answer));
+        let Ok(mut record) = answered.lock() else {
+            return;
+        };
+        match line {
+            Line::Whole(line) => {
+                for (id, answer) in passthrough::answers_in(line) {
+                    if let Some((number, call)) = record.waiting.remove(&id) {
+                        record.write(number, &call, Some(answer));
+                    }
+                }
+            }
+            Line::TooLong(bytes) => record.unread("server", bytes),
         }
     });
 
@@ -151,18 +261,14 @@ pub fn run(app: &Path, server: &[String]) -> Result<u8, String> {
     // The server has ended, so nothing more will be answered; the agent's side may still be open, and is left.
     drop(agent);
     if let Ok(mut record) = record.lock() {
-        let unanswered: Vec<Call> = record.waiting.drain().map(|(_, call)| call).collect();
-        for call in &unanswered {
-            record.write(call, None);
+        let mut unanswered: Vec<(u64, Call)> =
+            record.waiting.drain().map(|(_, kept)| kept).collect();
+        unanswered.sort_by_key(|(number, _)| *number);
+        for (number, call) in &unanswered {
+            record.write(*number, call, None);
         }
-        if record.unwritten > 0 {
-            eprintln!(
-                "av proxy: {} not written down.",
-                match record.unwritten {
-                    1 => "1 call was".to_owned(),
-                    n => format!("{n} calls were"),
-                }
-            );
+        if let Some(what) = record.not_written() {
+            eprintln!("av proxy: {what} not written down.");
         }
     }
     Ok(status
@@ -170,3 +276,7 @@ pub fn run(app: &Path, server: &[String]) -> Result<u8, String> {
         .and_then(|c| u8::try_from(c).ok())
         .unwrap_or(1))
 }
+
+#[cfg(test)]
+#[path = "proxy_relay_tests.rs"]
+mod relay_tests;

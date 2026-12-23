@@ -98,11 +98,34 @@ fn parsed(line: &[u8]) -> Option<Value> {
 /// The call a line from the agent makes, with its id, when the line is a call to a tool (`tools/call`): `None` for
 /// any other message, and for a line that is not one message.
 pub fn call_in(line: &[u8], rules: &sv_check::secrets::SecretRules) -> Option<(String, Call)> {
-    let message = parsed(line)?;
+    call_of(&parsed(line)?, rules)
+}
+
+/// The calls to tools in a line, or in a request's body, each with its id: one message, or several sent together
+/// as a list, which the protocol allowed for a time. A list was read as no message before 23 December 2026, so a
+/// call sent in one was passed on and never written down.
+pub fn calls_in(line: &[u8], rules: &sv_check::secrets::SecretRules) -> Vec<(String, Call)> {
+    match parsed(line) {
+        Some(Value::Array(all)) => all.iter().filter_map(|m| call_of(m, rules)).collect(),
+        Some(one) => call_of(&one, rules).into_iter().collect(),
+        None => Vec::new(),
+    }
+}
+
+/// The answers in a line, or in an answer's body: one message, or a list of them.
+pub fn answers_in(line: &[u8]) -> Vec<(String, Answer)> {
+    match parsed(line) {
+        Some(Value::Array(all)) => all.iter().filter_map(answer_of).collect(),
+        Some(one) => answer_of(&one).into_iter().collect(),
+        None => Vec::new(),
+    }
+}
+
+fn call_of(message: &Value, rules: &sv_check::secrets::SecretRules) -> Option<(String, Call)> {
     if message.get("method")?.as_str()? != "tools/call" {
         return None;
     }
-    let id = id_of(&message)?;
+    let id = id_of(message)?;
     let params = message.get("params")?;
     let tool = params.get("name")?.as_str()?;
     let arguments = params.get("arguments").cloned().unwrap_or(Value::Null);
@@ -136,12 +159,15 @@ fn one_line_of(text: &str) -> String {
 /// The answer a line from the server gives, with the id of the call it answers: `None` for a line that answers
 /// nothing.
 pub fn answer_in(line: &[u8]) -> Option<(String, Answer)> {
-    let message = parsed(line)?;
+    answer_of(&parsed(line)?)
+}
+
+fn answer_of(message: &Value) -> Option<(String, Answer)> {
     if message.get("method").is_some() {
         // A request or a notice of the server's own, not an answer.
         return None;
     }
-    let id = id_of(&message)?;
+    let id = id_of(message)?;
     if let Some(error) = message.get("error") {
         let code = error.get("code").and_then(Value::as_i64).unwrap_or(0);
         return Some((id, Answer::Refused { code }));
@@ -202,6 +228,101 @@ pub fn started_line(at: &str) -> Value {
 
 /// What a start line's `event` says.
 pub const STARTED: &str = "started";
+
+/// The line that says a call was asked, written before the call is passed on (23 December 2026). A call was written
+/// down only once its answer came, so one being carried out when `av proxy` was stopped, or the computer was, left
+/// no line at all. `number` counts the calls of this run of `av proxy`; the line written when the answer comes
+/// carries the same one (`numbered`), so a reader can tell a call that was answered from one that was not. A reader
+/// from before takes no notice of this line: it has no `answer`.
+pub fn asked_line(at: &str, number: u64, call: &Call) -> Value {
+    json!({
+        "at": at,
+        "event": ASKED,
+        CALL: number,
+        "tool": call.tool,
+        "args_sha256": call.args_sha256,
+        "args_bytes": call.args_bytes,
+        "summary": call.summary,
+    })
+}
+
+/// `line`, a call's line with how it was answered, carrying the number its `asked_line` has.
+pub fn numbered(mut line: Value, number: u64) -> Value {
+    line[CALL] = json!(number);
+    line
+}
+
+/// What an asked line's `event` says, and the field that holds a call's number in its run.
+pub const ASKED: &str = "asked";
+pub const CALL: &str = "call";
+
+/// How a call asked with no answer in the record is named where an answer's name goes: `av proxy` was stopped, or is
+/// still running, before an answer came. Never written to a record; a reader says it of an `asked_line` on its own.
+pub const IN_FLIGHT: &str = "in-flight";
+
+/// The line that says a line of `bytes` bytes was passed on unread, because it is longer than `MAX_LINE`: `from` is
+/// `agent` or `server`. A call or an answer in such a line is not in the record, and before 23 December 2026 nothing
+/// said so.
+pub fn unread_line(at: &str, from: &str, bytes: usize) -> Value {
+    json!({ "at": at, "event": UNREAD, "from": from, "bytes": bytes })
+}
+
+/// What an unread line's `event` says.
+pub const UNREAD: &str = "unread";
+
+/// Which calls of a record's `text` have a line that says how they were answered, each by its run (counted from the
+/// record's start lines) and its number in that run: read before the lines are, so an `asked_line` can be told from
+/// its place as answered later or not.
+pub fn answered_in(text: &str) -> std::collections::HashSet<(usize, u64)> {
+    let mut answered = std::collections::HashSet::new();
+    let mut run = 0;
+    for raw in text.lines() {
+        let Ok(value) = serde_json::from_str::<Value>(raw) else {
+            continue;
+        };
+        if value["event"].as_str() == Some(STARTED) {
+            run += 1;
+        } else if value["answer"].is_string()
+            && let Some(number) = value[CALL].as_u64()
+        {
+            answered.insert((run, number));
+        }
+    }
+    answered
+}
+
+/// How a reader takes a line that says a call was asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Asked {
+    /// Not such a line.
+    No,
+    /// A later line says how the call was answered, and that line is the call's: this one is passed over.
+    Answered,
+    /// No line says how it was answered. The line was given an `answer` of `IN_FLIGHT`, and is the call's line.
+    InFlight,
+}
+
+/// Takes `line`, of run `run`, as a reader should when it says a call was asked.
+pub fn asked(
+    line: &mut Value,
+    run: usize,
+    answered: &std::collections::HashSet<(usize, u64)>,
+) -> Asked {
+    if line["event"].as_str() != Some(ASKED) {
+        return Asked::No;
+    }
+    match line[CALL].as_u64() {
+        Some(number) if answered.contains(&(run, number)) => Asked::Answered,
+        _ => {
+            line["answer"] = Value::from(IN_FLIGHT);
+            Asked::InFlight
+        }
+    }
+}
+
+/// The most calls `av proxy` keeps waiting for an answer at once. A call past it is still written down as asked and
+/// passed on; its answer is not matched to it.
+pub const MOST_WAITING: usize = 10_000;
 
 /// Appends `line` to the record at `path`, chained to the line before it, as the hook record's lines are.
 pub fn append(path: &Path, line: Value) -> anyhow::Result<()> {

@@ -283,17 +283,16 @@ impl Said {
 
 /// The calls to tools in a request's body, each with its id: one message, or a batch of them.
 fn calls_in(body: &[u8], rules: &sv_check::secrets::SecretRules) -> Vec<(String, Call)> {
-    match serde_json::from_slice::<serde_json::Value>(body) {
-        Ok(serde_json::Value::Array(all)) => all
-            .iter()
-            .filter_map(|m| passthrough::call_in(m.to_string().as_bytes(), rules))
-            .collect(),
-        Ok(one) => passthrough::call_in(one.to_string().as_bytes(), rules)
-            .into_iter()
-            .collect(),
-        Err(_) => Vec::new(),
-    }
+    passthrough::calls_in(body, rules)
 }
+
+/// The most a line that gives a chunk's size, or a trailer after the last chunk, may be before `av` stops reading
+/// the answer (the bytes still go on). Neither is ever near this; with no limit, a server that sent no line end
+/// had `av` hold all it sent (23 December 2026).
+const MAX_CHUNK_LINE: usize = 8 * 1024;
+
+/// The most answers read from one answer's body. A stream that never ends must not grow the list without end.
+const MOST_ANSWERS: usize = 10_000;
 
 /// How an answer's body is framed, as far as reading it goes; the bytes go on as they came whatever this says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -319,6 +318,10 @@ pub struct Reading {
     seen: usize,
     done: bool,
     too_long: bool,
+    /// The event being read has more data than `av` reads: the rest of it is passed over.
+    event_too_long: bool,
+    /// An event was passed over for that reason, so an answer may have gone by unread.
+    unread: bool,
     pub answers: Vec<(String, Answer)>,
 }
 
@@ -344,8 +347,15 @@ impl Reading {
             seen: 0,
             done: matches!(framing, Framing::Length(0)),
             too_long: false,
+            event_too_long: false,
+            unread: false,
             answers: Vec::new(),
         }
+    }
+
+    /// Whether some of the body went on without `av` reading it, so an answer may be in what it did not read.
+    pub fn not_read_whole(&self) -> bool {
+        self.too_long || self.unread
     }
 
     /// Whether the body has ended by its own framing.
@@ -374,7 +384,15 @@ impl Reading {
         while !bytes.is_empty() && !self.done {
             match self.chunk_state {
                 ChunkState::Size | ChunkState::Trailer => {
-                    let Some(at) = bytes.iter().position(|b| *b == b'\n') else {
+                    let at = bytes.iter().position(|b| *b == b'\n');
+                    if self.chunk_line.len() + at.unwrap_or(bytes.len()) > MAX_CHUNK_LINE {
+                        // Not chunking av can read: the bytes still go on, and nothing more is read of them.
+                        self.chunk_line = Vec::new();
+                        self.framing = Framing::ToTheEnd;
+                        self.too_long = true;
+                        return;
+                    }
+                    let Some(at) = at else {
                         self.chunk_line.extend_from_slice(bytes);
                         return;
                     };
@@ -451,10 +469,19 @@ impl Reading {
             if line.is_empty() {
                 // An event ends at a blank line: its data is one message.
                 let event = std::mem::take(&mut self.event);
-                if let Some(answer) = passthrough::answer_in(&event) {
-                    self.answers.push(answer);
+                if std::mem::take(&mut self.event_too_long) {
+                    self.unread = true;
+                } else if self.answers.len() < MOST_ANSWERS {
+                    self.answers.extend(passthrough::answers_in(&event));
                 }
             } else if let Some(data) = line.strip_prefix(b"data:") {
+                // One event's data is one message, and no message `av` reads is longer than a line may be: an
+                // event of many lines was held whole however long it grew.
+                if self.event_too_long || self.event.len() + data.len() > passthrough::MAX_LINE {
+                    self.event_too_long = true;
+                    self.event = Vec::new();
+                    continue;
+                }
                 if !self.event.is_empty() {
                     self.event.push(b'\n');
                 }
@@ -469,16 +496,7 @@ impl Reading {
         if self.events || self.too_long {
             return;
         }
-        match serde_json::from_slice::<serde_json::Value>(&self.json) {
-            Ok(serde_json::Value::Array(all)) => self.answers.extend(
-                all.iter()
-                    .filter_map(|m| passthrough::answer_in(m.to_string().as_bytes())),
-            ),
-            Ok(one) => self
-                .answers
-                .extend(passthrough::answer_in(one.to_string().as_bytes())),
-            Err(_) => {}
-        }
+        self.answers.extend(passthrough::answers_in(&self.json));
     }
 }
 
@@ -649,11 +667,23 @@ fn one(mut client: TcpStream, shared: &Shared) {
     } else {
         Vec::new()
     };
+    // Each call is written down as asked before it is sent on (23 December 2026): an answer may stream for as long
+    // as the server keeps it open, and a call was in the record only once its answer had come.
+    let numbers: Vec<u64> = match shared.record.lock() {
+        Ok(mut record) => calls
+            .iter()
+            .map(|(_, call)| record.asked(call, true))
+            .collect(),
+        Err(_) => vec![0; calls.len()],
+    };
     let write = |answers: &[(String, Option<Answer>)]| {
         if let Ok(mut record) = shared.record.lock() {
             for (id, answer) in answers {
-                if let Some((_, call)) = calls.iter().find(|(i, _)| i == id) {
-                    record.write_line(passthrough::http_line_of(&now(), call, *answer));
+                if let Some(at) = calls.iter().position(|(i, _)| i == id) {
+                    record.write_line(passthrough::numbered(
+                        passthrough::http_line_of(&now(), &calls[at].1, *answer),
+                        numbers[at],
+                    ));
                 }
             }
         }
@@ -776,7 +806,9 @@ fn one(mut client: TcpStream, shared: &Shared) {
                     .answers
                     .iter()
                     .find(|(answered, _)| answered == id)
-                    .map(|(_, a)| *a);
+                    .map(|(_, a)| *a)
+                    // An answer too long for `av` to read may hold this call's: not "never answered".
+                    .or(reading.not_read_whole().then_some(Answer::Elsewhere));
                 (id.clone(), found)
             })
             .collect(),
@@ -810,3 +842,7 @@ fn one(mut client: TcpStream, shared: &Shared) {
 #[cfg(test)]
 #[path = "proxy_http_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "proxy_http_limits_tests.rs"]
+mod limits_tests;

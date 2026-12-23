@@ -48,6 +48,50 @@ pub enum Place {
     /// In another folder, and copied or moved here since: still the tool's report and unchanged, but of the folder
     /// it was written in.
     Elsewhere,
+    /// In the folder it is in, and the tool has sealed a newer report there since (23 December 2026): an earlier
+    /// report, put back in the newer one's place. Still the tool's and unchanged, and not what the tool last found.
+    Earlier,
+}
+
+/// Why an earlier report put back is not taken as the folder's report, as the end of a sentence beginning "<tool>
+/// cannot show it wrote this report:".
+pub const EARLIER: &str = "it is an earlier report of this folder: a newer one has been sealed here since, and \
+                           this one was put back in its place; write the report again";
+
+/// The folder, beside the report key in `keys`, where the seal of the newest report sealed in each folder is kept.
+pub const NEWEST_FOLDER: &str = "newest-seals";
+
+/// Where the seal of the newest report of `kind` sealed in the folder `here` (a `folder_id`) is kept.
+fn newest_path(keys: &Path, kind: &Kind, here: &str) -> PathBuf {
+    let name = sha256(format!("{}\n{here}", kind.label).as_bytes());
+    keys.join(NEWEST_FOLDER).join(&name[..32])
+}
+
+/// Keeps `seal` as the newest of `kind` sealed in `here`, in a file only its owner may read.
+fn keep_newest(keys: &Path, kind: &Kind, here: &str, seal: &str) -> Result<(), String> {
+    let path = newest_path(keys, kind, here);
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name().and_then(|n| n.to_str())) else {
+        return Err("the place for the newest seal has no name".to_owned());
+    };
+    std::fs::create_dir_all(dir)
+        .map_err(|e| format!("{} could not be made: {e}", dir.display()))?;
+    keep_folder_private(dir)?;
+    write_private_without_following(dir, name, format!("{seal}\n").as_bytes())
+        .map_err(|e| e.to_string())
+}
+
+/// Whether a newer report of `kind` than the one sealed with `seal` has been sealed in `here`. `false` when nothing
+/// was kept for the folder: a report sealed before 23 December 2026, when this began to be kept, or a record
+/// removed since. A record that cannot be read as one counts as none.
+fn newer_sealed(keys: &Path, kind: &Kind, here: &str, seal: &str) -> bool {
+    let path = newest_path(keys, kind, here);
+    if !std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file() && m.len() <= MAX_MARKER_BYTES) {
+        return false;
+    }
+    std::fs::read_to_string(&path)
+        .ok()
+        .map(|kept| kept.trim().to_owned())
+        .is_some_and(|kept| !kept.is_empty() && kept != seal.trim())
 }
 
 /// The SHA-256 of `bytes`, as lowercase hex.
@@ -150,6 +194,10 @@ pub fn marker_for(
     let here = folder_id(dir)?;
     let fields = fields(kind, &here, &digests);
     let seal = key.report_seal(&fields.iter().map(String::as_str).collect::<Vec<_>>());
+    // Which report is the folder's newest is kept beside the key (23 December 2026): a seal says a report is the
+    // tool's and unchanged, and said the same of an earlier report put back over a later one. Kept before the
+    // marker is written: were it not kept, this report would later read as an earlier one, so it is not sealed.
+    keep_newest(keys, kind, &here, &seal)?;
     Ok((marker_text(sentence, &here, &seal), made))
 }
 
@@ -209,10 +257,12 @@ pub fn check(
     let (digests, report) = digests_keeping_report(kind, dir, missing)?;
     let fields = fields(kind, sealed_in, &digests);
     key.report_seal_holds(seal, &fields.iter().map(String::as_str).collect::<Vec<_>>())?;
-    let place = if sealed_in == folder_id(dir)? {
-        Place::Here
-    } else {
+    let place = if sealed_in != folder_id(dir)? {
         Place::Elsewhere
+    } else if newer_sealed(keys, kind, sealed_in, seal) {
+        Place::Earlier
+    } else {
+        Place::Here
     };
     Ok((digests, place, report))
 }
@@ -357,3 +407,7 @@ pub fn remove_earlier(dir: &Path, name: &str) -> Result<(), String> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "report_seal_earlier_tests.rs"]
+mod earlier_tests;

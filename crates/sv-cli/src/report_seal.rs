@@ -157,6 +157,7 @@ pub fn proven_report(dir: &Path) -> Result<Vec<u8>, String> {
             "it was sealed for another folder: it was copied or moved here from where sv wrote it"
                 .to_owned(),
         ),
+        (_, Place::Earlier, _) => Err(shared::EARLIER.to_owned()),
     }
 }
 
@@ -164,7 +165,10 @@ pub fn proven_report(dir: &Path) -> Result<Vec<u8>, String> {
 /// (ADR-156), with no second read of a file that could have been replaced since, as `proven_report` does.
 pub fn proven_report_wherever(dir: &Path) -> Result<(Vec<u8>, Place), String> {
     holds_only_svs(dir)?;
-    check_keeping_report(dir).map(|(_, place, report)| (report, place))
+    match check_keeping_report(dir)? {
+        (_, Place::Earlier, _) => Err(shared::EARLIER.to_owned()),
+        (_, place, report) => Ok((report, place)),
+    }
 }
 
 /// Where a report whose seal holds was sealed, as against where its folder is now.
@@ -176,7 +180,10 @@ pub use sv_check::report_seal::Place;
 /// the MCP server or from the app's own report folder, asks `proven` (backlog 0286).
 pub fn proven_wherever(dir: &Path) -> Result<(BTreeMap<&'static str, String>, Place), String> {
     holds_only_svs(dir)?;
-    check(dir)
+    match check(dir)? {
+        (_, Place::Earlier) => Err(shared::EARLIER.to_owned()),
+        proven => Ok(proven),
+    }
 }
 
 /// The marker is one `sv` writes and the folder holds nothing else (H6).
@@ -209,6 +216,7 @@ pub fn sealed_here(dir: &Path) -> Result<BTreeMap<&'static str, String>, String>
             "it was sealed for another folder: it was copied or moved here from where sv wrote it"
                 .to_owned(),
         ),
+        (_, Place::Earlier) => Err(shared::EARLIER.to_owned()),
     }
 }
 
