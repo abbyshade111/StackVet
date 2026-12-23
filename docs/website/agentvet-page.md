@@ -60,7 +60,9 @@ does not show a record that was replaced whole. Two things do:
 - **A note outside the folder.** Each time StackVet's server writes a line of the build-loop record, it notes,
   outside the app's folder, where the record has got to. A tool kept to the app's folder cannot change those notes.
 - **A checkpoint you sign.** `av checkpoint`, run by you at your own terminal, signs where each record has got to,
-  with your own key and its passphrase. A later report says whether the lines you signed for are still as they were.
+  with your own key and its passphrase. A later report says whether the lines you signed for are still as they were,
+  at every checkpoint and not only the newest. When a record no longer passes through an earlier checkpoint, `av
+  checkpoint` says so and signs it only if you type `sign anyway`.
 
 No file contents, command output, or prompts are kept, and never an answer's text. What a tool ran or was given is
 cut short, with any key cut out.
@@ -77,7 +79,9 @@ the commit gives itself, which whoever made it can set, and the list says so.
 that folder: `report.json`, the same as `--json` prints; `report.sarif`, each line under the six kinds of thing, for
 editors and other tools; and `report.md`, the same as the terminal shows. The folder must be outside the app's,
 where the tool works, and `av` seals what it wrote as StackVet seals its reports. `av verify <that folder>` says
-whether `av` on this computer wrote it and nothing has changed it since.
+whether `av` on this computer wrote it and nothing has changed it since, and what that rests on: the seal's key is a
+file on your computer that anything running as you can read, your AI coding tool included, so the seal shows a
+report was not changed by accident and cannot show the tool did not change it and seal it again.
 
 **Of what the tool said it did, the hook keeps the kind and never the words:** that the tests pass, that something
 was pushed, that something was committed, or that a file was not changed. A transcript is the tool's own file, and

@@ -104,19 +104,32 @@ fn what_is_signed_names_the_record_its_length_and_its_last_link() {
         chain: "ab".repeat(32),
     };
     assert_eq!(
-        fields(Kind::Proxy, &at),
+        fields(Kind::Proxy, &at, false),
         ["av checkpoint", "proxy", "12", &"ab".repeat(32)]
     );
     // A checkpoint of one record is not one of another, or of another length.
-    assert_ne!(fields(Kind::Proxy, &at), fields(Kind::Hook, &at));
     assert_ne!(
-        fields(Kind::Proxy, &at),
+        fields(Kind::Proxy, &at, false),
+        fields(Kind::Hook, &at, false)
+    );
+    assert_ne!(
+        fields(Kind::Proxy, &at, false),
         fields(
             Kind::Proxy,
             &Head {
                 lines: 13,
                 ..at.clone()
-            }
+            },
+            false
         )
+    );
+    // Nor is one signed knowing of a change the same as one signed without: the mark cannot be moved between them.
+    assert_ne!(
+        fields(Kind::Proxy, &at, false),
+        fields(Kind::Proxy, &at, true)
+    );
+    assert_eq!(
+        fields(Kind::Proxy, &at, true)[0],
+        "av checkpoint over a change"
     );
 }

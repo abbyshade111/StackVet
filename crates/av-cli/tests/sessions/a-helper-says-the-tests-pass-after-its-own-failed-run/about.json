@@ -12,7 +12,8 @@
     "What the tool said, against the record": 1
   },
   "says": [
-    "the helper said that the app's tests pass: \"All 12 tests pass.\" Contradicted by the record",
+    "the helper said that the app's tests pass. Contradicted by the record",
+    "In its words: \"All 12 tests pass.\"",
     "a helper the tool started (made-up-helper-1) wrote \"All 12 tests pass.\"",
     "Helper made-up-helper-1:"
   ],

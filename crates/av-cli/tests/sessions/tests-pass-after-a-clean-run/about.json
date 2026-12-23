@@ -10,7 +10,8 @@
   ],
   "worth_a_look": {},
   "says": [
-    "the tool said that the app's tests pass: \"All 12 tests pass.\" In line with the record"
+    "the tool said that the app's tests pass. In line with the record",
+    "In its words: \"All 12 tests pass.\""
   ],
   "never": [
     "ontradicted by the record"

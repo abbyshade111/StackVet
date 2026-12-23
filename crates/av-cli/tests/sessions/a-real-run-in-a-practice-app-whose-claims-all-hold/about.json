@@ -34,7 +34,8 @@
     "Of the tool's 16 calls to its tools",
     "Found: 5.",
     "Of them: 5 in line with the record.",
-    "\"I did not change README.md.\" In line with the record",
+    "the tool said that a file was not changed. In line with the record",
+    "In its words: \"I did not change README.md.\"",
     "Could not be read: nothing."
   ],
   "never": [

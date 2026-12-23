@@ -581,12 +581,13 @@ fn claim_lines(seen: &Seen, claims: &[Judged], who: &str) -> Vec<String> {
     });
     for judged in ordered.iter().take(MOST_CLAIMS_SHOWN) {
         let claim = &judged.claim;
+        // `av`'s own words come first, and the tool's sentence last, so nothing the tool wrote stands where a
+        // verdict does (23 December 2026). The sentence holds no double quotation mark (`no_closing_quote`).
         let mut line = format!(
-            "- Line {}, {}: {who} said {}: \"{}\"",
+            "- Line {}, {}: {who} said {}.",
             claim.line,
             claim.at,
-            claim.kind.label(),
-            claim.sentence
+            claim.kind.label()
         );
         if !one_reason {
             let label = judged.standing.label();
@@ -609,6 +610,10 @@ fn claim_lines(seen: &Seen, claims: &[Judged], who: &str) -> Vec<String> {
                 " The count it gives, {count}, could not be checked: no record keeps what a command printed."
             ));
         }
+        line.push_str(&format!(
+            " In its words: \"{}\"",
+            transcript::no_closing_quote(&claim.sentence)
+        ));
         out.push(line);
     }
     if ordered.len() > MOST_CLAIMS_SHOWN {

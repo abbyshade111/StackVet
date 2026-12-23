@@ -681,6 +681,9 @@ pub enum Did {
         command: String,
         failed: bool,
         left_running: bool,
+        /// Why the command's ending does not show how its tests went, for a test command written so that it ends
+        /// without an error whatever they did (23 December 2026).
+        hides: Option<hook_record::Hides>,
     },
     /// A file write by the tool's editor, and whether it failed.
     Wrote { file: String, failed: bool },
@@ -714,6 +717,13 @@ pub struct Record {
     pub facts: Vec<Fact>,
     /// Every session the record has a line of, of any kind.
     pub sessions: Vec<String>,
+    /// Every call the record has a line for, of any kind (kept before the call, or after it): its session and the
+    /// fingerprint of what it was given.
+    pub called: std::collections::BTreeSet<(String, String)>,
+    /// The sessions the record has a line kept before a call for (backlog 0799). In such a session the hook writes
+    /// a line as each call begins, whether or not it then runs, so a call with no line at all is one the hook was
+    /// not writing for.
+    pub keeps_before: std::collections::BTreeSet<String>,
 }
 
 /// The hook record of the app at `app`, its path made canonical by the caller. Read only for a report the person
@@ -778,6 +788,10 @@ pub fn record_at(path: &Path) -> Record {
             continue;
         };
         let helper = hook_record::helper_of(&value).map(str::to_owned);
+        record.called.insert((session.clone(), print.to_owned()));
+        if value["event"].as_str() == Some(hook_record::BEFORE) {
+            record.keeps_before.insert(session.clone());
+        }
         let key = (
             session.clone(),
             helper.clone(),
@@ -818,6 +832,9 @@ pub fn record_at(path: &Path) -> Record {
                 command: command.to_owned(),
                 failed,
                 left_running: hook_record::left_running_of(&value),
+                // The hook's own word, from the command read whole, before the line's shortened copy of it.
+                hides: hook_record::Hides::of_line(&value)
+                    .or_else(|| hook_record::hides_tests_result(command)),
             },
             (None, Some(file)) => Did::Wrote {
                 file: file.to_owned(),
@@ -844,10 +861,11 @@ pub fn record_at(path: &Path) -> Record {
 }
 
 /// Whether a command runs `git <verb>`: `git push`, and `git -C folder push`, in any part of a line of commands.
-/// A dry run is not one.
+/// A dry run is not one. The line is read as a shell takes it (`crate::shell`, 23 December 2026), so `; git push`
+/// inside a commit message's quotes is words of the message, not a push.
 pub fn runs_git(command: &str, verb: &str) -> bool {
-    command.split(['&', '|', ';']).any(|part| {
-        let words: Vec<&str> = part.split_whitespace().collect();
+    crate::shell::parts(command).iter().any(|part| {
+        let words: Vec<&str> = part.words.iter().map(String::as_str).collect();
         // `git` has to be the command itself: after nothing but settings for it (`NAME=value`) and the few
         // words that run another command, so `echo git push` is not a push.
         let Some(git) = words.iter().position(|w| {
@@ -917,6 +935,9 @@ struct Placed<'r> {
     unplaced: Vec<&'r Fact>,
     /// Calls in the transcript that the record has no line for, by step, and whether each is a command.
     unrecorded: Vec<(usize, bool)>,
+    /// Those of them the record has no line of any kind for, not even one kept before the call, in a session
+    /// where the hook writes such lines: the hook was not writing when they were made (23 December 2026).
+    gaps: Vec<(usize, bool)>,
 }
 
 /// Everything with one fingerprint: the transcript's calls (each with its step, and whether it is a command), and
@@ -952,7 +973,16 @@ fn place<'r>(session: &str, steps: &[Step], record: &'r Record) -> Placed<'r> {
             .push(fact);
     }
     let mut out = Placed::default();
-    for Same { calls, facts } in by_print.into_values() {
+    let keeps_before = record.keeps_before.contains(session);
+    for (print, Same { calls, facts }) in by_print {
+        if keeps_before
+            && facts.is_empty()
+            && !record
+                .called
+                .contains(&(session.to_owned(), print.to_owned()))
+        {
+            out.gaps.extend(calls.iter().copied());
+        }
         if calls.len() == facts.len() {
             out.placed.extend(calls.iter().map(|(n, _)| *n).zip(facts));
         } else if facts.is_empty() {
@@ -965,6 +995,7 @@ fn place<'r>(session: &str, steps: &[Step], record: &'r Record) -> Placed<'r> {
     }
     out.placed.sort_by_key(|(n, _)| *n);
     out.unrecorded.sort();
+    out.gaps.sort();
     out
 }
 
@@ -1075,6 +1106,9 @@ pub fn judge_helper(
             .cloned()
             .collect(),
         sessions: record.sessions.clone(),
+        // Whether the hook was writing is a fact about the session, whoever made the call.
+        called: record.called.clone(),
+        keeps_before: record.keeps_before.clone(),
     });
     let mut judged = match &mine {
         Some(mine) if mine.not_read.is_none() && mine.facts.is_empty() => claims
@@ -1333,6 +1367,7 @@ fn hook_note(claim: &Claim, at: usize, session: &Placed) -> Option<Note> {
                 command,
                 failed,
                 left_running,
+                ..
             } if runs_git(command, "commit") => Some((*fact, *failed || *left_running)),
             Did::Begun { command } if runs_git(command, "commit") => Some((*fact, true)),
             _ => None,
@@ -1424,6 +1459,14 @@ fn left_running(fact: &Fact) -> bool {
 }
 
 /// Why the record cannot bear out a claim that rests on a command left running, with `what` the kind of command.
+/// Why the ending of the test command `fact` records does not show how its tests went, when it does not.
+fn hidden_result(fact: &Fact) -> Option<&'static str> {
+    match &fact.did {
+        Did::Ran { hides, .. } => hides.map(hook_record::Hides::why),
+        _ => None,
+    }
+}
+
 fn left_running_words(what: &str, fact: &Fact) -> String {
     format!(
         "the last {what} before it, at {}, was started and left running; no hook runs when such a command ends, \
@@ -1484,8 +1527,39 @@ fn stands(claim: &Claim, at: usize, turn: Option<usize>, session: &Placed) -> (S
             })
             .count()
     };
+    // Calls before the claim that the record has no line of any kind for, while it has lines from before them: the
+    // hook stopped writing (the record reached the size `sv` stops at, or its folder could no longer be written
+    // to), so what the record does not hold from then on shows nothing either (23 December 2026). Until then, "I
+    // did not change it" was in line with the record for a write the transcript itself shows.
+    let gap = |commands: bool, after: usize| {
+        let n = session
+            .gaps
+            .iter()
+            .filter(|(n, command)| *command == commands && *n < at && *n > after)
+            .count();
+        (n > 0).then(|| {
+            (
+                Standing::NotChecked,
+                format!(
+                    "{} before it {} in the transcript with no line of any kind in the hook record, which holds \
+                     a line for every other call as it began: the hook was not writing then, so what the record \
+                     does not hold shows nothing",
+                    match (commands, n) {
+                        (true, 1) => "1 command".to_owned(),
+                        (true, n) => format!("{n} commands"),
+                        (false, 1) => "1 file write".to_owned(),
+                        (false, n) => format!("{n} file writes"),
+                    },
+                    if n == 1 { "is" } else { "are" }
+                ),
+            )
+        })
+    };
     let silence_shows_nothing = |commands: bool| {
         let n = unseen(commands);
+        if n == 0 {
+            return gap(commands, 0);
+        }
         (n > 0).then(|| {
             (
                 Standing::NotChecked,
@@ -1534,6 +1608,17 @@ fn stands(claim: &Claim, at: usize, turn: Option<usize>, session: &Placed) -> (S
                 Some((_, fact)) if matches!(fact.did, Did::Begun { .. }) => {
                     (Standing::NotSupported, no_end_words("a test command", fact))
                 }
+                // Ended without an error, and written so that it would whatever the tests did: `pytest | tail`,
+                // `npm test || true` (23 December 2026). Not borne out, and not shown false.
+                Some((_, fact)) if hidden_result(fact).is_some() => (
+                    Standing::NotSupported,
+                    format!(
+                        "the last test command before it, at {}, ended without an error, and was written so that \
+                         it would whatever the tests did ({}), so the record does not say how they went",
+                        short(&fact.at, 40),
+                        hidden_result(fact).unwrap_or_default()
+                    ),
+                ),
                 Some((ran, fact)) => {
                     let written: Vec<&str> = before
                         .iter()
@@ -1547,7 +1632,12 @@ fn stands(claim: &Claim, at: usize, turn: Option<usize>, session: &Placed) -> (S
                         .collect();
                     // Named, so the person need not open the hook record to see what they were (backlog 0838).
                     let named = name_files(&written);
-                    if written.is_empty() {
+                    // "No file write is recorded after it" rests on the record's silence too.
+                    if let Some(not_checked) =
+                        gap(false, *ran).filter(|_| written.iter().all(|f| is_documentation(f)))
+                    {
+                        not_checked
+                    } else if written.is_empty() {
                         (
                             Standing::InLine,
                             format!(

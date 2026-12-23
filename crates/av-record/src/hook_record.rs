@@ -220,6 +220,14 @@ pub fn line_of(
             if name == "command" && event == "PostToolUse" && was_left_running(input) {
                 line[LEFT_RUNNING] = json!(true);
             }
+            // The command is read whole here, before it is cut short for the line (23 December 2026).
+            if name == "command"
+                && let Some(hides) = input["tool_input"]["command"]
+                    .as_str()
+                    .and_then(hides_tests_result)
+            {
+                line[HIDES_RESULT] = json!(hides.word());
+            }
         }
         STARTS => {
             // The tool went to run a command or write a file (backlog 0799). The line holds what the line after
@@ -1026,10 +1034,179 @@ pub const TESTS_PASS: &str = "tests-pass";
 /// few words that run another command (`npx`, `uv run`, `bundle exec`, `python -m`), so `pip install pytest`,
 /// `grep -rn pytest .`, and `echo pytest` are not a test run. Nor is a run that only asks the runner about itself
 /// (`--version`, `--help`) or lists the tests without running them (`--collect-only`, `--listTests`, `--list`).
+///
+/// The command is read as a shell takes it (`crate::shell`, 23 December 2026), so `; jest` inside a commit message's
+/// quotes is a word of the message, not a test run.
 pub fn runs_tests(command: &str) -> bool {
-    command
-        .split(['&', '|', ';', '\n', '(', ')', '`'])
-        .any(|part| runner_is_the_command(&part.split_whitespace().collect::<Vec<_>>()))
+    crate::shell::parts(command)
+        .iter()
+        .any(|part| runner_is_the_command(&words_of(part)))
+}
+
+fn words_of(part: &crate::shell::Part) -> Vec<&str> {
+    part.words.iter().map(String::as_str).collect()
+}
+
+/// Why a test command's ending does not show how its tests went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hides {
+    /// Its output was sent on to another command with `|`.
+    Piped,
+    /// It is followed by `||` and a command that ends without an error.
+    OrElse,
+    /// Another command ran after it whatever it did (`;`, or a new line).
+    Followed,
+    /// It was put in the background with `&`.
+    Background,
+    /// It ran inside `$( )` or backticks.
+    Substituted,
+    /// It was told to end without an error when it finds no test.
+    PassWithNoTests,
+}
+
+/// The name of the field the hook writes on the line of a test command whose ending hides how its tests went: one
+/// of `Hides`'s own words. The hook reads the command whole; the line keeps it cut short and on one line, where an
+/// operator may be gone, so a reader takes the hook's word first.
+pub const HIDES_RESULT: &str = "hides_result";
+
+impl Hides {
+    const ALL: [Hides; 6] = [
+        Hides::Piped,
+        Hides::OrElse,
+        Hides::Followed,
+        Hides::Background,
+        Hides::Substituted,
+        Hides::PassWithNoTests,
+    ];
+
+    /// The word the hook writes for it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Hides::Piped => "piped",
+            Hides::OrElse => "or-else",
+            Hides::Followed => "followed",
+            Hides::Background => "background",
+            Hides::Substituted => "substituted",
+            Hides::PassWithNoTests => "pass-with-no-tests",
+        }
+    }
+
+    /// Which one a line of the record names, when it names one. Only these words are ever read from the record:
+    /// nothing a line holds is put into a report as the reason.
+    pub fn of_line(line: &Value) -> Option<Hides> {
+        let word = line[HIDES_RESULT].as_str()?;
+        Hides::ALL.into_iter().find(|hides| hides.word() == word)
+    }
+
+    /// The reason, in `sv`'s words.
+    pub fn why(self) -> &'static str {
+        match self {
+            Hides::Piped => {
+                "its output was sent on to another command with `|`, and the ending the hook was told is that \
+                 command's"
+            }
+            Hides::OrElse => {
+                "it is followed by `||`, so the command can end without an error when the tests fail"
+            }
+            Hides::Followed => {
+                "another command ran after it whatever it did, and the ending the hook was told is that one's"
+            }
+            Hides::Background => {
+                "it was put in the background with `&`, and its ending was not waited for"
+            }
+            Hides::Substituted => {
+                "it ran inside `$( )` or backticks, where the shell throws its ending away"
+            }
+            Hides::PassWithNoTests => {
+                "`--passWithNoTests` ends without an error when no test is found"
+            }
+        }
+    }
+}
+
+/// Why the ending of `command` does not show how its tests went, when it does not: `None` for a command that
+/// runs no tests, and for one where some test run's own ending is the command's.
+///
+/// The hook is told how the whole command ended. That is the test run's own ending only when nothing after the
+/// test run can end the command without an error once the tests have failed. `pytest | tail -20` ends as `tail`
+/// does, `npm test || true` and `pytest; echo done` end without an error whatever the tests did, a run inside
+/// `$( )` has its ending thrown away, and jest's `--passWithNoTests` ends without an error when it finds no test.
+/// Until 23 December 2026 each read as a test run that finished without an error, and bore out "the tests pass".
+///
+/// What the shell was told first is kept to: after `set -e`, a failing test run followed by `;` stops the command,
+/// and after `set -o pipefail` a pipe ends as its failing part does. `|| exit 1` and `|| false` still fail.
+pub fn hides_tests_result(command: &str) -> Option<Hides> {
+    let parts = crate::shell::parts(command);
+    let mut why = None;
+    let (mut errexit, mut pipefail) = (false, false);
+    for (at, part) in parts.iter().enumerate() {
+        let words = words_of(part);
+        if words.first() == Some(&"set") && !part.substituted {
+            let letter = |letter: char| {
+                words[1..]
+                    .iter()
+                    .any(|w| w.starts_with('-') && !w.starts_with("--") && w.contains(letter))
+            };
+            errexit |= letter('e') || words.contains(&"errexit");
+            pipefail |= words.contains(&"pipefail");
+        }
+        if !runner_is_the_command(&words) {
+            continue;
+        }
+        let hidden = if part.substituted {
+            Some(Hides::Substituted)
+        } else if words
+            .iter()
+            .any(|w| w.eq_ignore_ascii_case("--passWithNoTests"))
+        {
+            Some(Hides::PassWithNoTests)
+        } else {
+            // What joins it, and each command after it at its own level, to the next.
+            let later: Vec<&crate::shell::Part> =
+                parts[at..].iter().filter(|p| !p.substituted).collect();
+            hidden_by_what_follows(&later, errexit, pipefail)
+        };
+        // One test run whose ending is the command's is enough: the command then hides nothing.
+        why = Some(hidden?);
+    }
+    why
+}
+
+/// Whether what follows the test run `later` begins with can end the command without an error after the tests
+/// failed: `later` is the test run and each command after it at its level.
+fn hidden_by_what_follows(
+    later: &[&crate::shell::Part],
+    errexit: bool,
+    pipefail: bool,
+) -> Option<Hides> {
+    use crate::shell::Then;
+    // `set -e` stops the command at a failure only while no `&&` or `||` has been passed.
+    let mut plain = true;
+    for (place, here) in later.iter().enumerate() {
+        match here.then {
+            Then::End => return None,
+            Then::And => plain = false,
+            Then::Pipe if pipefail => {}
+            Then::Pipe => return Some(Hides::Piped),
+            Then::Or => {
+                // `|| exit 1`, `|| false`: the command still fails when the tests do.
+                let next = later.get(place + 1).map(|p| words_of(p));
+                let fails = match next.as_deref() {
+                    Some(["false"]) => true,
+                    Some(["exit" | "return", status]) => *status != "0",
+                    _ => false,
+                };
+                if !fails {
+                    return Some(Hides::OrElse);
+                }
+                plain = false;
+            }
+            Then::Next if errexit && plain => return None,
+            Then::Next => return Some(Hides::Followed),
+            Then::Background => return Some(Hides::Background),
+        }
+    }
+    None
 }
 
 /// Whether `words`, one simple command, runs a test runner.
@@ -1070,6 +1247,8 @@ fn runner_is_the_command(words: &[&str]) -> bool {
                 | "--co"
                 | "--listTests"
                 | "--list"
+                // Builds the tests and runs none of them (`cargo test --no-run`).
+                | "--no-run"
         )
     }) {
         return false;
@@ -1275,6 +1454,10 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
                         Ended::Failed
                     } else if left_running_of(&value) {
                         Ended::NotRecorded
+                    } else if let Some(hides) =
+                        Hides::of_line(&value).or_else(|| hides_tests_result(command))
+                    {
+                        Ended::Hidden(hides)
                     } else {
                         Ended::WithoutAnError
                     };
@@ -1298,6 +1481,10 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
                     seen.last_test = Some((at.unwrap_or_default(), command.to_owned()));
                     seen.last_test_failed = ended == Ended::Failed;
                     seen.last_test_left_running = ended == Ended::NotRecorded;
+                    seen.last_test_hidden = match ended {
+                        Ended::Hidden(hides) => Some(hides.why().to_owned()),
+                        _ => None,
+                    };
                     seen.written_after_last_test = 0;
                 }
             }
@@ -1347,6 +1534,9 @@ enum Ended {
     /// The command was left running in the background: the hook ran when it was started, and none runs when it
     /// ends (backlog 0797).
     NotRecorded,
+    /// The command ended without an error, and was written so that it would whatever its tests did, for the reason
+    /// given (`hides_tests_result`).
+    Hidden(Hides),
 }
 
 /// A session's last test command, as `read` follows it: when, and how it ended.
@@ -1422,8 +1612,10 @@ fn mismatch_of(session: Option<&Session>) -> Option<sv_report::hook::Mismatch> {
         // Two runners' test commands ended differently, with no file written since: neither "failed" nor "passed"
         // is the record's to say, whichever came last (the owner's word, 11 December 2026).
         Some(session)
-            if !matches!(session.last_test, Some((_, Ended::NotRecorded)))
-                && runs_disagree(session).is_some() =>
+            if !matches!(
+                session.last_test,
+                Some((_, Ended::NotRecorded | Ended::Hidden(_)))
+            ) && runs_disagree(session).is_some() =>
         {
             let (failed_at, passed_at) = runs_disagree(session)?;
             Some(Mismatch::RunsDisagree {
@@ -1440,6 +1632,14 @@ fn mismatch_of(session: Option<&Session>) -> Option<sv_report::hook::Mismatch> {
             last_test: Some((when, Ended::NotRecorded)),
             ..
         }) => Some(Mismatch::LeftRunning { at: when.clone() }),
+        // The same: the command's ending is not the tests' own, so nothing more can be said of it.
+        Some(Session {
+            last_test: Some((when, Ended::Hidden(hides))),
+            ..
+        }) => Some(Mismatch::ResultHidden {
+            at: when.clone(),
+            why: hides.why().to_owned(),
+        }),
         Some(Session {
             last_test: Some((when, Ended::WithoutAnError)),
             written_after,

@@ -527,6 +527,14 @@ pub fn of(
                         place: format!("the hook record, {at}"),
                     });
                 }
+                // What watches the tool, touched by the tool (23 December 2026).
+                if let Some(why) = crate::watcher::touched(command) {
+                    seen.push(Seen {
+                        kind: Kind::Command,
+                        what: format!("{why}: {command}"),
+                        place: format!("the hook record, {at}"),
+                    });
+                }
             }
             crate::hook_record::Done::Wrote { at, file } => {
                 let kind = if is_answers(file) {

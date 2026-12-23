@@ -54,6 +54,11 @@ pub struct HookSeen {
     /// it was not, so a report from before this reads as it did.
     #[serde(skip_serializing_if = "is_false")]
     pub last_test_left_running: bool,
+    /// Why that last test command's ending does not show how the tests went, when it ended without an error and was
+    /// written so that it would whatever they did: piped into another command, followed by `|| true`, and the like
+    /// (23 December 2026). Left out of a report when it does show.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_test_hidden: Option<String>,
     /// Files written after the last test command (or every one, when none ran).
     pub written_after_last_test: usize,
     /// Turns the tool ended saying the app's tests pass (backlog 0565), and those where the record shows otherwise. Only
@@ -153,6 +158,10 @@ pub enum Mismatch {
     /// The last test command before it, at `at`, was left running in the background: the record does not say how
     /// it ended, so it neither bears the claim out nor shows otherwise (backlog 0797).
     LeftRunning { at: String },
+    /// The last test command before it, at `at`, ended without an error and was written so that it would whatever
+    /// the tests did, for the reason `why` gives: the record neither bears the claim out nor shows otherwise (23
+    /// December 2026).
+    ResultHidden { at: String, why: String },
     /// The tool went to run a test command, at `at`, after the last one that has an end, and nothing in the record
     /// ends it before the claim: it was stopped partway, refused before it ran, or still running, and the record
     /// cannot tell which. Read as a command left running is: not borne out, and not shown false (backlog 0803;
@@ -320,6 +329,10 @@ fn said(seen: &HookSeen, requirements: &[crate::RequirementLine]) -> Vec<String>
             } else if seen.last_test_left_running {
                 // Claude Code runs the hook when such a command is started, and none when it ends (backlog 0797).
                 "was started and left running in the background, so how it ended is not recorded"
+            } else if seen.last_test_hidden.is_some() {
+                // The reason is with each claim set against it; here it is said once, in general.
+                "ended without an error, and was written so that it would whatever the tests did (its output piped \
+                 into another command, `|| true` after it, or the like), so how the tests went is not recorded"
             } else {
                 "finished without an error"
             },
@@ -544,16 +557,21 @@ fn against(
                          cannot say";
     // A test command the tool went to run with nothing to end it (backlog 0803): the record cannot say either.
     const NO_END: &str = "the last test command had no end in the record, so the record cannot say";
+    // A test command written to end without an error whatever the tests did (23 December 2026).
+    const HIDDEN: &str = "the last test command was written so that it ends without an error whatever the tests \
+                          did, so the record cannot say";
     let counted =
         |kind: fn(&Mismatch) -> bool| mismatches.iter().filter(|said| kind(&said.what)).count();
     let left = counted(|what| matches!(what, Mismatch::LeftRunning { .. }));
+    let hidden = counted(|what| matches!(what, Mismatch::ResultHidden { .. }));
     let no_end = counted(|what| matches!(what, Mismatch::NoEnd { .. }));
     let split = counted(|what| matches!(what, Mismatch::RunsDisagree { .. }));
-    let otherwise = mismatches.len() - left - no_end - split;
+    let otherwise = mismatches.len() - left - no_end - split - hidden;
     let of = |n: usize, words: &str| words.replace("{n}", &n.to_string());
     let kinds: Vec<(usize, &str)> = [
         (otherwise, OTHERWISE),
         (left, LEFT),
+        (hidden, HIDDEN),
         (no_end, NO_END),
         (split, SPLIT),
     ]
@@ -612,6 +630,10 @@ fn shows_otherwise(said: &Said) -> String {
         Mismatch::LeftRunning { at } => format!(
             "the last test command before it, at {at}{by}, had been started and left running, and no hook runs when \
              such a command ends, so the record cannot say whether they did"
+        ),
+        Mismatch::ResultHidden { at, why } => format!(
+            "the last test command before it, at {at}{by}, ended without an error, and was written so that it would \
+             whatever the tests did ({why}), so the record cannot say whether they did"
         ),
         Mismatch::NoEnd { at } => format!(
             "the tool went to run a test command at {at}{by}, after the last one that ended, and nothing in the \

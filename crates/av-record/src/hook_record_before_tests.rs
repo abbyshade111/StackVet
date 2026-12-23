@@ -533,6 +533,10 @@ fn timeless(what: sv_report::hook::Mismatch) -> sv_report::hook::Said {
                 files,
             },
             Mismatch::LeftRunning { .. } => Mismatch::LeftRunning { at: String::new() },
+            Mismatch::ResultHidden { why, .. } => Mismatch::ResultHidden {
+                at: String::new(),
+                why,
+            },
             Mismatch::NoEnd { .. } => Mismatch::NoEnd { at: String::new() },
             Mismatch::NoTestRan => Mismatch::NoTestRan,
             Mismatch::RunsDisagree { .. } => Mismatch::RunsDisagree {

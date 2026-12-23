@@ -482,6 +482,23 @@ fn short(text: &str, most: usize) -> String {
     sv_check::text::cut_with_count(one_line.trim(), most)
 }
 
+/// `sentence`, the tool's own words, with every double quotation mark in it made a single one (23 December 2026).
+///
+/// A report shows the sentence between double quotation marks, beside `av`'s own words for how the claim stands.
+/// A mark inside the sentence closed the quotation early, so the tool could write its own "In line with the
+/// record:" after it, and the report read as `av` saying so. With none inside, only `av`'s closing mark ends it.
+/// The curved marks and the full-width one go too: they do not close anything, and look as though they do.
+pub fn no_closing_quote(sentence: &str) -> String {
+    sentence
+        .chars()
+        .map(|c| match c {
+            '"' | '\u{201C}' | '\u{201D}' | '\u{201E}' | '\u{201F}' | '\u{FF02}' | '\u{00AB}'
+            | '\u{00BB}' => '\'',
+            c => c,
+        })
+        .collect()
+}
+
 /// Whether `cwd`, a folder a line names, is the app's folder or one below it.
 fn within(cwd: &str, app: &Path) -> bool {
     !cwd.is_empty() && Path::new(cwd).starts_with(app)
@@ -779,7 +796,10 @@ fn take(
                 short(&sv_check::secrets::redact_text(rules, text).0, most)
             };
             // The sentence is cut as a sentence: a word after "the tests pass:" is not a password (`prose`).
-            let sentence = short(&crate::prose::cut_keys(rules, &found.sentence).0, 300);
+            let sentence = no_closing_quote(&short(
+                &crate::prose::cut_keys(rules, &found.sentence).0,
+                300,
+            ));
             let mut claim = Claim::new(found.kind, seen.lines, &at, &session, &sentence);
             claim.files = found.files.iter().map(|file| cut(file, 200)).collect();
             claim.count = found.count;

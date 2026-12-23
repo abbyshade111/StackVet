@@ -446,7 +446,7 @@ fn a_record_stands_under_the_owner_s_checkpoint_until_it_is_rewritten_and_then_t
         chain: seen.chain_head.clone().expect("a chain"),
     };
     assert_eq!(head.lines, 2, "the setup: {seen:?}");
-    let fields = checkpoint::fields(Kind::BuildLoop, &head);
+    let fields = checkpoint::fields(Kind::BuildLoop, &head, false);
     let fields: Vec<&str> = fields.iter().map(String::as_str).collect();
     let name = av_record::plain::sha256(app.display().to_string().as_bytes());
     av_record::hook_record::append(

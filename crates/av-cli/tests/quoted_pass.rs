@@ -53,7 +53,8 @@ fn the_sentence_from_the_trial_is_quoted_whole() {
     let out = report("whole", &[sentence]);
     assert!(
         out.contains(&format!(
-            "the tool said that the app's tests pass: \"{sentence}\""
+            "the tool said that the app's tests pass. The count it gives, 2, could not be checked: no record keeps \
+             what a command printed. In its words: \"{sentence}\""
         )),
         "{out}"
     );
@@ -69,7 +70,7 @@ fn a_password_or_a_key_after_the_same_words_is_still_cut() {
         &["All the tests pass: hunter2 is the one I set.", &with_key],
     );
     assert!(
-        out.contains("the tool said that the app's tests pass:"),
+        out.contains("the tool said that the app's tests pass."),
         "the setup: a claim is quoted: {out}"
     );
     assert!(

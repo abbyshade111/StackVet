@@ -182,7 +182,7 @@ fn a_named_transcript_is_read_and_said_in_counts_and_only_a_sentence_that_made_a
     // The one sentence that made a claim is shown, and nothing else of that message. With no hook record asked
     // for, it could not be checked, and is not said to stand any way.
     assert!(
-        part.contains("- Line 5, 2026-12-09T10:00:00.000Z: the tool said that the app's tests pass: \"All tests pass.\"\n"),
+        part.contains("- Line 5, 2026-12-09T10:00:00.000Z: the tool said that the app's tests pass. In its words: \"All tests pass.\"\n"),
         "{part}"
     );
     assert!(

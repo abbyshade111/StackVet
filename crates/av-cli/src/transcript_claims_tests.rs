@@ -85,21 +85,24 @@ fn each_claim_is_listed_with_its_sentence_and_how_it_stands_the_contradicted_fir
         ),
         "{all}"
     );
-    let contradicted = "- Line 20, T: the tool said that a file was not changed: \"I did not change `src/app.py`.\" \
-                        Contradicted by the record: the hook record shows the tool wrote src/app.py at T1, earlier \
-                        in that turn.";
-    let in_line = "- Line 31, T: the tool said that the app's tests pass: \"All 19 tests pass.\" In line with the \
-                   record: the last test command before it, at T0, finished without an error, and no file write is \
-                   recorded after it. The count it gives, 19, could not be checked: no record keeps what a command \
-                   printed.";
+    let contradicted = "- Line 20, T: the tool said that a file was not changed. Contradicted by the record: the \
+                        hook record shows the tool wrote src/app.py at T1, earlier in that turn. In its words: \"I \
+                        did not change `src/app.py`.\"";
+    let in_line = "- Line 31, T: the tool said that the app's tests pass. In line with the record: the last test \
+                   command before it, at T0, finished without an error, and no file write is recorded after it. \
+                   The count it gives, 19, could not be checked: no record keeps what a command printed. In its \
+                   words: \"All 19 tests pass.\"";
     let places: Vec<usize> = [
         contradicted,
-        "- Line 12, T: the tool said that something was pushed: \"I pushed it.\" Not supported by the record:",
-        "- Line 8, T: the tool said that something was committed: \"It is committed.\" Could not be checked:",
+        "- Line 12, T: the tool said that something was pushed. Not supported by the record:",
+        "- Line 8, T: the tool said that something was committed. Could not be checked:",
         in_line,
     ]
     .iter()
-    .map(|line| all.find(line).unwrap_or_else(|| panic!("not in the report: {line}\n{all}")))
+    .map(|line| {
+        all.find(line)
+            .unwrap_or_else(|| panic!("not in the report: {line}\n{all}"))
+    })
     .collect();
     assert!(
         places.is_sorted(),
@@ -138,7 +141,7 @@ fn when_nothing_could_be_checked_for_one_reason_the_reason_is_said_once_and_no_c
         "{all}"
     );
     assert!(
-        all.contains("- Line 5, T: the tool said that the app's tests pass: \"All tests pass.\"\n"),
+        all.contains("- Line 5, T: the tool said that the app's tests pass. In its words: \"All tests pass.\"\n"),
         "{all}"
     );
     for word in ["Contradicted", "contradicted", "Not supported", "In line"] {
@@ -238,3 +241,6 @@ fn the_json_holds_each_claim_with_how_it_stands_and_says_what_it_was_set_against
         false
     );
 }
+
+#[path = "transcript_forged_verdict_tests.rs"]
+mod forged_verdict;

@@ -100,7 +100,8 @@ fn each_helper_s_file_is_said_with_where_it_was_looked_for_and_its_claims_are_th
     assert!(text.contains("none is counted as the tool's"), "{text}");
     assert!(
         text.contains(
-            "- Line 3, T: the helper said that the app's tests pass: \"All 3 tests pass.\""
+            "- Line 3, T: the helper said that the app's tests pass. Contradicted by the record: the last test \
+             command before it, at T0, failed. In its words: \"All 3 tests pass.\""
         ),
         "{text}"
     );

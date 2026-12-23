@@ -645,6 +645,12 @@ mod left_running;
 #[path = "claims_no_end_tests.rs"]
 mod no_end;
 
+#[path = "claims_hidden_result_tests.rs"]
+mod hidden_result;
+
+#[path = "claims_gap_tests.rs"]
+mod gap;
+
 #[path = "claims_git_no_end_tests.rs"]
 mod git_no_end;
 
