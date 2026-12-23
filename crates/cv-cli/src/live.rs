@@ -63,7 +63,8 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
         Some(p @ ("github" | "cloudflare")) => p,
         Some(other) => {
             return Err(format!(
-                "cv live knows two providers, github and cloudflare; {other} is not one yet"
+                "cv live knows two providers, github and cloudflare; {} is not one yet",
+                plain_word(other).unwrap_or("what was given")
             ));
         }
         None => {
@@ -91,7 +92,9 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
                     _ => return Err("--fail-on takes `attention` or `not-assessed`".to_owned()),
                 }
             }
-            "--token" => {
+            // `--token=<value>` too, before anything that names an option back: until 23 December 2026 that form
+            // fell to "cv live does not know …", which printed the whole token.
+            token if token == "--token" || token.starts_with("--token=") => {
                 return Err(format!(
                     "cv never takes a token as an option, since options are kept in shell history; put it in {}",
                     if provider == "github" {
@@ -102,10 +105,21 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
                 ));
             }
             other if other.starts_with("--") => {
-                return Err(format!("cv live does not know {other}"));
+                // Only the option's name, never what follows an `=`, and only a name that reads as one.
+                let name = other.split('=').next().unwrap_or_default();
+                return Err(match plain_word(name.trim_start_matches('-')) {
+                    Some(_) => format!("cv live does not know {name}"),
+                    None => "cv live does not know one of the options it was given".to_owned(),
+                });
             }
             other if repo.is_none() => repo = Some(other.to_owned()),
-            other => return Err(format!("one at a time; {other} is a second")),
+            // The second word is not said back: a token pasted after the repository would be printed whole.
+            _ => {
+                return Err(
+                    "one at a time: cv live reads one repository or zone, and was given a second word"
+                        .to_owned(),
+                );
+            }
         }
     }
     let target = match provider {
@@ -122,6 +136,16 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
         fail_on,
         app,
     })
+}
+
+/// `word` when it is safe to say back in a message: at most 24 letters, digits, and hyphens, with none of the
+/// underscores every token `cv` knows has (`ghp_`, `github_pat_`, `cfut_`). Anything else may be a token typed in
+/// the wrong place, and a message that says it back puts it on the screen and in a pipeline's log.
+fn plain_word(word: &str) -> Option<&str> {
+    (!word.is_empty()
+        && word.len() <= 24
+        && word.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+    .then_some(word)
 }
 
 /// The token from the environment, `GH_TOKEN` first; `None` when neither holds one.
