@@ -660,11 +660,18 @@ fn kubernetes_privileged(folder: &Folder) -> Vec<Assessed> {
                         layer: Layer::Kubernetes,
                     },
                 },
-                None => unknown(
-                    "the manifest sets none of `privileged`, `hostNetwork`, `hostPID`, `hostIPC`, or an added \
-                     capability; Kubernetes leaves them off unless asked, but cv's table of defaults holds no \
-                     Kubernetes entry to credit that with",
-                ),
+                None => match u.unclear.first() {
+                    // Never "sets none": the manifest does set one, in a way that reads neither as on nor as off.
+                    Some((said, line)) => unknown(format!(
+                        "the manifest writes `{said}` ({} line {line}), which cv cannot read as on or off",
+                        u.file
+                    )),
+                    None => unknown(
+                        "the manifest sets none of `privileged`, `hostNetwork`, `hostPID`, `hostIPC`, or an added \
+                         capability; Kubernetes leaves them off unless asked, but cv's table of defaults holds no \
+                         Kubernetes entry to credit that with",
+                    ),
+                },
             };
             assessed(&KUBERNETES_PRIVILEGED, &Target::Unit(u), outcome, None)
         })
@@ -723,16 +730,36 @@ fn root_of(folder: &Folder, table: &Table, target: &Target) -> Outcome {
     }
 }
 
-/// `root`, `0`, or either with a group, is root; a variable is unknown; any other name or number is not root.
+/// `root`, or a number that is zero, or either with a group, is root; a variable is unknown, and so is a name with
+/// characters no user name or number has; any other name or number is not root.
+///
+/// The name is read as Docker reads it (23 December 2026): quotes around it are taken off, so `USER "root"` is root,
+/// and a number is read as a number, so `USER 00` is. Until then both were "set, safe", since neither is the text
+/// `root` or `0`.
 fn user_named(user: &str, at: Place) -> Outcome {
     let name = user.split(':').next().unwrap_or(user).trim();
+    let name = ['"', '\'']
+        .iter()
+        .find_map(|q| name.strip_prefix(*q).and_then(|n| n.strip_suffix(*q)))
+        .unwrap_or(name)
+        .trim();
     if Image::names_variable(name) {
         return unknown(format!(
             "the user is set in {} line {} from a variable (`{user}`)",
             at.file, at.line
         ));
     }
-    if name == "root" || name == "0" {
+    let plain = !name.is_empty()
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b'+'));
+    if !plain {
+        return unknown(format!(
+            "the user is set in {} line {} as `{user}`, which cv cannot read as a user's name or number",
+            at.file, at.line
+        ));
+    }
+    if name == "root" || name.parse::<u64>() == Ok(0) {
         Outcome::SetUnsafe {
             value: user.to_owned(),
             at,
@@ -763,6 +790,17 @@ fn kubernetes_user(u: &Unit) -> Outcome {
             u.file
         ));
     }
+    if let Some((said, line)) = u
+        .unclear
+        .iter()
+        .find(|(said, _)| said.starts_with("privileged:"))
+    {
+        return unknown(format!(
+            "the manifest writes `{said}` ({} line {line}), which cv cannot read as on or off, and a privileged \
+             container's user holds the node's devices and every capability whatever its number",
+            u.file
+        ));
+    }
     if let Some((user, line)) = &u.user {
         return match user.parse::<u64>() {
             Ok(0) => Outcome::SetUnsafe {
@@ -779,10 +817,12 @@ fn kubernetes_user(u: &Unit) -> Outcome {
         };
     }
     match &u.run_as_non_root {
-        Some((value, line)) if value == "true" => Outcome::SetSafe {
-            value: "runAsNonRoot: true".to_owned(),
-            at: at(*line),
-        },
+        Some((value, line)) if crate::kubernetes::boolean(value) == Some(true) => {
+            Outcome::SetSafe {
+                value: format!("runAsNonRoot: {value}"),
+                at: at(*line),
+            }
+        }
         _ => unknown(
             "neither runAsUser nor runAsNonRoot: true is set, so the container runs as its image's own user, which \
              cv does not read",

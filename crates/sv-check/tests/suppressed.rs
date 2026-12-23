@@ -344,16 +344,9 @@ fn the_settings_file_is_no_longer_something_looked_away_from_and_the_entry_asks_
         "{:?}",
         brakeman.switched_off_by
     );
-    let dir = scratch("settings-named");
-    std::fs::create_dir_all(dir.join("config")).unwrap();
-    std::fs::write(
-        dir.join("config/brakeman.yml"),
-        "---\n:skip_checks:\n- CheckSQL\n",
-    )
-    .unwrap();
-    let with_settings = adapters::looked_away(brakeman, "{}", &dir);
-    std::fs::remove_dir_all(&dir).ok();
-    assert!(with_settings.is_empty(), "{with_settings:?}");
+    // With that list empty the runner has no settings file of the app's to refuse Brakeman for
+    // (`obeyed_settings_file`, 23 December 2026); a tool with one is not started at all, which
+    // `crates/cv-cli/tests/tools_settings_file.rs` holds for Checkov.
 }
 
 #[test]

@@ -741,55 +741,31 @@ fn verify(folder: &Path) -> u8 {
     }
 }
 
-/// Writes `files` into the report folder `out` and seals them (backlog 0735), refusing a folder that holds anything
-/// but the report's own files and marker, so `cv` never writes over a person's own files. Gives the path of
+/// Writes `files` into the report folder `out` and seals them (backlog 0735), refusing a folder that is a link or
+/// holds anything but the report's own files and marker, so `cv` never writes over a person's own files, and writing
+/// each file without following a link at its name (`sv_check::report_seal`). Gives the path of
 /// `report.json`. A report that could not be sealed still stands, and the terminal says why.
 pub(crate) fn write_sealed(
     out: &Path,
     report: seal::Report,
     files: &[(&str, Vec<u8>)],
 ) -> Result<PathBuf, String> {
-    if out.exists() {
-        let entries = std::fs::read_dir(out)
-            .map_err(|e| format!("{} could not be opened: {e}", out.display()))?;
-        for entry in entries.flatten() {
-            let name = entry.file_name();
-            let ours = name == seal::MARKER
-                || seal::CHECK_FILES
-                    .iter()
-                    .chain(seal::LIVE_FILES.iter())
-                    .any(|f| name == *f);
-            if !ours {
-                return Err(format!(
-                    "{} holds files cv did not write, so cv will not write its report there; give --out a new folder",
-                    out.display()
-                ));
-            }
-        }
-    } else {
-        std::fs::create_dir_all(out)
-            .map_err(|e| format!("{} could not be made: {e}", out.display()))?;
-    }
+    let mut ours: Vec<&str> = vec![seal::MARKER];
+    ours.extend(seal::CHECK_FILES.iter().chain(seal::LIVE_FILES.iter()));
+    sv_check::report_seal::folder_for_report(out, "cv", &ours)?;
     // A marker from an earlier run is no longer true of what is about to be written: it goes first, and is written
-    // again last.
-    let marker = out.join(seal::MARKER);
-    if std::fs::symlink_metadata(&marker).is_ok_and(|m| m.is_file()) {
-        std::fs::remove_file(&marker)
-            .map_err(|e| format!("{} could not be removed: {e}", marker.display()))?;
-    }
+    // again last. So does a page this run does not write.
+    sv_check::report_seal::remove_earlier(out, seal::MARKER)?;
     for name in seal::CHECK_FILES.iter().chain(seal::LIVE_FILES.iter()) {
         if !files.iter().any(|(f, _)| f == name) {
-            let stale = out.join(name);
-            if std::fs::symlink_metadata(&stale).is_ok_and(|m| m.is_file()) {
-                std::fs::remove_file(&stale)
-                    .map_err(|e| format!("{} could not be removed: {e}", stale.display()))?;
-            }
+            sv_check::report_seal::remove_earlier(out, name)?;
         }
     }
+    // Never through a link at a file's name (23 December 2026): the default folder is inside the folder checked,
+    // and an app can ship `cv-report/security.md` as a link to a file of the owner's.
     for (name, bytes) in files {
-        let path = out.join(name);
-        std::fs::write(&path, bytes)
-            .map_err(|e| format!("{} could not be written: {e}", path.display()))?;
+        sv_check::report_seal::write_without_following(out, name, bytes)
+            .map_err(|e| e.to_string())?;
     }
     let written: Vec<(&str, &[u8])> = files.iter().map(|(f, b)| (*f, b.as_slice())).collect();
     match seal::seal(report, out, &written) {

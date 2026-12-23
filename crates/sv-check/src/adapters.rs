@@ -79,9 +79,13 @@ pub struct Adapter {
     /// The tool's own rule ids, mapped to what each detects and the requirements it is about.
     #[serde(default)]
     pub rules: BTreeMap<String, MappedRule>,
-    /// Files in the app, relative to its folder, that can turn this tool's checks off without its
-    /// report saying so, and that it cannot be told to disregard. While one is present a run that
-    /// finds nothing is not credited.
+    /// Settings files of the app's that this tool obeys from the folder it runs in, whatever it is
+    /// told on its command line: files that can turn its checks off without its report saying so
+    /// and, for Checkov, name Python of the app's for it to load and run (`external-checks-dir`).
+    /// While one is in the app's folder, or beside a file the tool is handed, the tool is not
+    /// started, and its line says why. Until 23 December 2026 it was started and its run called "in
+    /// part"; reproduced that day, `cv check` with Checkov installed ran a Python file of the folder
+    /// it was checking, on the owner's computer.
     #[serde(default)]
     pub switched_off_by: Vec<String>,
     /// Credit a clean run only with the rules its report says were run. For a tool that runs a
@@ -1248,6 +1252,19 @@ fn run_one_recorded(
 ) -> Outcome {
     let app_dir = listing.root.as_path();
     let subject = adapter.subject();
+    // Before anything is started, its version command included: a settings file of the app's that
+    // the tool would obey from the folder it runs in (`switched_off_by`).
+    if let Some(file) = obeyed_settings_file(adapter, app_dir, given) {
+        return Outcome::NotRun {
+            why: format!(
+                "the folder holds `{file}`, a settings file {} obeys whatever it is told, which can turn its \
+                 checks off and name programs of the folder's own for it to run; to have it run, move that file \
+                 out of the folder",
+                adapter.name
+            ),
+            cause: NotRunCause::LeftOut,
+        };
+    }
     // Where each program is, before anything is asked of it: one inside the app is never started,
     // not even for its version.
     let programs = match Programs::of(adapter, app_dir) {
@@ -1599,7 +1616,7 @@ fn run_one_recorded(
         Ok(findings) => Outcome::Ran {
             looked_away: {
                 let found = !findings.is_empty();
-                let mut reasons = looked_away(adapter, &text, app_dir);
+                let mut reasons = looked_away(&text);
                 reasons.extend(finished_badly(
                     rules,
                     &text,
@@ -1871,7 +1888,10 @@ pub fn run_all_in(
 /// missing-tool mistake one layer in: a tool that did not look reads exactly like one that looked
 /// and found nothing. Where a tool can be made to look anyway, `adapters.json` asks it to, and
 /// what it finds under a suppression is reported like anything else; this is for what is left.
-pub fn looked_away(adapter: &Adapter, sarif: &str, app_dir: &Path) -> Vec<String> {
+///
+/// A settings file of the app's that a tool obeys whatever it is told is not among them since
+/// 23 December 2026: such a tool is not started at all (`obeyed_settings_file`).
+pub fn looked_away(sarif: &str) -> Vec<String> {
     let mut out = Vec::new();
     if let Ok(document) = serde_json::from_str::<serde_json::Value>(sarif) {
         let (mut lines, mut tests) = (0, 0);
@@ -1916,14 +1936,38 @@ pub fn looked_away(adapter: &Adapter, sarif: &str, app_dir: &Path) -> Vec<String
             ));
         }
     }
-    for file in &adapter.switched_off_by {
-        if app_dir.join(file).exists() {
-            out.push(format!(
-                "`{file}` can turn its checks off, and its report does not say which ran"
-            ));
+    out
+}
+
+/// The first of the adapter's `switched_off_by` files that is in the app's folder, or in the folder
+/// of a file the tool is handed, named from the app's folder: `None` when there is none. A link of
+/// that name counts, wherever it leads, since the tool would follow it.
+fn obeyed_settings_file(
+    adapter: &Adapter,
+    app_dir: &Path,
+    given: Option<&[String]>,
+) -> Option<String> {
+    if adapter.switched_off_by.is_empty() {
+        return None;
+    }
+    let mut folders: Vec<&Path> = vec![Path::new("")];
+    for file in given.unwrap_or_default() {
+        let mut folder = Path::new(file).parent();
+        while let Some(f) = folder {
+            if !folders.contains(&f) {
+                folders.push(f);
+            }
+            folder = f.parent();
         }
     }
-    out
+    folders.iter().find_map(|folder| {
+        adapter.switched_off_by.iter().find_map(|name| {
+            let relative = folder.join(name);
+            std::fs::symlink_metadata(app_dir.join(&relative))
+                .is_ok()
+                .then(|| relative.to_string_lossy().into_owned())
+        })
+    })
 }
 
 /// The requirements a run that found nothing is evidence about.

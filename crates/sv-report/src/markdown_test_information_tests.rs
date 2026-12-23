@@ -63,6 +63,15 @@ fn empty_report(gaps: Vec<crate::Gap>) -> Report {
     }
 }
 
+/// An empty report and a finding, for the test files beside this one.
+pub(super) fn empty_report_for_tests() -> Report {
+    empty_report(Vec::new())
+}
+
+pub(super) fn finding_for_tests(rule: &str, file: &str, line: usize) -> sv_check::Finding {
+    info(rule, file, line)
+}
+
 fn info(rule: &str, file: &str, line: usize) -> sv_check::Finding {
     sv_check::finding::found(sv_check::Finding {
         evidence: Vec::new(),

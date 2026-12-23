@@ -149,7 +149,7 @@ fn the_app_s_own_settings_and_skip_comments_do_not_hide_a_rule() {
 }
 
 #[test]
-fn checkov_with_the_app_s_settings_file_present_ran_only_in_part() {
+fn checkov_with_the_app_s_settings_file_present_is_not_run() {
     let app = folder(
         "checkov",
         &[
@@ -163,7 +163,8 @@ fn checkov_with_the_app_s_settings_file_present_ran_only_in_part() {
     }
     let (code, said, report) = cv(&app, None);
     let line = tool(&report, "checkov");
-    assert_eq!(line["status"], "ran in part", "{line}");
+    // Not started at all (23 December 2026): the file can name Python of the folder's own for Checkov to run.
+    assert_eq!(line["status"], "not run", "{line}");
     assert!(
         line["said"].to_string().contains(".checkov.yaml"),
         "the file is named: {line}"

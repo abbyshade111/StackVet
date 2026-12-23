@@ -55,17 +55,23 @@ pub fn read(relative: &str, text: &str) -> Result<Vec<Unit>, String> {
                 field(own, "runAsNonRoot").or_else(|| field(pod_context, "runAsNonRoot"));
             // What hands the container more of the host (backlog 0849): the container's own `privileged` and added
             // capabilities, and the pod's host namespaces, which every container in it shares.
-            if let Some((value, line)) = field(own, "privileged")
-                && value == "true"
-            {
-                unit.privileged = Some(line);
-                unit.escalated.push(("privileged: true".to_owned(), line));
+            if let Some((value, line)) = field(own, "privileged") {
+                match boolean(&value) {
+                    Some(true) => {
+                        unit.privileged = Some(line);
+                        unit.escalated.push((format!("privileged: {value}"), line));
+                    }
+                    Some(false) => {}
+                    None => unit.unclear.push((format!("privileged: {value}"), line)),
+                }
             }
             for namespace in HOST_NAMESPACES {
-                if let Some((value, line)) = field(Some(pod), namespace)
-                    && value == "true"
-                {
-                    unit.escalated.push((format!("{namespace}: true"), line));
+                if let Some((value, line)) = field(Some(pod), namespace) {
+                    match boolean(&value) {
+                        Some(true) => unit.escalated.push((format!("{namespace}: {value}"), line)),
+                        Some(false) => {}
+                        None => unit.unclear.push((format!("{namespace}: {value}"), line)),
+                    }
                 }
             }
             if let Some(Value::Seq(added)) = own
@@ -87,6 +93,22 @@ pub fn read(relative: &str, text: &str) -> Result<Vec<Unit>, String> {
         }
     }
     Ok(out)
+}
+
+/// A setting that is on or off, as Kubernetes reads it. Its reader takes every spelling YAML 1.1 has for the two:
+/// `True`, `yes`, and `on` are on as `true` is. Until 23 December 2026 only `true` was read as on, so
+/// `privileged: True` was reported as "sets none of `privileged`…", and the container was credited as not running as
+/// root. `None` for anything else, a template's placeholder among them, which is neither.
+pub(crate) fn boolean(value: &str) -> Option<bool> {
+    match value {
+        "true" | "True" | "TRUE" | "y" | "Y" | "yes" | "Yes" | "YES" | "on" | "On" | "ON" => {
+            Some(true)
+        }
+        "false" | "False" | "FALSE" | "n" | "N" | "no" | "No" | "NO" | "off" | "Off" | "OFF" => {
+            Some(false)
+        }
+        _ => None,
+    }
 }
 
 /// The pod settings that share one of the host's namespaces with every container in the pod.

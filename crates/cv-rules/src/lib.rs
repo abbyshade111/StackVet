@@ -372,3 +372,7 @@ mod platforms_tests;
 #[cfg(test)]
 #[path = "kubernetes_privileged_tests.rs"]
 mod kubernetes_privileged_tests;
+
+#[cfg(test)]
+#[path = "spellings_tests.rs"]
+mod spellings_tests;

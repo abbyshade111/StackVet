@@ -24,7 +24,14 @@ use std::process::Command;
 /// (git 2.38 and later) keeps git from taking a folder of plain files named `HEAD`, `config`, `objects`,
 /// and `refs` for a repository and reading its `config`: an unpacked archive can hold just that.
 /// `git_nothing_is_fetched_tests.rs` plants each and watches for its mark.
-const OVERRIDES: [&str; 8] = [
+///
+/// And no diff made inside a submodule (23 December 2026). With `diff.submodule=diff` in the repository's
+/// settings, `git show` and `git log -p` start a second `git diff` inside each submodule a commit moved,
+/// and that second git reads the submodule's own settings, where a `textconv` or a diff program can be
+/// named: `--no-ext-diff`, `--no-textconv`, and the settings above are not handed to it. Reproduced that
+/// day through `av report` and `sv report`. `diff.submodule=short`, git's own default, shows the two
+/// commit names and starts nothing. `git_submodule_diff_tests.rs` plants one and watches for its mark.
+const OVERRIDES: [&str; 10] = [
     "-c",
     "core.fsmonitor=false",
     "-c",
@@ -33,6 +40,8 @@ const OVERRIDES: [&str; 8] = [
     "core.sshCommand=false",
     "-c",
     "safe.bareRepository=explicit",
+    "-c",
+    "diff.submodule=short",
 ];
 
 /// The same overrides, as the environment of a program `sv` starts that may run `git` itself: the
@@ -46,8 +55,12 @@ const OVERRIDES: [&str; 8] = [
 /// runs a hook, but it does not know which commands an outside tool runs. `core.hooksPath` points at
 /// `/dev/null`, where no hook can be, so a hook the app's author planted (`pre-commit`, `post-checkout`,
 /// `post-index-change`) never starts under an outside tool. `git_outside_tools_run_nothing_tests.rs` plants one.
-pub(crate) const ENV_OVERRIDES: [(&str, &str); 12] = [
-    ("GIT_CONFIG_COUNT", "5"),
+///
+/// And `diff.submodule=short` (23 December 2026), as in `OVERRIDES` and for the same reason: an outside
+/// tool that runs `git show` or `git log -p` would otherwise start a diff inside a submodule, under the
+/// submodule's own settings.
+pub(crate) const ENV_OVERRIDES: [(&str, &str); 14] = [
+    ("GIT_CONFIG_COUNT", "6"),
     ("GIT_CONFIG_KEY_0", "core.fsmonitor"),
     ("GIT_CONFIG_VALUE_0", "false"),
     ("GIT_CONFIG_KEY_1", "protocol.allow"),
@@ -58,6 +71,8 @@ pub(crate) const ENV_OVERRIDES: [(&str, &str); 12] = [
     ("GIT_CONFIG_VALUE_3", "explicit"),
     ("GIT_CONFIG_KEY_4", "core.hooksPath"),
     ("GIT_CONFIG_VALUE_4", "/dev/null"),
+    ("GIT_CONFIG_KEY_5", "diff.submodule"),
+    ("GIT_CONFIG_VALUE_5", "short"),
     ("GIT_NO_LAZY_FETCH", "1"),
 ];
 
@@ -552,6 +567,10 @@ mod outside_tools_run_nothing_tests;
 #[cfg(test)]
 #[path = "git_separator_tests.rs"]
 mod separator_tests;
+
+#[cfg(test)]
+#[path = "git_submodule_diff_tests.rs"]
+mod submodule_diff_tests;
 
 #[cfg(test)]
 #[path = "git_named_commit_tests.rs"]
