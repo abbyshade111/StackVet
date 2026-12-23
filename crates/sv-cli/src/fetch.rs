@@ -280,12 +280,51 @@ impl Curl {
 
 impl Download for Curl {
     fn get(&mut self, url: &str, to: &Path) -> Result<Answer> {
-        let out = std::process::Command::new(curl_program())
+        Self::get_with(&curl_program(), MOST_DOWNLOAD_BYTES, url, to)
+    }
+}
+
+impl Curl {
+    /// `get`, with the program to run and the most it may write said, so a test can give its own.
+    fn get_with(program: &std::ffi::OsStr, most: u64, url: &str, to: &Path) -> Result<Answer> {
+        let mut child = std::process::Command::new(program)
             .args(Self::args(to))
             .arg(url)
             .stdin(std::process::Stdio::null())
-            .output()
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
             .context("curl could not be run, and sv needs it to fetch a project")?;
+        // `sv` counts what has arrived itself (the review of 23 December 2026). Curl's own limit, `--max-filesize`,
+        // stops a download whose size is not said beforehand only from curl 8.4 on, and the hosts send archives
+        // that way, so an older curl wrote until the time limit.
+        let arrived = || std::fs::metadata(to).map_or(0, |m| m.len());
+        let too_large = loop {
+            if arrived() > most {
+                let _ = child.kill();
+                break true;
+            }
+            match child.try_wait() {
+                Ok(Some(_)) => break arrived() > most,
+                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
+                Err(e) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let _ = std::fs::remove_file(to);
+                    return Err(e).context("curl could not be waited for");
+                }
+            }
+        };
+        let out = child
+            .wait_with_output()
+            .context("curl's answer could not be read")?;
+        if too_large {
+            let _ = std::fs::remove_file(to);
+            bail!(
+                "the archive is larger than {} MB, so it was not downloaded",
+                most / (1024 * 1024)
+            );
+        }
         if !out.status.success() {
             let said = String::from_utf8_lossy(&out.stderr);
             let said = said.trim().trim_start_matches("curl: ");
@@ -370,7 +409,7 @@ fn plain_parts(name: &str) -> Option<Vec<&str>> {
 /// in when there is one, as both hosts' archives have. Every file is written new, as plain data with no permission to
 /// run, however the archive marks it.
 pub fn unpack(zip: &Path, into: &Path, limits: Limits) -> Result<Unpacked> {
-    use std::io::{Read, Write};
+    use std::io::Read;
     let file = std::fs::File::open(zip).with_context(|| format!("opening {}", zip.display()))?;
     let mut archive = zip::ZipArchive::new(std::io::BufReader::new(file))
         .context("the download is not a zip archive")?;
@@ -469,22 +508,18 @@ pub fn unpack(zip: &Path, into: &Path, limits: Limits) -> Result<Unpacked> {
             }
             Err(e) => return Err(e).with_context(|| format!("writing {}", target.display())),
         };
-        // Counted as it is read, not from the size the archive claims.
+        // Counted as it is read, not from the size the archive claims, and written as it is read: an entry was held
+        // whole in memory before, up to the whole limit (the review of 23 December 2026).
         let room = limits.bytes - bytes;
-        let mut data = Vec::new();
-        (&mut entry)
-            .take(room + 1)
-            .read_to_end(&mut data)
-            .with_context(|| format!("reading {shown} from the archive"))?;
-        if data.len() as u64 > room {
+        let copied = std::io::copy(&mut (&mut entry).take(room + 1), &mut out)
+            .with_context(|| format!("unpacking {shown} to {}", target.display()))?;
+        if copied > room {
             bail!(
                 "the archive unpacks to more than {} MB, more than sv unpacks",
                 limits.bytes / (1024 * 1024)
             );
         }
-        bytes += data.len() as u64;
-        out.write_all(&data)
-            .with_context(|| format!("writing {}", target.display()))?;
+        bytes += copied;
         unpacked.files += 1;
     }
     Ok(unpacked)
@@ -512,12 +547,18 @@ pub const NOBODY_ANSWERED: &str = "\
 /// Fetches `address` into a folder of its own under `base`'s `stackvet-fetched`, named after the commit, and never one
 /// already there: a second fetch of the same commit is unpacked beside the first, which may since have been changed.
 pub fn fetch(address: &Address, base: &Path, via: &mut dyn Download) -> Result<Fetched> {
-    let parent = address.path.split('/').fold(
-        base.join(FETCHED_FOLDER).join(address.host.name()),
-        |p, part| p.join(part),
-    );
-    let parent = parent.parent().map(Path::to_path_buf).unwrap_or(parent);
-    std::fs::create_dir_all(&parent).with_context(|| format!("making {}", parent.display()))?;
+    // Every level under `base` is made, or found, as a real folder (the review of 23 December 2026). Made all at
+    // once, a link already there under any of these names (the folder `sv` is run in may be an app somebody sent)
+    // was followed: the project was unpacked wherever it pointed, and, no longer under a folder of this name,
+    // was read as the person's own app, which `sv` starts.
+    let mut levels: Vec<&str> = vec![FETCHED_FOLDER, address.host.name()];
+    levels.extend(address.path.split('/'));
+    levels.pop();
+    let mut parent = base.to_path_buf();
+    for level in levels {
+        parent.push(level);
+        real_folder(&parent)?;
+    }
     let pid = std::process::id();
     let zip = parent.join(format!(".download-{pid}.zip"));
     let staging = parent.join(format!(".unpacking-{pid}"));
@@ -542,7 +583,9 @@ pub fn fetch(address: &Address, base: &Path, via: &mut dyn Download) -> Result<F
         .map_or_else(|| "commit-not-said".to_owned(), |c| c[..12].to_owned());
     let mut folder = parent.join(format!("{project}-{short}"));
     let mut n = 2;
-    while folder.exists() || record_path(&folder).exists() {
+    // Anything at either name counts, a link that leads nowhere included: the record is written at its name.
+    let taken = |path: &Path| std::fs::symlink_metadata(path).is_ok();
+    while taken(&folder) || taken(&record_path(&folder)) {
         folder = parent.join(format!("{project}-{short}-{n}"));
         n += 1;
     }
@@ -565,7 +608,14 @@ pub fn fetch(address: &Address, base: &Path, via: &mut dyn Download) -> Result<F
     record["manifest_sha256"] = serde_json::json!(manifest_hash(&staging));
     std::fs::rename(&staging, &folder).with_context(|| format!("naming {}", folder.display()))?;
     let path = record_path(&folder);
-    std::fs::write(&path, serde_json::to_string_pretty(&record)?)
+    // A new file, never one already there and never through a link.
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .and_then(|mut file| {
+            std::io::Write::write_all(&mut file, serde_json::to_string_pretty(&record)?.as_bytes())
+        })
         .with_context(|| format!("writing {}", path.display()))?;
     Ok(Fetched {
         folder,
@@ -573,6 +623,37 @@ pub fn fetch(address: &Address, base: &Path, via: &mut dyn Download) -> Result<F
         unpacked,
         manifest_written,
     })
+}
+
+/// Makes `path` a folder when nothing is there, and otherwise takes it only when it is a folder itself: a link, even
+/// one to a folder, is refused, with what to do.
+fn real_folder(path: &Path) -> Result<()> {
+    for _ in 0..2 {
+        match std::fs::symlink_metadata(path) {
+            Ok(meta) if meta.file_type().is_symlink() => anyhow::bail!(
+                "{} is a link, so sv will not unpack a fetched project through it. Remove the link, or run sv in \
+                 another folder.",
+                path.display()
+            ),
+            Ok(meta) if meta.is_dir() => return Ok(()),
+            Ok(_) => anyhow::bail!(
+                "{} is not a folder, so sv cannot unpack a fetched project under it. Remove it, or run sv in \
+                 another folder.",
+                path.display()
+            ),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => match std::fs::create_dir(path) {
+                Ok(()) => return Ok(()),
+                // Made by something else between the look and now: look again, once.
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(e).with_context(|| format!("making {}", path.display())),
+            },
+            Err(e) => return Err(e).with_context(|| format!("looking at {}", path.display())),
+        }
+    }
+    anyhow::bail!(
+        "{} kept changing, so sv did not unpack a fetched project there",
+        path.display()
+    )
 }
 
 use sv_report::fetched::Answers;

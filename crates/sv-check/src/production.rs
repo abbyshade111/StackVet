@@ -230,6 +230,26 @@ pub fn read_target(raw: &str) -> Result<Target, String> {
         }
     } else if host.contains(['[', ']']) {
         return Err("that address has characters no host name has".to_owned());
+    } else {
+        // Curl is held to the checked addresses by this name, written as typed (`--resolve`). A name curl reads
+        // another way (`x%2ey.example`, which it takes as `x.y.example`) is then one it looks up for itself, and
+        // the hold does not hold (the review of 23 December 2026).
+        plain_host_name(name)?;
+    }
+    // What follows the name is a port, or nothing.
+    let after = match host.strip_prefix('[') {
+        Some(rest) => rest.split_once(']').map_or("", |(_, after)| after),
+        None => &host[name.len()..],
+    };
+    if let Some(port) = after.strip_prefix(':').filter(|p| !p.is_empty()) {
+        if port.len() > 5
+            || !port.bytes().all(|b| b.is_ascii_digit())
+            || port.parse::<u16>().map_or(true, |n| n == 0)
+        {
+            return Err("the port in that address is not a number from 1 to 65535".to_owned());
+        }
+    } else if !after.is_empty() && after != ":" {
+        return Err("that address has characters no host name has".to_owned());
     }
     // A bare name with no dot is a machine on the local network, and `localhost` and friends are
     // this machine. Neither is a production address, and a typo that resolves to something on an
@@ -264,6 +284,45 @@ pub fn read_target(raw: &str) -> Result<Target, String> {
         http: format!("http://{plain_host}/"),
         api: None,
     })
+}
+
+/// Refuses a host name curl could read as something other than the name typed: only letters, digits, hyphens,
+/// underscores, and dots, no part empty or starting or ending with a hyphen, and no last part that is a number,
+/// since curl takes `10.1` and `0x7f.0.0.1` as addresses written short.
+fn plain_host_name(name: &str) -> Result<(), String> {
+    let name = name.strip_suffix('.').unwrap_or(name);
+    let parts: Vec<&str> = name.split('.').collect();
+    let plain = |part: &&str| {
+        !part.is_empty()
+            && !part.starts_with('-')
+            && !part.ends_with('-')
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    };
+    if !parts.iter().all(plain) {
+        return Err(
+            "that host name has characters no host name has: a name is letters, digits, and hyphens, \
+             with a dot between its parts, and no part begins or ends with a hyphen"
+                .to_owned(),
+        );
+    }
+    let last = parts
+        .last()
+        .copied()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let hex = last
+        .strip_prefix("0x")
+        .is_some_and(|rest| rest.bytes().all(|b| b.is_ascii_hexdigit()));
+    if parts.len() > 1 && (last.bytes().all(|b| b.is_ascii_digit()) || hex) {
+        return Err(
+            "that looks like an address written short or in another base, which is read in more than one \
+             way: give the host name, or all four numbers of the address in plain decimal"
+                .to_owned(),
+        );
+    }
+    Ok(())
 }
 
 /// Why `ip` is not an address on the public internet, or `None` when it is.
@@ -1656,6 +1715,9 @@ mod error_answer_tests;
 
 #[cfg(test)]
 mod quoted_tests;
+
+#[cfg(test)]
+mod host_name_tests;
 
 #[cfg(test)]
 mod refused_port_tests;

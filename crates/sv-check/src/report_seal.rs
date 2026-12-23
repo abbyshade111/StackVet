@@ -237,16 +237,48 @@ impl std::fmt::Display for NotWritten {
 /// `cv`, and `av` (23 December 2026): `cv` and `av` wrote their reports with a plain write until then, and `cv`'s
 /// default report folder is inside the folder it checks, so a link an app shipped there was written through.
 pub fn write_without_following(dir: &Path, name: &str, contents: &[u8]) -> Result<(), NotWritten> {
+    write_new(dir, name, contents, false)
+}
+
+/// As `write_without_following`, for a file only its owner may read: made that way from the start (mode 0600 where
+/// the system has modes), never opened wide and closed after. For `av`'s report, which says what the records say,
+/// and they are the owner's alone (23 December 2026).
+pub fn write_private_without_following(
+    dir: &Path,
+    name: &str,
+    contents: &[u8],
+) -> Result<(), NotWritten> {
+    write_new(dir, name, contents, true)
+}
+
+/// Makes the folder `dir` its owner's alone (mode 0700) where the system has modes; nothing elsewhere.
+pub fn keep_folder_private(dir: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+            .map_err(|e| format!("{} could not be made yours alone: {e}", dir.display()))?;
+    }
+    #[cfg(not(unix))]
+    let _ = dir;
+    Ok(())
+}
+
+fn write_new(dir: &Path, name: &str, contents: &[u8], private: bool) -> Result<(), NotWritten> {
     let target = dir.join(name);
     let staging = dir.join(format!(".{name}.sv-{}", std::process::id()));
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&staging)
-        .map_err(|why| NotWritten {
-            what: format!("{} could not be created", staging.display()),
-            why,
-        })?;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    if private {
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    }
+    #[cfg(not(unix))]
+    let _ = private;
+    let mut file = options.open(&staging).map_err(|why| NotWritten {
+        what: format!("{} could not be created", staging.display()),
+        why,
+    })?;
     let written = std::io::Write::write_all(&mut file, contents).and_then(|()| file.sync_all());
     drop(file);
     if let Err(why) = written.and_then(|()| std::fs::rename(&staging, &target)) {

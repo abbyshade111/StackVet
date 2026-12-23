@@ -111,8 +111,11 @@ pub(super) fn saved_page_checks(
             header("content-type"),
             header("content-security-policy"),
         );
-        let attachment = disposition.contains("attachment");
-        let sandboxed = csp.contains("sandbox");
+        // Read as a browser reads them (23 December 2026): the word anywhere in the header was enough before, so
+        // `inline; filename="attachment.html"` and a sandbox that lets the page take itself out were credited.
+        let attachment = is_attachment(&disposition);
+        let sandbox = sandbox_of(&csp);
+        let sandboxed = sandbox == Sandbox::Holds;
         // No type is not "something other than a page": a browser sniffs it and renders the HTML (backlog 0306).
         let typed = !content_type.trim().is_empty();
         let not_html = typed
@@ -154,13 +157,18 @@ pub(super) fn saved_page_checks(
                 Severity::High,
                 format!(
                     "A page saved through {} came back from {path} {} with its script as it was saved, with no \
-                     `Content-Disposition: attachment` and no sandbox policy, so a browser runs that script as \
-                     part of this app.",
+                     `Content-Disposition: attachment` and {}, so a browser runs that script as part of this app.",
                     create.path,
                     if typed {
                         format!("as `{content_type}`")
                     } else {
                         "with no `Content-Type`, which a browser sniffs as a page".to_owned()
+                    },
+                    if sandbox == Sandbox::Undone {
+                        "a sandbox policy that allows both `allow-scripts` and `allow-same-origin`, which lets the \
+                         page's script take the sandbox off"
+                    } else {
+                        "no sandbox policy"
                     }
                 ),
             )),
@@ -175,4 +183,45 @@ pub(super) fn saved_page_checks(
             )),
         }
     }
+}
+
+/// Whether a `Content-Disposition` header (in lower case) says to download: its own type, the word before the
+/// first `;`, is `attachment`. `inline; filename="attachment.html"` is shown in the page.
+pub(super) fn is_attachment(disposition: &str) -> bool {
+    disposition
+        .split(';')
+        .next()
+        .is_some_and(|kind| kind.trim() == "attachment")
+}
+
+/// What a `Content-Security-Policy` header's `sandbox` directive does for a page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Sandbox {
+    /// No policy in the header has the directive.
+    None,
+    /// A policy has it, and the page's script cannot act as the app.
+    Holds,
+    /// Every policy that has it allows both `allow-scripts` and `allow-same-origin`: the script runs as part of
+    /// the app, and can take the sandbox off.
+    Undone,
+}
+
+/// The `sandbox` directive of the policies in `csp` (a header in lower case, policies apart with `,`, directives
+/// with `;`), read by its own name and words: `report-uri /sandbox` is not one.
+pub(super) fn sandbox_of(csp: &str) -> Sandbox {
+    let mut found = Sandbox::None;
+    for directive in csp.split([',', ';']) {
+        let mut words = directive.split_whitespace();
+        if words.next() != Some("sandbox") {
+            continue;
+        }
+        let allows: Vec<&str> = words.collect();
+        if allows.contains(&"allow-scripts") && allows.contains(&"allow-same-origin") {
+            found = Sandbox::Undone;
+        } else {
+            // A browser applies every policy, so one that holds is enough.
+            return Sandbox::Holds;
+        }
+    }
+    found
 }

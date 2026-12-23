@@ -396,11 +396,32 @@ fn open(path: &Path) -> Result<File> {
          and run again.",
         path.display()
     );
-    OpenOptions::new()
-        .read(true)
-        .write(true)
+    let mut options = OpenOptions::new();
+    options.read(true).write(true);
+    // Never through a link put there since that look.
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NOFOLLOW);
+    let file = options
         .open(path)
-        .with_context(|| format!("{} could not be opened", path.display()))
+        .with_context(|| format!("{} could not be opened", path.display()))?;
+    // The file is emptied and written again in place (`put`), so one that is also another file's second name (a
+    // hard link an app shipped in its report folder, say to a file of the owner's) would have that file emptied
+    // (the review of 23 December 2026). Asked of the file that was opened, not of the name.
+    #[cfg(unix)]
+    {
+        let links = std::os::unix::fs::MetadataExt::nlink(
+            &file
+                .metadata()
+                .with_context(|| format!("{} could not be read", path.display()))?,
+        );
+        anyhow::ensure!(
+            links == 1,
+            "{} is also another file under a second name (a hard link), and sv writes into its lock file, so it \
+             does not use this one. Remove it, and run again.",
+            path.display()
+        );
+    }
+    Ok(file)
 }
 
 /// Replaces what `file` holds with `text`, and makes sure it reached the disk.
@@ -626,6 +647,9 @@ mod holder_tests;
 
 #[cfg(test)]
 mod same_file_tests;
+
+#[cfg(test)]
+mod hard_link_tests;
 
 #[cfg(test)]
 mod tests {

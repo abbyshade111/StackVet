@@ -1586,16 +1586,21 @@ fn cookie_attributes(pages: &[&ProbeResponse]) -> Option<Finding> {
             if k != "set-cookie" {
                 continue;
             }
-            let lower = cookie.to_lowercase();
+            // Read by its attributes, as the signed-in checks read it (23 December 2026). The word anywhere in the
+            // header was enough before, so `theme=httponly-samesite` passed as a cookie with both.
+            let parsed = crate::signed_in::parse_set_cookie(cookie);
             let name = cookie.split('=').next().unwrap_or("a cookie").trim();
-            if !lower.contains("httponly") {
+            let (http_only, same_site) = parsed
+                .map(|c| (c.http_only, c.same_site.is_some()))
+                .unwrap_or_default();
+            if !http_only {
                 failing.push("V3.3.4");
                 problems.push(format!(
                     "`{name}`, set by {}, can be read by any script on the page (no HttpOnly)",
                     page_name(page)
                 ));
             }
-            if !lower.contains("samesite") {
+            if !same_site {
                 failing.push("V3.3.2");
                 problems.push(format!(
                     "`{name}`, set by {}, does not say when it may travel to other sites (no \
@@ -2688,6 +2693,9 @@ mod home_judged_tests;
 
 #[cfg(test)]
 mod failing_requirements_tests;
+
+#[cfg(test)]
+mod cookie_words_tests;
 
 #[cfg(test)]
 mod routes_evidence_tests;

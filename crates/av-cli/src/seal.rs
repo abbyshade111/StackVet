@@ -48,7 +48,7 @@ pub(crate) fn seal_with(
         ));
     }
     // And never through a link put there since that look (`report_seal::write_without_following`).
-    shared::write_without_following(dir, MARKER, marker.as_bytes())
+    shared::write_private_without_following(dir, MARKER, marker.as_bytes())
         .map_err(|e| format!("{MARKER} could not be written: {}", e.why))?;
     Ok(made.then(|| keys.join(sv_check::seal::REPORT_KEY_FILE)))
 }

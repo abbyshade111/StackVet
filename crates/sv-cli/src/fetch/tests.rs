@@ -550,3 +550,9 @@ fn the_app_is_started_only_after_every_stage_that_reads_its_code() {
             .any(|s| s.starts_with("Running the outside tools"))
     );
 }
+
+#[path = "link_tests.rs"]
+mod link_tests;
+
+#[path = "size_tests.rs"]
+mod size_tests;
