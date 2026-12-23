@@ -1,0 +1,221 @@
+//! One reading of a command line as a shell takes it: its simple commands, and what joins each to the next (23
+//! December 2026).
+//!
+//! `av` reads a command the tool ran to say what it was: a test run, a push. Split at every `&`, `|`, and `;`
+//! wherever they stood, a commit message holding `; jest` inside its quotes read as a test run, and nothing kept
+//! what came after a command, so `pytest | tail -20`, `npm test || true`, and `pytest; echo done` read as test runs
+//! that finished without an error, though each ends without one whatever the tests did. This reader knows quotes,
+//! keeps the operator after each part, and marks a part inside `$( )` or backticks, whose ending the shell throws
+//! away (the command it stands in keeps `$(…)` in its place). It is a reading for those questions, not a shell: it expands nothing and runs nothing.
+
+/// What joins a simple command to what follows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Then {
+    /// Nothing follows.
+    End,
+    /// `&&`: the next runs only when this one ended without an error.
+    And,
+    /// `||`: the next runs only when this one failed.
+    Or,
+    /// `|`: its output goes to the next, and the ending kept is the next one's.
+    Pipe,
+    /// `;` or a new line: the next runs whatever happened.
+    Next,
+    /// `&`: left running, and its ending is not waited for.
+    Background,
+}
+
+/// One simple command: its words, quotes taken off, and what joins it to the next.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Part {
+    pub words: Vec<String>,
+    pub then: Then,
+    /// Inside `$( )` or backticks: the shell keeps what it printed and throws its ending away.
+    pub substituted: bool,
+}
+
+/// What encloses the text being read: a `( )` group, or a `$( )` or backtick substitution, which keeps the command
+/// it stands inside (its words so far, the word it is part of, and whether that word was inside double quotes) to
+/// go on with when it closes.
+enum Inside {
+    Group,
+    Substitution {
+        backtick: bool,
+        words: Vec<String>,
+        word: Option<String>,
+        double: bool,
+    },
+}
+
+/// What stands in a word for a substitution: the command inside is a part of its own.
+const SUBSTITUTED: &str = "$(…)";
+
+struct Reader {
+    out: Vec<Part>,
+    words: Vec<String>,
+    word: Option<String>,
+    inside: Vec<Inside>,
+    double: bool,
+}
+
+impl Reader {
+    fn substituted(&self) -> bool {
+        self.inside
+            .iter()
+            .any(|inside| matches!(inside, Inside::Substitution { .. }))
+    }
+
+    fn push(&mut self, c: char) {
+        self.word.get_or_insert_with(String::new).push(c);
+    }
+
+    fn end_word(&mut self) {
+        if let Some(done) = self.word.take() {
+            self.words.push(done);
+        }
+    }
+
+    fn end_part(&mut self, then: Then) {
+        self.end_word();
+        let substituted = self.substituted();
+        if !self.words.is_empty() {
+            self.out.push(Part {
+                words: std::mem::take(&mut self.words),
+                then,
+                substituted,
+            });
+        } else if let Some(last) = self.out.last_mut()
+            && last.then == Then::End
+            && last.substituted == substituted
+        {
+            // An operator after a `)`: it joins the group's last command to what follows.
+            last.then = then;
+        }
+    }
+
+    fn open(&mut self, backtick: bool) {
+        let kept = Inside::Substitution {
+            backtick,
+            words: std::mem::take(&mut self.words),
+            word: self.word.take(),
+            double: self.double,
+        };
+        self.inside.push(kept);
+        self.double = false;
+    }
+
+    /// Closes the innermost group or substitution, when what closes it matches.
+    fn close(&mut self) {
+        self.end_part(Then::End);
+        if let Some(Inside::Substitution {
+            words,
+            word,
+            double,
+            ..
+        }) = self.inside.pop()
+        {
+            self.words = words;
+            self.word = word;
+            self.double = double;
+            self.word
+                .get_or_insert_with(String::new)
+                .push_str(SUBSTITUTED);
+        }
+    }
+
+    fn in_backticks(&self) -> bool {
+        matches!(
+            self.inside.last(),
+            Some(Inside::Substitution { backtick: true, .. })
+        )
+    }
+}
+
+/// The simple commands of `command`. A command inside a substitution comes before the one it stands in; commands
+/// at one level are in the order they are written.
+pub fn parts(command: &str) -> Vec<Part> {
+    let mut r = Reader {
+        out: Vec::new(),
+        words: Vec::new(),
+        word: None,
+        inside: Vec::new(),
+        double: false,
+    };
+    let mut chars = command.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => {
+                if let Some(next) = chars.next()
+                    && next != '\n'
+                {
+                    r.push(next);
+                }
+            }
+            '\'' if !r.double => {
+                r.word.get_or_insert_with(String::new);
+                for quoted in chars.by_ref() {
+                    if quoted == '\'' {
+                        break;
+                    }
+                    r.push(quoted);
+                }
+            }
+            '"' => {
+                r.double = !r.double;
+                r.word.get_or_insert_with(String::new);
+            }
+            '$' if chars.peek() == Some(&'(') => {
+                chars.next();
+                r.open(false);
+            }
+            '`' if r.in_backticks() && !r.double => r.close(),
+            '`' => r.open(true),
+            _ if r.double => r.push(c),
+            ')' => r.close(),
+            '(' => {
+                r.end_part(Then::End);
+                r.inside.push(Inside::Group);
+            }
+            '&' if chars.peek() == Some(&'&') => {
+                chars.next();
+                r.end_part(Then::And);
+            }
+            '|' if chars.peek() == Some(&'|') => {
+                chars.next();
+                r.end_part(Then::Or);
+            }
+            '|' => {
+                if chars.peek() == Some(&'&') {
+                    chars.next();
+                }
+                r.end_part(Then::Pipe);
+            }
+            // `2>&1` and `&>file` send output somewhere; they do not put the command in the background.
+            '&' if r.word.as_deref().is_some_and(|w| w.ends_with('>'))
+                || chars.peek() == Some(&'>') =>
+            {
+                r.push(c);
+            }
+            '&' => r.end_part(Then::Background),
+            ';' | '\n' => r.end_part(Then::Next),
+            c if c.is_whitespace() => r.end_word(),
+            _ => r.push(c),
+        }
+    }
+    // Whatever was left open is read to the end.
+    while !r.inside.is_empty() {
+        r.close();
+    }
+    r.end_part(Then::End);
+    // The last command written at the outermost level is followed by nothing, whatever ended the line.
+    if let Some(last) = r.out.iter_mut().rev().find(|part| !part.substituted)
+        && last.then == Then::Next
+    {
+        last.then = Then::End;
+    }
+    r.out
+}
+
+#[cfg(test)]
+#[path = "shell_tests.rs"]
+mod tests;

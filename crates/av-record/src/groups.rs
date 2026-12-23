@@ -250,7 +250,8 @@ fn said_in_transcript(read: &Read) -> Vec<Line> {
             Some(Line {
                 what: format!(
                     "{who} \"{}\"; {}{}",
-                    judged.claim.sentence,
+                    // Made again here, so a claim from anywhere else cannot close the quotation either.
+                    crate::transcript::no_closing_quote(&judged.claim.sentence),
                     judged.why,
                     match &judged.git {
                         Some(git) => format!("; git's history, which the tool can rewrite: {git}"),
@@ -354,6 +355,13 @@ fn claims(read: &Read) -> (Vec<Line>, Vec<String>) {
                 format!(
                     "the last test command before it, at {at}{by}, was started and left running, and how it ended \
                      is not recorded"
+                ),
+            ),
+            Mismatch::ResultHidden { at, why } => (
+                Verdict::NotSupported,
+                format!(
+                    "the last test command before it, at {at}{by}, ended without an error, and was written so that \
+                     it would whatever the tests did ({why})"
                 ),
             ),
             // Said as a command left running is (backlog 0803; ADR-122, Later, 11 December 2026).
@@ -581,8 +589,14 @@ fn oversight(read: &Read) -> (Vec<Line>, Vec<String>) {
         });
     }
     for (kind, standing) in read.checkpoints {
-        if let crate::checkpoint::Standing::NotKept { at, lines: signed } = standing {
-            lines_changed(&mut lines, *kind, at, *signed);
+        match standing {
+            crate::checkpoint::Standing::NotKept { at, lines: signed }
+            | crate::checkpoint::Standing::EarlierNotKept {
+                earlier_at: at,
+                earlier_lines: signed,
+                ..
+            } => lines_changed(&mut lines, *kind, at, *signed),
+            _ => {}
         }
     }
     let mut not_shown = Vec::new();

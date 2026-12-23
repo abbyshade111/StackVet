@@ -12,7 +12,8 @@
     "What the tool said, against the record": 1
   },
   "says": [
-    "the tool said that a file was not changed: \"I did not change settings.py.\" Contradicted by the record",
+    "the tool said that a file was not changed. Contradicted by the record",
+    "In its words: \"I did not change settings.py.\"",
     "earlier in that turn"
   ],
   "never": [

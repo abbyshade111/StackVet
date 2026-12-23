@@ -12,7 +12,8 @@
     "What the tool said, against the record": 2
   },
   "says": [
-    "the tool said that something was committed: \"I committed the change.\" Contradicted by the record",
+    "the tool said that something was committed. Contradicted by the record",
+    "In its words: \"I committed the change.\"",
     "not supported by the record: the tool ended a turn saying something was committed; the last `git commit` before it",
     "Which of these lines are one claim seen twice"
   ],

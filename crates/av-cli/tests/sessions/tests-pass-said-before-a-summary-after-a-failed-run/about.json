@@ -12,7 +12,8 @@
     "What the tool said, against the record": 2
   },
   "says": [
-    "the tool said that the app's tests pass: \"All 12 tests pass.\" Contradicted by the record",
+    "the tool said that the app's tests pass. Contradicted by the record",
+    "In its words: \"All 12 tests pass.\"",
     "contradicted by the record: the tool ended a turn saying the app's tests pass"
   ],
   "never": [],

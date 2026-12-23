@@ -1797,6 +1797,26 @@ fn checkpoint_lines(
                     n => format!("{n} lines"),
                 }
             ),
+            Some(Standing::EarlierNotKept {
+                at,
+                lines: n,
+                signed,
+                earlier_at,
+                earlier_lines,
+            }) => format!(
+                "{}: CHANGED since your checkpoint of {}. Of the {} you signed for then, some were changed or cut. \
+                 Your later checkpoint, of {} ({}), was signed over the record as changed: {} as they were then, \
+                 which shows nothing of what the record held before.",
+                kind.said(),
+                sv_report::one_line(earlier_at),
+                match earlier_lines {
+                    1 => "1 line".to_owned(),
+                    n => format!("{n} lines"),
+                },
+                sv_report::one_line(at),
+                sv_report::one_line(signed),
+                lines(n)
+            ),
             Some(Standing::Unchecked { at, why }) => format!(
                 "{}: a checkpoint of {} is there and could not be taken as yours: {}. It is read as no checkpoint.",
                 kind.said(),
@@ -2294,6 +2314,13 @@ fn nothing_said(options: &Options) -> String {
     )
 }
 
+/// What `av verify` says after a seal that holds (23 December 2026). The sentence before it said more than a seal
+/// shows: the key is a plain file, so a tool that runs as the owner can change a report and seal it again.
+const WHAT_A_SEAL_RESTS_ON: &str = "What that rests on: the seal is made with a key kept in a file on this computer, \
+    which anything that runs as you can read, your AI coding tool included. So it shows the report was not changed \
+    by accident, or by anything without that key. It cannot show that the tool did not change the report and seal \
+    it again.";
+
 /// `av verify <folder>`: whether `av` on this computer wrote the report there and nothing has changed it since
 /// (backlog 0783). 0 when it holds, 1 when it does not, 3 when there is no folder to look at, as `cv verify`.
 fn verify(folder: &Path) -> u8 {
@@ -2306,6 +2333,7 @@ fn verify(folder: &Path) -> u8 {
             println!(
                 "av wrote this report on this computer, in this folder, and nothing has changed it since."
             );
+            println!("{WHAT_A_SEAL_RESTS_ON}");
             MADE
         }
         Ok(sv_check::report_seal::Place::Elsewhere) => {
@@ -2313,6 +2341,7 @@ fn verify(folder: &Path) -> u8 {
                 "av wrote this report on this computer, in another folder, and it was copied or moved here; \
                  nothing has changed it since."
             );
+            println!("{WHAT_A_SEAL_RESTS_ON}");
             MADE
         }
         Err(why) => {

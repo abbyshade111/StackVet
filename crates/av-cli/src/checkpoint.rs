@@ -142,6 +142,11 @@ pub fn run(
         }
         return Ok(false);
     }
+    let to_sign = over_a_change(app, keys, to_sign, input, out)?;
+    if to_sign.is_empty() {
+        writeln!(out, "Nothing was signed.").map_err(io)?;
+        return Ok(false);
+    }
     let Some(key) = signing_key(keys, input, out)? else {
         return Ok(false);
     };
@@ -160,8 +165,8 @@ pub fn run(
     }
     let signer = key.for_app(&app_id);
     let at = now();
-    for (kind, head) in &to_sign {
-        let fields = checkpoint::fields(*kind, head);
+    for (kind, head, over_change) in &to_sign {
+        let fields = checkpoint::fields(*kind, head, *over_change);
         let fields: Vec<&str> = fields.iter().map(String::as_str).collect();
         let seal = signer.seal(&fields)?;
         checkpoint::write(
@@ -172,16 +177,22 @@ pub fn run(
                 head: head.clone(),
                 seal,
                 key: key.fingerprint(),
+                over_change: *over_change,
             },
         )
         .map_err(|e| e.to_string())?;
         writeln!(
             out,
-            "Signed: {}, as it stands at {}.",
+            "Signed: {}, as it stands at {}{}.",
             kind.said(),
             match head.lines {
                 1 => "1 line".to_owned(),
                 n => format!("{n} lines"),
+            },
+            if *over_change {
+                ", changed since an earlier checkpoint as it is; a report says so beside it"
+            } else {
+                ""
             }
         )
         .map_err(io)?;
@@ -192,6 +203,77 @@ pub fn run(
         writeln!(out, "{note}").map_err(io)?;
     }
     Ok(true)
+}
+
+/// What the person types to sign a record that no longer passes through a checkpoint they signed before.
+pub const SIGN_ANYWAY: &str = "sign anyway";
+
+/// Each record to sign, with whether it is signed over a change: a record that no longer passes through a
+/// checkpoint the owner signed before is signed only when they type `sign anyway` (23 December 2026).
+///
+/// A record's chain has no key, so a tool that runs as the owner can rewrite the record and make its chain again;
+/// the checkpoint is what shows that. Until this, the next `av checkpoint` signed the rewritten record without a
+/// word, and every report after it read the new checkpoint alone and said the record stood as signed.
+fn over_a_change(
+    app: &Path,
+    keys: &Path,
+    to_sign: Vec<(Kind, checkpoint::Head)>,
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+) -> Result<Vec<(Kind, checkpoint::Head, bool)>, String> {
+    use checkpoint::Standing;
+    let io = |e: std::io::Error| e.to_string();
+    let checker = sv_check::seal::Checker::in_folder(Some(keys), app);
+    let mut kept = Vec::new();
+    for (kind, head) in to_sign {
+        let (at, lines) = match checkpoint::standing(app, kind, &checker) {
+            Standing::NotKept { at, lines }
+            | Standing::EarlierNotKept {
+                earlier_at: at,
+                earlier_lines: lines,
+                ..
+            } => (at, lines),
+            Standing::None => {
+                // Said so that a checkpoint taken away shows: the file they are kept in is not signed as a whole.
+                writeln!(
+                    out,
+                    "No checkpoint of {} is on this computer yet. If you have signed one before, it is gone, and \
+                     nothing here can show what the record held then.",
+                    kind.said()
+                )
+                .map_err(io)?;
+                kept.push((kind, head, false));
+                continue;
+            }
+            Standing::Kept { .. } | Standing::Unchecked { .. } => {
+                kept.push((kind, head, false));
+                continue;
+            }
+        };
+        writeln!(
+            out,
+            "{}: CHANGED since your checkpoint of {}. Of the {} you signed for then, some were changed or cut. Its \
+             chain checks out by itself, which a tool that runs as you can arrange by making the chain again. \
+             Signing now is signing for the record as changed. If the change was yours (you removed the record, or \
+             started it again), type `{SIGN_ANYWAY}` and press Enter. Anything else leaves it unsigned.",
+            kind.said(),
+            sv_report::one_line(&at),
+            match lines {
+                1 => "1 line".to_owned(),
+                n => format!("{n} lines"),
+            }
+        )
+        .map_err(io)?;
+        out.flush().map_err(io)?;
+        let mut typed = String::new();
+        input.read_line(&mut typed).map_err(io)?;
+        if typed.trim() == SIGN_ANYWAY {
+            kept.push((kind, head, true));
+        } else {
+            writeln!(out, "Not signed: {}.", kind.said()).map_err(io)?;
+        }
+    }
+    Ok(kept)
 }
 
 /// What a plain `av checkpoint` says of the task file, when the folder has one (backlog 0832): it signs the records
@@ -354,6 +436,10 @@ pub fn run_task_file(
 #[cfg(test)]
 #[path = "checkpoint_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "checkpoint_earlier_tests.rs"]
+mod earlier_tests;
 
 #[cfg(test)]
 #[path = "checkpoint_task_file_tests.rs"]

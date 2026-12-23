@@ -20,6 +20,7 @@ fn ran(command: &str, failed: bool, at: &str, helper: Option<&str>) -> Fact {
             command: command.to_owned(),
             failed,
             left_running: false,
+            hides: None,
         },
         head: None,
         helper: helper.map(str::to_owned),
@@ -31,6 +32,7 @@ fn record(facts: Vec<Fact>) -> Record {
         not_read: None,
         facts,
         sessions: vec![SESSION.to_owned()],
+        ..Record::default()
     }
 }
 

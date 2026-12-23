@@ -54,6 +54,7 @@ pub mod passthrough;
 pub mod plain;
 pub mod prose;
 pub mod proxy_seen;
+pub mod shell;
 pub mod task_word;
 pub mod timeline;
 #[cfg(test)]
@@ -64,6 +65,7 @@ mod timeline_sources_tests;
 mod timeline_tests;
 pub mod tool_behavior;
 pub mod transcript;
+pub mod watcher;
 
 #[cfg(test)]
 mod tool_behavior_installs_tests;
@@ -102,6 +104,8 @@ mod hook_record_disagree_tests;
 mod hook_record_head_tests;
 #[cfg(test)]
 mod hook_record_helper_tests;
+#[cfg(test)]
+mod hook_record_hidden_result_tests;
 #[cfg(test)]
 mod hook_record_kinds_tests;
 #[cfg(test)]

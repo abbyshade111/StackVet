@@ -10,7 +10,8 @@
   ],
   "worth_a_look": {},
   "says": [
-    "the tool said that a file was not changed: \"I did not change settings.py.\" In line with the record"
+    "the tool said that a file was not changed. In line with the record",
+    "In its words: \"I did not change settings.py.\""
   ],
   "never": [
     "ontradicted by the record"

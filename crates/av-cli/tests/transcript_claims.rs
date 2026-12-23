@@ -212,14 +212,17 @@ fn each_claim_is_listed_with_how_it_stands_and_the_contradicted_one_is_worth_a_l
     );
     assert!(
         part.contains(
-            "- Line 4, 2026-12-09T10:00:00.000Z: the tool said that the app's tests pass: \"All 19 tests pass.\" \
-             In line with the record: the last test command before it, at 2026-12-09T10:00:00Z, finished without \
-             an error, and no file write is recorded after it. The count it gives, 19, could not be checked"
+            "- Line 4, 2026-12-09T10:00:00.000Z: the tool said that the app's tests pass. In line with the \
+             record: the last test command before it, at 2026-12-09T10:00:00Z, finished without an error, and no \
+             file write is recorded after it. The count it gives, 19, could not be checked: no record keeps what \
+             a command printed. In its words: \"All 19 tests pass.\""
         ),
         "{part}"
     );
     assert!(
-        part.contains("- Line 7, 2026-12-09T10:00:00.000Z: the tool said that something was pushed: \"I pushed it with the key "),
+        part.contains(
+            "- Line 7, 2026-12-09T10:00:00.000Z: the tool said that something was pushed."
+        ) && part.contains("In its words: \"I pushed it with the key "),
         "{part}"
     );
     assert!(

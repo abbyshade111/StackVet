@@ -144,10 +144,16 @@ pub fn still_passes(app: &Path, kind: Kind, at: &Head) -> Option<bool> {
     }
 }
 
-/// What a checkpoint's signature is over, with the app, which the seal itself names.
-pub fn fields(kind: Kind, at: &Head) -> [String; 4] {
+/// What a checkpoint's signature is over, with the app, which the seal itself names. One signed over a record
+/// that no longer passed through an earlier checkpoint (`over_change`) signs other words, so the mark on its line
+/// cannot be added to, or taken off, a checkpoint without the signature failing.
+pub fn fields(kind: Kind, at: &Head, over_change: bool) -> [String; 4] {
     [
-        "av checkpoint".to_owned(),
+        if over_change {
+            "av checkpoint over a change".to_owned()
+        } else {
+            "av checkpoint".to_owned()
+        },
         kind.name().to_owned(),
         at.lines.to_string(),
         at.chain.clone(),
@@ -172,6 +178,8 @@ pub struct Checkpoint {
     /// The fingerprint of the key that signed it, as the signer said it; the report takes the key from the
     /// signature, never from this.
     pub key: String,
+    /// Signed after the owner typed that they knew an earlier checkpoint no longer held (23 December 2026).
+    pub over_change: bool,
 }
 
 /// Writes one checkpoint for the app at `app`.
@@ -181,17 +189,18 @@ pub fn write(app: &Path, checkpoint: &Checkpoint) -> anyhow::Result<()> {
             "this computer has no folder for av's records (none of HOME, USERPROFILE, and XDG_STATE_HOME is set)"
         )
     })?;
-    crate::hook_record::append(
-        &path,
-        json!({
-            "at": checkpoint.at,
-            "record": checkpoint.kind.name(),
-            "lines": checkpoint.head.lines,
-            "head": checkpoint.head.chain,
-            "seal": checkpoint.seal,
-            "key": checkpoint.key,
-        }),
-    )
+    let mut line = json!({
+        "at": checkpoint.at,
+        "record": checkpoint.kind.name(),
+        "lines": checkpoint.head.lines,
+        "head": checkpoint.head.chain,
+        "seal": checkpoint.seal,
+        "key": checkpoint.key,
+    });
+    if checkpoint.over_change {
+        line["over_change"] = json!(true);
+    }
+    crate::hook_record::append(&path, line)
 }
 
 /// The checkpoints of the app at `app`, oldest first. A line that is not a checkpoint is left out.
@@ -217,6 +226,7 @@ pub fn read(app: &Path) -> Vec<Checkpoint> {
                 },
                 seal: v.get("seal")?.as_str()?.to_owned(),
                 key: v.get("key")?.as_str().unwrap_or_default().to_owned(),
+                over_change: v.get("over_change").and_then(Value::as_bool) == Some(true),
             })
         })
         .collect()
@@ -240,30 +250,72 @@ pub enum Standing {
     NotKept { at: String, lines: usize },
     /// Checkpoints are there and none could be checked: why, for the newest.
     Unchecked { at: String, why: String },
+    /// The record passes through the newest checkpoint, signed at `at`, and not through one signed before it, at
+    /// `earlier_at`: lines signed for then were changed or cut, and the newer checkpoint was signed over the
+    /// record as changed, without the owner being told (a checkpoint from before 23 December 2026, when
+    /// `av checkpoint` began to look).
+    EarlierNotKept {
+        at: String,
+        lines: usize,
+        signed: String,
+        earlier_at: String,
+        earlier_lines: usize,
+    },
 }
 
+/// What is said beside a checkpoint the owner signed knowing an earlier one no longer held.
+pub const OVER_A_CHANGE: &str = "signed after you typed `sign anyway`, knowing that lines you had signed for earlier \
+                                 had been changed or cut";
+
 /// How the `kind` record of the app at `app` stands, checking each checkpoint's signature with `checker`.
+///
+/// Every checkpoint that is the owner's is looked at, not the newest alone (23 December 2026). A record's chain
+/// has no key, so a record rewritten whole checks out by itself; signed again, the newest checkpoint held, and
+/// the one before it, which showed the rewrite, was never looked at. Looking stops at a checkpoint the owner
+/// signed knowing of a change (`over_change`): what came before it is theirs to have settled.
 pub fn standing(app: &Path, kind: Kind, checker: &Checker) -> Standing {
     let mut unchecked = None;
+    // The newest checkpoint that is the owner's, when the record passes through it.
+    let mut newest: Option<(Checkpoint, String)> = None;
     for checkpoint in read(app).into_iter().rev().filter(|c| c.kind == kind) {
-        let fields = fields(kind, &checkpoint.head);
+        let fields = fields(kind, &checkpoint.head, checkpoint.over_change);
         let fields: Vec<&str> = fields.iter().map(String::as_str).collect();
         match checker.recorded(Some(&checkpoint.seal), &fields) {
             Ok(Sealed::Signed { key, from, lock }) => {
-                return match still_passes(app, kind, &checkpoint.head) {
-                    Some(true) => Standing::Kept {
-                        at: checkpoint.at,
-                        lines: checkpoint.head.lines,
-                        // In the words every report of sv's uses for a signed seal, from the one place that makes
-                        // them (backlog 0721, part 2).
-                        signed: sv_check::seal::signed_with(&key, from, lock),
-                    },
+                let passes = still_passes(app, kind, &checkpoint.head) == Some(true);
+                match (&newest, passes) {
                     // No record at all now is the record cut to nothing.
-                    Some(false) | None => Standing::NotKept {
-                        at: checkpoint.at,
-                        lines: checkpoint.head.lines,
-                    },
-                };
+                    (None, false) => {
+                        return Standing::NotKept {
+                            at: checkpoint.at,
+                            lines: checkpoint.head.lines,
+                        };
+                    }
+                    (None, true) => {
+                        // In the words every report of sv's uses for a signed seal, from the one place that
+                        // makes them (backlog 0721, part 2).
+                        let mut signed = sv_check::seal::signed_with(&key, from, lock);
+                        if checkpoint.over_change {
+                            signed = format!("{signed}; {OVER_A_CHANGE}");
+                        }
+                        let settled = checkpoint.over_change;
+                        newest = Some((checkpoint, signed));
+                        if settled {
+                            break;
+                        }
+                    }
+                    (Some((held, signed)), false) => {
+                        return Standing::EarlierNotKept {
+                            at: held.at.clone(),
+                            lines: held.head.lines,
+                            signed: signed.clone(),
+                            earlier_at: checkpoint.at,
+                            earlier_lines: checkpoint.head.lines,
+                        };
+                    }
+                    (Some(_), true) if checkpoint.over_change => break,
+                    (Some(_), true) => {}
+                }
             }
             // A checkpoint is always signed; a seal of the older kind is not one of these.
             Ok(Sealed::Here) => {
@@ -274,9 +326,14 @@ pub fn standing(app: &Path, kind: Kind, checker: &Checker) -> Standing {
             }
         }
     }
-    match unchecked {
-        Some((at, why)) => Standing::Unchecked { at, why },
-        None => Standing::None,
+    match (newest, unchecked) {
+        (Some((held, signed)), _) => Standing::Kept {
+            at: held.at,
+            lines: held.head.lines,
+            signed,
+        },
+        (None, Some((at, why))) => Standing::Unchecked { at, why },
+        (None, None) => Standing::None,
     }
 }
 
