@@ -118,6 +118,9 @@ pub fn proven_check_report(dir: &Path) -> Result<(Vec<u8>, Place, String), Strin
     if report != Report::Check {
         return Err("it is a report of cv live, which has no requirements to export".to_owned());
     }
+    if place == Place::Earlier {
+        return Err(shared::EARLIER.to_owned());
+    }
     let marker = std::fs::read_to_string(dir.join(MARKER))
         .map_err(|e| format!("its marker cannot be read: {e}"))?;
     let seal = marker

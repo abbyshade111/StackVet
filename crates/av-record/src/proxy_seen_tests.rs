@@ -283,6 +283,7 @@ fn a_call_turned_down_in_one_session_and_made_in_a_later_one_is_not_said_to_be_m
                 ok: 0,
                 turned_down: 1,
                 unanswered: 0,
+                in_flight: 0,
                 refused_http: 0,
                 elsewhere: 0
             },
@@ -292,6 +293,7 @@ fn a_call_turned_down_in_one_session_and_made_in_a_later_one_is_not_said_to_be_m
                 ok: 1,
                 turned_down: 1,
                 unanswered: 0,
+                in_flight: 0,
                 refused_http: 0,
                 elsewhere: 0
             },
@@ -334,3 +336,6 @@ fn calls_from_before_av_proxy_marked_its_starts_are_one_run_with_no_start() {
     // Nothing tells its sessions apart, so the two are read as one session's.
     assert_eq!((seen.again[0].times, seen.again[0].later), (1, 0));
 }
+
+#[path = "proxy_seen_asked_tests.rs"]
+mod asked_tests;

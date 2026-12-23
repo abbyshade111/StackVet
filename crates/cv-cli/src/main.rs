@@ -686,6 +686,10 @@ fn export_oscal(folder: &Path, file: Option<&Path>) -> u8 {
                 sv_check::report_seal::Place::Elsewhere => {
                     format!("{seal} (sealed in the folder it was written in, and moved since)")
                 }
+                // Not reached: an earlier report put back is refused before this (`proven_check_report`).
+                sv_check::report_seal::Place::Earlier => {
+                    format!("{seal} (an earlier report of its folder, put back over a newer one)")
+                }
             }),
             app_commit: None,
             image: None,
@@ -739,6 +743,14 @@ fn verify(folder: &Path) -> u8 {
                     "{which} wrote this report on this computer, in another folder, and it was copied or moved \
                      here; nothing has changed it since."
                 ),
+                sv_check::report_seal::Place::Earlier => {
+                    println!(
+                        "{which} wrote this report on this computer, in this folder, and nothing has changed it \
+                         since. But it is not the newest: cv has sealed a newer report in this folder since, and \
+                         this earlier one was put back in its place. Write the report again."
+                    );
+                    return ATTENTION;
+                }
             }
             CLEAN
         }

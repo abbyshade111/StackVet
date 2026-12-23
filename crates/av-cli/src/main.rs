@@ -1365,6 +1365,31 @@ fn proxy_lines(seen: &proxy_seen::Seen) -> Vec<String> {
             n => format!(", and {n} never answered before av proxy ended"),
         }
     )];
+    // Written down as asked, with no line that says how it was answered (23 December 2026).
+    if seen.in_flight > 0 {
+        out.push(format!(
+            "{} asked with no line that says how {} answered: av proxy was stopped, or the computer was, while {} \
+             being carried out, or av proxy is still running. Whether the tool server carried {} out is not in the \
+             record.",
+            match seen.in_flight {
+                1 => "1 call was".to_owned(),
+                n => format!("{n} calls were"),
+            },
+            if seen.in_flight == 1 { "it was" } else { "they were" },
+            if seen.in_flight == 1 { "it was" } else { "they were" },
+            if seen.in_flight == 1 { "it" } else { "them" },
+        ));
+    }
+    if seen.unread > 0 {
+        out.push(format!(
+            "{} passed on unread, each longer than av proxy reads (4 MiB): a call or an answer in one is not in \
+             this record.",
+            match seen.unread {
+                1 => "1 line was".to_owned(),
+                n => format!("{n} lines were"),
+            }
+        ));
+    }
     if seen.turned_down() > 0 {
         out.push(
             "Turned down means the server answered with an error, or the tool said it failed: a server that will \
@@ -1431,9 +1456,12 @@ fn proxy_lines(seen: &proxy_seen::Seen) -> Vec<String> {
                 calls(run.calls),
                 run.ok,
                 run.turned_down,
-                match run.unanswered {
-                    0 => String::new(),
-                    n => format!(", {n} never answered"),
+                match (run.unanswered, run.in_flight) {
+                    (0, 0) => String::new(),
+                    (n, 0) => format!(", {n} never answered"),
+                    (0, m) => format!(", {m} asked with no answer written down"),
+                    (n, m) =>
+                        format!(", {n} never answered, {m} asked with no answer written down"),
                 }
             ));
         }
@@ -2343,6 +2371,15 @@ fn verify(folder: &Path) -> u8 {
             );
             println!("{WHAT_A_SEAL_RESTS_ON}");
             MADE
+        }
+        Ok(sv_check::report_seal::Place::Earlier) => {
+            println!(
+                "av wrote this report on this computer, in this folder, and nothing has changed it since. But it \
+                 is not the newest: av has sealed a newer report in this folder since, and this earlier one was \
+                 put back in its place. Write the report again."
+            );
+            println!("{WHAT_A_SEAL_RESTS_ON}");
+            DOES_NOT_HOLD
         }
         Err(why) => {
             println!("av cannot show it wrote this report: {why}.");

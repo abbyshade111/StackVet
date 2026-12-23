@@ -67,6 +67,10 @@ pub fn export(report_dir: &Path, app_dir: Option<&Path>) -> Result<String> {
             crate::report_seal::Place::Elsewhere => {
                 format!("{s} (sealed in the folder it was written in, and moved since)")
             }
+            // Not reached: an earlier report put back is refused before this (`proven_report_wherever`).
+            crate::report_seal::Place::Earlier => {
+                format!("{s} (an earlier report of its folder, put back over a newer one)")
+            }
         }),
         app_commit,
         image: std::env::var("STACKVET_IMAGE")

@@ -79,7 +79,8 @@ the commit gives itself, which whoever made it can set, and the list says so.
 that folder: `report.json`, the same as `--json` prints; `report.sarif`, each line under the six kinds of thing, for
 editors and other tools; and `report.md`, the same as the terminal shows. The folder must be outside the app's,
 where the tool works, and `av` seals what it wrote as StackVet seals its reports. `av verify <that folder>` says
-whether `av` on this computer wrote it and nothing has changed it since, and what that rests on: the seal's key is a
+whether `av` on this computer wrote it and nothing has changed it since, whether it is the newest report `av` sealed in
+that folder or an earlier one put back, and what that rests on: the seal's key is a
 file on your computer that anything running as you can read, your AI coding tool included, so the seal shows a
 report was not changed by accident and cannot show the tool did not change it and seal it again.
 
@@ -183,7 +184,9 @@ Nothing is judged against a task file that cannot be read: the report says why, 
 
 AI coding tools reach other tools through MCP servers. `av proxy` sits in front of one: put it before the server's
 command in the tool's settings. It starts that server, passes everything each way unchanged, and writes down each
-call: the tool's name, how it was answered, and a short summary of what it was given, with any key cut out.
+call: the tool's name, how it was answered, and a short summary of what it was given, with any key cut out. A call
+is written down when it is asked, before it is passed on, so one still being carried out when `av proxy` is stopped
+is in the record too, as a call asked with no answer written down.
 
 `av report --proxy-record` then says which tools were called and how often, by session, which calls the server turned
 down, and a call that was turned down and then made again with the same thing.

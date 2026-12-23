@@ -161,3 +161,6 @@ fn a_line_past_the_most_read_is_not_read_as_a_call() {
     assert!(big.len() > MAX_LINE);
     assert_eq!(call_in(&big, rules()), None);
 }
+
+#[path = "passthrough_asked_tests.rs"]
+mod asked_tests;

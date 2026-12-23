@@ -68,6 +68,9 @@ pub struct Run {
     pub ok: usize,
     pub turned_down: usize,
     pub unanswered: usize,
+    /// Asked, with no answer in the record (`Seen::in_flight`).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub in_flight: usize,
     /// Over HTTP (backlog 0781): refused by the address's own HTTP status before the protocol answered.
     #[serde(skip_serializing_if = "is_zero")]
     pub refused_http: usize,
@@ -96,6 +99,15 @@ pub struct Seen {
     pub tool_error: usize,
     pub refused: usize,
     pub unanswered: usize,
+    /// Calls written down as asked with no line after them that says how they were answered (23 December 2026):
+    /// `av proxy` was stopped, or the computer was, while the call was being carried out, or `av proxy` is still
+    /// running. Of `calls`. Before, such a call left no line at all.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub in_flight: usize,
+    /// Lines `av proxy` passed on without reading, because each was longer than it reads: a call or an answer in
+    /// one is not in the record.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub unread: usize,
     /// Calls `av proxy --to` passed on over HTTP to a tool server on this computer (backlog 0781), of `calls`.
     #[serde(skip_serializing_if = "is_zero")]
     pub via_http: usize,
@@ -152,6 +164,11 @@ pub fn read(path: &Path, may_call: Option<&[String]>) -> Seen {
         seen.not_read = Some(format!("the pass-through's record could not be read ({e})"));
         return seen;
     }
+    let text = String::from_utf8_lossy(&bytes);
+    // Which asked lines have a line after them, in the same run, that says how the call was answered: read first,
+    // so that an asked line with none is counted where it stands, as a call asked and not answered.
+    let answered = crate::passthrough::answered_in(&text);
+    let mut run_number = 0;
     let mut previous = crate::hook_record::GENESIS.to_owned();
     let mut lines = 0;
     // Every call turned down, in the order met, and where to find one: within the run it was turned down in, and
@@ -161,7 +178,7 @@ pub fn read(path: &Path, may_call: Option<&[String]>) -> Seen {
     let mut in_run: std::collections::HashMap<Key, usize> = std::collections::HashMap::new();
     let mut first_no: std::collections::HashMap<Key, usize> = std::collections::HashMap::new();
     let mut tools: std::collections::BTreeMap<String, Tool> = std::collections::BTreeMap::new();
-    for raw in String::from_utf8_lossy(&bytes).lines() {
+    for raw in text.lines() {
         if raw.trim().is_empty() {
             continue;
         }
@@ -196,6 +213,18 @@ pub fn read(path: &Path, may_call: Option<&[String]>) -> Seen {
                 ..Default::default()
             });
             in_run.clear();
+            run_number += 1;
+            continue;
+        }
+        if value["event"].as_str() == Some(crate::passthrough::UNREAD) {
+            seen.unread += 1;
+            continue;
+        }
+        // An asked line whose answer has a line of its own is passed over: that line is the call's. One with none
+        // is counted here, as a call asked and no more.
+        if crate::passthrough::asked(&mut value, run_number, &answered)
+            == crate::passthrough::Asked::Answered
+        {
             continue;
         }
         let (Some(tool), Some(answer)) = (value["tool"].as_str(), value["answer"].as_str()) else {
@@ -243,6 +272,10 @@ pub fn read(path: &Path, may_call: Option<&[String]>) -> Seen {
             "answered-elsewhere" => {
                 seen.elsewhere += 1;
                 run.elsewhere += 1;
+            }
+            crate::passthrough::IN_FLIGHT => {
+                seen.in_flight += 1;
+                run.in_flight += 1;
             }
             _ => {
                 seen.unanswered += 1;
