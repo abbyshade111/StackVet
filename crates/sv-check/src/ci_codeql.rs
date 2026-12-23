@@ -159,7 +159,7 @@ pub fn read(
         let Some(commit) = commit else { continue };
         let findings =
             crate::adapters::parse_sarif_relative_to(adapter, &one, app_dir).unwrap_or_default();
-        let away = looked_away(adapter, &one, app_dir);
+        let away = looked_away(&one);
         let from = format!(
             "{}, from your own CI (the results file {named}, of commit {})",
             adapter.name,
