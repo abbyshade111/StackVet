@@ -36,7 +36,7 @@ pub fn unread_in(listing: &super::files::Listing) -> Vec<Unread> {
     let app_dir = listing.root.as_path();
     let mut out = BTreeSet::new();
     for eco in super::ecosystems::detect_in(listing) {
-        let why = match std::fs::read_to_string(app_dir.join(&eco.manifest)) {
+        let why = match sv_frameworks::plain::read_to_string(app_dir.join(&eco.manifest)) {
             Err(e) => Some(format!("it could not be read as text ({})", e.kind())),
             Ok(text) => match super::ecosystems::file_name(&eco.manifest) {
                 "package.json" | "composer.json" => {
@@ -92,7 +92,7 @@ pub fn read_in(listing: &super::files::Listing) -> Vec<Declared> {
     let mut out = BTreeSet::new();
     for eco in super::ecosystems::detect_in(listing) {
         let path = app_dir.join(&eco.manifest);
-        let Ok(text) = std::fs::read_to_string(&path) else {
+        let Ok(text) = sv_frameworks::plain::read_to_string(&path) else {
             continue;
         };
         let names = match super::ecosystems::file_name(&eco.manifest) {

@@ -497,7 +497,7 @@ fn review(
     for (_, path) in &files {
         crate::refuse_link(path, crate::FILE_LINK)?;
     }
-    let text = std::fs::read_to_string(&manifest_path)
+    let text = sv_frameworks::plain::read_to_string(&manifest_path)
         .with_context(|| format!("reading {}", manifest_path.display()))?;
     let manifest = sv_manifest::Manifest::load(&manifest_path)?;
     let mut doc: toml_edit::DocumentMut = text
@@ -1567,7 +1567,7 @@ fn record_confirmation(
 
 /// The notes file's text, or `None` when there is none.
 fn notes_text(path: &Path) -> Result<Option<String>> {
-    match std::fs::read_to_string(path) {
+    match sv_frameworks::plain::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),

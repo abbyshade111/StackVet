@@ -34,7 +34,7 @@ pub fn mark_rust_test_code(app_dir: &std::path::Path, findings: &mut [Finding]) 
             continue;
         }
         let lines = read.entry(f.location.file.clone()).or_insert_with(|| {
-            std::fs::read_to_string(app_dir.join(&f.location.file))
+            sv_frameworks::plain::read_to_string(app_dir.join(&f.location.file))
                 .map(|source| rust_test_lines(&source))
                 .unwrap_or_default()
         });
@@ -65,7 +65,7 @@ pub fn rust_test_lines(source: &str) -> Vec<(usize, usize)> {
     {
         return Vec::new();
     }
-    let Some(tree) = parser.parse(source, None) else {
+    let Some(tree) = crate::bounded::parse(&mut parser, source) else {
         return Vec::new();
     };
     let mut out = Vec::new();

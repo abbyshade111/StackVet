@@ -212,6 +212,7 @@ source files, and in two tests:
 | [ADR-161](ADR-161.md) | Three upload probes for level 3 (an archive holding a link, an image huge in pixels, an image's location data), and level 3 probes run only at level 3 (accepted, 11 December 2026) |
 | [ADR-162](ADR-162.md) | Three response probes for level 3 (a private page with `.css` added, a private page embedded by another site, and script files signed in and signed out) (accepted, 12 December 2026) |
 | [ADR-163](ADR-163.md) | Two signed-in flow probes for level 3 (a role taken away while a session is open, and a sensitive action asking for a fresh sign-in) (accepted, 12 December 2026) |
+| [ADR-164](ADR-164.md) | A file opened by its name is read only when it is a plain file within a size, and a file's tree only to a depth (accepted, 23 December 2026) |
 
 ## Names in the records
 

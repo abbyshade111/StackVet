@@ -596,7 +596,7 @@ fn manifest_changed_since(
         Ok(None) => return unread("it is no longer there".to_owned()),
         Err(e) => return unread(format!("{e:#}")),
     };
-    let now = match std::fs::read(&located.path) {
+    let now = match sv_frameworks::plain::read(&located.path) {
         Ok(now) => now,
         Err(e) => return unread(e.to_string()),
     };

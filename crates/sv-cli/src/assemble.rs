@@ -290,7 +290,7 @@ pub fn assemble_report_saying(
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| sv_frameworks::names::MANIFEST.to_owned());
     // Read once, so the hash recorded is of the very bytes parsed.
-    let manifest_text = std::fs::read_to_string(&manifest_path)
+    let manifest_text = sv_frameworks::plain::read_to_string(&manifest_path)
         .with_context(|| format!("reading {}", manifest_path.display()))?;
     let manifest = Manifest::parse(&manifest_text, &manifest_path)?;
     let run_record = report_lock::run_record(started, manifest_text.as_bytes());
@@ -2213,7 +2213,7 @@ fn the_owners_word(
     // `sv notes`, which is the common case and not a gap: the report then says the file exists to
     // be written.
     let notes_catalog = sv_check::notes::Catalog::load(&notes_path())?;
-    let notes_text = std::fs::read_to_string(app_dir.join(&notes_catalog.file));
+    let notes_text = sv_frameworks::plain::read_to_string(app_dir.join(&notes_catalog.file));
     let notes_sha256 = notes_text
         .as_ref()
         .ok()
@@ -2258,7 +2258,8 @@ fn the_owners_word(
     // toward Secure by Design controls, read as the notes are; the file's other sections are not
     // questions, so a heading `sv` does not read for credit is not reported as one left unread.
     let decisions_catalog = sv_check::notes::Catalog::load(&decisions_path())?;
-    let decisions_text = std::fs::read_to_string(app_dir.join(&decisions_catalog.file)).ok();
+    let decisions_text =
+        sv_frameworks::plain::read_to_string(app_dir.join(&decisions_catalog.file)).ok();
     let decisions =
         decisions_text
             .as_deref()
@@ -3497,7 +3498,7 @@ pub(crate) fn env_files_for_the_run(
                 Ok(meta) if !meta.is_file() || meta.len() > ENV_FILE_BYTES => {
                     Err("it is not a settings file of a size `sv` reads".to_owned())
                 }
-                Ok(_) => match std::fs::read_to_string(&full) {
+                Ok(_) => match sv_frameworks::plain::read_to_string(&full) {
                     Err(_) => Err("it is not text".to_owned()),
                     Ok(text) => sv_run::start_settings::env_file_settings(&text)
                         .map_err(|line| format!("{line}, so its form is not one `sv` reads")),

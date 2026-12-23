@@ -389,7 +389,7 @@ fn read_ecosystem(app_dir: &Path, eco: &DetectedEcosystem, sbom: &mut Sbom) {
         } else {
             name
         };
-        std::fs::read_to_string(app_dir.join(path)).ok()
+        sv_frameworks::plain::read_to_string(app_dir.join(path)).ok()
     };
 
     // What the manifest is compared with, when that is not the list itself. Go's list comes from
@@ -496,7 +496,7 @@ fn read_ecosystem(app_dir: &Path, eco: &DetectedEcosystem, sbom: &mut Sbom) {
             .as_deref()
             .map(from_pinned_requirements),
         Some(name) if name.starts_with("pylock.") && name.ends_with(".toml") => {
-            let text = std::fs::read_to_string(app_dir.join(&lockfile_path)).ok();
+            let text = sv_frameworks::plain::read_to_string(app_dir.join(&lockfile_path)).ok();
             let (pairs, unversioned) = text.as_deref().map(from_pylock).unwrap_or_default();
             if !unversioned.is_empty() {
                 // PEP 751 lets a package installed from a folder, a repository, or an archive go
@@ -694,7 +694,7 @@ fn read_declaration(
     let path = &declaration.path;
     let why = match declaration.kind {
         DeclarationKind::Requirements => {
-            let text = std::fs::read_to_string(app_dir.join(path)).ok();
+            let text = sv_frameworks::plain::read_to_string(app_dir.join(path)).ok();
             if let Some(text) = text.as_deref()
                 && sv_scan::ecosystems::fully_hash_pinned(text)
             {

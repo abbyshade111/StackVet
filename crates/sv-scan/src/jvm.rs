@@ -212,7 +212,7 @@ fn inherit(
     let (Ok(found), Ok(root)) = (candidate.canonical(), app_dir.canonical()) else {
         return;
     };
-    let Ok(text) = std::fs::read_to_string(&found) else {
+    let Ok(text) = sv_frameworks::plain::read_to_string(&found) else {
         return;
     };
     if !found.starts_with(&root) {
@@ -260,7 +260,10 @@ fn resolve_pom(written: &str, props: &BTreeMap<String, String>) -> Option<Result
 /// Reads a `pom.xml`. `None` when the file cannot be read at all.
 pub fn read_pom(app_dir: &Path, manifest: &str) -> Option<Reading> {
     let path = app_dir.join(manifest);
-    let text = blank(&std::fs::read_to_string(&path).ok()?, &XML_COMMENT);
+    let text = blank(
+        &sv_frameworks::plain::read_to_string(&path).ok()?,
+        &XML_COMMENT,
+    );
     let mut props = pom_properties(&text);
     let parent = PARENT.captures(&text).map(|c| c.get(1).expect("a group"));
     if let Some(p) = parent {
@@ -437,7 +440,9 @@ fn gradle_variables(app_dir: &Path, manifest: &str, text: &str) -> BTreeMap<Stri
             .or_insert_with(|| c[2].to_owned());
     }
     for dir in folders_up(manifest) {
-        let Ok(props) = std::fs::read_to_string(app_dir.join(dir).join("gradle.properties")) else {
+        let Ok(props) =
+            sv_frameworks::plain::read_to_string(app_dir.join(dir).join("gradle.properties"))
+        else {
             continue;
         };
         for line in props.lines().map(str::trim) {
@@ -506,7 +511,7 @@ fn find_catalog(app_dir: &Path, manifest: &str) -> Option<Result<Catalog, Unread
         } else {
             format!("{dir}/gradle/libs.versions.toml")
         };
-        let text = std::fs::read(app_dir.join(&rel)).ok()?;
+        let text = sv_frameworks::plain::read(app_dir.join(&rel)).ok()?;
         let why = match String::from_utf8(text) {
             Err(_) => "it is not text",
             Ok(text) => match text.parse() {
@@ -586,7 +591,7 @@ fn catalog_library(catalog: &Catalog, accessor: &str) -> Option<CatalogEntry> {
 
 /// Reads a `build.gradle` or `build.gradle.kts`. `None` when the file cannot be read at all.
 pub fn read_gradle(app_dir: &Path, manifest: &str) -> Option<Reading> {
-    let raw = std::fs::read_to_string(app_dir.join(manifest)).ok()?;
+    let raw = sv_frameworks::plain::read_to_string(app_dir.join(manifest)).ok()?;
     let text = blank(&blank(&raw, &BLOCK_COMMENT), &LINE_COMMENT);
     let lines: Vec<&str> = text.split('\n').collect();
     let vars = gradle_variables(app_dir, manifest, &text);

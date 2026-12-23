@@ -29,7 +29,7 @@ pub(crate) fn placeholder(app_dir: &Path, files: &[PathBuf]) -> Outcome {
             .unwrap_or(path)
             .to_string_lossy()
             .replace('\\', "/");
-        match std::fs::read_to_string(path) {
+        match sv_frameworks::plain::read_to_string(path) {
             Ok(text) => {
                 for (i, line) in text.lines().enumerate() {
                     if let Some((what, why)) = placeholder_on(line) {

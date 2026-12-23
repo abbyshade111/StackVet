@@ -865,6 +865,8 @@ pub struct FileRead {
     pub findings: Vec<Finding>,
     /// The parse came back with an error in it, so some of the file was not read.
     pub parse_error: bool,
+    /// The file's tree goes deeper than is read (`sv_yaml::depth`), so none of it was read.
+    pub too_deep: bool,
     /// Rules that could not run on this file because their query would not compile.
     pub broken: Vec<BrokenQuery>,
     /// Findings whose value is a parameter of the Python function around them, for `scan_listing`
@@ -929,6 +931,7 @@ fn read_parsed(
     let unread = FileRead {
         findings: Vec::new(),
         parse_error: true,
+        too_deep: false,
         broken: Vec::new(),
         parameter_destinations: Vec::new(),
     };
@@ -943,8 +946,15 @@ fn read_parsed(
     if parser.set_language(&grammar).is_err() {
         return unread;
     }
-    let Some(tree) = parser.parse(source, None) else {
-        return unread;
+    let tree = match crate::bounded::parse_saying(&mut parser, source) {
+        crate::bounded::Parsed::Tree(tree) => tree,
+        crate::bounded::Parsed::Failed => return unread,
+        crate::bounded::Parsed::TooDeep => {
+            return FileRead {
+                too_deep: true,
+                ..unread
+            };
+        }
     };
     // The names that stand for fixed text, in the languages whose bindings `Fixed` reads.
     let fixed = if matches!(language, "python" | "javascript" | "typescript" | "go") {
@@ -1346,6 +1356,7 @@ fn read_parsed(
     FileRead {
         findings: out,
         parse_error: tree.root_node().has_error(),
+        too_deep: false,
         broken,
         parameter_destinations,
     }
@@ -1963,7 +1974,7 @@ fn note_callers(
             if !names.iter().any(|name| text.contains(name)) {
                 return None;
             }
-            let tree = parser.parse(&text, None)?;
+            let tree = crate::bounded::parse(&mut parser, &text)?;
             Some((e.relative.clone(), text, tree))
         })
         .collect();
@@ -2269,12 +2280,19 @@ pub fn scan_listing(rules: &AstRules, listing: &sv_scan::files::Listing) -> AstS
                 continue;
             }
         };
+        let read = read_file(rules, language, &entry.relative, &source);
+        if read.too_deep {
+            // Not read at all, so not counted as parsed, and every rule that reads its language is held back.
+            scan.unread_files
+                .push((entry.relative.clone(), sv_yaml::depth::too_deep()));
+            hold_back(rules, &mut scan, language, &entry.relative, None);
+            continue;
+        }
         scan.files_parsed += 1;
         *scan
             .parsed_by_language
             .entry(language.to_owned())
             .or_default() += 1;
-        let read = read_file(rules, language, &entry.relative, &source);
         if read.parse_error {
             scan.unparsed_files.push(entry.relative.clone());
             hold_back(rules, &mut scan, language, &entry.relative, Some(&source));

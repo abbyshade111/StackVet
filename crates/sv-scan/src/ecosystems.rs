@@ -307,7 +307,7 @@ pub fn detect_in(listing: &crate::files::Listing) -> Vec<DetectedEcosystem> {
                 // A requirements.txt that pins and hashes every package lists everything pip will
                 // install: under `--require-hashes` it refuses anything else.
                 (eco.manifest == "requirements.txt"
-                    && std::fs::read_to_string(dir.join(eco.manifest))
+                    && sv_frameworks::plain::read_to_string(dir.join(eco.manifest))
                         .is_ok_and(|text| fully_hash_pinned(&text)))
                 .then(|| join(rel_dir, eco.manifest))
             });
@@ -597,7 +597,7 @@ pub fn fully_hash_pinned(text: &str) -> bool {
 
 /// The member patterns a workspace root declares, when the folder is one.
 fn workspace_members(dir: &Path) -> Option<Vec<String>> {
-    let read = |name: &str| std::fs::read_to_string(dir.join(name)).ok();
+    let read = |name: &str| sv_frameworks::plain::read_to_string(dir.join(name)).ok();
     // npm and Yarn: `"workspaces": [...]` or `"workspaces": {"packages": [...]}`.
     if let Some(text) = read("package.json")
         && let Ok(v) = serde_json::from_str::<serde_json::Value>(&text)
@@ -774,7 +774,7 @@ pub fn declared_elsewhere_in(listing: &crate::files::Listing) -> Vec<DetectedEco
                 DeclarationKind::Setup if d.beside_lockfile => return None,
                 DeclarationKind::Setup => None,
                 DeclarationKind::Requirements => {
-                    std::fs::read_to_string(listing.root.join(&d.path))
+                    sv_frameworks::plain::read_to_string(listing.root.join(&d.path))
                         .is_ok_and(|text| fully_hash_pinned(&text))
                         .then(|| d.path.clone())
                 }

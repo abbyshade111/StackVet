@@ -10,6 +10,8 @@
 
 use tree_sitter::{Node, Parser};
 
+pub mod depth;
+
 /// A YAML value, as far as `sv`'s readers need one: every scalar keeps the line it is on.
 #[derive(Debug, Clone)]
 pub enum Value {
@@ -102,6 +104,10 @@ pub fn parse_marking_aliases(source: &str) -> Result<Value, String> {
 }
 
 fn parse_with(source: &str, aliases: Aliases) -> Result<Value, String> {
+    // Before the grammar sees it: past about 254 levels of block nesting the grammar ends the whole program.
+    if depth::opens_wider_than(source, depth::MAX_YAML_OPENING) {
+        return Err(depth::opens_too_wide());
+    }
     let mut parser = Parser::new();
     parser
         .set_language(&tree_sitter_yaml::LANGUAGE.into())
@@ -112,6 +118,9 @@ fn parse_with(source: &str, aliases: Aliases) -> Result<Value, String> {
     let root = tree.root_node();
     if root.has_error() {
         return Err("the file is not YAML the grammar can read".to_owned());
+    }
+    if depth::deeper_than(root, depth::MAX_TREE_DEPTH) {
+        return Err(depth::too_deep());
     }
     let mut cursor = root.walk();
     let documents: Vec<Node> = root
@@ -280,6 +289,10 @@ fn value_in(node: Node, source: &str, aliases: Aliases) -> Result<Value, String>
 /// Reads a file of one or more YAML documents, separated by `---` as Kubernetes manifests often are, into a [`Value`]
 /// each, or says why it could not. A document with nothing in it is left out.
 pub fn parse_documents(source: &str) -> Result<Vec<Value>, String> {
+    // Before the grammar sees it: past about 254 levels of block nesting the grammar ends the whole program.
+    if depth::opens_wider_than(source, depth::MAX_YAML_OPENING) {
+        return Err(depth::opens_too_wide());
+    }
     let mut parser = Parser::new();
     parser
         .set_language(&tree_sitter_yaml::LANGUAGE.into())
@@ -290,6 +303,9 @@ pub fn parse_documents(source: &str) -> Result<Vec<Value>, String> {
     let root = tree.root_node();
     if root.has_error() {
         return Err("the file is not YAML the grammar can read".to_owned());
+    }
+    if depth::deeper_than(root, depth::MAX_TREE_DEPTH) {
+        return Err(depth::too_deep());
     }
     let mut cursor = root.walk();
     let mut out = Vec::new();

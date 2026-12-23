@@ -1467,7 +1467,8 @@ pub fn write_bundle(
 
     let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
     for rel in &plan.include {
-        let bytes = std::fs::read(app_abs.join(rel)).with_context(|| format!("reading {rel}"))?;
+        let bytes = sv_frameworks::plain::read(app_abs.join(rel))
+            .with_context(|| format!("reading {rel}"))?;
         entries.push((format!("{folder}/app/{rel}"), bytes));
     }
     // The report on its way into the zip is written to a folder of this run's own in the system's

@@ -402,7 +402,7 @@ pub(super) fn parses_cleanly(language: &str, code: &str) -> bool {
     if parser.set_language(&grammar).is_err() {
         return false;
     }
-    match parser.parse(code, None) {
+    match crate::bounded::parse(&mut parser, code) {
         Some(tree) => !tree.root_node().has_error(),
         None => false,
     }

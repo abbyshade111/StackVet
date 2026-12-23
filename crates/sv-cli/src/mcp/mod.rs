@@ -45,6 +45,8 @@ mod build_loop_limit_tests;
 #[cfg(test)]
 mod check_sections_structured_tests;
 #[cfg(test)]
+mod deep_file_tests;
+#[cfg(test)]
 mod not_counted_container_tests;
 // `stackvet_explain` says what could settle a requirement (backlog 0426).
 #[cfg(test)]

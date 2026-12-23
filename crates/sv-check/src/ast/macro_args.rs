@@ -71,7 +71,7 @@ pub(crate) fn rewrite(source: &str) -> Option<Rewritten> {
     for _ in 0..ROUNDS {
         // Every byte changed is ASCII put in place of ASCII, so the copy stays valid UTF-8.
         let text = std::str::from_utf8(&bytes).ok()?;
-        let tree = parser.parse(text, None)?;
+        let tree = crate::bounded::parse(&mut parser, text)?;
         let mut found = Vec::new();
         macros(tree.root_node(), text.as_bytes(), &mut found);
         if found.is_empty() {

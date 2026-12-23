@@ -620,7 +620,7 @@ fn record_path(folder: &Path) -> PathBuf {
 /// The SHA-256 of the app's `stackvet.toml`, by whichever name it has.
 fn manifest_hash(folder: &Path) -> Option<String> {
     let located = sv_manifest::locate(folder).ok()??;
-    std::fs::read(located.path)
+    sv_frameworks::plain::read(located.path)
         .ok()
         .map(|bytes| crate::bundle::sha256(&bytes))
 }

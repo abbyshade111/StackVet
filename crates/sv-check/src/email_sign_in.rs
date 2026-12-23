@@ -100,7 +100,7 @@ pub fn email_sign_in_packages(sbom: &Sbom) -> Vec<(&str, &str, &str, &'static st
 /// `email-code = …` or `[stack.run.users.email-code]`. `None` when there is no such entry, or the file does not parse.
 pub fn email_code_declared(app_dir: &std::path::Path) -> Option<usize> {
     let path = app_dir.join("stackvet.toml");
-    let text = std::fs::read_to_string(&path).ok()?;
+    let text = sv_frameworks::plain::read_to_string(&path).ok()?;
     let manifest = sv_manifest::Manifest::parse(&text, &path).ok()?;
     manifest.stack.run.users.as_ref()?.email_code.as_ref()?;
     let at = text.lines().position(|line| {

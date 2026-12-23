@@ -7,7 +7,9 @@ use std::sync::Mutex;
 
 static SEEN: Mutex<Option<(String, String)>> = Mutex::new(None);
 
-/// Puts the hook in place, keeping Rust's own for every thread but the main one.
+/// Puts the hook in place, keeping Rust's own for every thread but the main one. "The main one" is the thread the
+/// run is on, which since 23 December 2026 is one `main` starts with a deeper stack and the same name
+/// (`sv_frameworks::deep_stack::MAIN`).
 pub fn install() {
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {

@@ -125,6 +125,14 @@ fn parse(args: &[String]) -> Result<Options, String> {
 }
 
 fn main() -> ExitCode {
+    // On a thread whose stack holds the deepest tree that is read (`sv_frameworks::deep_stack`).
+    match sv_frameworks::deep_stack::run(sv_frameworks::deep_stack::MAIN, on_a_deep_stack) {
+        Ok(code) => code,
+        Err(panic) => std::panic::resume_unwind(panic),
+    }
+}
+
+fn on_a_deep_stack() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let (Some(sub), true) = (
         args.first(),

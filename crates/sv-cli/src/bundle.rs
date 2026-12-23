@@ -269,7 +269,7 @@ fn written_out_database_password(app_dir: &Path, rel: &str) -> bool {
     if name != "database.yml" && name != "database.yaml" {
         return false;
     }
-    let Ok(text) = std::fs::read_to_string(app_dir.join(rel)) else {
+    let Ok(text) = sv_frameworks::plain::read_to_string(app_dir.join(rel)) else {
         return false;
     };
     text.lines().any(|line| {

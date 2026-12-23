@@ -93,7 +93,7 @@ pub fn plan(app_dir: &Path) -> Plan {
             has_claude_file = true;
             break;
         }
-        let Ok(text) = std::fs::read_to_string(&path) else {
+        let Ok(text) = sv_frameworks::plain::read_to_string(&path) else {
             continue;
         };
         has_claude_file = true;
@@ -119,7 +119,7 @@ pub fn plan(app_dir: &Path) -> Plan {
                 .to_owned(),
         );
     }
-    if let Ok(config) = std::fs::read_to_string(app_dir.join(".aider.conf.yml"))
+    if let Ok(config) = sv_frameworks::plain::read_to_string(app_dir.join(".aider.conf.yml"))
         && !config.contains("AGENTS.md")
     {
         plan.notes.push(

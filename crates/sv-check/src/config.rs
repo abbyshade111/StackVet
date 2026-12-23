@@ -614,7 +614,7 @@ fn in_history_finding(first: &str, how: &Held, count: usize) -> Finding {
 fn gitignore_covers_env(app_dir: &Path) -> Outcome {
     let root = repository_root(app_dir);
     let path = app_dir.join(".gitignore");
-    let Ok(text) = std::fs::read_to_string(&path) else {
+    let Ok(text) = sv_frameworks::plain::read_to_string(&path) else {
         let full =
             sv_frameworks::paths::canonical(app_dir).unwrap_or_else(|_| app_dir.to_path_buf());
         if root.as_deref() == Some(full.as_path()) {

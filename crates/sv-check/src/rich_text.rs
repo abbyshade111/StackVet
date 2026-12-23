@@ -183,7 +183,7 @@ fn declared_where_unread(listing: &Listing, sbom: &Sbom) -> (Vec<(String, String
     for (ecosystem, why) in &sbom.unread {
         let mut read_one = false;
         for eco in detected.iter().filter(|e| &e.name == ecosystem) {
-            let names = std::fs::read_to_string(listing.root.join(&eco.manifest))
+            let names = sv_frameworks::plain::read_to_string(listing.root.join(&eco.manifest))
                 .ok()
                 .and_then(|text| {
                     crate::manifest_lock::declared_names(

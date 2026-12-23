@@ -50,7 +50,7 @@ pub fn annotated(adapter: &Adapter, folder: &Path, files: &[String]) -> Vec<Stri
     };
     let mut out = Vec::new();
     for file in files {
-        match std::fs::read_to_string(folder.join(file)) {
+        match sv_frameworks::plain::read_to_string(folder.join(file)) {
             Ok(text) => {
                 if let Some(mark) = marks.iter().find(|m| text.contains(**m)) {
                     out.push(format!("{file} ({}...)", mark.trim_end_matches('/')));
