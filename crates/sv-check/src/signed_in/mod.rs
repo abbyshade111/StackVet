@@ -128,6 +128,8 @@ use uploads::*;
 mod cookies;
 mod each_upload;
 pub(crate) use cookies::Session;
+// The one reading of a `Set-Cookie` header, shared with the first look at the app (`crate::probes`).
+pub(crate) use cookies::parse_set_cookie;
 use cookies::*;
 
 mod form_tokens;
@@ -2352,6 +2354,8 @@ mod page_cookie_tests;
 mod private_pages_opened_tests;
 #[cfg(test)]
 mod resignup_tests;
+#[cfg(test)]
+mod saved_page_headers_tests;
 #[cfg(test)]
 mod saved_page_tests;
 #[cfg(test)]

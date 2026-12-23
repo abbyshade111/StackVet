@@ -7,16 +7,16 @@ use super::*;
 // Sessions
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Cookie {
-    pub(super) name: String,
+pub(crate) struct Cookie {
+    pub(crate) name: String,
     pub(super) value: String,
-    pub(super) http_only: bool,
-    pub(super) same_site: Option<String>,
+    pub(crate) http_only: bool,
+    pub(crate) same_site: Option<String>,
     pub(super) secure: bool,
     pub(super) path: Option<String>,
 }
 
-pub(super) fn parse_set_cookie(header: &str) -> Option<Cookie> {
+pub(crate) fn parse_set_cookie(header: &str) -> Option<Cookie> {
     let mut parts = header.split(';');
     let (name, value) = parts.next()?.split_once('=')?;
     let mut cookie = Cookie {
@@ -30,7 +30,8 @@ pub(super) fn parse_set_cookie(header: &str) -> Option<Cookie> {
     for attribute in parts {
         let attribute = attribute.trim();
         let (key, val) = attribute.split_once('=').unwrap_or((attribute, ""));
-        match key.to_lowercase().as_str() {
+        // A browser drops the spaces around an attribute's name (`SameSite = Lax`).
+        match key.trim().to_lowercase().as_str() {
             "httponly" => cookie.http_only = true,
             "samesite" => cookie.same_site = Some(val.trim().to_lowercase()),
             "secure" => cookie.secure = true,

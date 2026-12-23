@@ -180,3 +180,6 @@ fn a_low_finding_about_a_key_is_never_grouped() {
     assert_eq!(rest[0].rule_id, "secrets.generic");
     assert_eq!(low.len(), 1, "the other low one is grouped");
 }
+
+#[path = "forged_sections_tests.rs"]
+mod forged_sections_tests;

@@ -258,6 +258,10 @@ pub(super) const CONTEXT_WORD: &str = "acmenotes";
 pub(super) struct Flaws {
     /// A member's page is served at `/pages/{n}/frame` as a page of this app, with no sandbox policy (backlog 0535).
     pub(super) pages_unsandboxed: bool,
+    /// A member's page is served with headers that only hold the words a safe one has (23 December 2026): a
+    /// sandbox that allows scripts and the app's own origin, the word in another directive, and a file name that
+    /// says attachment on a page shown inline.
+    pub(super) pages_sandbox_in_name_only: Option<(&'static str, &'static str)>,
     /// A member's page is served with its `<` escaped, as text written into a page (backlog 0535).
     pub(super) pages_escaped: bool,
     /// Not a flaw: the app is a single-page app. `/` and `/account` send everybody the same page
@@ -3567,7 +3571,9 @@ impl FakeApp {
                     return Some(Self::respond(404, vec![], "none"));
                 }
                 let mut headers = vec![("Content-Type", "text/html; charset=utf-8".into())];
-                if !self.flaws.pages_unsandboxed {
+                if let Some((name, value)) = self.flaws.pages_sandbox_in_name_only {
+                    headers.push((name, value.into()));
+                } else if !self.flaws.pages_unsandboxed {
                     headers.push(("Content-Security-Policy", "sandbox allow-scripts".into()));
                 }
                 let body = if self.flaws.pages_escaped {

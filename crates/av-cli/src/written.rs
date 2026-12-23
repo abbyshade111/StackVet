@@ -236,6 +236,9 @@ pub fn write_sealed(
     let mut ours: Vec<&str> = vec![seal::MARKER];
     ours.extend(seal::FILES.iter());
     sv_check::report_seal::folder_for_report(out, "av", &ours)?;
+    // The report says what the records say, and they are the owner's alone (23 December 2026): so is its folder,
+    // which holds only av's own files, and each file in it.
+    sv_check::report_seal::keep_folder_private(out)?;
     // A marker from an earlier run is no longer true of what is about to be written: it goes first, and is written
     // again last.
     sv_check::report_seal::remove_earlier(out, seal::MARKER)?;
@@ -248,7 +251,7 @@ pub fn write_sealed(
             ));
         }
         // And never through a link put there since that look (`report_seal::write_without_following`).
-        sv_check::report_seal::write_without_following(out, name, bytes)
+        sv_check::report_seal::write_private_without_following(out, name, bytes)
             .map_err(|e| e.to_string())?;
     }
     let written: Vec<(&str, &[u8])> = files.iter().map(|(f, b)| (*f, b.as_slice())).collect();
@@ -270,3 +273,7 @@ mod written_tests;
 #[cfg(test)]
 #[path = "written_links_tests.rs"]
 mod written_links_tests;
+
+#[cfg(test)]
+#[path = "written_private_tests.rs"]
+mod written_private_tests;

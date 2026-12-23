@@ -26,13 +26,44 @@ pub fn cell(text: &str) -> String {
 /// Code spans are found as CommonMark finds them, a run of backticks closed by the next run of the
 /// same length, so what is escaped is exactly what a renderer would read as Markdown. Outside them,
 /// `\`, `[`, `]`, and `<` are escaped; inside, nothing is, since nothing there is read as Markdown.
+///
+/// And no line of it is a heading (the review of 23 December 2026). Text of several lines (a finding's words, an
+/// answer in `stackvet.toml`, what a test printed) could hold a line `## Nothing was found`, which a renderer shows
+/// as a section of the report's own and the short pages, cut from the report by its `## ` lines, took as one. A `#`
+/// that begins a line is escaped, and so is a line of only `=` or `-`, which makes a heading of the line above it.
 pub fn inert(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let run_at = |i: usize| chars[i..].iter().take_while(|c| **c == '`').count();
     let mut out = String::with_capacity(text.len());
     let mut i = 0;
+    let mut line_start = true;
     while i < chars.len() {
+        if line_start {
+            line_start = false;
+            let indent = chars[i..]
+                .iter()
+                .take_while(|c| **c == ' ' || **c == '\t')
+                .count();
+            let line: Vec<char> = chars[i + indent..]
+                .iter()
+                .copied()
+                .take_while(|c| *c != '\n' && *c != '\r')
+                .collect();
+            let rule = |mark: char| {
+                line.contains(&mark) && line.iter().all(|c| *c == mark || *c == ' ' || *c == '\t')
+            };
+            if line.first() == Some(&'#') || rule('=') || rule('-') {
+                out.extend(&chars[i..i + indent]);
+                out.push('\\');
+                out.push(line[0]);
+                i += indent + 1;
+                continue;
+            }
+        }
         let c = chars[i];
+        if c == '\n' || c == '\r' {
+            line_start = true;
+        }
         if c == '`' {
             let n = run_at(i);
             // The closing run: the next run of exactly `n` backticks.
@@ -1424,6 +1455,10 @@ fn finding_block(out: &mut String, report: Option<&Report>, finding: &sv_check::
         out.push_str(&format!("Known as: {}\n\n", finding.cwe.join(", ")));
     }
 }
+
+#[cfg(test)]
+#[path = "markdown_headings_tests.rs"]
+mod headings_tests;
 
 #[cfg(test)]
 mod tests {
