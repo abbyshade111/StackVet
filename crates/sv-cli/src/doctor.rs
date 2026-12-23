@@ -254,7 +254,7 @@ fn rules_for_the_tool(app_dir: &std::path::Path) -> Line {
              whether it holds StackVet's rules can't be told.",
         );
     }
-    let Ok(text) = std::fs::read_to_string(&agents) else {
+    let Ok(text) = sv_frameworks::plain::read_to_string(&agents) else {
         return line(
             TOPIC,
             State::NotReady,
@@ -304,7 +304,7 @@ fn ai_tools_list(app_dir: &std::path::Path) -> Option<Line> {
     if std::fs::symlink_metadata(&agents).is_ok_and(|m| m.file_type().is_symlink()) {
         return None;
     }
-    let text = std::fs::read_to_string(&agents).ok()?;
+    let text = sv_frameworks::plain::read_to_string(&agents).ok()?;
     let rules = [
         (
             sv_frameworks::names::RULES_BEGIN,

@@ -392,7 +392,7 @@ fn places(c: &Compiled, key: &str, relative: &str, source: &str) -> Vec<Located>
     if parser.set_language(&grammar).is_err() {
         return Vec::new();
     }
-    let Some(tree) = parser.parse(source, None) else {
+    let Some(tree) = crate::bounded::parse(&mut parser, source) else {
         return Vec::new();
     };
     let names = query.capture_names();

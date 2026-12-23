@@ -221,7 +221,7 @@ pub fn plan(app_dir: &Path, image: &str) -> Result<Vec<Install>, String> {
     let mut installs = Vec::new();
     let requirements = app_dir.join("requirements.txt");
     if requirements.is_file() {
-        let text = std::fs::read_to_string(&requirements)
+        let text = sv_frameworks::plain::read_to_string(&requirements)
             .map_err(|e| format!("requirements.txt could not be read: {e}"))?;
         if let Some(why) = read_another_way(&text) {
             return Err(format!(
@@ -260,7 +260,28 @@ pub fn plan(app_dir: &Path, image: &str) -> Result<Vec<Install>, String> {
                     .to_owned(),
             );
         }
-        let text = std::fs::read_to_string(app_dir.join("package-lock.json"))
+        let asked = sv_frameworks::plain::read_to_string(app_dir.join("package.json"))
+            .map_err(|e| format!("package.json could not be read: {e}"))?;
+        let asked = asked_for_elsewhere(&asked)?;
+        if !asked.is_empty() {
+            return Err(format!(
+                "every dependency in package.json must come from the npm registry (`{NPM_REGISTRY}`), as a \
+                 version or a range, and {} not: {}. A package from a git address, a web address, or a folder \
+                 is not installed, since fetching one can run its code.",
+                if asked.len() == 1 {
+                    "this one does"
+                } else {
+                    "these do"
+                },
+                asked
+                    .iter()
+                    .take(3)
+                    .map(|l| format!("`{l}`"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        let text = sv_frameworks::plain::read_to_string(app_dir.join("package-lock.json"))
             .map_err(|e| format!("package-lock.json could not be read: {e}"))?;
         let elsewhere = not_from_the_registry(&text)?;
         if !elsewhere.is_empty() {
@@ -300,7 +321,8 @@ pub fn plan(app_dir: &Path, image: &str) -> Result<Vec<Install>, String> {
             for name in ecosystem.files() {
                 let path = app_dir.join(name);
                 contents.push(
-                    std::fs::read(&path).map_err(|e| format!("{name} could not be read: {e}"))?,
+                    sv_frameworks::plain::read(&path)
+                        .map_err(|e| format!("{name} could not be read: {e}"))?,
                 );
                 files.push((path, *name));
             }
@@ -319,17 +341,37 @@ pub const NPM_REGISTRY: &str = "https://registry.npmjs.org/";
 /// The packages of a `package-lock.json` that would be downloaded from anywhere but the npm
 /// registry, or without an `integrity` fingerprint for npm to check the download against, each as
 /// its name and why; `Err` when the file is not a lockfile `sv` can read. Read from `packages`
-/// (lockfile versions 2 and 3) and, failing that, the nested `dependencies` of version 1. The app's
-/// own entry, and a package bundled inside another (`inBundle`), download nothing of their own. A
-/// local folder (`link`) is refused, since the install is given no folder of the app's.
+/// (lockfile versions 2 and 3) and from the nested `dependencies` of version 1, both when the file
+/// has both: npm reads whichever its `lockfileVersion` names, so a file with clean `packages` and
+/// something else under `dependencies` is not taken at the word of the half `sv` would rather read.
+/// The app's own entry downloads nothing of its own. A local folder (`link`) is refused, since the
+/// install is given no folder of the app's.
+///
+/// A package bundled inside another (`inBundle`, or `bundled` in version 1) downloads nothing either,
+/// but only where npm takes the mark that way: on a package inside another package, with no download
+/// address of its own. Until 23 December 2026 any entry carrying the mark was passed over, and npm
+/// honors it only for a nested one: a top-level entry with `"resolved": "git+https://…"` and
+/// `"inBundle": true` was read as clean here and cloned by npm, which runs a cloned package's
+/// `prepare` script even under `--ignore-scripts`, in the one container that can reach the internet.
 pub fn not_from_the_registry(text: &str) -> Result<Vec<String>, String> {
     let lock: serde_json::Value = serde_json::from_str(text)
         .map_err(|e| format!("package-lock.json is not a lockfile sv can read: {e}"))?;
     let mut found = Vec::new();
-    let mut judge = |name: &str, entry: &serde_json::Value| {
+    let mut judge = |name: &str, entry: &serde_json::Value, nested: bool| {
         if entry.get("inBundle").and_then(|b| b.as_bool()) == Some(true)
             || entry.get("bundled").and_then(|b| b.as_bool()) == Some(true)
         {
+            if nested && entry.get("resolved").is_none() {
+                return;
+            }
+            found.push(format!(
+                "{name} (marked as bundled inside another package, but {})",
+                if nested {
+                    "it names a download address of its own"
+                } else {
+                    "it is inside none"
+                }
+            ));
             return;
         }
         if entry.get("link").and_then(|b| b.as_bool()) == Some(true) {
@@ -354,27 +396,74 @@ pub fn not_from_the_registry(text: &str) -> Result<Vec<String>, String> {
             found.push(format!("{name} (no integrity fingerprint)"));
         }
     };
-    if let Some(packages) = lock.get("packages").and_then(|p| p.as_object()) {
-        for (path, entry) in packages {
-            if path.is_empty() {
-                continue;
-            }
-            let name = path.rsplit("node_modules/").next().unwrap_or(path);
-            judge(name, entry);
-        }
-    } else if let Some(deps) = lock.get("dependencies").and_then(|d| d.as_object()) {
-        let mut stack: Vec<(&String, &serde_json::Value)> = deps.iter().collect();
-        while let Some((name, entry)) = stack.pop() {
-            judge(name, entry);
-            if let Some(inner) = entry.get("dependencies").and_then(|d| d.as_object()) {
-                stack.extend(inner.iter());
-            }
-        }
-    } else {
+    let packages = lock.get("packages").and_then(|p| p.as_object());
+    let dependencies = lock.get("dependencies").and_then(|d| d.as_object());
+    if packages.is_none() && dependencies.is_none() {
         return Err(
             "package-lock.json lists no packages sv can read (neither `packages` nor `dependencies`)"
                 .to_owned(),
         );
+    }
+    for (path, entry) in packages.into_iter().flatten() {
+        if path.is_empty() {
+            continue;
+        }
+        let name = path.rsplit("node_modules/").next().unwrap_or(path);
+        // Inside another package: a second `node_modules/` in its place.
+        let nested = path.matches("node_modules/").count() > 1;
+        judge(name, entry, nested);
+    }
+    let mut stack: Vec<(&String, &serde_json::Value, bool)> = dependencies
+        .into_iter()
+        .flatten()
+        .map(|(name, entry)| (name, entry, false))
+        .collect();
+    while let Some((name, entry, nested)) = stack.pop() {
+        judge(name, entry, nested);
+        if let Some(inner) = entry.get("dependencies").and_then(|d| d.as_object()) {
+            stack.extend(inner.iter().map(|(name, entry)| (name, entry, true)));
+        }
+    }
+    found.sort();
+    found.dedup();
+    Ok(found)
+}
+
+/// The dependencies `package.json` asks for from anywhere but the npm registry, each as its name
+/// and what it asks for: a git address, a web address, a GitHub `owner/repository`, or a folder or
+/// file. `npm ci` installs what the lockfile names, and refuses when the two files disagree, so
+/// this is a second lock on the same door (23 December 2026): the lockfile's own check is the
+/// first. A version, a range, a tag, and another registry package under `npm:` are the registry's.
+pub fn asked_for_elsewhere(text: &str) -> Result<Vec<String>, String> {
+    let package: serde_json::Value = serde_json::from_str(text)
+        .map_err(|e| format!("package.json is not a file sv can read: {e}"))?;
+    let mut found = Vec::new();
+    for group in [
+        "dependencies",
+        "devDependencies",
+        "optionalDependencies",
+        "peerDependencies",
+    ] {
+        for (name, asked) in package
+            .get(group)
+            .and_then(|g| g.as_object())
+            .into_iter()
+            .flatten()
+        {
+            let Some(asked) = asked.as_str() else {
+                found.push(format!("{name} (not a version)"));
+                continue;
+            };
+            let range = asked.trim();
+            // `npm:other@^1` is another registry package under this name; what follows its last `@` is the range.
+            let range = match range.strip_prefix("npm:") {
+                Some(alias) => alias.rsplit_once('@').map_or("", |(_, range)| range),
+                None => range,
+            };
+            if range.contains([':', '/', '\\']) || range.starts_with('.') {
+                found.push(format!("{name} (asks for {})", one_line(asked)));
+            }
+        }
     }
     found.sort();
     found.dedup();

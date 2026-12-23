@@ -396,7 +396,7 @@ pub fn what_pasting_drops(args: &[String], printed: &str) -> Option<String> {
         .and_then(|at| args.get(at + 1))
         .map_or_else(|| PathBuf::from("."), PathBuf::from);
     let file = tool.settings_file();
-    let text = std::fs::read_to_string(folder.join(file)).ok()?;
+    let text = sv_frameworks::plain::read_to_string(folder.join(file)).ok()?;
     let servers = match tool {
         Tool::Claude | Tool::Cursor => "mcpServers",
         Tool::VsCode => "servers",

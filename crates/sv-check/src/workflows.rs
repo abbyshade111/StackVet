@@ -301,7 +301,7 @@ pub fn check(app_dir: &Path) -> WorkflowReport {
     let mut checkouts = 0usize;
     let mut kept_token = 0usize;
     for (name, path) in &files {
-        let parsed = std::fs::read_to_string(path)
+        let parsed = sv_frameworks::plain::read_to_string(path)
             .map_err(|_| "the file could not be opened".to_owned())
             .and_then(|text| parse(&text));
         let workflow = match parsed {

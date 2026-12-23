@@ -33,7 +33,7 @@ pub(super) fn hook_program(app_dir: &Path) -> Option<Line> {
                 ),
             ));
         }
-        let Ok(text) = std::fs::read_to_string(&at) else {
+        let Ok(text) = sv_frameworks::plain::read_to_string(&at) else {
             continue;
         };
         if !text.contains("hook-record") {

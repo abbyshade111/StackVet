@@ -46,6 +46,8 @@ impl Server {
         let assemble = std::sync::Arc::clone(&self.check);
         let check = std::thread::Builder::new()
             .name("sv-check".to_owned())
+            // A thread starts with two megabytes, which holds far fewer levels of a file's tree than are read.
+            .stack_size(sv_frameworks::deep_stack::SIZE)
             .spawn(move || {
                 // The other end is gone when the time ran out; what is sent then has nowhere to go.
                 let starting = |n, stage| {

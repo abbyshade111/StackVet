@@ -42,7 +42,7 @@ pub fn set_apart_logged_ids(app_dir: &Path, findings: &mut [Finding]) {
         {
             continue;
         }
-        let Ok(text) = std::fs::read_to_string(app_dir.join(&f.location.file)) else {
+        let Ok(text) = sv_frameworks::plain::read_to_string(app_dir.join(&f.location.file)) else {
             continue;
         };
         if let Some(names) = logged_ids(&text, f.location.line) {

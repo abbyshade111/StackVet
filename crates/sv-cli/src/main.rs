@@ -85,7 +85,10 @@ fn more_help(name: &str) -> &'static str {
 
 fn main() {
     crash::install();
-    let ran = std::panic::catch_unwind(run);
+    // On a thread whose stack holds the deepest tree that is read (`sv_frameworks::deep_stack`); a panic comes
+    // back from it as `catch_unwind` gave it here before. It carries the first thread's name, since the whole run
+    // is on it and the panic hook knows the run by that name (`crash::install`).
+    let ran = sv_frameworks::deep_stack::run(sv_frameworks::deep_stack::MAIN, run);
     // The crash file, when a panic reached this far (backlog 0237), is written by `write_crash_file` below.
     match ran {
         Ok(Ok(exit::CLEAN)) => {}
@@ -1927,7 +1930,7 @@ fn cmd_sbom(path: Option<PathBuf>) -> Result<()> {
         .ok()
         .flatten()
         .and_then(|located| {
-            let text = std::fs::read_to_string(&located.path).ok()?;
+            let text = sv_frameworks::plain::read_to_string(&located.path).ok()?;
             sv_manifest::Manifest::parse(&text, &located.path).ok()
         });
     // What the app itself ships, as `sv report` writes it (ADR-140): test code's and the set-apart folders' lockfiles

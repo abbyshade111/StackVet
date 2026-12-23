@@ -93,7 +93,7 @@ pub(crate) fn python_with(
         if !meta.is_file() || meta.len() > MOST_BYTES {
             continue;
         }
-        let Ok(text) = std::fs::read_to_string(&path) else {
+        let Ok(text) = sv_frameworks::plain::read_to_string(&path) else {
             continue;
         };
         for module in python_imports(&text) {

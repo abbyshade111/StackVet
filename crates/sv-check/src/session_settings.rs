@@ -128,7 +128,7 @@ pub fn in_source(key: &str, file: &str, source: &str) -> Vec<Setting> {
     if parser.set_language(&grammar).is_err() {
         return Vec::new();
     }
-    let Some(tree) = parser.parse(source, None) else {
+    let Some(tree) = crate::bounded::parse(&mut parser, source) else {
         return Vec::new();
     };
     let mut out = Vec::new();

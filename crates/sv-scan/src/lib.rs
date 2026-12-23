@@ -401,7 +401,7 @@ fn compose_with_two_builds(app_dir: &Path, paths: &BTreeSet<String>) -> Option<S
             COMPOSE_FILES.contains(&name.to_lowercase().as_str())
         })
         .find(|p| {
-            std::fs::read_to_string(app_dir.join(p)).is_ok_and(|text| {
+            sv_frameworks::plain::read_to_string(app_dir.join(p)).is_ok_and(|text| {
                 text.lines()
                     .filter(|line| {
                         line.starts_with([' ', '\t'])

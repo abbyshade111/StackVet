@@ -732,7 +732,7 @@ fn install(manifest: &Manifest, app_dir: &Path) -> Option<Item> {
         ));
     }
     // The lines themselves are the app's text, so they are quoted as the app's, not in `sv`'s words.
-    if let Ok(text) = std::fs::read_to_string(app_dir.join("requirements.txt")) {
+    if let Ok(text) = sv_frameworks::plain::read_to_string(app_dir.join("requirements.txt")) {
         let loose = sv_run::install::unpinned(&text);
         if !loose.is_empty() {
             let lines: Vec<String> = loose.iter().take(3).map(|l| format!("`{l}`")).collect();

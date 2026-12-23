@@ -56,9 +56,10 @@ fn runner(test: &str, app_dir: &Path, depth: u8) -> Option<(String, &'static str
                 (Some(name), _) if tool != "npm" => name,
                 _ => return None,
             };
-            let package: serde_json::Value =
-                serde_json::from_str(&std::fs::read_to_string(app_dir.join("package.json")).ok()?)
-                    .ok()?;
+            let package: serde_json::Value = serde_json::from_str(
+                &sv_frameworks::plain::read_to_string(app_dir.join("package.json")).ok()?,
+            )
+            .ok()?;
             let line = package["scripts"][script].as_str()?;
             return runner(line, app_dir, depth + 1);
         }
@@ -103,12 +104,13 @@ pub(super) fn item(manifest: &Manifest, app_dir: &Path) -> Option<Item> {
     let (program, package, from) = runner(test, app_dir, 0)?;
     let (file, installed) = match from {
         From::Python => {
-            let text =
-                std::fs::read_to_string(app_dir.join("requirements.txt")).unwrap_or_default();
+            let text = sv_frameworks::plain::read_to_string(app_dir.join("requirements.txt"))
+                .unwrap_or_default();
             ("requirements.txt", line_naming(&text, package).is_some())
         }
         From::Node => {
-            let text = std::fs::read_to_string(app_dir.join("package.json")).unwrap_or_default();
+            let text = sv_frameworks::plain::read_to_string(app_dir.join("package.json"))
+                .unwrap_or_default();
             let named = serde_json::from_str::<serde_json::Value>(&text).is_ok_and(|json| {
                 ["dependencies", "devDependencies"]
                     .iter()
@@ -158,7 +160,7 @@ fn other_requirements(app_dir: &Path, package: &str) -> Option<(String, String)>
         .collect();
     names.sort();
     names.into_iter().find_map(|name| {
-        let text = std::fs::read_to_string(app_dir.join(&name)).ok()?;
+        let text = sv_frameworks::plain::read_to_string(app_dir.join(&name)).ok()?;
         Some((name, line_naming(&text, package)?))
     })
 }

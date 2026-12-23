@@ -316,7 +316,7 @@ impl<'a> Texts<'a> {
                 if !inside {
                     return None;
                 }
-                std::fs::read_to_string(app_dir.join(file))
+                sv_frameworks::plain::read_to_string(app_dir.join(file))
                     .ok()
                     .map(|t| t.lines().map(|l| masked_in(file, l)).collect())
             })
@@ -499,7 +499,7 @@ fn written_unmasked(app_dir: &Path, entry: &FindingReview) -> bool {
     if !inside {
         return false;
     }
-    let Ok(text) = std::fs::read_to_string(app_dir.join(&entry.file)) else {
+    let Ok(text) = sv_frameworks::plain::read_to_string(app_dir.join(&entry.file)) else {
         return false;
     };
     text.lines().any(|l| {

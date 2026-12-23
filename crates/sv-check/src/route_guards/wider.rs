@@ -335,5 +335,5 @@ fn parse(key: &str, source: &str) -> Option<tree_sitter::Tree> {
     let grammar = crate::ast::grammar(key)?;
     let mut parser = Parser::new();
     parser.set_language(&grammar).ok()?;
-    parser.parse(source, None)
+    crate::bounded::parse(&mut parser, source)
 }

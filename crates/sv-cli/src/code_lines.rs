@@ -366,7 +366,7 @@ fn file_lines(app_dir: &Path, path: &Path) -> Option<Vec<String>> {
     if !meta.is_file() || meta.len() > MOST_BYTES {
         return None;
     }
-    let text = std::fs::read_to_string(path).ok()?;
+    let text = sv_frameworks::plain::read_to_string(path).ok()?;
     Some(text.lines().map(str::to_owned).collect())
 }
 
