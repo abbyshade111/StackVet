@@ -304,10 +304,13 @@ fn compliance_as(report: &Report, pdf: bool) -> String {
         ));
         for f in &fix {
             out.push_str(&format!(
-                "- **{}** {} — `{}` line {}\n",
+                "- **{}** {} — {} line {}\n",
                 f.severity.name(),
                 cell(&f.title),
-                cell(&f.location.file),
+                // In a span its own backticks cannot close (`code`). Until 23 December 2026 this was `cell` between
+                // two backticks: `cell` leaves a balanced pair of backticks alone as a code span, the two added
+                // here paired with them instead, and what stood between the file name's own was live Markdown.
+                code(&f.location.file),
                 f.location.line
             ));
         }
@@ -1320,6 +1323,10 @@ fn in_the_packages(item: &sv_check::human::Item) -> String {
 #[cfg(test)]
 #[path = "markdown_test_information_tests.rs"]
 mod test_information_tests;
+
+#[cfg(test)]
+#[path = "markdown_fix_list_path_tests.rs"]
+mod fix_list_path_tests;
 
 fn finding_section(out: &mut String, report: &Report, finding: &sv_check::Finding) {
     finding_block(out, Some(report), finding);
