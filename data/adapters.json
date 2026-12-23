@@ -246,10 +246,9 @@
           "{output}",
           "-tests",
           "-track-suppressions",
-          "./..."
+          "{dir}/..."
         ]
       },
-      "working_directory": "{dir}",
       "env": {
         "GOPROXY": "off",
         "CGO_ENABLED": "0"
@@ -266,7 +265,7 @@
       "install_on": {
         "macos": "run `brew install gosec`"
       },
-      "note": "gosec resolves `./...` against the working directory, so it is run from inside the app folder rather than given a path. It is run with `-track-suppressions`, so an issue on a line marked `#nosec` is still in the report, marked as suppressed; without it gosec leaves the issue out and says nothing about having done so. It exits 1 both when it finds something and when it fails (cmd/gosec/main.go), so for gosec the exit code cannot tell the two apart and the report decides. Since 8 October 2026 it is started with `GOPROXY=off` and `CGO_ENABLED=0` (review of that day, item 3): run as before it downloaded the app's modules (46 MB for one `golang.org/x/text` dependency, in a fresh module cache) and ran the C compiler over a file that uses cgo (32 `gcc` runs, counted with a wrapper on the PATH), neither declared, and `sv` lets a tool do neither. With the modules absent its rules still read the code (shown with G401 and G501), its three analyzers do not (`Error building the SSA representation`, named in `unfinished_when`), and a file that uses cgo is left out of the build; which is why `-quiet` is gone, so that its log names each file it checked (`read_log_prefix`) and a clean run writes a report at all (with `-quiet` a clean run wrote none, so none was ever credited), and `-tests` is given, so test files are read as `sv` hands every other tool its test files. It reads a linked `.go` file in the app, and reported one pointing outside it (gosec 2.22.9), so it is not run over an app that holds a link (`follows_links`).",
+      "note": "gosec is given the app's folder as a full path ending `/...` and started in an empty folder of the run's own, not inside the app (since 23 December 2026, ADR-165: started inside the app, a version manager's stand-in for it reads the app's `.tool-versions`); tried that day with gosec built from its source, the same six findings on the same lines either way. It is run with `-track-suppressions`, so an issue on a line marked `#nosec` is still in the report, marked as suppressed; without it gosec leaves the issue out and says nothing about having done so. It exits 1 both when it finds something and when it fails (cmd/gosec/main.go), so for gosec the exit code cannot tell the two apart and the report decides. Since 8 October 2026 it is started with `GOPROXY=off` and `CGO_ENABLED=0` (review of that day, item 3): run as before it downloaded the app's modules (46 MB for one `golang.org/x/text` dependency, in a fresh module cache) and ran the C compiler over a file that uses cgo (32 `gcc` runs, counted with a wrapper on the PATH), neither declared, and `sv` lets a tool do neither. With the modules absent its rules still read the code (shown with G401 and G501), its three analyzers do not (`Error building the SSA representation`, named in `unfinished_when`), and a file that uses cgo is left out of the build; which is why `-quiet` is gone, so that its log names each file it checked (`read_log_prefix`) and a clean run writes a report at all (with `-quiet` a clean run wrote none, so none was ever credited), and `-tests` is given, so test files are read as `sv` hands every other tool its test files. It reads a linked `.go` file in the app, and reported one pointing outside it (gosec 2.22.9), so it is not run over an app that holds a link (`follows_links`).",
       "rules": {
         "G201": {
           "what": "SQL query built with a format string",

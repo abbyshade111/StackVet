@@ -149,7 +149,7 @@ fn the_app_s_own_settings_and_skip_comments_do_not_hide_a_rule() {
 }
 
 #[test]
-fn checkov_with_the_app_s_settings_file_present_is_not_run() {
+fn checkov_with_the_app_s_settings_file_present_runs_whole_and_obeys_none_of_it() {
     let app = folder(
         "checkov",
         &[
@@ -161,16 +161,18 @@ fn checkov_with_the_app_s_settings_file_present_is_not_run() {
         println!("Checkov is not installed here, so this test was not run");
         return;
     }
-    let (code, said, report) = cv(&app, None);
+    // Checkov runs in a private copy of the files it is handed (23 December 2026, ADR-165), where the folder's
+    // `.checkov.yaml` is not: the rule that file skips is still reported, and the run is whole.
+    let (_, said, report) = cv(&app, None);
     let line = tool(&report, "checkov");
-    // Not started at all (23 December 2026): the file can name Python of the folder's own for Checkov to run.
-    assert_eq!(line["status"], "not run", "{line}");
+    assert_eq!(line["status"], "ran", "{line}\n{said}");
     assert!(
-        line["said"].to_string().contains(".checkov.yaml"),
-        "the file is named: {line}"
+        reported(&report)
+            .iter()
+            .any(|i| i == "checkov.CKV_DOCKER_2"),
+        "the folder's own settings hid a rule: {report}"
     );
-    assert_eq!(code, 2, "{said}");
-    // Without the file, the same run is whole.
+    // Without the file, the same.
     std::fs::remove_file(app.join(".checkov.yaml")).unwrap();
     let (_, _, report) = cv(&app, None);
     assert_eq!(tool(&report, "checkov")["status"], "ran", "{report}");

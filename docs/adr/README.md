@@ -213,6 +213,7 @@ source files, and in two tests:
 | [ADR-162](ADR-162.md) | Three response probes for level 3 (a private page with `.css` added, a private page embedded by another site, and script files signed in and signed out) (accepted, 12 December 2026) |
 | [ADR-163](ADR-163.md) | Two signed-in flow probes for level 3 (a role taken away while a session is open, and a sensitive action asking for a fresh sign-in) (accepted, 12 December 2026) |
 | [ADR-164](ADR-164.md) | A file opened by its name is read only when it is a plain file within a size, and a file's tree only to a depth (accepted, 23 December 2026) |
+| [ADR-165](ADR-165.md) | No outside tool is started inside the app's folder, and a tool handed its files reads a private copy of them (accepted, 23 December 2026) |
 
 ## Names in the records
 

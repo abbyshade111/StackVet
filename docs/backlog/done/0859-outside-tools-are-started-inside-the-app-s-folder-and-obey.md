@@ -1,0 +1,11 @@
+# Outside tools are started inside the app's folder and obey what they find there
+
+**Status:** done, 23 December 2026
+
+Found 23 December 2026 by the deep review of StackVet, ConfigVet, and AgentVet at the owner's word, checked against `main` at `a2d694c`; the owner asked for the review's findings to be fixed in its order of priority. Written with its fix, not before: the repository is public, and `SECURITY.md` asks that a fault of this kind not be described in the open while it stands.
+
+**What happens.** `sv report` and `cv check` start each outside tool inside the app's folder, or wherever the person stands, which for `sv report .` is the app's folder too. A tool obeys what it finds where it starts. Checkov loaded Python a `.checkov.yaml` named (backlog 0855, whose stopgap was not to start it). And a version manager's stand-in for a tool, such as asdf's, reads the nearest `.tool-versions`, which can say `path:` and a folder of the app's: the program started is then the app's, though `sv` refuses a tool whose own program is inside the app. The second was tested in part: asdf was not installed.
+
+**What to do.** Start every tool in a folder of the run's own, and give a tool that is handed files a private copy of those files and nothing else.
+
+**Built, 23 December 2026.** ADR-165. Every start of a tool (its version, its preparing step, its run) is in a private folder made for the run and removed after. Bandit, Semgrep, hadolint, Checkov, kube-linter, and ConfigVet's Trivy read a private copy of the files they are handed; gosec, Brakeman, and CodeQL read the app's folder in place, as a full path, started outside it. The stopgap of backlog 0855 is gone: Checkov runs in a folder that holds a `.checkov.yaml`, where it cannot see it. Tried with the real hadolint, Checkov, Trivy, kube-linter, Bandit, gosec, and Brakeman: each found what it finds in place, and the Python a `.checkov.yaml` named did not run. Tests: `crates/sv-check/src/adapters/private_copy_tests.rs` and `crates/cv-cli/tests/tools_settings_file.rs`; with the tools started inside the app again, four of six and two of three fail. Not done: Semgrep, Opengrep, CodeQL, and asdf itself were not tried; the review's own fix for the stand-in (ask the version manager which program it would run, and start that) is not built, and ADR-165 says what that leaves.
