@@ -216,3 +216,112 @@ pub fn check(
     };
     Ok((digests, place, report))
 }
+
+/// Why a file was not written: what was being done to which file, and the error underneath.
+#[derive(Debug)]
+pub struct NotWritten {
+    /// "<path> could not be created" or "<path> could not be written".
+    pub what: String,
+    pub why: std::io::Error,
+}
+
+impl std::fmt::Display for NotWritten {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.what, self.why)
+    }
+}
+
+/// Writes `name` in `dir` without following a link at that name: the bytes go to a file that did not exist before
+/// (`create_new` refuses a link as it refuses anything already there), which is then renamed over `name`. A link
+/// put at `name`, before or after anything looked, is replaced, never written through. One home for it, for `sv`,
+/// `cv`, and `av` (23 December 2026): `cv` and `av` wrote their reports with a plain write until then, and `cv`'s
+/// default report folder is inside the folder it checks, so a link an app shipped there was written through.
+pub fn write_without_following(dir: &Path, name: &str, contents: &[u8]) -> Result<(), NotWritten> {
+    let target = dir.join(name);
+    let staging = dir.join(format!(".{name}.sv-{}", std::process::id()));
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&staging)
+        .map_err(|why| NotWritten {
+            what: format!("{} could not be created", staging.display()),
+            why,
+        })?;
+    let written = std::io::Write::write_all(&mut file, contents).and_then(|()| file.sync_all());
+    drop(file);
+    if let Err(why) = written.and_then(|()| std::fs::rename(&staging, &target)) {
+        let _ = std::fs::remove_file(&staging);
+        return Err(NotWritten {
+            what: format!("{} could not be written", target.display()),
+            why,
+        });
+    }
+    Ok(())
+}
+
+/// Whether `name` is one of `ours` part-written by `write_without_following` (`.report.json.sv-4321`): what a run
+/// stopped while writing leaves, and what a run writing at that moment has. Seen when two runs started together:
+/// the second found the first's marker half-written, in a folder not yet marked, and called the folder someone
+/// else's.
+pub fn is_staging(name: &str, ours: &[&str]) -> bool {
+    name.strip_prefix('.')
+        .and_then(|rest| rest.rsplit_once(".sv-"))
+        .is_some_and(|(base, pid)| {
+            ours.contains(&base) && !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit())
+        })
+}
+
+/// Makes ready the folder `out` for `tool`'s report, whose files and marker are `ours`: makes it when it is not
+/// there, and otherwise refuses one that is a link, is not a folder, could not be read in full, or holds anything
+/// but `ours`, so the tool never writes over a person's own files or through a link to somewhere else. A file of
+/// `ours` left part-written by a run that was stopped is removed.
+pub fn folder_for_report(out: &Path, tool: &str, ours: &[&str]) -> Result<(), String> {
+    let meta = match std::fs::symlink_metadata(out) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return std::fs::create_dir_all(out)
+                .map_err(|e| format!("{} could not be made: {e}", out.display()));
+        }
+        Err(e) => return Err(format!("{} could not be looked at: {e}", out.display())),
+    };
+    if meta.file_type().is_symlink() {
+        return Err(format!(
+            "{} is a link, so {tool} will not write its report through it; remove the link, or give --out a folder \
+             of your own",
+            out.display()
+        ));
+    }
+    if !meta.is_dir() {
+        return Err(format!("{} is not a folder", out.display()));
+    }
+    let entries = std::fs::read_dir(out)
+        .map_err(|e| format!("{} could not be opened: {e}", out.display()))?;
+    for entry in entries {
+        let entry =
+            entry.map_err(|e| format!("{} could not be read in full: {e}", out.display()))?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if is_staging(&name, ours) {
+            std::fs::remove_file(entry.path())
+                .map_err(|e| format!("{} could not be removed: {e}", entry.path().display()))?;
+        } else if !ours.contains(&name.as_ref()) {
+            return Err(format!(
+                "{} holds files {tool} did not write, so {tool} will not write its report there; give --out a new \
+                 folder",
+                out.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Removes `name` from the report folder `dir` when it is there as a file or as a link (the link itself, never what
+/// it points to): a marker or a page from an earlier run that is not true of what is about to be written.
+pub fn remove_earlier(dir: &Path, name: &str) -> Result<(), String> {
+    let path = dir.join(name);
+    if std::fs::symlink_metadata(&path).is_ok_and(|m| !m.is_dir()) {
+        std::fs::remove_file(&path)
+            .map_err(|e| format!("{} could not be removed: {e}", path.display()))?;
+    }
+    Ok(())
+}

@@ -1976,20 +1976,9 @@ pub const FILE_LINK: &str = "Remove the link, and run it again.";
 /// renamed over `name`. A link put at `name` after `refuse_link` looked is replaced, never written
 /// through.
 pub fn write_without_following(dir: &Path, name: &str, contents: &[u8]) -> Result<()> {
-    let target = dir.join(name);
-    let staging = dir.join(format!(".{name}.sv-{}", std::process::id()));
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&staging)
-        .with_context(|| format!("{} could not be created", staging.display()))?;
-    let written = std::io::Write::write_all(&mut file, contents).and_then(|()| file.sync_all());
-    drop(file);
-    if let Err(e) = written.and_then(|()| std::fs::rename(&staging, &target)) {
-        let _ = std::fs::remove_file(&staging);
-        return Err(e).with_context(|| format!("{} could not be written", target.display()));
-    }
-    Ok(())
+    // One writer for `sv`, `cv`, and `av`, in the crate all three share.
+    sv_check::report_seal::write_without_following(dir, name, contents)
+        .map_err(|e| anyhow::Error::new(e.why).context(e.what))
 }
 
 /// The scan every command reads the app with: the folders the manifest says are not the app are
@@ -2178,11 +2167,7 @@ pub fn refuse_someone_elses_folder(out_dir: &Path, ours: &[&str]) -> Result<()> 
 /// runs started together: the second found the first's marker half-written, in a folder not yet
 /// marked, and called the folder someone else's.
 pub fn is_staging(name: &str, ours: &[&str]) -> bool {
-    name.strip_prefix('.')
-        .and_then(|rest| rest.rsplit_once(".sv-"))
-        .is_some_and(|(base, pid)| {
-            ours.contains(&base) && !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit())
-        })
+    sv_check::report_seal::is_staging(name, ours)
 }
 
 /// What to do about a link where a report file or folder goes.

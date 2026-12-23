@@ -233,33 +233,12 @@ pub fn write_sealed(
     files: &[(&str, Vec<u8>)],
     keys: Result<PathBuf, String>,
 ) -> Result<(), String> {
-    if std::fs::symlink_metadata(out).is_ok() {
-        if !out.is_dir() {
-            return Err(format!("{} is not a folder", out.display()));
-        }
-        let entries = std::fs::read_dir(out)
-            .map_err(|e| format!("{} could not be opened: {e}", out.display()))?;
-        for entry in entries.flatten() {
-            let name = entry.file_name();
-            let ours = name == seal::MARKER || seal::FILES.iter().any(|f| name == *f);
-            if !ours {
-                return Err(format!(
-                    "{} holds files av did not write, so av will not write its report there; give --out a new folder",
-                    out.display()
-                ));
-            }
-        }
-    } else {
-        std::fs::create_dir_all(out)
-            .map_err(|e| format!("{} could not be made: {e}", out.display()))?;
-    }
+    let mut ours: Vec<&str> = vec![seal::MARKER];
+    ours.extend(seal::FILES.iter());
+    sv_check::report_seal::folder_for_report(out, "av", &ours)?;
     // A marker from an earlier run is no longer true of what is about to be written: it goes first, and is written
     // again last.
-    let marker = out.join(seal::MARKER);
-    if std::fs::symlink_metadata(&marker).is_ok_and(|m| m.is_file()) {
-        std::fs::remove_file(&marker)
-            .map_err(|e| format!("{} could not be removed: {e}", marker.display()))?;
-    }
+    sv_check::report_seal::remove_earlier(out, seal::MARKER)?;
     for (name, bytes) in files {
         let path = out.join(name);
         if std::fs::symlink_metadata(&path).is_ok_and(|m| !m.is_file()) {
@@ -268,8 +247,9 @@ pub fn write_sealed(
                 path.display()
             ));
         }
-        std::fs::write(&path, bytes)
-            .map_err(|e| format!("{} could not be written: {e}", path.display()))?;
+        // And never through a link put there since that look (`report_seal::write_without_following`).
+        sv_check::report_seal::write_without_following(out, name, bytes)
+            .map_err(|e| e.to_string())?;
     }
     let written: Vec<(&str, &[u8])> = files.iter().map(|(f, b)| (*f, b.as_slice())).collect();
     match keys.and_then(|keys| seal::seal_with(&keys, out, &written)) {
@@ -286,3 +266,7 @@ pub fn write_sealed(
 #[cfg(test)]
 #[path = "written_tests.rs"]
 mod written_tests;
+
+#[cfg(test)]
+#[path = "written_links_tests.rs"]
+mod written_links_tests;

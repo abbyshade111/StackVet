@@ -97,7 +97,9 @@ fn seal_with(
             "{MARKER} is a link or a folder, so cv did not write its marker there"
         ));
     }
-    std::fs::write(&path, marker).map_err(|e| format!("{MARKER} could not be written: {e}"))?;
+    // And never through a link put there since that look (`report_seal::write_without_following`).
+    shared::write_without_following(dir, MARKER, marker.as_bytes())
+        .map_err(|e| format!("{MARKER} could not be written: {}", e.why))?;
     Ok(made.then(|| keys.join(sv_check::seal::REPORT_KEY_FILE)))
 }
 
