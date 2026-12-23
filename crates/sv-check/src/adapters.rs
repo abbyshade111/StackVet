@@ -70,7 +70,9 @@ pub struct Adapter {
     /// (ConfigVet's tools, backlog 0746): a report names the version that ran beside it, and says when they differ.
     #[serde(default)]
     pub measured_version: Option<String>,
-    /// Run from inside this directory rather than passing it as an argument.
+    /// Set for a tool handed `{files}`, whose names are relative: it is started inside the private copy of
+    /// those files. A tool without it is started in an empty folder made for the run. No tool is started inside
+    /// the app's own folder (ADR-165).
     #[serde(default)]
     pub working_directory: Option<String>,
     /// Whether this tool reaches the network. `sv` itself never does; one that does is named.
@@ -79,13 +81,12 @@ pub struct Adapter {
     /// The tool's own rule ids, mapped to what each detects and the requirements it is about.
     #[serde(default)]
     pub rules: BTreeMap<String, MappedRule>,
-    /// Settings files of the app's that this tool obeys from the folder it runs in, whatever it is
-    /// told on its command line: files that can turn its checks off without its report saying so
-    /// and, for Checkov, name Python of the app's for it to load and run (`external-checks-dir`).
-    /// While one is in the app's folder, or beside a file the tool is handed, the tool is not
-    /// started, and its line says why. Until 23 December 2026 it was started and its run called "in
-    /// part"; reproduced that day, `cv check` with Checkov installed ran a Python file of the folder
-    /// it was checking, on the owner's computer.
+    /// Names of settings files this tool obeys from the folder it runs in, whatever it is told on its command
+    /// line: files that can turn its checks off without its report saying so and, for Checkov, name Python of
+    /// the app's for it to load and run (`external-checks-dir`). Reproduced on 23 December 2026: `cv check` with
+    /// Checkov installed ran a Python file of the folder it was checking. Since then the tool runs in a private
+    /// copy of the files it is handed (ADR-165), where no such file of the app's is. A handed file with one of
+    /// these names is the one way it could be, so such a file is left out of the copy, and the tool's line says so.
     #[serde(default)]
     pub switched_off_by: Vec<String>,
     /// Credit a clean run only with the rules its report says were run. For a tool that runs a
@@ -513,10 +514,12 @@ impl Adapters {
                 );
             }
             if adapter.run.args.iter().any(|a| a == "{files}")
-                && adapter.working_directory.is_none()
+                != adapter.working_directory.is_some()
             {
                 anyhow::bail!(
-                    "adapter `{}` is given {{files}} and not run inside the app folder",
+                    "adapter `{}` must be given {{files}} and a working directory together: the files' names are \
+                     relative to the private copy it is started in, and a tool given the folder is started \
+                     outside it",
                     adapter.id
                 );
             }
@@ -666,14 +669,20 @@ pub enum Presence {
 }
 
 pub fn presence(adapter: &Adapter) -> Presence {
-    presence_of(adapter, Path::new(&adapter.version.command)).0
+    // Asked from a folder made for the asking, never from wherever the person is, which may be the app
+    // (`run_one_recorded` says why). Without one, from the temporary folder itself.
+    let own = PrivateFolder::new_in(&scratch_dir()).ok();
+    let start_in = own
+        .as_ref()
+        .map_or_else(scratch_dir, |f| f.path().to_path_buf());
+    presence_of(adapter, Path::new(&adapter.version.command), &start_in).0
 }
 
 /// `presence`, asking the program at `program` (where `located` found it), with the first line it
 /// answered, stdout before stderr, for the report to say which version ran.
-fn presence_of(adapter: &Adapter, program: &Path) -> (Presence, Option<String>) {
+fn presence_of(adapter: &Adapter, program: &Path, start_in: &Path) -> (Presence, Option<String>) {
     let mut command = Command::new(program);
-    command.args(&adapter.version.args);
+    command.args(&adapter.version.args).current_dir(start_in);
     let limit = adapter
         .time_limit_seconds
         .unwrap_or(VERSION_SECONDS)
@@ -971,7 +980,8 @@ pub fn is_installed(adapter: &Adapter) -> bool {
 /// whether it is one `sv` runs over the app.
 ///
 /// An adapter's command is a plain name, and a name is whatever `PATH` says. The tools are started
-/// in the app's folder with the owner's `PATH` passed on, and that `PATH` can point into the app: a
+/// with the owner's `PATH` passed on (until 23 December 2026, in the app's folder; since then in a folder made
+/// for the run, ADR-165), and that `PATH` can point into the app: a
 /// virtual environment activated there puts `.venv/bin` first, and a relative entry (`.`, or an
 /// empty one) names whatever is in the folder a program runs in. Either way `sv report --tools`
 /// would run a program the app's author put there, with the owner's rights, in place of the tool
@@ -1252,19 +1262,29 @@ fn run_one_recorded(
 ) -> Outcome {
     let app_dir = listing.root.as_path();
     let subject = adapter.subject();
-    // Before anything is started, its version command included: a settings file of the app's that
-    // the tool would obey from the folder it runs in (`switched_off_by`).
-    if let Some(file) = obeyed_settings_file(adapter, app_dir, given) {
-        return Outcome::NotRun {
-            why: format!(
-                "the folder holds `{file}`, a settings file {} obeys whatever it is told, which can turn its \
-                 checks off and name programs of the folder's own for it to run; to have it run, move that file \
-                 out of the folder",
-                adapter.name
-            ),
-            cause: NotRunCause::LeftOut,
-        };
-    }
+    // A folder of this run's own, made new, for the tool to start in: its version command, its preparing step,
+    // and its run. Started in the app's folder, or wherever the person stood (which is the app's folder for
+    // `sv report .`), a tool obeys what it finds there: Checkov ran Python a `.checkov.yaml` named, and a
+    // version manager's stand-in for a tool reads the nearest `.tool-versions`, which can name a program of the
+    // app's to run in the tool's place (the review of 23 December 2026, items S1 and S4; ADR-165).
+    let report_path =
+        &std::path::absolute(report_path).unwrap_or_else(|_| report_path.to_path_buf());
+    let own = match report_path.parent().map(PrivateFolder::new_in) {
+        Some(Ok(own)) => own,
+        other => {
+            return Outcome::NotRun {
+                why: format!(
+                    "{} was not run: a private folder for it to start in could not be made beside its report{}",
+                    adapter.name,
+                    match other {
+                        Some(Err(e)) => format!(" ({e})"),
+                        _ => String::new(),
+                    }
+                ),
+                cause: NotRunCause::Stopped,
+            };
+        }
+    };
     // Where each program is, before anything is asked of it: one inside the app is never started,
     // not even for its version.
     let programs = match Programs::of(adapter, app_dir) {
@@ -1276,19 +1296,19 @@ fn run_one_recorded(
             };
         }
     };
-    let (own, own_version) = presence_of(adapter, &programs.version);
+    let (present, own_version) = presence_of(adapter, &programs.version, own.path());
     // Asked only when the adapter's own program is missing, so a stand-in never runs beside it.
-    let other = match own {
+    let other = match present {
         Presence::Missing => adapter.standing_in().map(|other| {
             let found = Programs::of(&other, app_dir).map(|programs| {
-                let (presence, version) = presence_of(&other, &programs.version);
+                let (presence, version) = presence_of(&other, &programs.version, own.path());
                 (presence, programs, version)
             });
             (found, other)
         }),
         _ => None,
     };
-    let (adapter, own, stood_in, programs, version) = match &other {
+    let (adapter, present, stood_in, programs, version) = match &other {
         Some((Ok((Presence::Ready, theirs, their_version)), other)) => (
             other,
             Presence::Ready,
@@ -1302,13 +1322,13 @@ fn run_one_recorded(
             theirs.clone(),
             their_version.clone(),
         ),
-        _ => (adapter, own, None, programs, own_version),
+        _ => (adapter, present, None, programs, own_version),
     };
     let run_args = adapter.run_args(not_holding);
     record.program = adapter.name.clone();
     record.version = version.map(|line| said(rules, &line, PRESENCE_CHARS));
     record.args = run_args.clone();
-    match own {
+    match present {
         Presence::Ready => {}
         Presence::Missing => {
             let also = match &other {
@@ -1388,8 +1408,30 @@ fn run_one_recorded(
     let lists_scanned = run_args.iter().any(|a| a.contains("{scanned}"));
     // A list left behind by an earlier run would vouch for files this one never read.
     std::fs::remove_file(&scanned_path).ok();
+    // A file with the name of a settings file the tool obeys is never given to it: in the folder the tool runs
+    // in, it would be read as the tool's settings (`switched_off_by`).
+    let obeyed = |file: &String| {
+        Path::new(file).file_name().is_some_and(|name| {
+            adapter
+                .switched_off_by
+                .iter()
+                .any(|settings| name == settings.as_str())
+        })
+    };
+    // A tool handed its files, by name or (ConfigVet's Trivy) as the folder holding them, reads a private copy of
+    // those files and nothing else of the app's. A tool that reads a whole project for itself (gosec, Brakeman,
+    // CodeQL) is given the app's own folder, as a full path, and is started outside it.
+    let reads_copy = names_files || given.is_some();
+    let (held_back, copied): (Vec<String>, Vec<String>) = if reads_copy {
+        given
+            .map_or_else(|| handed_files(listing, adapter), <[String]>::to_vec)
+            .into_iter()
+            .partition(obeyed)
+    } else {
+        (Vec::new(), Vec::new())
+    };
     let files = if names_files {
-        given.map_or_else(|| handed_files(listing, adapter), <[String]>::to_vec)
+        copied.clone()
     } else {
         Vec::new()
     };
@@ -1466,9 +1508,37 @@ fn run_one_recorded(
             cause: NotRunCause::Stopped,
         };
     }
+    let tool_dir = if reads_copy {
+        let copy = own.path().join("files");
+        if let Err(why) = private_copy(app_dir, &copied, &copy) {
+            return Outcome::NotRun {
+                why: format!(
+                    "{} was not run: it is given a private copy of the files it reads and nothing else of the                      folder's, and that copy could not be made ({why})",
+                    adapter.name
+                ),
+                cause: NotRunCause::Stopped,
+            };
+        }
+        copy
+    } else {
+        // In full, since the tool no longer starts where a relative path would mean the same thing.
+        sv_frameworks::paths::canonical(app_dir)
+            .or_else(|_| std::path::absolute(app_dir))
+            .unwrap_or_else(|_| app_dir.to_path_buf())
+    };
+    let tool_dir = tool_dir.as_path();
+    // The copy's folder has a name made for this run. Whatever a tool says with it in is said without it, so
+    // two runs of one app read the same.
+    let forgetting = |text: &str| {
+        if reads_copy {
+            without_folder(text, tool_dir)
+        } else {
+            text.to_owned()
+        }
+    };
     let limit = adapter.time_limit_seconds.unwrap_or(TOOL_SECONDS);
     let fill = |arg: &str| {
-        arg.replace("{dir}", &app_dir.to_string_lossy())
+        arg.replace("{dir}", &tool_dir.to_string_lossy())
             .replace("{output}", &report_path.to_string_lossy())
             .replace("{scanned}", &scanned_path.to_string_lossy())
             .replace("{database}", &database.to_string_lossy())
@@ -1482,9 +1552,7 @@ fn run_one_recorded(
                 .unwrap_or_else(|| PathBuf::from(&prepare.command)),
         );
         command.args(prepare.args.iter().map(|a| fill(a)));
-        if adapter.working_directory.is_some() {
-            command.current_dir(app_dir);
-        }
+        command.current_dir(own.path());
         let failed = match finish(prepared(&mut command, adapter), limit) {
             Ok(ran) if ran.timed_out => Some(format!(
                 "it was stopped after {}, the most `sv` gives one tool",
@@ -1516,9 +1584,13 @@ fn run_one_recorded(
             command.arg(fill(arg));
         }
     }
-    if adapter.working_directory.is_some() {
-        command.current_dir(app_dir);
-    }
+    // Inside the copy for a tool whose file names are relative to it, and otherwise in the empty folder made
+    // above: never in the app, and never wherever the person stood.
+    command.current_dir(if adapter.working_directory.is_some() {
+        tool_dir
+    } else {
+        own.path()
+    });
 
     let output = finish(prepared(&mut command, adapter), limit);
     if let Some(name) = &adapter.report_in_database {
@@ -1567,7 +1639,7 @@ fn run_one_recorded(
     let detail = output.stderr.as_str();
     let detail = said(
         rules,
-        detail.lines().next().unwrap_or("no output").trim(),
+        &forgetting(detail.lines().next().unwrap_or("no output").trim()),
         LINE_CHARS,
     );
     match output.code {
@@ -1612,17 +1684,28 @@ fn run_one_recorded(
     record.output = Some(text.clone());
     let scanned = std::fs::read_to_string(&scanned_path).ok();
     std::fs::remove_file(&scanned_path).ok();
-    match parse_sarif_relative_to(adapter, &text, app_dir) {
+    match parse_sarif_relative_to(adapter, &text, tool_dir) {
         Ok(findings) => Outcome::Ran {
             looked_away: {
                 let found = !findings.is_empty();
                 let mut reasons = looked_away(&text);
-                reasons.extend(finished_badly(
-                    rules,
-                    &text,
-                    app_dir,
-                    !(adapter.unsuccessful_when_found && found),
-                ));
+                reasons.extend(
+                    finished_badly(
+                        rules,
+                        &text,
+                        tool_dir,
+                        !(adapter.unsuccessful_when_found && found),
+                    )
+                    .iter()
+                    .map(|reason| forgetting(reason)),
+                );
+                reasons.extend(held_back.iter().map(|file| {
+                    format!(
+                        "`{file}` was not given to {}: it has the name of a settings file {} obeys, and in the \
+                         folder the tool runs in it would have been read as one",
+                        adapter.name, adapter.name
+                    )
+                }));
                 reasons.extend(read_log(adapter, &output.stderr, listing));
                 reasons.extend(unfinished(adapter, &output.stderr));
                 if lists_scanned {
@@ -1639,6 +1722,13 @@ fn run_one_recorded(
             findings: {
                 let mut findings = without_stored_hashes(findings, listing, rules);
                 for finding in &mut findings {
+                    for said in [
+                        &mut finding.title,
+                        &mut finding.description,
+                        &mut finding.fix,
+                    ] {
+                        *said = forgetting(said);
+                    }
                     redact_tool_text(rules, finding);
                 }
                 findings
@@ -1939,35 +2029,51 @@ pub fn looked_away(sarif: &str) -> Vec<String> {
     out
 }
 
-/// The first of the adapter's `switched_off_by` files that is in the app's folder, or in the folder
-/// of a file the tool is handed, named from the app's folder: `None` when there is none. A link of
-/// that name counts, wherever it leads, since the tool would follow it.
-fn obeyed_settings_file(
-    adapter: &Adapter,
-    app_dir: &Path,
-    given: Option<&[String]>,
-) -> Option<String> {
-    if adapter.switched_off_by.is_empty() {
-        return None;
-    }
-    let mut folders: Vec<&Path> = vec![Path::new("")];
-    for file in given.unwrap_or_default() {
-        let mut folder = Path::new(file).parent();
-        while let Some(f) = folder {
-            if !folders.contains(&f) {
-                folders.push(f);
-            }
-            folder = f.parent();
+/// A copy of `files`, each relative to `app_dir`, under `into`, at the same relative paths: what a tool handed
+/// its files reads in place of the app's folder (ADR-165). Only a plain file is copied, looked at without
+/// following a link, and a name that would land anywhere but under `into` is refused; either one stops the copy,
+/// with the file named, since a tool run over part of what it was to read would vouch for the rest.
+fn private_copy(app_dir: &Path, files: &[String], into: &Path) -> Result<(), String> {
+    std::fs::create_dir(into).map_err(|e| e.to_string())?;
+    for file in files {
+        let relative = Path::new(file);
+        if relative.as_os_str().is_empty()
+            || !relative
+                .components()
+                .all(|part| matches!(part, std::path::Component::Normal(_)))
+        {
+            return Err(format!("`{file}` is not a path inside the folder"));
         }
+        let from = app_dir.join(relative);
+        if !std::fs::symlink_metadata(&from).is_ok_and(|m| m.file_type().is_file()) {
+            return Err(format!("`{file}` is no longer a plain file"));
+        }
+        let to = into.join(relative);
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("`{file}`: {e}"))?;
+        }
+        std::fs::copy(&from, &to).map_err(|e| format!("`{file}`: {e}"))?;
     }
-    folders.iter().find_map(|folder| {
-        adapter.switched_off_by.iter().find_map(|name| {
-            let relative = folder.join(name);
-            std::fs::symlink_metadata(app_dir.join(&relative))
-                .is_ok()
-                .then(|| relative.to_string_lossy().into_owned())
-        })
-    })
+    Ok(())
+}
+
+/// `text` without the name of `folder`, as given and as the system resolves it: a path under it becomes the
+/// path from it, and the folder alone becomes `.`.
+fn without_folder(text: &str, folder: &Path) -> String {
+    let mut out = text.to_owned();
+    let mut names = vec![folder.to_string_lossy().into_owned()];
+    if let Ok(resolved) = sv_frameworks::paths::canonical(folder) {
+        names.push(resolved.to_string_lossy().into_owned());
+    }
+    // The longer name first, so one that begins with the other is taken whole.
+    names.sort_by_key(|name| std::cmp::Reverse(name.len()));
+    for name in names.iter().filter(|name| !name.is_empty()) {
+        for separator in ['/', '\\'] {
+            out = out.replace(&format!("{name}{separator}"), "");
+        }
+        out = out.replace(name.as_str(), ".");
+    }
+    out
 }
 
 /// The requirements a run that found nothing is evidence about.
@@ -2858,6 +2964,8 @@ mod interrupt_tests;
 mod fence_tests;
 #[cfg(all(test, unix))]
 mod not_run_cause_tests;
+#[cfg(all(test, unix))]
+mod private_copy_tests;
 #[cfg(all(test, unix))]
 mod progress_tests;
 #[cfg(all(test, unix))]

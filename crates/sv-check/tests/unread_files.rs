@@ -305,7 +305,7 @@ fn file_names_are_only_ever_a_whole_argument_and_only_inside_the_app() {
         outside
             .unwrap_err()
             .to_string()
-            .contains("not run inside the app")
+            .contains("a working directory together")
     );
     assert!(untouched.is_ok());
 }

@@ -131,8 +131,9 @@ with Homebrew.
 - **The app can't switch a rule off unseen.** An app's `.hadolint.yaml`, `# hadolint ignore=` comments, `trivy.yaml`,
   and `.trivyignore` each hid a rule when tried; Trivy's `trivy.yaml` hid every one. ConfigVet gives hadolint and
   Trivy its own settings files in their place, and every rule came back; the same held for kube-linter and an app's
-  `.kube-linter.yaml`. Checkov reads an app's `.checkov.yaml` whatever it is told, and that file can name programs of the folder's own
-  for Checkov to run, so while it is there ConfigVet doesn't start Checkov at all, and says so. kube-linter skips its checks on a
+  `.kube-linter.yaml`. Checkov reads a `.checkov.yaml` from the folder it is started in whatever it is told, and that file can name
+  programs of the folder's own for Checkov to run. So ConfigVet starts no tool inside the folder it is checking: each
+  is given a private copy of the files ConfigVet read, and nothing else of the folder's is there for it to obey. kube-linter skips its checks on a
   Kubernetes object whose own annotations tell it to, and can't be told not to, so while a manifest carries one,
   kube-linter's run counts as ran in part, and the file is named.
 - **Handed only what ConfigVet read.** hadolint, Checkov, and kube-linter are given ConfigVet's Dockerfiles,
