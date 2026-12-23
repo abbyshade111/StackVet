@@ -107,6 +107,11 @@ pub struct Unit {
     /// writes it, with its line: `privileged: true`, the pod's `hostNetwork`, `hostPID`, or `hostIPC` set to true, and
     /// each capability added beyond `NET_BIND_SERVICE` (backlog 0849).
     pub escalated: Vec<(String, usize)>,
+    /// Each of those Kubernetes settings (`privileged`, `hostNetwork`, `hostPID`, `hostIPC`) written as something
+    /// that reads neither as on nor as off, as the file writes it, with its line: a template's placeholder, say. A
+    /// container with one is never said to set none of them, and one whose `privileged` is so written is never
+    /// credited as not running as root (23 December 2026).
+    pub unclear: Vec<(String, usize)>,
 }
 
 impl Unit {
@@ -126,6 +131,7 @@ impl Unit {
             host_network: None,
             privileged: None,
             escalated: Vec::new(),
+            unclear: Vec::new(),
         }
     }
 
