@@ -81,6 +81,9 @@ fn read(app_dir: &Path, hash: String) -> Option<Commit> {
                 "--no-ext-diff",
                 "--no-textconv",
                 "--no-color",
+                // A commit that moves a submodule is shown as two commit names, never as a diff made
+                // inside the submodule under its own settings (`git::OVERRIDES` says why).
+                "--submodule=short",
             ])
             .args(args)
             .arg(hash_for_show.as_str())
