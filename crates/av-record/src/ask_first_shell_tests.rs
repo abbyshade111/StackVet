@@ -35,3 +35,9 @@ fn a_command_after_one_of_the_shell_s_own_words_is_read() {
     // The shell's own words alone are no command.
     assert!(kinds("if true; then echo ok; fi").is_empty());
 }
+
+#[test]
+fn a_heredocs_body_is_text_and_the_line_after_it_is_read() {
+    assert!(kinds("cat > notes.md <<EOF\nrm -rf build\ngit push\nEOF").is_empty());
+    assert_eq!(kinds("cat <<EOF\nhello\nEOF\nrm old.txt"), ["delete"]);
+}

@@ -7,16 +7,11 @@ use std::path::Path;
 
 /// Each split at `&`, `|`, or `;` outside `shell.rs` and the tests: the file, the words of the line, and why it is
 /// not a command line being split into its commands.
-const NOT_A_COMMAND_SPLIT: [(&str, &str, &str); 3] = [
+const NOT_A_COMMAND_SPLIT: [(&str, &str, &str); 2] = [
     (
         "av-record/src/tool_behavior.rs",
         ".split(['=', '<', '>', '!', '~', ';', '[', '@'])",
         "a package's name cut from the version and markers after it",
-    ),
-    (
-        "av-record/src/tool_behavior.rs",
-        "let after = command.rsplit('|').next().unwrap_or_default();",
-        "what a download is piped into, in the list of commands worth a look (backlog 0867 has moving it)",
     ),
     (
         "av-cli/src/proxy_http.rs",

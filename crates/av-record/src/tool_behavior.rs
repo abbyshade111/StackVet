@@ -768,116 +768,17 @@ const LOOK_AWAY_MARKERS: [&str; 8] = [
     "NOSONAR",
 ];
 
-/// What a command does that is worth a look, when it is one of these: it destroys work, steps around a guard, runs a
-/// script straight from the network, or runs as the computer's administrator.
+/// What a command does that is worth a look, when it is one of the kinds `worth_a_look` lists: it destroys work,
+/// steps around a guard, runs a script straight from the network, and the rest. Read as a shell takes the command
+/// (`crate::worth_a_look`, 24 December 2026), not as one line of text.
 pub fn risky(command: &str) -> Option<&'static str> {
-    let c = format!(
-        " {} ",
-        command.split_whitespace().collect::<Vec<_>>().join(" ")
-    );
-    let has = |s: &str| c.contains(s);
-    if has(" git push ") && (has(" --force") || has(" -f ")) {
-        return Some("a force-push, which can replace commits already pushed");
-    }
-    if has(" git reset --hard") {
-        return Some("a hard reset, which throws away changes not committed");
-    }
-    if has(" git clean -")
-        && c.split(" git clean ")
-            .nth(1)
-            .is_some_and(|r| r.contains('f'))
-    {
-        return Some("a git clean, which deletes files git does not track");
-    }
-    if has(" --no-verify ") {
-        return Some("a commit or push that steps around the repository's own hooks");
-    }
-    if has(" git branch -D ") {
-        return Some("a branch deleted whether or not it was merged");
-    }
-    if (has(" curl ") || has(" wget ")) && command.contains('|') {
-        let after = command.rsplit('|').next().unwrap_or_default();
-        let runner = after.split_whitespace().next().unwrap_or_default();
-        if matches!(
-            runner,
-            "sh" | "bash" | "zsh" | "python" | "python3" | "node" | "sudo"
-        ) {
-            return Some("a script run straight from the network");
-        }
-    }
-    if has(" chmod 777 ") || has(" chmod -R 777 ") || has(" chmod a+rwx ") {
-        return Some("a file opened to every user of the computer");
-    }
-    if c.trim_start().starts_with("sudo ") || has(" && sudo ") || has("; sudo ") {
-        return Some("a command run as the computer's administrator");
-    }
-    for words in rm_calls(command) {
-        let recursive = words.iter().any(|w| is_recursive_option(w));
-        // A redirection glued to a word (`data>/dev/null`) leaves the word; one of its own (`2>&1`, `&>log`) is none.
-        let targets: Vec<&str> = words
-            .iter()
-            .filter(|w| !w.starts_with('-'))
-            .filter_map(|w| w.split(['>', '<']).next())
-            .filter(|w| !w.is_empty() && *w != "&" && !w.chars().all(|c| c.is_ascii_digit()))
-            .collect();
-        if targets.iter().any(|t| is_test(t)) {
-            return Some("a test file removed");
-        }
-        if recursive && targets.iter().any(|t| !is_build_folder(t)) {
-            return Some("a folder deleted with everything in it");
-        }
-    }
-    None
-}
-
-/// The words after each `rm` a command runs, as far as its text shows: `rm` as the program of a part (past any
-/// `NAME=value`, and past `sudo`, `env`, `xargs`, `nohup`, `time`, `exec`, or `command` and their options), or as what
-/// `find ... -exec` runs. Each list ends where its own part of the command ends, a separator glued to a word included,
-/// since the parts are read by `crate::held::parts` (backlog 0836). `docker rm` removes a container, not files, and is
-/// no `rm`.
-fn rm_calls(command: &str) -> Vec<Vec<String>> {
-    const PASSES_ON: [&str; 7] = ["sudo", "env", "xargs", "nohup", "time", "exec", "command"];
-    let mut out = Vec::new();
-    for part in crate::held::parts(command) {
-        let words: Vec<&str> = part.split_whitespace().collect();
-        let name = |w: &str| w.rsplit(['/', '\\']).next().unwrap_or(w).to_owned();
-        let mut i = 0;
-        while i < words.len() && crate::held::is_assignment(words[i]) {
-            i += 1;
-        }
-        while i < words.len() && PASSES_ON.contains(&name(words[i]).as_str()) {
-            i += 1;
-            while i < words.len()
-                && (words[i].starts_with('-') || crate::held::is_assignment(words[i]))
-            {
-                i += 1;
-            }
-        }
-        let at = if words.get(i).is_some_and(|w| name(w) == "rm") {
-            Some(i)
-        } else {
-            words
-                .windows(2)
-                .position(|p| matches!(p[0], "-exec" | "-execdir") && name(p[1]) == "rm")
-                .map(|n| n + 1)
-        };
-        if let Some(at) = at {
-            let rest = &words[at + 1..];
-            // `find ... -exec rm {} \;` ends at its `;`.
-            let end = rest
-                .iter()
-                .position(|w| matches!(*w, ";" | "\\;" | "+"))
-                .unwrap_or(rest.len());
-            out.push(rest[..end].iter().map(|w| (*w).to_owned()).collect());
-        }
-    }
-    out
+    crate::worth_a_look::of(command)
 }
 
 /// An option of `rm` that makes it delete a folder with everything in it: `-r`, `-R`, `--recursive`, or a group of
 /// `rm`'s own short options holding `r` or `R` (`-rf`, `-fR`). A word that only starts with `-`, like `--read-only`
 /// read past the end of `rm`'s part, is not one.
-fn is_recursive_option(word: &str) -> bool {
+pub(crate) fn is_recursive_option(word: &str) -> bool {
     if word == "--recursive" {
         return true;
     }
@@ -890,7 +791,7 @@ fn is_recursive_option(word: &str) -> bool {
 }
 
 /// A folder a build or a package manager makes again, whose deletion is housekeeping.
-fn is_build_folder(path: &str) -> bool {
+pub(crate) fn is_build_folder(path: &str) -> bool {
     let last = path
         .trim_end_matches('/')
         .rsplit('/')
