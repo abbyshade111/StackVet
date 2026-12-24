@@ -99,9 +99,23 @@ pub fn email_sign_in_packages(sbom: &Sbom) -> Vec<(&str, &str, &str, &'static st
 /// The line of stackvet.toml that declares an `email-code` entry, when the file declares one: an uncommented
 /// `email-code = …` or `[stack.run.users.email-code]`. `None` when there is no such entry, or the file does not parse.
 pub fn email_code_declared(app_dir: &std::path::Path) -> Option<usize> {
-    let path = app_dir.join("stackvet.toml");
-    let text = sv_frameworks::plain::read_to_string(&path).ok()?;
-    let manifest = sv_manifest::Manifest::parse(&text, &path).ok()?;
+    email_code_declared_in(app_dir).map(|(_, line)| line)
+}
+
+/// `email_code_declared`, with the name of the file that declares it: the manifest under the name it has in this
+/// folder, which is the older one in an app set up before 8 October 2026. Until 23 December 2026 only the newer name
+/// was looked for, so such an app lost this finding without a word.
+fn email_code_declared_in(app_dir: &std::path::Path) -> Option<(String, usize)> {
+    let path = sv_manifest::locate(app_dir).ok()??.path;
+    let name = path.file_name()?.to_str()?.to_owned();
+    let line = email_code_line(&path)?;
+    Some((name, line))
+}
+
+/// The line of the manifest at `path` that declares an `email-code` entry.
+fn email_code_line(path: &std::path::Path) -> Option<usize> {
+    let text = sv_frameworks::plain::read_to_string(path).ok()?;
+    let manifest = sv_manifest::Manifest::parse(&text, path).ok()?;
     manifest.stack.run.users.as_ref()?.email_code.as_ref()?;
     let at = text.lines().position(|line| {
         let line = line.trim_start();
@@ -147,12 +161,9 @@ fn finding(
 /// Reads the bill of materials for email sign-in packages, each placed at the dependency file's line that names it,
 /// and stackvet.toml for an `email-code` entry.
 pub fn check(listing: &Listing, sbom: &Sbom, report: &mut ConfigReport) {
-    if let Some(line) = email_code_declared(&listing.root) {
+    if let Some((file, line)) = email_code_declared_in(&listing.root) {
         report.findings.push(finding(
-            crate::finding::Location {
-                file: "stackvet.toml".into(),
-                line,
-            },
+            crate::finding::Location { file, line },
             EMAIL_CODE_DECLARED,
             "The app signs people in with a code or link it sends by email",
             "stackvet.toml's `email-code` entry under `[stack.run.users]` says the app signs people in with a code or \

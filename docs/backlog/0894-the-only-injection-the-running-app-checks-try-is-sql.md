@@ -1,0 +1,12 @@
+# The only injection the running-app checks try is SQL
+
+**Status:** open
+
+**Found,** by reading, in the deep review the owner asked for on 23 December 2026 (pass 3, StackVet 8). The owner's
+word was to fix what the review found in its order; this one is filed, not built, because each probe is new evidence
+and needs a decision record and care that it cannot harm the app's data.
+
+**What happens.** There is no probe for template injection, command injection, or a path that climbs out of a folder
+on a read, and no test of a signed token whose key type was swapped.
+
+**What to do.** One probe for each, read-only, against the app `sv` itself started and never a public address.

@@ -8,6 +8,18 @@
 //! (backlog 0687; ADR-157, "As built", part 2), so ConfigVet reads compose files and Kubernetes manifests the way `sv`
 //! reads them, without building every check to do it. `sv-check` re-exports it as `crate::yaml`.
 
+// No `unwrap()`, `dbg!`, `todo!`, or `unimplemented!` outside tests: what can fail says why with `expect`, or is
+// handled (the review of 23 December 2026; `lints_tests.rs` in `sv-frameworks` holds that every crate says this).
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::dbg_macro,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 use tree_sitter::{Node, Parser};
 
 pub mod depth;

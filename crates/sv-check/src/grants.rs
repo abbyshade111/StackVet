@@ -46,31 +46,35 @@ static DJANGO: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r#"\bGRANT_(PASSWORD|IMPLICIT)\b|\bauthorization_grant_type["']?\s*[:=]\s*["'](password|implicit)["']"#,
     )
-    .unwrap()
+    .expect("a pattern written here compiles")
 });
 static DOORKEEPER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?m)^[ \t]*grant_flows\b[ \t]*(?:\(|%[wWiI][\[(]|\[)([^\])]*)").unwrap()
+    Regex::new(r"(?m)^[ \t]*grant_flows\b[ \t]*(?:\(|%[wWiI][\[(]|\[)([^\])]*)")
+        .expect("a pattern written here compiles")
 });
 static FOSITE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"\b(OAuth2ResourceOwnerPasswordCredentialsFactory|OAuth2AuthorizeImplicitFactory|OpenIDConnectImplicitFactory|ComposeAllEnabled)\b",
     )
-    .unwrap()
+    .expect("a pattern written here compiles")
 });
-static NODE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"\bgrants\s*:\s*\[([^\]]*)\]"#).unwrap());
+static NODE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"\bgrants\s*:\s*\[([^\]]*)\]"#).expect("a pattern written here compiles")
+});
 static FLOW_WORD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?:^|[\s,'"\[(:])(password|implicit)(?:$|[\s,'"\])])"#).unwrap()
+    Regex::new(r#"(?:^|[\s,'"\[(:])(password|implicit)(?:$|[\s,'"\])])"#)
+        .expect("a pattern written here compiles")
 });
 static LEAGUE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\bnew\s+\\?(?:League\\OAuth2\\Server\\Grant\\)?(PasswordGrant|ImplicitGrant)\s*\(")
-        .unwrap()
+        .expect("a pattern written here compiles")
 });
 static PASSPORT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\bPassport::(enablePasswordGrant|enableImplicitGrant)\s*\(").unwrap()
+    Regex::new(r"\bPassport::(enablePasswordGrant|enableImplicitGrant)\s*\(")
+        .expect("a pattern written here compiles")
 });
 static QUOTED_PASSWORD: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"['"`]password['"`]"#).unwrap());
+    LazyLock::new(|| Regex::new(r#"['"`]password['"`]"#).expect("a pattern written here compiles"));
 
 const LIBRARIES: &[Library] = &[
     Library {

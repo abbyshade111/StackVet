@@ -131,3 +131,6 @@ fn without_an_email_code_entry_or_with_it_commented_out_nothing_is_reported() {
         std::fs::remove_dir_all(&dir).ok();
     }
 }
+
+#[path = "old_name_tests.rs"]
+mod old_name_tests;

@@ -7,6 +7,18 @@
 //! a deployment file could not be read or the folder holds none (always), or with `--fail-on not-assessed` and anything
 //! not assessed, a setting read past included; 3 when `cv` itself failed and there is no result. 1 outranks 2.
 
+// No `unwrap()`, `dbg!`, `todo!`, or `unimplemented!` outside tests: what can fail says why with `expect`, or is
+// handled (the review of 23 December 2026; `lints_tests.rs` in `sv-frameworks` holds that every crate says this).
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::dbg_macro,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 mod live;
 mod pages;
 mod requirements;
@@ -308,7 +320,7 @@ fn exit_code(checked: &Checked, tools: Option<&tools::Tools>, fail_on: &FailOn) 
     // A file read in part is a setting `cv` could not settle, like any other: exit 2 only when asked (backlog 0750).
     let in_part = !checked.in_part.is_empty();
     // A tool that did not run, or ran over part of what it was given, left something not assessed.
-    let tool_gaps = tools.is_some_and(|t| t.tools.iter().any(|l| l.status != "ran"));
+    let tool_gaps = tools.is_some_and(|t| t.tools.iter().any(|l| l.status != tools::Status::Ran));
     // A setting read past, with no rule for it, was not assessed either (backlog 0848): listed with what was not
     // examined, so it counts as the rest of that list does.
     let read_past = !checked.read_past.is_empty();
@@ -334,7 +346,7 @@ fn tool_listing(tools: Option<&tools::Tools>) -> String {
             .map(|v| format!(" ({v})"))
             .unwrap_or_default();
         out.push_str(&format!("  {:<11} {}{version}", line.name, line.status));
-        if line.status != "not run" {
+        if line.status.ran() {
             out.push_str(&format!(
                 ": {} findings, {} of them also cv's own",
                 line.findings, line.agreed
@@ -443,16 +455,10 @@ fn examined(checked: &Checked, tools: Option<&tools::Tools>) -> Vec<Examined> {
             for line in &tools.tools {
                 let why = (!line.said.is_empty()).then(|| line.said.join("; "));
                 let state = match line.status {
-                    "ran" => "ran",
-                    "ran in part" => "partly",
-                    _ if line
-                        .said
-                        .iter()
-                        .any(|s| s.contains("has none of the files")) =>
-                    {
-                        "nothing-to-examine"
-                    }
-                    _ => "not-run",
+                    tools::Status::Ran => "ran",
+                    tools::Status::InPart => "partly",
+                    tools::Status::NothingToRead => "nothing-to-examine",
+                    tools::Status::NotRun => "not-run",
                 };
                 out.push(Examined {
                     rules: format!("{}.", line.id),

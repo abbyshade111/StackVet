@@ -1,5 +1,17 @@
 //! `sv` — run the StackVet checks against code written anywhere, in any language.
 
+// No `unwrap()`, `dbg!`, `todo!`, or `unimplemented!` outside tests: what can fail says why with `expect`, or is
+// handled (the review of 23 December 2026; `lints_tests.rs` in `sv-frameworks` holds that every crate says this).
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::dbg_macro,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
 use sv_check::advisories;
