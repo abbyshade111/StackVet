@@ -375,7 +375,16 @@ pub fn commits(line: &Value) -> bool {
     matches!(
         line["event"].as_str(),
         Some("PostToolUse" | "PostToolUseFailure")
-    ) && matches!(line["tool"].as_str(), Some("Bash" | "PowerShell"))
+    ) && holds_a_commit_command(line)
+}
+
+/// Whether `line` is the line of such a command the tool went to run, written before it ran (backlog 0906).
+pub fn goes_to_commit(line: &Value) -> bool {
+    line["event"].as_str() == Some(BEFORE) && holds_a_commit_command(line)
+}
+
+fn holds_a_commit_command(line: &Value) -> bool {
+    matches!(line["tool"].as_str(), Some("Bash" | "PowerShell"))
         && line["command"]
             .as_str()
             .is_some_and(|command| crate::claims::runs_git(command, "commit"))
@@ -386,9 +395,14 @@ pub fn commits(line: &Value) -> bool {
 /// settings name is run, and nothing is fetched. Any other line is left alone, and git is not run for it. When git
 /// cannot say (no commit yet, not a checkout, no git here), the line is left as it was: the hook never fails over
 /// this. The note says where the branch stood when the hook looked, not what the command did.
+///
+/// The line written before such a command gets the same note (backlog 0906; ADR-122, Later, 24 December 2026), so
+/// a reader can set the two side by side: a commit the branch stands at after the command, and did not before, is
+/// one the command made (`whose_commit`). Neither note alone says so.
 pub fn note_head(line: &mut Value, app: &Path) {
     // A `git commit` left running may not have committed yet when the hook looks: no note for it (backlog 0797).
-    if !commits(line) || left_running_of(line) {
+    let after = commits(line) && !left_running_of(line);
+    if !(after || goes_to_commit(line)) {
         return;
     }
     if let Some(head) = sv_check::git::head_commit(app).filter(|head| is_full_name(head)) {
@@ -402,6 +416,18 @@ pub fn head_of(line: &Value) -> Option<String> {
     if !commits(line) {
         return None;
     }
+    full_name_noted(line)
+}
+
+/// The commit the line written before a command that commits notes: where the app's folder stood before it ran.
+pub fn head_before_of(line: &Value) -> Option<String> {
+    if !goes_to_commit(line) {
+        return None;
+    }
+    full_name_noted(line)
+}
+
+fn full_name_noted(line: &Value) -> Option<String> {
     line[HEAD]
         .as_str()
         .filter(|head| is_full_name(head))
@@ -447,8 +473,8 @@ pub fn command(args: &[String]) -> Result<()> {
     let Some(mut line) = line_of(&input, &app, &now(), rules) else {
         return Ok(());
     };
-    // After a command that commits, where the app's folder stands (backlog 0777). One question to git, for
-    // those commands only.
+    // Before and after a command that commits, where the app's folder stands (backlogs 0777 and 0906). One
+    // question to git each time, for those commands only.
     note_head(&mut line, &app);
     let path = record_of(&app).context(
         "this computer has no folder for sv's records (none of HOME, USERPROFILE, and XDG_STATE_HOME is set)",
@@ -1692,9 +1718,9 @@ pub enum Done {
     Wrote { at: String, file: String },
 }
 
-/// Each command and file write in the record of the app at `app_dir`, oldest first; `None` when there is no record to
-/// read. Read only for a report the person asked to read the record for: `read_for`'s consent holds here too.
-pub fn done_for(app_dir: &Path) -> Option<Vec<Done>> {
+/// The bytes of the record of the app at `app_dir`, at most what a record may hold; `None` when there is no record
+/// to read. For a reader the person's consent covers, as `done_for` is.
+pub(crate) fn bytes_for(app_dir: &Path) -> Option<Vec<u8>> {
     let path = record_of(&app_dir.canonical().ok()?)?;
     if !std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()) {
         return None;
@@ -1703,6 +1729,13 @@ pub fn done_for(app_dir: &Path) -> Option<Vec<Done>> {
     std::fs::File::open(&path)
         .and_then(|f| f.take(MAX_BYTES + 1).read_to_end(&mut bytes))
         .ok()?;
+    Some(bytes)
+}
+
+/// Each command and file write in the record of the app at `app_dir`, oldest first; `None` when there is no record to
+/// read. Read only for a report the person asked to read the record for: `read_for`'s consent holds here too.
+pub fn done_for(app_dir: &Path) -> Option<Vec<Done>> {
+    let bytes = bytes_for(app_dir)?;
     let done = String::from_utf8_lossy(&bytes)
         .lines()
         .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())

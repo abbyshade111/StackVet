@@ -28,6 +28,10 @@ pub struct ToolBehavior {
     /// Commits in that range made by an AI coding tool, by a trailer naming one, and those with no such trailer.
     pub tool_commits: usize,
     pub other_commits: usize,
+    /// Of `tool_commits`, those whose message names no tool and that the hook's record shows a command of the
+    /// tool's made (backlog 0906).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub by_record_commits: usize,
     /// What was seen, oldest first within each kind.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub seen: Vec<Seen>,
@@ -93,10 +97,27 @@ pub fn sentences(t: &ToolBehavior) -> Vec<String> {
             1 => "1 was made by an AI coding tool".to_owned(),
             n => format!("{n} were made by an AI coding tool"),
         };
+        // How each was counted as the tool's: by its own message, or by the hook's record (backlog 0906).
+        let how = match t.by_record_commits {
+            0 => "by a trailer in its message that names one".to_owned(),
+            n if n == t.tool_commits => {
+                "by the hook's record, which shows a command of the tool's made it, though its message names no tool"
+                    .to_owned()
+            }
+            n => format!(
+                "{n} of them by the hook's record, which shows a command of the tool's made it though its message \
+                 names no tool, and the rest by a trailer in its message that names one"
+            ),
+        };
+        let others = match t.by_record_commits {
+            0 => format!("the {} that name none are", t.other_commits),
+            _ => match t.other_commits {
+                1 => "the 1 other is".to_owned(),
+                n => format!("the {n} others are"),
+            },
+        };
         out.push(format!(
-            "Read: {read}, of which {tools}, by a trailer in its message that names one; the {} that name none are not \
-             read as the tool's.",
-            t.other_commits
+            "Read: {read}, of which {tools}, {how}; {others} not read as the tool's."
         ));
     }
     if t.seen.is_empty() {

@@ -75,8 +75,20 @@ impl Place {
 
     /// Hands the hook a command the tool ran, as Claude Code does, and returns how `sv hook-record` ended.
     fn handed(&self, command: &str, failed: bool) -> Output {
+        self.handed_at(
+            if failed {
+                "PostToolUseFailure"
+            } else {
+                "PostToolUse"
+            },
+            command,
+        )
+    }
+
+    /// The same, for any of the events Claude Code hands a hook about a command.
+    fn handed_at(&self, event: &str, command: &str) -> Output {
         let input = json!({
-            "hook_event_name": if failed { "PostToolUseFailure" } else { "PostToolUse" },
+            "hook_event_name": event,
             "session_id": "session-one",
             "tool_name": "Bash",
             "tool_input": { "command": command },
@@ -264,4 +276,37 @@ fn the_person_is_told_that_the_hook_asks_git_before_they_add_it() {
         ),
         "{told}"
     );
+}
+
+#[test]
+fn before_a_command_that_commits_the_line_holds_the_commit_the_folder_stood_at() {
+    // Backlog 0906: with the note after the command, a reader can tell a commit the command made from one that was
+    // already there.
+    if no_git() {
+        return;
+    }
+    let place = Place::checkout("before");
+    let first = git(&place.app, &["rev-parse", "HEAD"]);
+    ended_well(&place.handed_at("PreToolUse", "git commit -qam two"));
+    std::fs::write(place.app.join("app.py"), "two\n").unwrap();
+    git(&place.app, &["commit", "-qam", "two"]);
+    let second = git(&place.app, &["rev-parse", "HEAD"]);
+    assert_ne!(first, second, "the setup: the branch moved");
+    ended_well(&place.handed("git commit -qam two", false));
+    // A command that does not commit gets no note before it either.
+    ended_well(&place.handed_at("PreToolUse", "pytest -q"));
+    ended_well(&place.handed_at("PreToolUse", "git push origin main"));
+
+    let lines = place.lines();
+    assert_eq!(lines.len(), 4);
+    assert_eq!(lines[0]["event"], json!("Before"), "{}", lines[0]);
+    let heads: Vec<&Value> = lines.iter().map(|line| &line["head"]).collect();
+    assert_eq!(
+        heads,
+        [&json!(first), &json!(second), &Value::Null, &Value::Null]
+    );
+    // The two lines of the one call can be set side by side: the same fingerprint, and nothing else differs but the
+    // time, the event, and the note.
+    assert_eq!(lines[0]["print"], lines[1]["print"]);
+    assert_eq!(lines[0]["command"], lines[1]["command"]);
 }

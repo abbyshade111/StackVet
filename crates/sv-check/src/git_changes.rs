@@ -5,6 +5,7 @@
 //! runs.
 
 use super::{LOG_OVERRIDES, git, trailer_tool};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 /// The most lines kept, added and removed together, of one commit's diff, and the most characters of each.
@@ -29,9 +30,26 @@ pub struct Commit {
     pub removed: Vec<(String, String)>,
 }
 
+/// What `Commit::tool` holds for a commit whose message names no tool and that the hook's record shows a command of
+/// the tool's made (`since_with`; backlog 0906).
+pub const BY_RECORD: &str = "an AI coding tool, by the hook's record and not by its message";
+
 /// The commits read: those since `from` on HEAD's own line when `from` is in HEAD's history (`true`), else the last
 /// `at_most` (`false`), newest first, merges left out. `None` when git could not say, or the app has no commits.
 pub fn since(app_dir: &Path, from: Option<&str>, at_most: usize) -> Option<(Vec<Commit>, bool)> {
+    since_with(app_dir, from, at_most, &BTreeMap::new())
+}
+
+/// As `since`, and a commit `noted` names is read as a tool's whatever its message says, when git agrees
+/// (backlog 0906; ADR-122, Later, 24 December 2026). `noted` holds, for a commit the app's folder stood at after a
+/// command of the tool's that commits, the commit it stood at before that command (`av_record::whose_commit`).
+/// Git agrees when the commit was made on top of that one, or in its place (`follows`).
+pub fn since_with(
+    app_dir: &Path,
+    from: Option<&str>,
+    at_most: usize,
+    noted: &BTreeMap<String, String>,
+) -> Option<(Vec<Commit>, bool)> {
     let head = super::head_commit(app_dir)?;
     let from = from.filter(|f| {
         f.len() >= 7
@@ -64,13 +82,68 @@ pub fn since(app_dir: &Path, from: Option<&str>, at_most: usize) -> Option<(Vec<
         .collect();
     let commits = hashes
         .into_iter()
-        .filter_map(|hash| read(app_dir, hash))
+        .filter_map(|hash| {
+            let before = noted.get(&hash).map(String::as_str);
+            read(app_dir, hash, before)
+        })
         .collect();
     Some((commits, from.is_some()))
 }
 
-/// One commit: its message, and when a trailer names a tool, what it changed.
-fn read(app_dir: &Path, hash: String) -> Option<Commit> {
+/// A commit's full name, as `since` takes one from git: nothing else is handed to git as a commit.
+fn is_full_name(name: &str) -> bool {
+    matches!(name.len(), 40 | 64) && name.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// The first parent of the commit `hash`, as git says it: `Some(None)` for a commit with no parent, and `None`
+/// when git could not say (no such commit here).
+fn first_parent(app_dir: &Path, hash: &str) -> Option<Option<String>> {
+    if !is_full_name(hash) {
+        return None;
+    }
+    let out = git(app_dir)
+        .args(LOG_OVERRIDES)
+        .args([
+            "show",
+            "--no-show-signature",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-color",
+            "--submodule=short",
+            "-s",
+            "--format=%P",
+            hash,
+            "--",
+        ])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())?;
+    Some(
+        String::from_utf8_lossy(&out.stdout)
+            .split_whitespace()
+            .next()
+            .filter(|parent| is_full_name(parent))
+            .map(str::to_owned),
+    )
+}
+
+/// Whether the commit `hash` was made on top of `before` (a plain commit), or in its place (`git commit --amend`,
+/// whose commit has the parent the one it replaces had). A commit that reached the branch another way, by a pull
+/// or a switch of branch, is neither.
+fn follows(app_dir: &Path, hash: &str, before: &str) -> bool {
+    if hash == before {
+        return false;
+    }
+    let Some(parent) = first_parent(app_dir, hash) else {
+        return false;
+    };
+    parent.as_deref() == Some(before)
+        || first_parent(app_dir, before).is_some_and(|of_before| of_before == parent)
+}
+
+/// One commit: its message, and when a trailer names a tool, or the hook's record shows the tool made it
+/// (`before`, the commit the app stood at before the tool's command), what it changed.
+fn read(app_dir: &Path, hash: String, before: Option<&str>) -> Option<Commit> {
     let hash_for_show = hash.clone();
     let show = |args: &[&str]| {
         git(app_dir)
@@ -107,6 +180,10 @@ fn read(app_dir: &Path, hash: String) -> Option<Commit> {
         subject,
         ..Default::default()
     };
+    if commit.tool.is_none() && before.is_some_and(|before| follows(app_dir, &commit.hash, before))
+    {
+        commit.tool = Some(BY_RECORD.to_owned());
+    }
     if commit.tool.is_some() {
         commit.time = show(&["-s", "--format=%ct"]).and_then(|t| t.trim().parse().ok());
         let diff = show(&[

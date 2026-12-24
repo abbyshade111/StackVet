@@ -312,9 +312,16 @@ pub fn of_commit(commit: &sv_check::git::changes::Commit) -> Option<String> {
         Ok(rules) => crate::prose::cut_keys(rules, &cut(tool, 60)).0,
         Err(_) => "a tool whose name could not be checked for keys".to_owned(),
     };
+    let hash: String = commit.hash.chars().take(12).collect();
+    if commit.tool.as_deref() == Some(sv_check::git::changes::BY_RECORD) {
+        // Its message names no tool: the hook's record is what shows it (backlog 0906).
+        return Some(format!(
+            "a commit was made, {hash}, naming no tool: the hook's record shows a command of the tool's made it, at \
+             the time the commit gives itself, which whoever made it can set"
+        ));
+    }
     Some(format!(
-        "a commit was made, {}, naming {tool}, at the time the commit gives itself, which whoever made it can set",
-        commit.hash.chars().take(12).collect::<String>()
+        "a commit was made, {hash}, naming {tool}, at the time the commit gives itself, which whoever made it can set"
     ))
 }
 
