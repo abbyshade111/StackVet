@@ -1,6 +1,6 @@
 # A commit counts as the tool's only when its message says so
 
-**Status:** open
+**Status:** claimed by the cloud session of the 23 December review (claude/funny-thompson-4fr82v), 24 December 2026
 
 **Found,** by reading, in the deep review the owner asked for on 23 December 2026 (pass 3, AgentVet 1). The owner's
 word was to fix what the review found in its order; this one is filed, not built, because it changes what a claim
