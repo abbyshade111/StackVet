@@ -298,6 +298,7 @@ fn run_cloudflare(zone: &str, options: &Options) -> u8 {
     let report = serde_json::json!({
         "tool": "cv",
         "version": env!("CARGO_PKG_VERSION"),
+        "commit": env!("CV_GIT_COMMIT"),
         "live": {
             "reading": &reading,
             "token_said": said,
@@ -313,7 +314,12 @@ fn run_cloudflare(zone: &str, options: &Options) -> u8 {
         &reading.unread,
         &reading.stopped,
     );
-    match write_json(&out, &report, pages) {
+    match write_json(
+        &out,
+        report,
+        pages,
+        &format!("the Cloudflare zone {}", zone.0),
+    ) {
         Ok(path) => println!("\nWrote {}", path.display()),
         Err(why) => {
             eprintln!("cv: {why}");
@@ -468,6 +474,7 @@ fn write_report(
     let report = serde_json::json!({
         "tool": "cv",
         "version": env!("CARGO_PKG_VERSION"),
+        "commit": env!("CV_GIT_COMMIT"),
         "live": {
             "reading": reading,
             "token_said": token_words(reading),
@@ -478,8 +485,9 @@ fn write_report(
     });
     write_json(
         out,
-        &report,
+        report,
         pages(what, evidence, &reading.unread, &reading.stopped),
+        &format!("the GitHub repository {}", reading.repository),
     )
 }
 
@@ -506,16 +514,23 @@ fn pages<'a>(
             )
             .collect(),
         sarif: false,
+        since: None,
     }
 }
 
-/// Writes `report` as `report.json` into `out`, refusing a folder that holds anything else, as `cv check` does.
+/// Writes `report` as `report.json` into `out`, refusing a folder that holds anything else, as `cv check` does, and
+/// saying first what changed since the report of `subject` that was there (backlog 0900).
 fn write_json(
     out: &Path,
-    report: &serde_json::Value,
-    pages: super::pages::Pages,
+    mut report: serde_json::Value,
+    mut pages: super::pages::Pages,
+    subject: &str,
 ) -> Result<PathBuf, String> {
-    let text = serde_json::to_string_pretty(report).map_err(|e| e.to_string())?;
+    pages.since = super::since::compare(out, super::seal::Report::Live, subject, &mut report);
+    if let Some(since) = &pages.since {
+        print!("{}", since.terminal());
+    }
+    let text = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
     let mut files = vec![("report.json", (text + "\n").into_bytes())];
     files.extend(super::pages::write(pages));
     super::write_sealed(out, super::seal::Report::Live, &files)

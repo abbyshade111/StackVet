@@ -23,6 +23,7 @@ mod live;
 mod pages;
 mod requirements;
 mod seal;
+mod since;
 mod tools;
 
 use cv_rules::outcome::Outcome;
@@ -865,7 +866,7 @@ fn write_report(
     tools: Option<&tools::Tools>,
     not_the_app: &NotTheApp,
 ) -> Result<PathBuf, String> {
-    let report = serde_json::json!({
+    let mut report = serde_json::json!({
         "report_format": REPORT_FORMAT,
         "tool": "cv",
         "version": env!("CARGO_PKG_VERSION"),
@@ -880,6 +881,16 @@ fn write_report(
         "run_record": { "started": started },
         "requirements": requirement_rows(checked, tools),
     });
+    // What changed since the report that is in `out`, read before anything there is written over (backlog 0900).
+    let since = since::compare(
+        out,
+        seal::Report::Check,
+        &format!("the configuration files in {}", app_name(folder)),
+        &mut report,
+    );
+    if let Some(since) = &since {
+        print!("{}", since.terminal());
+    }
     let text = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
     // The same findings as SARIF, made by `sv`'s own writer (backlog 0735; ADR-157, Later, 10 December 2026): `cv`'s
     // and the outside tools', each once. Every finding of `cv check` is in a file, so the anchor for one with no file
@@ -913,6 +924,7 @@ fn write_report(
             .chain(not_assessed(&checked.evidence))
             .collect(),
         sarif: true,
+        since,
     }));
     write_sealed(out, seal::Report::Check, &files)
 }
