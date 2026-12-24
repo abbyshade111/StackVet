@@ -822,53 +822,21 @@ fn outside_tools(
         options,
         loaded,
         manifest,
-        manifest_file,
         static_scan,
         ctx,
-        resolved,
-        buckets,
-        seals,
+        ..
     } = *scene;
     let static_scan::StaticScan {
-        crashed: _,
         listing,
         scan_report,
-        bill_of_materials,
-        inventory: _,
-        secrets,
-        config,
         code,
+        ..
     } = static_scan;
     let Loaded {
-        frameworks,
-        config_rules,
-        threat_rules,
         secret_rules,
         adapters,
         ..
     } = loaded;
-    let _ = (
-        app_dir,
-        options,
-        loaded,
-        manifest,
-        manifest_file,
-        ctx,
-        resolved,
-        buckets,
-        seals,
-        listing,
-        scan_report,
-        bill_of_materials,
-        secrets,
-        config,
-        code,
-        frameworks,
-        config_rules,
-        threat_rules,
-        secret_rules,
-        adapters,
-    );
 
     let mut tool_verified = Vec::new();
     // The language's own tool, where there is one and it is here. A tool that is not installed is
@@ -1093,53 +1061,19 @@ fn running_app(
         options,
         loaded,
         manifest,
-        manifest_file,
         static_scan,
-        ctx,
-        resolved,
-        buckets,
-        seals,
+        ..
     } = *scene;
     let static_scan::StaticScan {
-        crashed: _,
         listing,
-        scan_report,
         bill_of_materials,
-        inventory: _,
-        secrets,
-        config,
-        code,
+        ..
     } = static_scan;
     let Loaded {
         frameworks,
-        config_rules,
-        threat_rules,
         secret_rules,
-        adapters,
         ..
     } = loaded;
-    let _ = (
-        app_dir,
-        options,
-        loaded,
-        manifest,
-        manifest_file,
-        ctx,
-        resolved,
-        buckets,
-        seals,
-        listing,
-        scan_report,
-        bill_of_materials,
-        secrets,
-        config,
-        code,
-        frameworks,
-        config_rules,
-        threat_rules,
-        secret_rules,
-        adapters,
-    );
 
     let mut probe_verified = Vec::new();
     let mut test_verified = Vec::new();
@@ -1647,16 +1581,11 @@ fn what_was_not_read(
     examined: &mut Vec<sv_report::Examined>,
 ) -> std::collections::BTreeSet<String> {
     let Scene {
-        app_dir,
-        options,
         loaded,
         manifest,
-        manifest_file,
         static_scan,
-        ctx,
-        resolved,
         buckets,
-        seals,
+        ..
     } = *scene;
     let static_scan::StaticScan {
         crashed: _,
@@ -1668,36 +1597,7 @@ fn what_was_not_read(
         config,
         code,
     } = static_scan;
-    let Loaded {
-        frameworks,
-        config_rules,
-        threat_rules,
-        secret_rules,
-        adapters,
-        ..
-    } = loaded;
-    let _ = (
-        app_dir,
-        options,
-        loaded,
-        manifest,
-        manifest_file,
-        ctx,
-        resolved,
-        buckets,
-        seals,
-        listing,
-        scan_report,
-        bill_of_materials,
-        secrets,
-        config,
-        code,
-        frameworks,
-        config_rules,
-        threat_rules,
-        secret_rules,
-        adapters,
-    );
+    let Loaded { config_rules, .. } = loaded;
 
     if !listing.links.is_empty() {
         let shown: Vec<&str> = listing.links.iter().take(5).map(String::as_str).collect();
@@ -2073,56 +1973,15 @@ fn requirements_for_tests(
 ) {
     let Scene {
         app_dir,
-        options,
         loaded,
-        manifest,
-        manifest_file,
-        static_scan,
-        ctx,
-        resolved,
         buckets,
-        seals,
+        ..
     } = *scene;
-    let static_scan::StaticScan {
-        crashed: _,
-        listing,
-        scan_report,
-        bill_of_materials,
-        inventory: _,
-        secrets,
-        config,
-        code,
-    } = static_scan;
     let Loaded {
         frameworks,
         config_rules,
-        threat_rules,
-        secret_rules,
-        adapters,
         ..
     } = loaded;
-    let _ = (
-        app_dir,
-        options,
-        loaded,
-        manifest,
-        manifest_file,
-        ctx,
-        resolved,
-        buckets,
-        seals,
-        listing,
-        scan_report,
-        bill_of_materials,
-        secrets,
-        config,
-        code,
-        frameworks,
-        config_rules,
-        threat_rules,
-        secret_rules,
-        adapters,
-    );
 
     // Which requirements the app's tests name, read from the files whether or not the tests ran, so
     // the report can tell a requirement nobody has written a test for from one whose test did not
@@ -2158,56 +2017,14 @@ fn the_owners_word(
 ) -> Result<PersonsWord> {
     let Scene {
         app_dir,
-        options,
-        loaded,
         manifest,
         manifest_file,
         static_scan,
-        ctx,
-        resolved,
         buckets,
         seals,
-    } = *scene;
-    let static_scan::StaticScan {
-        crashed: _,
-        listing,
-        scan_report,
-        bill_of_materials,
-        inventory: _,
-        secrets,
-        config,
-        code,
-    } = static_scan;
-    let Loaded {
-        frameworks,
-        config_rules,
-        threat_rules,
-        secret_rules,
-        adapters,
         ..
-    } = loaded;
-    let _ = (
-        app_dir,
-        options,
-        loaded,
-        manifest,
-        manifest_file,
-        ctx,
-        resolved,
-        buckets,
-        seals,
-        listing,
-        scan_report,
-        bill_of_materials,
-        secrets,
-        config,
-        code,
-        frameworks,
-        config_rules,
-        threat_rules,
-        secret_rules,
-        adapters,
-    );
+    } = *scene;
+    let static_scan::StaticScan { scan_report, .. } = static_scan;
 
     // The owner's answers, from the notes file beside the app. Absent when they have not run
     // `sv notes`, which is the common case and not a gap: the report then says the file exists to
@@ -2907,45 +2724,18 @@ fn put_together(scene: &Scene, gathered: Gathered) -> Result<sv_report::Report> 
         seals,
     } = *scene;
     let static_scan::StaticScan {
-        crashed: _,
         listing,
         scan_report,
         bill_of_materials,
         inventory,
-        secrets,
-        config,
-        code,
+        ..
     } = static_scan;
     let Loaded {
         frameworks,
-        config_rules,
         threat_rules,
         secret_rules,
-        adapters,
         ..
     } = loaded;
-    let _ = (
-        app_dir,
-        options,
-        loaded,
-        manifest,
-        manifest_file,
-        ctx,
-        resolved,
-        buckets,
-        seals,
-        listing,
-        scan_report,
-        bill_of_materials,
-        secrets,
-        config,
-        code,
-        frameworks,
-        config_rules,
-        threat_rules,
-        secret_rules,
-        adapters,
-    );
 
     let Gathered {
         findings,
