@@ -90,11 +90,6 @@ fn is_assignment(word: &str) -> bool {
     })
 }
 
-/// A word of the shell's own that a command can follow in its part: `{ rm x; }`, `if …; then rm x; fi`.
-const SHELLS_OWN: [&str; 9] = [
-    "{", "!", "if", "then", "else", "elif", "do", "while", "until",
-];
-
 /// Each command in a line of them, from the program it starts on: the program by its name alone, in lower case, and
 /// then its words as written. The line is read by `shell::parts`, as every reader of a command here reads it (23
 /// December 2026): split at each `&`, `|`, and `;` wherever it stood, `git commit -m "tidy; rm the old file"` read
@@ -108,7 +103,7 @@ fn commands(line: &str) -> Vec<Vec<String>> {
             .words
             .iter()
             .map(String::as_str)
-            .filter(|w| !w.is_empty() && !SHELLS_OWN.contains(w))
+            .filter(|w| !w.is_empty() && !crate::shell::OWN_WORDS.contains(w))
             .peekable();
         let program = loop {
             let Some(word) = words.next() else {

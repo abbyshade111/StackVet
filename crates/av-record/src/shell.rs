@@ -48,7 +48,36 @@ enum Inside {
 }
 
 /// What stands in a word for a substitution: the command inside is a part of its own.
-const SUBSTITUTED: &str = "$(…)";
+pub const SUBSTITUTED: &str = "$(…)";
+
+/// A word of the shell's own that a command can follow in its part: `{ rm x; }`, `if …; then rm x; fi`.
+pub const OWN_WORDS: [&str; 9] = [
+    "{", "!", "if", "then", "else", "elif", "do", "while", "until",
+];
+
+/// Passes over the body of a heredoc: every line up to the one that is `end` alone, after leading tabs when the
+/// heredoc was opened with `<<-`. A body with no end line, as a command cut short has, runs to the end.
+fn skip_heredoc(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, end: &str, tabs: bool) {
+    loop {
+        let mut line = String::new();
+        let mut more = false;
+        for c in chars.by_ref() {
+            if c == '\n' {
+                more = true;
+                break;
+            }
+            line.push(c);
+        }
+        let body = if tabs {
+            line.trim_start_matches('\t')
+        } else {
+            line.as_str()
+        };
+        if body == end || !more {
+            return;
+        }
+    }
+}
 
 struct Reader {
     out: Vec<Part>,
@@ -141,9 +170,48 @@ pub fn parts(command: &str) -> Vec<Part> {
         inside: Vec::new(),
         double: false,
     };
+    // The heredocs opened on the line being read, each by its end word and whether `<<-` lets the end line be
+    // indented. A heredoc's body is text handed to a program, not commands: it is left out whole (24 December 2026).
+    let mut heredocs: Vec<(String, bool)> = Vec::new();
     let mut chars = command.chars().peekable();
     while let Some(c) = chars.next() {
         match c {
+            '<' if !r.double && chars.peek() == Some(&'<') => {
+                chars.next();
+                r.push('<');
+                r.push('<');
+                if chars.peek() == Some(&'<') {
+                    // `<<<word` hands the word itself; no body follows.
+                    chars.next();
+                    r.push('<');
+                    continue;
+                }
+                let tabs = chars.peek() == Some(&'-');
+                if tabs {
+                    chars.next();
+                    r.push('-');
+                }
+                while chars.peek().is_some_and(|c| *c == ' ' || *c == '\t') {
+                    chars.next();
+                }
+                let mut end = String::new();
+                while let Some(&next) = chars.peek() {
+                    if next.is_whitespace() || matches!(next, ';' | '&' | '|' | ')' | '<' | '>') {
+                        break;
+                    }
+                    chars.next();
+                    // The end word may be quoted, which only stops the body being expanded.
+                    if !matches!(next, '\'' | '"' | '\\') {
+                        end.push(next);
+                    }
+                }
+                for c in end.chars() {
+                    r.push(c);
+                }
+                if !end.is_empty() {
+                    heredocs.push((end, tabs));
+                }
+            }
             '\\' => {
                 if let Some(next) = chars.next()
                     && next != '\n'
@@ -197,7 +265,14 @@ pub fn parts(command: &str) -> Vec<Part> {
                 r.push(c);
             }
             '&' => r.end_part(Then::Background),
-            ';' | '\n' => r.end_part(Then::Next),
+            ';' | '\n' => {
+                r.end_part(Then::Next);
+                if c == '\n' {
+                    for (end, tabs) in std::mem::take(&mut heredocs) {
+                        skip_heredoc(&mut chars, &end, tabs);
+                    }
+                }
+            }
             c if c.is_whitespace() => r.end_word(),
             _ => r.push(c),
         }
