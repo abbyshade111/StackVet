@@ -131,6 +131,13 @@ pub fn proven_check_report(dir: &Path) -> Result<(Vec<u8>, Place, String), Strin
     Ok((bytes, place, seal))
 }
 
+/// The report in `dir`, where its seal holds: which of `cv`'s it is, where it was sealed, and the bytes of
+/// `report.json` the seal was checked against. What the comparison with the last report reads (backlog 0900), with no
+/// second read of a file that could have been replaced since.
+pub fn proven(dir: &Path) -> Result<(Report, Place, Vec<u8>), String> {
+    verify_keeping(&shared::key_folder(&CHECK)?, dir)
+}
+
 /// `verify`, with the report key kept in `keys`.
 fn verify_with(keys: &Path, dir: &Path) -> Result<(Report, Place), String> {
     verify_keeping(keys, dir).map(|(report, place, _)| (report, place))

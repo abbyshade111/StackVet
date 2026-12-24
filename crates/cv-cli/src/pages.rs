@@ -21,6 +21,8 @@ pub(crate) struct Pages<'a> {
     pub not_examined: Vec<String>,
     /// Whether `report.sarif` is beside the pages: `cv check` writes it, `cv live` does not.
     pub sarif: bool,
+    /// What changed since the report that was in the folder, where there was one (backlog 0900).
+    pub since: Option<crate::since::Since>,
 }
 
 /// Each page's name, what it holds, and who it is for, in the order they are written.
@@ -124,6 +126,13 @@ fn security(p: &Pages) -> String {
         made_by(p),
         this_file("security.md")
     );
+    if let Some(since) = &p.since {
+        out.push_str(&format!(
+            "## {}\n\n{}",
+            crate::since::HEADING,
+            since.markdown()
+        ));
+    }
     if p.findings.is_empty() {
         out.push_str(&format!(
             "## Nothing was found to fix\n\n{NOTHING_FOUND}\n\n"
@@ -214,6 +223,13 @@ fn html(p: &Pages) -> String {
         things(p.credits.len()),
         things(p.not_examined.len())
     ));
+    if let Some(since) = &p.since {
+        b.push_str(&format!(
+            "<h2>{}</h2>\n{}",
+            crate::since::HEADING,
+            since.html()
+        ));
+    }
     if p.findings.is_empty() {
         b.push_str(&format!(
             "<h2>Nothing was found to fix</h2>\n<p>{}</p>\n",
