@@ -1,6 +1,6 @@
 # The list of commands worth a look reads a command as one line of text
 
-**Status:** open
+**Status:** claimed by the cloud session of the 23 December review (claude/funny-thompson-4fr82v), 24 December 2026
 
 **Found,** by reading, in the deep review the owner asked for on 23 December 2026 (pass 2, item 6). The owner's word
 was to fix what the review found in its order; this one is filed, not built, because moving it changes what the list
