@@ -75,7 +75,7 @@ impl Kind {
         match self {
             Kind::FindingGone => "A finding went away",
             Kind::AnswersChanged => "Answers changed",
-            Kind::TestsTouched => "Tests skipped or removed",
+            Kind::TestsTouched => "Tests skipped, removed, or made unable to fail",
             Kind::GuardEdited => "A guard edited",
             Kind::Command => "A command worth a look",
             Kind::PackageInstalled => "A package no lockfile holds",

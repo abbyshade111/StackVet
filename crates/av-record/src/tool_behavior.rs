@@ -485,6 +485,10 @@ pub fn of(
                 push(Kind::GuardEdited, format!("{path} {}", changed(*status)));
             }
         }
+        // A test run made unable to fail, or taken out, with no skip marker (backlog 0910).
+        for what in crate::weakened_tests::seen_in(c) {
+            push(Kind::TestsTouched, what);
+        }
         for (file, line) in &c.added {
             // What StackVet wrote itself quotes rules and advice that name these markers; it tells no check anything
             // (backlog 0837).
