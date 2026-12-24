@@ -78,6 +78,7 @@ mod timeline_tests;
 pub mod tool_behavior;
 pub mod transcript;
 pub mod watcher;
+mod weakened_tests;
 mod worth_a_look;
 
 #[cfg(test)]
