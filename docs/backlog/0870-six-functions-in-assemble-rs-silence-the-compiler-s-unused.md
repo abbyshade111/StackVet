@@ -1,6 +1,6 @@
 # Six functions in assemble.rs silence the compiler's unused warnings
 
-**Status:** open
+**Status:** claimed by the cloud session of the 23 December review (claude/funny-thompson-4fr82v), 24 December 2026
 
 **Found,** by reading, in the deep review the owner asked for on 23 December 2026 (pass 2, item 3). The owner's word
 was to fix what the review found in its order; this one is filed, not built, because it is a restructuring of the
