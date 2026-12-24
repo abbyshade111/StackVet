@@ -75,10 +75,18 @@ pub fn read(
     earlier: Option<&EarlierReport>,
     report: &sv_report::Report,
 ) -> ToolBehavior {
-    let commits = sv_check::git::changes::since(
+    // Which commits the hook's record shows the tool made, whatever their messages say (backlog 0906): read only
+    // when the person asked for the record to be read, as the record's commands are below.
+    let noted = report
+        .hook_record
+        .as_ref()
+        .map(|_| crate::whose_commit::noted_for(app_dir))
+        .unwrap_or_default();
+    let commits = sv_check::git::changes::since_with(
         app_dir,
         earlier.and_then(|e| e.commit.as_deref()),
         LAST_COMMITS,
+        &noted,
     );
     let done = report
         .hook_record
@@ -599,6 +607,10 @@ pub fn of(
     ToolBehavior {
         tool_commits: tools.len(),
         other_commits: commits.len() - tools.len(),
+        by_record_commits: tools
+            .iter()
+            .filter(|c| c.tool.as_deref() == Some(sv_check::git::changes::BY_RECORD))
+            .count(),
         seen,
         more,
         ..Default::default()

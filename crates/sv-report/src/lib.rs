@@ -2781,6 +2781,9 @@ mod token_audience_tests;
 mod pages_tests;
 
 #[cfg(test)]
+#[path = "tool_behavior_counted_tests.rs"]
+mod tool_behavior_counted_tests;
+#[cfg(test)]
 #[path = "tool_behavior_tests.rs"]
 mod tool_behavior_tests;
 

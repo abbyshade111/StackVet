@@ -10,6 +10,7 @@ fn behavior() -> ToolBehavior {
         commits_read: Some("the 2 commits since the last report (made at 89abcdef)".into()),
         tool_commits: 1,
         other_commits: 1,
+        by_record_commits: 0,
         seen: vec![Seen {
             kind: Kind::FindingGone,
             what: "\"A [link](https://x)\" (r) at a|b.py:3 was in the last report and is not in this one".into(),

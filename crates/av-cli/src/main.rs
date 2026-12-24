@@ -451,8 +451,9 @@ mod witness {
                              through it. The tool could take av proxy out of its settings or rewrite the record; its \
                              lines are chained, so a change to a line already written shows. A call you refused at \
                              your AI coding tool's own prompt never reached the server and is not in it.";
-    pub const GIT: &str = "Read from git's history. A commit counts as the tool's only when its message says so, and \
-                           history can be rewritten.";
+    pub const GIT: &str = "Read from git's history, and history can be rewritten. A commit counts as the tool's \
+                           when its message says so, which is the tool's own word, or, with --hook-record, when \
+                           the hook's record shows a command of the tool's made it.";
 }
 
 /// What one run of `av report` read, and what it did not.
@@ -548,7 +549,15 @@ fn read(
 
     // Git, and what the two together show. No earlier report and no findings are handed over: comparing with sv's
     // last report is sv's own section, which can show it wrote that report.
-    let commits = sv_check::git::changes::since(folder, None, tool_behavior::LAST_COMMITS);
+    // With the hook's record, a commit it shows the tool made counts as the tool's whatever its message says
+    // (backlog 0906).
+    let noted = if with_hook {
+        av_record::whose_commit::noted_for(folder)
+    } else {
+        Default::default()
+    };
+    let commits =
+        sv_check::git::changes::since_with(folder, None, tool_behavior::LAST_COMMITS, &noted);
     let commit_list = commits.as_ref().map(|(c, _)| c.as_slice());
     let mut behavior = tool_behavior::of(commit_list, done.as_deref(), None, &[]);
     let installs = done.as_deref().unwrap_or_default().iter().any(

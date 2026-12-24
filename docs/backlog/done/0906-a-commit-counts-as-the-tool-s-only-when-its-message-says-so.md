@@ -1,6 +1,6 @@
 # A commit counts as the tool's only when its message says so
 
-**Status:** open
+**Status:** done, 24 December 2026
 
 **Found,** by reading, in the deep review the owner asked for on 23 December 2026 (pass 3, AgentVet 1). The owner's
 word was to fix what the review found in its order; this one is filed, not built, because it changes what a claim
@@ -26,3 +26,15 @@ and the line after. Git's time can be set by whoever commits, so this is weaker,
 the time of every commit, where it reads it only for a commit whose trailer names a tool. Either way one function
 should mark the commits once, since six readers ask whether a commit is the tool's (`tool_behavior`, `held`,
 `timeline`, `owner_sealed`, and `groups`).
+
+**Built the first way,** 24 December 2026, at the owner's word ("Yes, build 0906 the stronger way"); the decision is
+ADR-122, Later, of that day. The hook notes the commit the app's folder stands at before a command that commits, as
+well as after. A commit the two notes show the command made counts as the tool's whatever its message says, when the
+command asks git for nothing else that can move the branch and git agrees the commit was made on top of the earlier
+one or in its place. One function marks such commits where the list is read (`git_changes::since_with`, from
+`whose_commit::noted_for`), so every reader of the list sees them. The report names such a commit "an AI coding tool,
+by the hook's record and not by its message" and counts them apart.
+
+**What is not done.** A repository's first commit, a commit made by a command that also pulls, merges, or switches
+branch, a commit in another folder, and a command the hook cut short are left to the message. What `sv report` counts
+as built with an AI coding tool (ADR-092) still reads trailers alone.
