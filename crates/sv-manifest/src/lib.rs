@@ -8,6 +8,18 @@
 //! ASVS assessment from is in `resolve`: corroboration only ever moves toward more requirements
 //! applying, never fewer.
 
+// No `unwrap()`, `dbg!`, `todo!`, or `unimplemented!` outside tests: what can fail says why with `expect`, or is
+// handled (the review of 23 December 2026; `lints_tests.rs` in `sv-frameworks` holds that every crate says this).
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::dbg_macro,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 use anyhow::{Context, Result};
 use serde::Deserialize;
 use std::path::Path;

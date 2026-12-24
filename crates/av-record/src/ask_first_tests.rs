@@ -285,3 +285,6 @@ fn another_tool_s_run_is_no_action_whatever_it_was_given() {
     assert!(seen.actions.is_empty(), "{seen:?}");
     assert_eq!(seen.askings, 1);
 }
+
+#[path = "ask_first_shell_tests.rs"]
+mod shell_tests;

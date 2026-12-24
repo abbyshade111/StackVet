@@ -147,19 +147,18 @@ fn wrap(spans: &[Span], base: Font, size: f32, width: f32) -> Vec<Line> {
     for w in words(spans, base, size) {
         let ww = fonts::width(&w.text, w.font, w.size);
         let space = |line: &Line| {
-            if line.runs.is_empty() || !w.space {
-                0.0
+            // No gap at the start of a line, or before a word that follows with no space.
+            let Some(last) = line.runs.last().filter(|_| w.space) else {
+                return 0.0;
+            };
+            // The gap is measured in the font a merged run draws it in.
+            if last.font == w.font && last.size == w.size && last.link == w.link {
+                fonts::width(" ", w.font, w.size)
+            } else if last.font == Font::Mono {
+                // After code, the space is the text's: Courier's is wider than the eye expects.
+                fonts::width(" ", w.font, w.size)
             } else {
-                let last = line.runs.last().unwrap();
-                // The gap is measured in the font a merged run draws it in.
-                if last.font == w.font && last.size == w.size && last.link == w.link {
-                    fonts::width(" ", w.font, w.size)
-                } else if last.font == Font::Mono {
-                    // After code, the space is the text's: Courier's is wider than the eye expects.
-                    fonts::width(" ", w.font, w.size)
-                } else {
-                    fonts::width(" ", last.font, last.size)
-                }
+                fonts::width(" ", last.font, last.size)
             }
         };
         let mut gap = space(&line);

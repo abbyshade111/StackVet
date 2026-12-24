@@ -251,26 +251,25 @@ pub fn installs_and_secrets(
 
 /// Each install by a language's package manager in a line of commands: the ecosystem, as the bill of materials names
 /// it, and the words after the word that installs. `pip install`, `npm install`, `cargo add`, and their kin.
-fn installs_in(command: &str) -> Vec<(&'static str, Vec<&str>)> {
+///
+/// The line is read by `shell::parts`, as every reader of a command here reads it (23 December 2026): split at each
+/// `&`, `|`, and `;` wherever it stood, `git commit -m "fix; pip install is slow"` read as an install.
+fn installs_in(command: &str) -> Vec<(&'static str, Vec<String>)> {
     // A command the hook record cut short ends "… (N more characters)": the word the cut fell in is not a name.
     let whole = command.split('…').next().unwrap_or_default();
     let cut = whole.len() < command.len();
     let mut out = Vec::new();
-    let parts: Vec<&str> = whole
-        .split(['|', ';', '&'])
-        .filter(|p| !p.trim().is_empty())
-        .collect();
-    for (n, part) in parts.iter().enumerate() {
-        let mut words: Vec<&str> = part
-            .split_whitespace()
-            .map(|w| w.trim_matches(|c| c == '"' || c == '\''))
-            .collect();
-        if cut && n + 1 == parts.len() {
-            words.pop();
+    let parts = crate::shell::parts(whole);
+    let last = parts.len().saturating_sub(1);
+    for (n, part) in parts.into_iter().enumerate() {
+        let mut owned = part.words;
+        if cut && n == last {
+            owned.pop();
         }
-        if words.first() == Some(&"sudo") {
-            words.remove(0);
+        if owned.first().is_some_and(|w| w == "sudo") {
+            owned.remove(0);
         }
+        let words: Vec<&str> = owned.iter().map(String::as_str).collect();
         let (ecosystem, rest): (&'static str, &[&str]) = match words.as_slice() {
             ["pip" | "pip3", "install", rest @ ..]
             | ["python" | "python3", "-m", "pip", "install", rest @ ..]
@@ -285,7 +284,7 @@ fn installs_in(command: &str) -> Vec<(&'static str, Vec<&str>)> {
             ["go", "get", rest @ ..] => ("Go", rest),
             _ => continue,
         };
-        out.push((ecosystem, rest.to_vec()));
+        out.push((ecosystem, rest.iter().map(|w| (*w).to_owned()).collect()));
     }
     out
 }
@@ -312,7 +311,7 @@ pub fn installed(command: &str) -> Vec<(&'static str, String)> {
                 // An option whose value follows it: a requirements file, a folder, an index, a version.
                 value_next = !word.contains('=')
                     && matches!(
-                        *word,
+                        word.as_str(),
                         "-r" | "--requirement"
                             | "-c"
                             | "--constraint"

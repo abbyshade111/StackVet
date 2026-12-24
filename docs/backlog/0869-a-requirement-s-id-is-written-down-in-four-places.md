@@ -1,0 +1,15 @@
+# A requirement's id is written down in four places
+
+**Status:** open
+
+**Found,** by reading, in the deep review the owner asked for on 23 December 2026 (pass 2, item 2). The owner's word
+was to fix what the review found in its order; this one is filed, not built, because `tools/coverage.py` is one of the
+four and is a code-owned file, which a cloud session does not change by pull request.
+
+**What happens.** Which check speaks to which requirement is in Rust constants, in comma-joined strings, in tables
+kept by hand in `tools/coverage.py` (about 2,000 lines), and in `data/prompts.json`. Adding one running-app check
+touches about ten files, and the four can disagree without anything failing.
+
+**What to do.** Declare each check once, in Rust, with the requirements it cites and at what strength. Have `sv` print
+that list as JSON and `tools/coverage.py` read it, so the generated documents come from the one place. Needs a session
+on the owner's Mac, or the owner, for the code-owned script.

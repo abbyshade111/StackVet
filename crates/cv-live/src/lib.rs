@@ -13,6 +13,18 @@
 //! [`cloudflare`] the second (ADR-157, Later, 22 November 2026; backlog 0732). Both send their requests through one
 //! [`Client`], which holds the limits and checks each redirect.
 
+// No `unwrap()`, `dbg!`, `todo!`, or `unimplemented!` outside tests: what can fail says why with `expect`, or is
+// handled (the review of 23 December 2026; `lints_tests.rs` in `sv-frameworks` holds that every crate says this).
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::dbg_macro,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 pub mod cloudflare;
 pub mod cloudflare_judge;
 pub mod drift;

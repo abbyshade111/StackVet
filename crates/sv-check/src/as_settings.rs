@@ -51,8 +51,9 @@ fn written(value: &str) -> Written {
     if matches!(value, "None" | "null" | "undefined") {
         return Written::Never;
     }
-    static ARITHMETIC: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"^[\d_]+(\s*[*+]\s*[\d_]+)*$").unwrap());
+    static ARITHMETIC: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^[\d_]+(\s*[*+]\s*[\d_]+)*$").expect("a pattern written here compiles")
+    });
     if !ARITHMETIC.is_match(value) {
         return Written::NotJudged(value.to_owned());
     }
@@ -84,7 +85,7 @@ fn django(listing: &Listing) -> (Vec<Set>, bool) {
         Regex::new(
             r#"["'](AUTHORIZATION_CODE_EXPIRE_SECONDS|REFRESH_TOKEN_EXPIRE_SECONDS|ROTATE_REFRESH_TOKEN)["']\s*\]?\s*[:=]\s*([^,\n}]+)"#,
         )
-        .unwrap()
+        .expect("a pattern written here compiles")
     });
     let mut out = Vec::new();
     let mut named = false;
@@ -117,7 +118,8 @@ fn django(listing: &Listing) -> (Vec<Set>, bool) {
 /// default writes no setting.
 fn node(listing: &Listing) -> (Vec<Set>, bool) {
     static KEY: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"\b(AuthorizationCode|rotateRefreshToken)\s*:\s*([^,\n}]+)").unwrap()
+        Regex::new(r"\b(AuthorizationCode|rotateRefreshToken)\s*:\s*([^,\n}]+)")
+            .expect("a pattern written here compiles")
     });
     let mut out = Vec::new();
     let mut named = false;

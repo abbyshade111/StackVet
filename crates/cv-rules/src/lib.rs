@@ -10,6 +10,18 @@
 //! value `sv` reports (a Dockerfile's final stage setting `NODE_ENV=development`, `sv`'s
 //! `config.development-server-started`), it lists the value and leaves the finding to `sv`.
 
+// No `unwrap()`, `dbg!`, `todo!`, or `unimplemented!` outside tests: what can fail says why with `expect`, or is
+// handled (the review of 23 December 2026; `lints_tests.rs` in `sv-frameworks` holds that every crate says this).
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::dbg_macro,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 pub mod caddy;
 pub mod compose;
 pub mod defaults;

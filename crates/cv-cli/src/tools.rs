@@ -62,13 +62,56 @@ pub fn annotated(adapter: &Adapter, folder: &Path, files: &[String]) -> Vec<Stri
     out
 }
 
+/// How far one tool's run went. What reads a run asks this, never the words of a sentence: until 23 December 2026 a
+/// tool with nothing to read was told from one that could not run by a phrase in what it said, so rewording the
+/// sentence would have changed what the report concluded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    /// It ran over everything it was given.
+    Ran,
+    /// It ran, and was kept from looking at part of what it was given.
+    InPart,
+    /// It did not run.
+    NotRun,
+    /// It was not run because the folder has none of the files it reads.
+    NothingToRead,
+}
+
+impl Status {
+    /// As `report.json` and the terminal say it: "ran", "ran in part", or "not run".
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Status::Ran => "ran",
+            Status::InPart => "ran in part",
+            Status::NotRun | Status::NothingToRead => "not run",
+        }
+    }
+
+    /// Whether the tool ran at all.
+    pub fn ran(self) -> bool {
+        matches!(self, Status::Ran | Status::InPart)
+    }
+}
+
+impl std::fmt::Display for Status {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for Status {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
 /// One tool's part in a run, as `report.json` and the terminal say it.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct ToolLine {
     pub id: String,
     pub name: String,
     /// "ran", "ran in part", or "not run".
-    pub status: &'static str,
+    pub status: Status,
     /// The first line the tool gave for its version, redacted as `sv` redacts what a tool says.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
@@ -219,10 +262,13 @@ pub fn run(
         let gives_folder = !adapter.run.args.iter().any(|a| a == "{files}");
         if gives_folder && files.is_empty() {
             // Given the folder, a tool would read files `cv` did not, and finding nothing there would vouch for none.
-            out.tools.push(not_run(
-                adapter,
-                format!("this folder has none of the files {} reads", adapter.name),
-            ));
+            out.tools.push(ToolLine {
+                status: Status::NothingToRead,
+                ..not_run(
+                    adapter,
+                    format!("this folder has none of the files {} reads", adapter.name),
+                )
+            });
             continue;
         }
         let report = private.path().join(format!("{}.sarif", adapter.id));
@@ -272,9 +318,9 @@ pub fn run(
                     id: adapter.id.clone(),
                     name: adapter.name.clone(),
                     status: if looked_away.is_empty() {
-                        "ran"
+                        Status::Ran
                     } else {
-                        "ran in part"
+                        Status::InPart
                     },
                     measured,
                     version,
@@ -392,7 +438,7 @@ fn not_run(adapter: &Adapter, why: String) -> ToolLine {
     ToolLine {
         id: adapter.id.clone(),
         name: adapter.name.clone(),
-        status: "not run",
+        status: Status::NotRun,
         version: None,
         said: vec![why],
         handed: Vec::new(),
