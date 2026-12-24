@@ -309,3 +309,7 @@ mod tests;
 #[cfg(test)]
 #[path = "git_changes_names_tests.rs"]
 mod names_tests;
+
+#[cfg(test)]
+#[path = "git_changes_noted_tests.rs"]
+mod noted_tests;
