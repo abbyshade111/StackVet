@@ -60,7 +60,7 @@ tries two checks of one name in a way `test` does not catch.
 
 3. **The second pull request: only `main`'s copy judges.** Only after part 2 has seen `main`'s copy run. Take the
    `pull_request` trigger out, and hold that with a test.
-   **Part status:** claimed by cloud session laughing-wright, 25 December 2026
+   **Part status:** done, 25 December 2026
 
 4. **The trials after it, and the record.** A throwaway pull request that weakens `tools/cloud_session_check.py` must
    fail. Then find out what GitHub does with a pull request that reports a second check named "Decision records":
