@@ -42,7 +42,8 @@
         clippy::unwrap_used,
         clippy::dbg_macro,
         clippy::todo,
-        clippy::unimplemented
+        clippy::unimplemented,
+        clippy::undocumented_unsafe_blocks
     )
 )]
 
@@ -1105,6 +1106,8 @@ pub fn catch_interrupts() {
         extern "C" fn on_signal(_: libc::c_int) {
             if INTERRUPTED.swap(true, Ordering::SeqCst) {
                 // Only async-signal-safe calls in here: `_exit`, not `std::process::exit`.
+                // SAFETY: `_exit` takes a number and ends the process at once; it is one of the calls a signal
+                // handler may make.
                 unsafe { libc::_exit(130) };
             }
         }

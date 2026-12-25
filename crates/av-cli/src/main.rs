@@ -26,6 +26,9 @@
         clippy::unimplemented
     )
 )]
+// No `unsafe` in this crate's program code, and none can be added without taking this line out (backlog 0925).
+// Its tests set an environment variable, which this edition of Rust marks `unsafe`.
+#![cfg_attr(not(test), forbid(unsafe_code))]
 
 use av_record::{build_loop, envelope, groups, held, hook_record, proxy_seen, tool_behavior};
 use std::path::{Path, PathBuf};

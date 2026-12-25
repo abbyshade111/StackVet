@@ -207,6 +207,7 @@ pub mod quiet {
         let mut shown = Shown(None);
         // SAFETY: a zeroed termios is only written into by `tcgetattr`, and used only if that succeeds.
         let mut was: libc::termios = unsafe { std::mem::zeroed() };
+        // SAFETY: standard input's descriptor and a `termios` of this process's own for the call to fill in.
         if unsafe { libc::tcgetattr(libc::STDIN_FILENO, &mut was) } == 0 {
             let mut quiet = was;
             quiet.c_lflag &= !libc::ECHO;
