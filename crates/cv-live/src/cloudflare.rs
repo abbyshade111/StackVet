@@ -93,6 +93,7 @@ pub fn token_kind(token: &str) -> TokenKind {
 }
 
 /// What was settled about the token.
+#[must_use = "how a live setting stands is worked out to be reported"]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "is", rename_all = "kebab-case")]
 pub enum Standing {

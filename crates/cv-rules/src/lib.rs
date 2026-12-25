@@ -314,6 +314,7 @@ impl Folder {
 }
 
 /// Everything one `cv check` found.
+#[must_use = "what the rules settled is worked out to be reported"]
 #[derive(Debug, Serialize)]
 pub struct Checked {
     pub assessed: Vec<outcome::Assessed>,

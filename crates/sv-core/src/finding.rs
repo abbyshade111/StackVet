@@ -140,6 +140,7 @@ impl Location {
     }
 }
 
+#[must_use = "a finding is worked out to be reported"]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Finding {
     pub rule_id: String,

@@ -115,6 +115,7 @@ pub fn read(app: &Path) -> Vec<Noted> {
 }
 
 /// How the build-loop record stands against the notes kept outside its folder.
+#[must_use = "how the record stands against the outside notes is worked out to be reported"]
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "kebab-case", tag = "standing")]
 pub enum Standing {

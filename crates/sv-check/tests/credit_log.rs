@@ -13,8 +13,9 @@ fn a_credit_is_written_down_with_the_place_that_gave_it() {
     let ci = std::env::var_os("SV_CREDIT_LOG");
     // SAFETY: the only test in this binary, and no thread of its own has started.
     unsafe { std::env::set_var("SV_CREDIT_LOG", &mine) };
+    // Made for the line it writes to the log, not to be reported: the credit itself is dropped.
     let line = line!() + 1;
-    sv_check::Verified::new(
+    let _ = sv_check::Verified::new(
         "probe.password-hints",
         &["V6.4.2"],
         "a test's own".to_owned(),
@@ -27,7 +28,7 @@ fn a_credit_is_written_down_with_the_place_that_gave_it() {
     // And into the suite's own log, when there is one, for the census to leave out.
     if let Some(ci) = ci {
         unsafe { std::env::set_var("SV_CREDIT_LOG", ci) };
-        sv_check::Verified::new(
+        let _ = sv_check::Verified::new(
             "probe.password-hints",
             &["V6.4.2"],
             "a test's own".to_owned(),

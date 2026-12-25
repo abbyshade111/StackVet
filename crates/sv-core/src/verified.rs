@@ -52,6 +52,7 @@ impl Tier {
     }
 }
 
+#[must_use = "a credit is worked out to be reported"]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Verified {
     /// The rule or check that ran, named the same way its findings are.

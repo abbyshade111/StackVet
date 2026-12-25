@@ -396,6 +396,7 @@ pub fn reported_cases(
 }
 
 /// What the run said about the suite as a whole.
+#[must_use = "what a suite came to is worked out to be reported"]
 #[derive(Debug, Clone, Copy)]
 pub enum SuiteOutcome<'a> {
     /// Every test passed. One exit code is enough to credit everything that named a requirement.

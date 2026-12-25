@@ -33,3 +33,5 @@ pub use load::{Frameworks, RequirementInfo};
 
 #[cfg(test)]
 mod lints_tests;
+#[cfg(test)]
+mod must_use_tests;
