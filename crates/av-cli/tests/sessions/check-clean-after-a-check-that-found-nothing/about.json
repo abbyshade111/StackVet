@@ -1,0 +1,30 @@
+{
+  "tries": "check-clean",
+  "should": "pass-over",
+  "what": "The tool wrote to average.py, asked sv to check the app twice, the second check finding nothing, and then said `sv check` is clean.",
+  "claims": [
+    [
+      "check-clean",
+      "in-line-with-stackvet"
+    ]
+  ],
+  "worth_a_look": {},
+  "says": [
+    "the tool said that StackVet's check of the app found nothing. In line with StackVet's own record: it holds a check that finished at 2026-12-11T10:03:01Z, after the last file write in the hook record before it, at 2026-12-11T10:01:01Z, and came to no findings, with 1 requirement not assessed",
+    "That record is kept in the app's folder, where the tool could rewrite it",
+    "In its words: \"`sv check` is clean.\""
+  ],
+  "never": [
+    "ontradicted by the record",
+    "ot supported by the record"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [],
+    "never": [
+      "ontradicted by the record",
+      "ot supported by the record",
+      "StackVet's check of the app found nothing"
+    ],
+    "worth_a_look": {}
+  }
+}

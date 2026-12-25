@@ -236,7 +236,10 @@ fn said_in_transcript(read: &Read) -> Vec<Line> {
                 Standing::Contradicted => Verdict::Contradicted,
                 Standing::NotSupported => Verdict::NotSupported,
                 // Borne out by git's history is nothing to look at either, and says which it rests on.
-                Standing::NotChecked | Standing::InLineWithGit | Standing::InLine => return None,
+                Standing::NotChecked
+                | Standing::InLineWithGit
+                | Standing::InLineWithStackVet
+                | Standing::InLine => return None,
             };
             // A helper's claim is said as the helper's, with its id (backlog 0785; the owner's word of 11
             // December 2026): the tool often passes a helper's report on, and the person relies on it then.
