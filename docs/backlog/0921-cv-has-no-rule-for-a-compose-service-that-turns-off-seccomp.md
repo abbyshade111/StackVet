@@ -1,6 +1,6 @@
 # cv has no rule for a compose service that turns off seccomp or AppArmor, or is handed the host's devices
 
-**Status:** open
+**Status:** claimed by cloud session zen-edison, 25 December 2026
 
 **Found,** 25 December 2026, while filing backlog 0919 (a privileged compose service has no rule); checked the same day
 against `main` at `bce3d26`.
