@@ -108,7 +108,7 @@ pub struct Unit {
     /// it, with its line. Kubernetes (backlog 0849): `privileged: true`, the pod's `hostNetwork`, `hostPID`, or
     /// `hostIPC` set to true, and each capability added beyond `NET_BIND_SERVICE`. Compose (backlog 0919):
     /// `privileged: true`, `pid: host`, `ipc: host`, `network_mode: host`, and each capability `cap_add` adds beyond
-    /// `NET_BIND_SERVICE`.
+    /// `NET_BIND_SERVICE`; and `userns_mode: host`, `cgroup: host`, and `uts: host` (backlog 0921).
     pub escalated: Vec<(String, usize)>,
     /// Each of those settings written as something that reads neither as on nor as off, as the file writes it, with
     /// its line: a template's placeholder in a manifest, a variable in a compose file. A container with one is never
@@ -121,6 +121,20 @@ pub struct Unit {
     /// Each compose mount whose source cv cannot read as a path, as the file writes it, with its line: one a variable
     /// fills in when compose runs, say. A service with one is never said to mount no socket (backlog 0920).
     pub mounts_unclear: Vec<(String, usize)>,
+    /// Each entry of compose `security_opt` that turns off one of the kernel's guards around the container, as the
+    /// file writes it, with its line: seccomp or AppArmor `unconfined`, SELinux's `label` `disable`, and
+    /// `systempaths=unconfined` (backlog 0921).
+    pub unconfined: Vec<(String, usize)>,
+    /// Each entry of compose `security_opt` that cv cannot say leaves a guard on, as the file writes it, with its
+    /// line: a profile or a label of the person's own, which cv does not read, an entry a variable fills in, or one
+    /// Docker has no such option for. A service with one is never said to turn nothing off (backlog 0921).
+    pub confinement_unclear: Vec<(String, usize)>,
+    /// Each compose `devices` or `device_cgroup_rules` entry that hands the service a disk of the host, the host's
+    /// memory, or every device, as the file writes it with what it is, and its line (backlog 0921).
+    pub host_devices: Vec<(String, usize)>,
+    /// Each compose `devices` or `device_cgroup_rules` entry cv cannot read, as the file writes it, with its line: one
+    /// a variable fills in when compose runs, say. A service with one is never passed over (backlog 0921).
+    pub devices_unclear: Vec<(String, usize)>,
 }
 
 impl Unit {
@@ -143,6 +157,10 @@ impl Unit {
             unclear: Vec::new(),
             socket_mounts: Vec::new(),
             mounts_unclear: Vec::new(),
+            unconfined: Vec::new(),
+            confinement_unclear: Vec::new(),
+            host_devices: Vec::new(),
+            devices_unclear: Vec::new(),
         }
     }
 

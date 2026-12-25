@@ -8,6 +8,10 @@
 //! - [`COMPOSE_PRIVILEGED`]: a compose service is privileged, shares the host's namespaces, or adds a capability
 //!   (backlog 0919).
 //! - [`COMPOSE_DOCKER_SOCKET`]: a compose service mounts the Docker socket (backlog 0920).
+//! - [`COMPOSE_UNCONFINED`]: a compose service turns off seccomp, AppArmor, SELinux's labels, or the cover over the
+//!   system's own paths (backlog 0921).
+//! - [`COMPOSE_HOST_DEVICES`]: a compose service is handed a disk of the host, its memory, or every device (backlog
+//!   0921).
 //!
 //! Each is asked of every deployment unit and answers with one of the five outcomes. A setting left out is a finding
 //! only when the table of defaults holds the default for the version in use; otherwise it is not assessed.
@@ -113,10 +117,13 @@ pub const COMPOSE_PRIVILEGED: Rule = Rule {
     impact: "Whoever takes over the app's process gets much of the computer it runs on: a privileged container has \
              the host's devices and every capability, `network_mode: host` puts it on the host's own network, \
              `pid: host` and `ipc: host` let it see and signal the host's processes and share their memory, and an \
-             added capability such as SYS_ADMIN undoes much of what keeps a container apart.",
-    fix: "Remove `privileged: true`, `pid: host`, `ipc: host`, and `network_mode: host` from the service, and every \
-          capability under `cap_add` that the app cannot run without; an app that answers requests needs none of \
-          them. To reach the app from outside, publish its port with `ports:` instead of sharing the host's network. \
+             added capability such as SYS_ADMIN undoes much of what keeps a container apart. `userns_mode: host` \
+             undoes the setting that makes the container's root an ordinary user on the host, where the host has \
+             it, and `cgroup: host` and `uts: host` show the container the host's own resource groups and share \
+             the host's name with it.",
+    fix: "Remove `privileged: true`, `pid: host`, `ipc: host`, `network_mode: host`, `userns_mode: host`, \
+          `cgroup: host`, and `uts: host` from the service, and every capability under `cap_add` that the app \
+          cannot run without; an app that answers requests needs none of them. To reach the app from outside, publish its port with `ports:` instead of sharing the host's network. \
           If a tool truly needs one thing from the host, give it that one thing (a single capability, or a single \
           device with `devices:`) rather than `privileged: true`.",
     scope: "The privileges of",
@@ -142,6 +149,47 @@ pub const COMPOSE_DOCKER_SOCKET: Rule = Rule {
     scope: "The mounts of",
 };
 
+pub const COMPOSE_UNCONFINED: Rule = Rule {
+    id: "cv.compose-unconfined",
+    setting: "security_opt",
+    // No requirement asks this of an app's container (read on 25 December 2026). ASVS 5.0's V15.2.5 is extra
+    // sandboxing around functionality the app documents as dangerous, and V13.2.2 is about accounts. AISVS 1.0's
+    // C4.1.1, C4.3.3, C9.3.1, and C10.1.3 ask for a sandbox around a model, an inference runtime, a tool, or an MCP
+    // server, and cv cannot tell from a compose file that a service is one. The finding cites none.
+    requirement_ids: &[],
+    cwe: &["CWE-693"],
+    severity: Severity::High,
+    title: "A compose service turns off one of the kernel's guards around its container",
+    impact: "Docker runs a container behind a few guards: a filter on what it may ask of the kernel (seccomp), a \
+             profile of what it may touch (AppArmor, or SELinux's labels on the systems that use them), and a cover \
+             over the parts of `/proc` and `/sys` that speak for the whole computer. With one turned off, a flaw in \
+             the app or in the kernel that the guard would have stopped can reach the computer the container runs \
+             on, and the other containers on it.",
+    fix: "Remove the `unconfined` and `disable` entries from the service's `security_opt`. If the app fails without \
+          one, find the one request the guard refuses and allow only that, in a seccomp or AppArmor profile of your \
+          own that starts from Docker's default, rather than turning the whole guard off.",
+    scope: "The kernel's guards around",
+};
+
+pub const COMPOSE_HOST_DEVICES: Rule = Rule {
+    id: "cv.compose-host-devices",
+    setting: "devices and device_cgroup_rules",
+    // No requirement asks this of an app's container (read on 25 December 2026, with `COMPOSE_UNCONFINED`); the
+    // finding cites none.
+    requirement_ids: &[],
+    cwe: &["CWE-250"],
+    severity: Severity::High,
+    title: "A compose service is handed a disk or the memory of the computer it runs on",
+    impact: "A container normally sees only its own files. A disk handed to it whole holds every file on that disk, \
+             whatever the files' own permissions say, and the computer's memory holds what every program on it is \
+             working with, keys and passwords among them. Whoever takes over the app's process can read them, and \
+             change them where the device can be written. Read-only access still reads everything.",
+    fix: "Remove the device from the service's `devices`, and the rule from `device_cgroup_rules`. If the app needs \
+          some files, mount the one folder that holds them with `volumes:`. If it needs a device, hand it that one \
+          device (a serial port or a camera, say), never a whole disk, all of `/dev`, or the computer's memory.",
+    scope: "The devices of",
+};
+
 /// Every rule, with what it settled.
 pub fn run(folder: &Folder, table: &Table) -> Vec<(&'static Rule, Vec<Assessed>)> {
     vec![
@@ -158,6 +206,8 @@ pub fn run(folder: &Folder, table: &Table) -> Vec<(&'static Rule, Vec<Assessed>)
         (&KUBERNETES_PRIVILEGED, kubernetes_privileged(folder)),
         (&COMPOSE_PRIVILEGED, compose_privileged(folder)),
         (&COMPOSE_DOCKER_SOCKET, compose_docker_socket(folder)),
+        (&COMPOSE_UNCONFINED, compose_unconfined(folder)),
+        (&COMPOSE_HOST_DEVICES, compose_host_devices(folder)),
         (
             &crate::joins::PROXY_HEADER_OPEN_PORT,
             crate::joins::proxy_header_open_port(folder),
@@ -708,9 +758,9 @@ fn compose_privileged(folder: &Folder) -> Vec<Assessed> {
         &COMPOSE_PRIVILEGED,
         Layer::Compose,
         "the compose file",
-        "the service sets none of `privileged`, `pid: host`, `ipc: host`, `network_mode: host`, or an added \
-         capability; Docker leaves them off unless asked, but cv's table of defaults holds no entry to credit that \
-         with",
+        "the service sets none of `privileged`, `pid: host`, `ipc: host`, `network_mode: host`, `userns_mode: host`, \
+         `cgroup: host`, `uts: host`, or an added capability; Docker leaves them off unless asked, but cv's table of \
+         defaults holds no entry to credit that with",
     )
 }
 
@@ -762,15 +812,43 @@ fn more_of_the_host(
 /// all read, with no socket among them, is not spoken of: a container has no socket unless one is mounted, so there is
 /// no default to credit and nothing left unknown, and the other mounts are named as read past.
 fn compose_docker_socket(folder: &Folder) -> Vec<Assessed> {
+    listed(
+        folder,
+        &COMPOSE_DOCKER_SOCKET,
+        |u| &u.socket_mounts,
+        // Never passed over: it may be the socket.
+        |u| &u.mounts_unclear,
+        |said, file, line| {
+            format!(
+                "the compose file mounts `{said}` ({file} line {line}), whose source cv cannot read as a path (a \
+                 variable fills it in when compose runs, or it is not in a form compose takes), so cv cannot tell \
+                 whether it is the Docker socket"
+            )
+        },
+        None,
+    )
+}
+
+/// One line for each compose service about a list the file writes: a finding naming every entry in `found`, at the
+/// first one's line; with none, not assessed for the first entry in `unclear`, in `cannot`'s words (what was written,
+/// the file, and the line); and with neither, not assessed in `none_written`'s words, or no line at all when there
+/// are none.
+fn listed(
+    folder: &Folder,
+    rule: &Rule,
+    found: impl Fn(&Unit) -> &[(String, usize)],
+    unclear: impl Fn(&Unit) -> &[(String, usize)],
+    cannot: impl Fn(&str, &str, usize) -> String,
+    none_written: Option<&str>,
+) -> Vec<Assessed> {
     folder
         .units
         .iter()
         .filter(|u| u.layer == Layer::Compose)
         .filter_map(|u| {
-            let outcome = match (u.socket_mounts.first(), u.mounts_unclear.first()) {
+            let outcome = match (found(u).first(), unclear(u).first()) {
                 (Some((_, line)), _) => Outcome::SetUnsafe {
-                    value: u
-                        .socket_mounts
+                    value: found(u)
                         .iter()
                         .map(|(said, _)| said.as_str())
                         .collect::<Vec<_>>()
@@ -781,23 +859,59 @@ fn compose_docker_socket(folder: &Folder) -> Vec<Assessed> {
                         layer: Layer::Compose,
                     },
                 },
-                // Never passed over: it may be the socket.
-                (None, Some((said, line))) => unknown(format!(
-                    "the compose file mounts `{said}` ({} line {line}), whose source cv cannot read as a path (a \
-                     variable fills it in when compose runs, or it is not in a form compose takes), so cv cannot \
-                     tell whether it is the Docker socket",
-                    u.file
-                )),
-                (None, None) => return None,
+                (None, Some((said, line))) => unknown(cannot(said, &u.file, *line)),
+                (None, None) => unknown(none_written?),
             };
-            Some(assessed(
-                &COMPOSE_DOCKER_SOCKET,
-                &Target::Unit(u),
-                outcome,
-                None,
-            ))
+            Some(assessed(rule, &Target::Unit(u), outcome, None))
         })
         .collect()
+}
+
+/// Each compose service whose `security_opt` turns off one of the kernel's guards around its container: a finding
+/// (backlog 0921). An entry `cv` cannot say leaves a guard on (a profile of the person's own, say) is not assessed.
+/// Docker keeps the guards on unless asked, where the computer has them, but the table of defaults holds no entry
+/// for them, so a service that turns none off is not credited, as with [`COMPOSE_PRIVILEGED`].
+fn compose_unconfined(folder: &Folder) -> Vec<Assessed> {
+    listed(
+        folder,
+        &COMPOSE_UNCONFINED,
+        |u| &u.unconfined,
+        |u| &u.confinement_unclear,
+        |said, file, line| {
+            format!(
+                "the compose file writes `{said}` ({file} line {line}), which cv cannot say leaves the guard on: it \
+                 does not read a seccomp or AppArmor profile or an SELinux label of your own, an entry a variable \
+                 fills in when compose runs, or one Docker has no such option for"
+            )
+        },
+        Some(
+            "the service's `security_opt` turns off none of seccomp, AppArmor, SELinux's labels, or the cover over \
+             the system's own paths (or the service has no `security_opt`); Docker keeps them on unless asked, \
+             where the computer has them, but cv's table of defaults holds no entry to credit that with",
+        ),
+    )
+}
+
+/// Each compose service handed a disk of the host, the host's memory, or every device, by `devices` or by a
+/// `device_cgroup_rules` entry that allows one: a finding (backlog 0921). An entry `cv` cannot read is not assessed.
+/// As with the Docker socket, a service whose entries were all read, with none of those among them, is not spoken of:
+/// a container has no device of the host unless one is handed to it, and the other devices are named as read past.
+fn compose_host_devices(folder: &Folder) -> Vec<Assessed> {
+    listed(
+        folder,
+        &COMPOSE_HOST_DEVICES,
+        |u| &u.host_devices,
+        // Never passed over: it may be a disk.
+        |u| &u.devices_unclear,
+        |said, file, line| {
+            format!(
+                "the compose file writes `{said}` ({file} line {line}), which cv cannot read as a device (a \
+                 variable fills it in when compose runs, or it is not in a form compose takes), so cv cannot tell \
+                 whether it is a disk or the memory of the computer"
+            )
+        },
+        None,
+    )
 }
 
 // ---- Root -------------------------------------------------------------------------------------------------------

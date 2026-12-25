@@ -70,7 +70,8 @@ pub struct InPart {
 
 /// Settings a file sets that `cv` read past and has no rule for, so they were not assessed (backlog 0820): a compose
 /// service's settings other than those `compose::READ` names, each of its mounts that is not the Docker socket, as
-/// `volumes: SOURCE:TARGET` (backlog 0920), or a Dockerfile's instructions other than `FROM`, `ENV`, and `USER`. Said with what was not examined, never counted as safe.
+/// `volumes: SOURCE:TARGET` (backlog 0920), each of its devices that is no disk and no memory of the host, as
+/// `devices: SOURCE:TARGET` or `device_cgroup_rules: RULE` (backlog 0921), or a Dockerfile's instructions other than `FROM`, `ENV`, and `USER`. Said with what was not examined, never counted as safe.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ReadPast {
     pub file: String,
@@ -396,3 +397,11 @@ mod compose_privileged_tests;
 #[cfg(test)]
 #[path = "compose_docker_socket_tests.rs"]
 mod compose_docker_socket_tests;
+
+#[cfg(test)]
+#[path = "compose_unconfined_tests.rs"]
+mod compose_unconfined_tests;
+
+#[cfg(test)]
+#[path = "compose_host_devices_tests.rs"]
+mod compose_host_devices_tests;
