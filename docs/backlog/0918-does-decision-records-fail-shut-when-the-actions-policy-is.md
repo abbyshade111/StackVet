@@ -1,6 +1,6 @@
 # Does Decision records fail shut when the Actions policy is taken away, and what says the policy is gone
 
-**Status:** on hold: the owner, to take the Actions policy off for a few minutes while two throwaway pull requests are tried (step 1); step 2 can be looked at without that
+**Status:** claimed by cloud session laughing-wright, 25 December 2026
 
 From backlog 0916, part 4 (ADR-158, Later, 25 December 2026, "what GitHub did with four trials").
 
