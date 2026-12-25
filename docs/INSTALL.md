@@ -420,6 +420,11 @@ Two things it reads are kept by something you install first:
   finished did happen: the report says when that last one was a helper's, and, when another of them ended
   differently, names that one too and how it ended. A command one helper began is ended only by that helper's
   line after it, so two helpers running the same command are not taken for one another.
+  And since 25 December 2026 (after sv 0.4.0: in a copy built from `main`, in no release yet) each line also keeps
+  the name of the permission mode Claude Code said the session was in, such as `default` or `bypassPermissions`: one
+  word from a short list, and `other` for a mode not on it. A report then says, beside what you were asked, how
+  many of the commands and file writes ran in each mode, so "nothing was asked" can be told from "asking was off".
+  Nothing changes in your settings for this. A line written before then has no mode, and the report says so.
 - **The pass-through's record** is kept by `av proxy`, put in front of a tool server's command in your AI coding
   tool's MCP settings: the command becomes `av`, and its arguments `proxy`, `--app`, the app's folder, `--`, and then
   the old command and its arguments, unchanged. For a tool server the settings reach at an address on this computer

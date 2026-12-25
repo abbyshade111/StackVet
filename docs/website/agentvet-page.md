@@ -167,8 +167,9 @@ cargo build --release --locked -p av-cli
 from `main`, in no release yet), such as `--timeline`; `--out` and `av verify`; the actions to ask about first in the task
 file, and `av checkpoint --task-file`; `av proxy --to`, for a tool server reached at an address; and the claims of a
 push, a commit, or a file left alone. Nor what came in since 21 December 2026 (after av 0.4.0: in a copy built from
-`main`, in no release yet), such as `--fail-on not-assessed`, a test run made unable to fail, and a commit counted as the
-tool's by the hook's record. To have them now, build `av` from `main` with the line above.
+`main`, in no release yet), such as `--fail-on not-assessed`, a test run made unable to fail, a commit counted as the
+tool's by the hook's record, and the permission mode the tool's calls ran in. To have them now, build `av` from `main`
+with the line above.
 
 Two guides have the rest.
 [AgentVet in detail](https://github.com/abbyshade111/StackVet/blob/main/docs/AGENTVET.md) says what each part reads
@@ -182,7 +183,7 @@ If something is wrong or confusing, tell us in a [GitHub issue](https://github.c
 - Each install line is `docs/INSTALL.md`'s, which a test holds this page to, as it holds ConfigVet's. StackVet
   v0.3.1, published 22 November 2026, is the first release with `av`; v0.4.0 was published on 11 December 2026.
   The Homebrew install was tried by hand once, on a Mac, on 22 November 2026; the Scoop install has not been.
-- The two lists of what the newest release lacks are ADR-159's Later entries of 11 to 13 December and of 21 to 24
+- The two lists of what the newest release lacks are ADR-159's Later entries of 11 to 13 December and of 21 to 25
   December 2026, and ADR-131's of 24 December; a test (`crates/sv-cli/tests/agentvet_page_releases.rs`) fails when
   the version moves on until each says which release has it.
 - "A copy of `sv` installed on your computer": ADR-122 (`sv connect claude --hook` is not offered for `sv` in its

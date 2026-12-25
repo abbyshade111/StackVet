@@ -92,6 +92,13 @@ pub struct Seen {
     /// The session and fingerprint of each asking counted in `not_run_more`, in order. Not written into a report.
     #[serde(skip)]
     pub not_listed: Vec<(String, Option<String>, String)>,
+    /// How many commands and file writes the record shows as run, by the permission mode Claude Code said the
+    /// session was in (backlog 0908): `hook_record::MODES`, or `OTHER_MODE`.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub runs_by_mode: std::collections::BTreeMap<String, usize>,
+    /// How many of them have no mode written down: kept by a copy of `sv` from before it kept one.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub runs_with_no_mode: usize,
 }
 
 struct Asking {
@@ -140,7 +147,20 @@ pub fn of(bytes: &[u8]) -> Seen {
         .collect();
     let text = |value: &Value, key: &str| value[key].as_str().unwrap_or_default().to_owned();
     let mut askings: Vec<Asking> = Vec::new();
+    let mut runs_by_mode = std::collections::BTreeMap::new();
+    let mut runs_with_no_mode = 0;
     for (number, value) in lines.iter().enumerate() {
+        // The mode each command and file write ran in (backlog 0908). A tool with no line of its own (`RAN`) is
+        // written down only as the answer to an asking, so it is no count of what ran.
+        if matches!(
+            value["event"].as_str(),
+            Some("PostToolUse" | "PostToolUseFailure")
+        ) {
+            match value[crate::hook_record::MODE].as_str() {
+                Some(mode) => *runs_by_mode.entry(mode.to_owned()).or_insert(0) += 1,
+                None => runs_with_no_mode += 1,
+            }
+        }
         let (session, tool, print) = (
             text(value, "session"),
             text(value, "tool"),
@@ -189,6 +209,8 @@ pub fn of(bytes: &[u8]) -> Seen {
         asked: askings.len(),
         ran: askings.iter().filter(|a| a.ran).count(),
         ran_after_another: askings.iter().filter(|a| a.ran && a.another_first).count(),
+        runs_by_mode,
+        runs_with_no_mode,
         ..Default::default()
     };
     for asking in askings.iter().filter(|a| !a.ran) {
@@ -277,3 +299,7 @@ mod tests;
 #[cfg(test)]
 #[path = "asked_another_first_tests.rs"]
 mod another_first_tests;
+
+#[cfg(test)]
+#[path = "asked_modes_tests.rs"]
+mod modes_tests;

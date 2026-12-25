@@ -1983,6 +1983,11 @@ fn page(read: &Read, folder: &Path) -> String {
                 for line in asked_lines(asked, read.marks.as_ref()) {
                     say!("  {line}");
                 }
+                // The mode the calls ran in, beside the askings (backlog 0908): a report with no asking on record
+                // says whether asking was on.
+                for line in av_record::modes::lines(asked) {
+                    say!("  {line}");
+                }
             }
             for line in read.kept_against.iter().flat_map(kept_against_lines) {
                 say!("  {line}");
