@@ -13,3 +13,9 @@ touches about ten files, and the four can disagree without anything failing.
 **What to do.** Declare each check once, in Rust, with the requirements it cites and at what strength. Have `sv` print
 that list as JSON and `tools/coverage.py` read it, so the generated documents come from the one place. Needs a session
 on the owner's Mac, or the owner, for the code-owned script.
+
+**A smaller step taken first, 25 December 2026.** A new check written in Rust is now cited in
+`tools/coverage_new_checks.json`, which `tools/coverage.py` adds to its tables and which only adds (ADR-051, Later,
+25 December 2026). That lets a cloud session land a new check; it does not do what this item asks, and is one more
+place an id is written down until this item is built.
+
