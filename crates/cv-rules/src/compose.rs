@@ -1,11 +1,13 @@
 //! A compose file (`compose.yaml`, `docker-compose.yml`, and their kin), read with `sv`'s YAML reader into one
 //! [`Unit`] per service: its `image`, `build`, `environment`, `env_file`, `user`, and published ports, and what hands
 //! it more of the host than a container has by default (`privileged`, `cap_add`, `pid`, `ipc`, and `network_mode`;
-//! backlog 0919), whether it mounts the Docker socket (`volumes`; backlog 0920), and whether it turns off one of the
+//! backlog 0919), whether it mounts the Docker socket (`volumes`; backlog 0920) or one of the host's own folders
+//! (`volumes`, and the file's own named volumes bound to a path of the host; backlog 0928), and whether it turns off one of the
 //! kernel's guards (`security_opt`), shares more of the host's namespaces (`userns_mode`, `cgroup`, `uts`), or is
 //! handed a disk or the memory of the host (`devices`, `device_cgroup_rules`; backlog 0921).
 
 use crate::unit::{Build, EnvVar, HostAddress, Layer, Published, Unit, dir_of, join};
+use std::collections::BTreeMap;
 use sv_yaml::{Value, parse_marking_aliases};
 
 /// Whether a file's name says it is a compose file.
@@ -40,6 +42,7 @@ pub fn read(relative: &str, text: &str) -> Result<(Vec<Unit>, Vec<NotRead>), Str
         .to_owned());
     };
     let dir = dir_of(relative);
+    let bound = bound_volumes(&document);
     let mut out = Vec::new();
     let mut not_read = Vec::new();
     for (name, service) in services {
@@ -87,7 +90,7 @@ pub fn read(relative: &str, text: &str) -> Result<(Vec<Unit>, Vec<NotRead>), Str
             _ => None,
         };
         more_of_the_host(service, &mut unit);
-        for (written, line, mount) in mounts(service) {
+        for (written, line, mount) in mounts(service, &bound) {
             match mount {
                 Mount::Socket => unit.socket_mounts.push((written, line)),
                 Mount::HoldsSocket => unit.socket_mounts.push((
@@ -95,6 +98,15 @@ pub fn read(relative: &str, text: &str) -> Result<(Vec<Unit>, Vec<NotRead>), Str
                     line,
                 )),
                 Mount::Unclear => unit.mounts_unclear.push((written, line)),
+                Mount::HostWritable(what) => {
+                    unit.host_writable
+                        .push((format!("{written} ({what})"), line));
+                }
+                Mount::HostReadable(what) => {
+                    unit.host_readable
+                        .push((format!("{written} ({what})"), line));
+                }
+                Mount::ModeUnclear => unit.host_mode_unclear.push((written, line)),
                 Mount::Other => {}
             }
         }
@@ -127,7 +139,8 @@ pub fn read(relative: &str, text: &str) -> Result<(Vec<Unit>, Vec<NotRead>), Str
 }
 
 /// The settings of a compose service that `cv` reads; any other is read past (backlog 0820). Of `volumes` it reads
-/// only whether a mount is the Docker socket, so every other mount is still named as read past (backlog 0920), and of
+/// only whether a mount is the Docker socket (backlog 0920) or one of the host's own folders (backlog 0928), so every
+/// other mount is still named as read past, and of
 /// `devices` and `device_cgroup_rules` only whether one is a disk, the memory, or every device of the host, so every
 /// other device is named as read past too (backlog 0921).
 pub const READ: [&str; 18] = [
@@ -423,14 +436,22 @@ pub enum Mount {
     /// A source `cv` cannot read as a path: one whose last part a variable fills in when compose runs, or an entry
     /// in a form compose would not take.
     Unclear,
-    /// Any other mount. No rule looks at it, so it is named as read past.
+    /// One of the host's own folders or files, which the service may change, with what it holds (backlog 0928).
+    HostWritable(&'static str),
+    /// One of the host's own folders or files that holds what is private to the host, mounted read-only, with what it
+    /// holds (backlog 0928).
+    HostReadable(&'static str),
+    /// One of the host's own folders or files, with a mode `cv` cannot read as read-only or not (backlog 0928).
+    ModeUnclear,
+    /// Any other mount, a read-only one of a folder of the host that holds nothing private (`/proc` and `/sys`, as a
+    /// monitoring agent mounts them) among them. No rule speaks of it, so it is named as read past.
     Other,
 }
 
 /// Each entry of a service's `volumes`, as the file writes it (the long form as `SOURCE:TARGET`), with its line and
 /// what it is. Whether a mount is read-only is not asked: requests go through the socket, they are not written to it,
 /// so a read-only mount of it gives the same control.
-pub fn mounts(service: &Value) -> Vec<(String, usize, Mount)> {
+pub fn mounts(service: &Value, bound: &BTreeMap<String, String>) -> Vec<(String, usize, Mount)> {
     let entries = match service.get("volumes") {
         None | Some(Value::Null) => return Vec::new(),
         Some(Value::Seq(entries)) => entries,
@@ -450,12 +471,20 @@ pub fn mounts(service: &Value) -> Vec<(String, usize, Mount)> {
                 // The short form, `[SOURCE:]TARGET[:MODE]`. One part alone is a volume with no name, never the host's.
                 Value::Scalar(text, _) => {
                     let parts = short_parts(text);
-                    let mount = match parts.as_slice() {
-                        [_] => Mount::Other,
-                        [source, ..] => source_is(source),
-                        [] => Mount::Unclear,
-                    };
-                    (text.clone(), line, mount)
+                    match parts.as_slice() {
+                        [_] => (text.clone(), line, Mount::Other),
+                        [source, rest @ ..] => {
+                            // The third part is the mount's options, `ro` among them; with none it may be written to.
+                            let read_only = match rest.get(1) {
+                                None => Some(false),
+                                Some(options) if options.contains('$') => None,
+                                Some(options) => Some(options.split(',').any(|o| o.trim() == "ro")),
+                            };
+                            let (mount, device) = mount_is(source, read_only, bound);
+                            (said_bound(text, device), line, mount)
+                        }
+                        [] => (text.clone(), line, Mount::Unclear),
+                    }
                 }
                 // The long form: a map with `type`, `source`, and `target`. A volume's name is never a path, so the
                 // source alone says what is mounted, whatever `type` says.
@@ -464,7 +493,17 @@ pub fn mounts(service: &Value) -> Vec<(String, usize, Mount)> {
                     match entry.get("source") {
                         None | Some(Value::Null) => (target.to_owned(), line, Mount::Other),
                         Some(Value::Scalar(source, _)) => {
-                            (format!("{source}:{target}"), line, source_is(source))
+                            let read_only = match entry.get("read_only") {
+                                None | Some(Value::Null) => Some(false),
+                                Some(Value::Scalar(value, _)) => boolean(value),
+                                Some(_) => None,
+                            };
+                            let (mount, device) = mount_is(source, read_only, bound);
+                            let written = match read_only {
+                                Some(true) => format!("{source}:{target}:ro"),
+                                _ => format!("{source}:{target}"),
+                            };
+                            (said_bound(&written, device), line, mount)
                         }
                         Some(_) => (
                             format!("a mount to {target} whose source is not one path"),
@@ -481,6 +520,107 @@ pub fn mounts(service: &Value) -> Vec<(String, usize, Mount)> {
             }
         })
         .collect()
+}
+
+/// The path of the host each of the file's own named volumes is bound to: a volume at the top of the file whose
+/// `driver_opts` has `bind` among its `o` and a `device`. A service that mounts such a volume by its name mounts that
+/// folder of the host (backlog 0928).
+fn bound_volumes(document: &Value) -> BTreeMap<String, String> {
+    let Some(Value::Map(volumes)) = document.get("volumes") else {
+        return BTreeMap::new();
+    };
+    volumes
+        .iter()
+        .filter_map(|(name, volume)| {
+            let options = volume.get("driver_opts")?;
+            let binds = options
+                .get("o")
+                .and_then(Value::text)?
+                .split(',')
+                .any(|o| o.trim() == "bind");
+            let device = options.get("device").and_then(Value::text)?;
+            binds.then(|| (name.clone(), device.to_owned()))
+        })
+        .collect()
+}
+
+/// A mount as the file writes it, with the path of the host its named volume is bound to, when it is one.
+fn said_bound(written: &str, device: Option<&str>) -> String {
+    match device {
+        Some(device) => format!("{written} (a volume bound to {device} at the top of the file)"),
+        None => written.to_owned(),
+    }
+}
+
+/// What a mount's source is, read-only or not: the Docker socket first, then one of the host's own folders. A source
+/// that is the name of a volume bound to a path of the host is read as that path, which is given back with it.
+fn mount_is<'a>(
+    source: &str,
+    read_only: Option<bool>,
+    bound: &'a BTreeMap<String, String>,
+) -> (Mount, Option<&'a str>) {
+    let device = bound.get(source).map(String::as_str);
+    let path = device.unwrap_or(source);
+    let mount = match (source_is(path), host_folder(path)) {
+        (Mount::Other, Some((what, private))) => match read_only {
+            Some(false) => Mount::HostWritable(what),
+            Some(true) if private => Mount::HostReadable(what),
+            // Read-only, and nothing private in it: what a monitoring agent mounts by design.
+            Some(true) => Mount::Other,
+            None => Mount::ModeUnclear,
+        },
+        (mount, _) => mount,
+    };
+    (mount, device)
+}
+
+/// Whether a path, written whole from the host's top, is one of the host's own folders or files, with what it holds
+/// in a few words and whether that is private to the host, so that reading it alone is a finding (backlog 0928; the
+/// list is ADR-157's, Later, 25 December 2026). `/`, `/run`, and `/var/run` are [`Mount::HoldsSocket`] already. A
+/// folder under one of these that is not named here (`/etc/nginx`, `/home/ana/app`) may be the app's own, and is not
+/// on the list.
+fn host_folder(path: &str) -> Option<(&'static str, bool)> {
+    if !path.starts_with('/') || path.starts_with("//") || path.contains('$') {
+        return None;
+    }
+    Some(match path_parts(path).as_slice() {
+        ["etc"] => (
+            "the host's settings, its accounts and passwords among them",
+            true,
+        ),
+        ["etc", "shadow" | "gshadow"] => ("the host's passwords", true),
+        ["etc", "ssh", ..] => ("the host's SSH keys and settings", true),
+        ["etc", "passwd" | "group"] => ("the host's accounts", false),
+        ["etc", "sudoers"] | ["etc", "sudoers.d" | "pam.d", ..] => {
+            ("who may act as root on the host", false)
+        }
+        ["etc", "crontab" | "ld.so.preload"]
+        | [
+            "etc",
+            "cron.d" | "cron.hourly" | "cron.daily" | "cron.weekly" | "cron.monthly" | "systemd",
+            ..,
+        ]
+        | ["var", "spool", "cron", ..] => ("what the host runs as root", false),
+        ["root"] => ("the home folder of the host's root user", true),
+        ["root", ".ssh", ..] => ("the SSH keys of the host's root user", true),
+        ["home"] => ("the home folders of the host's users", true),
+        ["boot", ..] => ("the host's kernel and how it starts", false),
+        ["usr" | "bin" | "sbin" | "lib" | "lib64"]
+        | ["usr", "bin" | "sbin" | "lib" | "lib64" | "local"] => {
+            ("the programs the host runs", false)
+        }
+        ["var"] | ["var", "lib"] => (
+            "the host's own data, every container's files among it",
+            true,
+        ),
+        ["var", "lib", "docker" | "containerd" | "kubelet"]
+        | ["var", "lib", "docker" | "containerd" | "kubelet", _] => {
+            ("the files of every container on the host", true)
+        }
+        ["proc", ..] | ["sys", ..] => ("the host's kernel and its settings", false),
+        ["dev"] => ("the host's devices", false),
+        _ => return None,
+    })
 }
 
 /// The parts of a short-form mount, split at each colon that is not inside a variable's braces
@@ -627,6 +767,7 @@ pub fn read_past(text: &str) -> Vec<(String, usize, Vec<String>)> {
     let Some(Value::Map(services)) = document.get("services") else {
         return Vec::new();
     };
+    let bound = bound_volumes(&document);
     services
         .iter()
         .filter(|(_, service)| !service.has_unread())
@@ -639,7 +780,7 @@ pub fn read_past(text: &str) -> Vec<(String, usize, Vec<String>)> {
             let past: Vec<String> = settings
                 .iter()
                 .flat_map(|(key, _)| match key.as_str() {
-                    "volumes" => mounts(service)
+                    "volumes" => mounts(service, &bound)
                         .into_iter()
                         .filter(|(_, _, mount)| *mount == Mount::Other)
                         .map(|(written, _, _)| format!("volumes: {written}"))

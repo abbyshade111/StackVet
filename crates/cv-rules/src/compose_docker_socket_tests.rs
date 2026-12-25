@@ -238,7 +238,7 @@ fn a_mount_is_read_as_what_it_is() {
             .get("services")
             .and_then(|s| s.get("web"))
             .expect("the service");
-        compose::mounts(web)
+        compose::mounts(web, &std::collections::BTreeMap::new())
             .into_iter()
             .map(|(_, _, m)| m)
             .collect()
@@ -261,7 +261,8 @@ fn a_mount_is_read_as_what_it_is() {
         "docker.sock.d:/d",
         "./proxy.sock:/var/run/docker.sock",
         "/runtime:/r",
-        "/var:/host-var",
+        // `/var` itself is one of the host's own folders since backlog 0928, and has a rule of its own.
+        "/var/www:/host-www",
         "${BASE}/run:/r",
         "/var/run/docker.sock",
     ] {

@@ -121,6 +121,15 @@ pub struct Unit {
     /// Each compose mount whose source cv cannot read as a path, as the file writes it, with its line: one a variable
     /// fills in when compose runs, say. A service with one is never said to mount no socket (backlog 0920).
     pub mounts_unclear: Vec<(String, usize)>,
+    /// Each compose mount of one of the host's own folders or files that the service may change (one not read-only),
+    /// as the file writes it with what the folder holds, and its line (backlog 0928).
+    pub host_writable: Vec<(String, usize)>,
+    /// Each compose mount, read-only, of one of the host's own folders or files that holds what is private to the
+    /// host (its passwords, its users' files, every container's files), written the same way (backlog 0928).
+    pub host_readable: Vec<(String, usize)>,
+    /// Each compose mount of one of the host's own folders or files that `cv` cannot say is read-only or not, as the
+    /// file writes it, with its line: a variable fills the mode in when compose runs, say (backlog 0928).
+    pub host_mode_unclear: Vec<(String, usize)>,
     /// Each entry of compose `security_opt` that turns off one of the kernel's guards around the container, as the
     /// file writes it, with its line: seccomp or AppArmor `unconfined`, SELinux's `label` `disable`, and
     /// `systempaths=unconfined` (backlog 0921).
@@ -157,6 +166,9 @@ impl Unit {
             unclear: Vec::new(),
             socket_mounts: Vec::new(),
             mounts_unclear: Vec::new(),
+            host_writable: Vec::new(),
+            host_readable: Vec::new(),
+            host_mode_unclear: Vec::new(),
             unconfined: Vec::new(),
             confinement_unclear: Vec::new(),
             host_devices: Vec::new(),
