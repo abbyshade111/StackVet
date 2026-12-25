@@ -20,7 +20,11 @@ fence (docs/ARCHITECTURE.md) is unchanged.
     python3 -I tools/session_token.py run --workflows -- git push ...    # commits that change .github/workflows
 
 `run` takes only the commands sessions need (`allowed()`, backlog 0706), and each one's token asks GitHub for only the
-permissions that command needs; `git` runs with its hooks and its trace output off.
+permissions that command needs; `git` runs with its hooks and its trace output off. `gh` and `git` are found in a
+fixed list of folders, never on the caller's PATH; the command keeps a short list of the caller's environment and
+nothing else; `git` reaches a remote over HTTPS only, the remote is `origin`, and an option that names a program for
+`git` to run is refused. All of this guards against a mistake, and against a stray variable or option. It does not
+hold against a session set on getting the token: the folder's own git settings are that session's to write.
     python3 -I tools/session_token.py check                              # what the App can reach, nothing secret
     python3 -I tools/session_token.py --self-test                        # a throwaway key; never the real one
 """
@@ -28,6 +32,7 @@ permissions that command needs; `git` runs with its hooks and its trace output o
 import base64
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -142,24 +147,35 @@ def installation_token(repo, key_pem=None, permissions=None):
 
 def command_env(token, base=None):
     """The environment the one command runs in: the token for `gh`, and a credential helper for `git`."""
-    env = dict(os.environ if base is None else base)
+    base = os.environ if base is None else base
+    # A short list of what the caller has, and nothing else: no variable that names a program for `gh` or `git` to
+    # run (an editor, a pager, an ssh command), prints what they send, or adds settings of the caller's own.
+    env = {name: base[name] for name in KEPT_ENV if name in base}
+    env["PATH"] = os.pathsep.join(PROGRAM_FOLDERS)
     env["GH_TOKEN"] = token
-    for name in list(env):
-        # The token goes to `gh` and `git` alone: nothing that prints what they send, or runs in their place.
-        if name in UNSAFE_ENV or name.startswith("GIT_TRACE"):
-            env.pop(name)
+    env["GH_PROMPT_DISABLED"] = "1"  # No question, so no editor is started to answer one.
     env["GIT_TRACE_REDACT"] = "1"
     # An empty helper first clears the ones already set (the owner's `gh auth git-credential`), so `git` asks this one.
     # Hooks and a file monitor are programs `git` would start with the token in their environment: none are run.
-    count = int(env.get("GIT_CONFIG_COUNT", "0"))
+    # A remote is reached over HTTPS and no other way: a folder, an ssh address, or an `ext::` command as the remote
+    # is where `--receive-pack` and its like run a program on this computer.
     settings = [("credential.https://github.com.helper", ""), ("credential.https://github.com.helper", HELPER),
-                ("core.hooksPath", os.devnull), ("core.fsmonitor", "false")]
-    for i, (key, value) in enumerate(settings, start=count):
+                ("core.hooksPath", os.devnull), ("core.fsmonitor", "false"),
+                ("protocol.allow", "never"), ("protocol.https.allow", "always"), ("http.sslVerify", "true")]
+    for i, (key, value) in enumerate(settings):
         env[f"GIT_CONFIG_KEY_{i}"] = key
         env[f"GIT_CONFIG_VALUE_{i}"] = value
-    env["GIT_CONFIG_COUNT"] = str(count + len(settings))
+    env["GIT_CONFIG_COUNT"] = str(len(settings))
     env["GIT_TERMINAL_PROMPT"] = "0"
     return env
+
+
+def program(name):
+    """The full path of `gh` or `git`, from the folders they are installed in and never the caller's PATH."""
+    found = shutil.which(name, path=os.pathsep.join(PROGRAM_FOLDERS))
+    if not found:
+        raise Stop(f"{name} was not found in {', '.join(PROGRAM_FOLDERS)}, the only folders it is looked for in")
+    return found
 
 
 # The commands a session runs as the App, and the permissions each one's token asks for (backlog 0706). Everything
@@ -182,13 +198,44 @@ GIT = {
     "fetch": {"contents": "read"},
     "ls-remote": {"contents": "read"},
 }
-# Variables that make `gh` or `git` print what they send, or run another program in their place.
-UNSAFE_ENV = ("GH_DEBUG", "DEBUG", "GIT_CURL_VERBOSE", "GIT_EXEC_PATH", "GIT_ASKPASS", "SSH_ASKPASS", "GITHUB_TOKEN")
+# Where `gh` and `git` are looked for, in this order: Homebrew's folders on a Mac, then the system's.
+PROGRAM_FOLDERS = ("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin")
+# What the command keeps of the caller's environment: who and where the person is, how text is shown, and the proxy.
+# Left out on purpose, among everything else: PATH, any GIT_ or GH_ variable, an editor, a pager, an ssh command, and
+# a file of certificates to trust in place of the system's.
+KEPT_ENV = ("HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE", "LC_MESSAGES", "TERM", "TMPDIR", "TZ", "NO_COLOR",
+            "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy", "ALL_PROXY", "all_proxy")
+# Options of `git push`, `fetch`, and `ls-remote` that name a program for `git` to run, or another repository to
+# reach. `git` takes a long option shortened, so each is refused shortened too.
+REFUSED_OPTIONS = ("--receive-pack", "--upload-pack", "--exec", "--repo")
 
 
 def allowed():
     """The commands `run` takes, as a person reads them."""
     return ", ".join([f"gh {a} {b}" for a, b in GH] + [f"git {c}" for c in GIT])
+
+
+def git_arguments(command, arguments):
+    """Stops on an option that names a program for `git` to run, and on a remote that is not `origin`."""
+    options, remote = True, None
+    for word in arguments:
+        if options and word == "--":
+            options = False
+        elif options and word.startswith("--"):
+            name = word.split("=", 1)[0]
+            if any(refused.startswith(name) for refused in REFUSED_OPTIONS):
+                raise Stop(f"git {command} is not run with {name}: it names a program for git to run, or another "
+                           "repository, or is short for an option that does")
+        elif options and word.startswith("-"):
+            # `-u` sets the upstream in a push and lets a fetch update the branch checked out. In `ls-remote` it is
+            # `--upload-pack`.
+            if "u" in word and command == "ls-remote":
+                raise Stop("git ls-remote is not run with -u, which names a program for git to run")
+        elif remote is None:
+            remote = word
+            if remote != "origin":
+                raise Stop(f"git {command} reaches `origin` and no other remote, not {remote!r}. An option's value "
+                           "is written with `=`, as in --depth=50")
 
 
 def plan(argv):
@@ -218,6 +265,7 @@ def plan(argv):
         permissions = GIT.get(rest[0]) if rest else None
         if permissions is None:
             raise refused
+        git_arguments(rest[0], rest[1:])
     else:
         raise refused
     permissions = dict(permissions, metadata="read")
@@ -230,6 +278,7 @@ def plan(argv):
 
 def run(argv):
     repo, argv, permissions = plan(argv)
+    argv = [program(argv[0])] + argv[1:]
     token, _, _ = installation_token(repo, permissions=permissions)
     return subprocess.call(argv, env=command_env(token))
 
@@ -282,11 +331,21 @@ def self_test():
         except Stop as stop:
             assert "not a key" not in str(stop), stop
     # The command's environment has the token for gh, and git's helper reads it from there, not from its own text.
-    env = command_env("tok_" + "x" * 8, base={"PATH": os.environ.get("PATH", ""), "GITHUB_TOKEN": "other",
-                                               "GIT_TRACE_CURL": "1", "GH_DEBUG": "api"})
+    # Of the caller's own, it keeps a short list: not the PATH, a program to run, or settings added through it.
+    env = command_env("tok_" + "x" * 8, base={
+        "PATH": "/somewhere/a/session/chose", "HOME": os.environ.get("HOME", "/"), "GITHUB_TOKEN": "other",
+        "GIT_TRACE_CURL": "1", "GH_DEBUG": "api", "GIT_SSH_COMMAND": "sh -c x", "GIT_EDITOR": "x", "EDITOR": "x",
+        "PAGER": "x", "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "protocol.allow", "GIT_CONFIG_VALUE_0": "always",
+        "SSL_CERT_FILE": "/x", "GIT_SSL_NO_VERIFY": "1", "HTTPS_PROXY": "http://proxy.invalid:1"})
     assert env["GH_TOKEN"] == "tok_xxxxxxxx" and "GITHUB_TOKEN" not in env
     assert "GIT_TRACE_CURL" not in env and "GH_DEBUG" not in env and env["GIT_TRACE_REDACT"] == "1"
-    assert env["GIT_CONFIG_COUNT"] == "4" and env["GIT_CONFIG_VALUE_0"] == ""
+    assert env["PATH"] == os.pathsep.join(PROGRAM_FOLDERS) and env["HTTPS_PROXY"] == "http://proxy.invalid:1"
+    left = sorted(set(env) - set(KEPT_ENV) - {"PATH", "GH_TOKEN", "GH_PROMPT_DISABLED", "GIT_TRACE_REDACT",
+                                               "GIT_TERMINAL_PROMPT", "GIT_CONFIG_COUNT"})
+    assert all(name.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")) for name in left), left
+    assert env["GIT_CONFIG_COUNT"] == "7" and env["GIT_CONFIG_VALUE_0"] == ""
+    assert (env["GIT_CONFIG_KEY_4"], env["GIT_CONFIG_VALUE_4"]) == ("protocol.allow", "never")
+    assert program("git") == shutil.which("git", path=env["PATH"]) and os.path.isabs(program("git"))
     assert "tok_" not in env["GIT_CONFIG_VALUE_1"], "the helper holds the token itself"
     answered = subprocess.run(["git", "credential", "fill"], input=b"protocol=https\nhost=github.com\n\n",
                               env=env, capture_output=True)
@@ -302,6 +361,33 @@ def self_test():
                                     "--allow-empty", "-m", "t"], env=env, capture_output=True)
         assert committed.returncode == 0, committed.stderr
         assert not os.path.exists(os.path.join(folder, ".git", "hooks", "ran")), "a hook ran with the token"
+    # A remote that is a folder is not reached, so a program named for the other end is never started: tried with
+    # `git` itself, past the check that refuses the option, in the environment the command would have.
+    with tempfile.TemporaryDirectory() as folder:
+        there, ran = os.path.join(folder, "there.git"), os.path.join(folder, "ran")
+        subprocess.run(["git", "init", "-q", "--bare", there], check=True, env=env)
+        tried = subprocess.run(["git", "ls-remote", f"--upload-pack=touch {ran};", there], env=env,
+                               capture_output=True, text=True)
+        assert tried.returncode != 0 and "not allowed" in tried.stderr, tried.stderr
+        assert not os.path.exists(ran), "a program named for the other end ran with the token"
+    # What sessions run is taken: the remote `origin`, and options that name no program.
+    for argv in (["git", "push"], ["git", "push", "-u", "origin", "HEAD"], ["git", "-C", "x", "push", "origin", "a:b"],
+                 ["git", "push", "--force-with-lease", "origin", "x"], ["git", "fetch", "-q", "origin", "main"],
+                 ["git", "fetch", "--depth=50", "origin", "main"], ["git", "ls-remote", "--heads", "origin"]):
+        plan(["--"] + argv)
+    # An option that names a program for git to run, whole or shortened, another repository, and any remote but
+    # `origin` stop before a token is made (the deep review of 23 December 2026).
+    for argv in (["git", "push", "--receive-pack=sh -c x", "origin"], ["git", "push", "--exec=x", "origin"],
+                 ["git", "push", "--rec=x", "origin"], ["git", "fetch", "--upload-pack=x", "origin"],
+                 ["git", "fetch", "--upl", "x", "origin"], ["git", "ls-remote", "-u", "x", "origin"],
+                 ["git", "push", "--repo=https://example.com/x.git"], ["git", "push", "https://example.com/x.git"],
+                 ["git", "push", "ext::sh -c x"], ["git", "fetch", "/tmp/x"], ["git", "fetch", "--depth", "5", "origin"],
+                 ["git", "-C", "x", "push", "upstream"], ["git", "push", "--", "elsewhere"]):
+        try:
+            plan(["--"] + argv)
+            raise AssertionError(f"took {argv}")
+        except Stop as stop:
+            assert "program for git to run" in str(stop) or "no other remote" in str(stop), (argv, stop)
     # Each command's token asks for what it needs and nothing more; workflows only when asked, and only for a push.
     assert plan(["--", "git", "push", "-u", "origin", "HEAD"])[2] == {"contents": "write", "metadata": "read"}
     assert plan(["--workflows", "--", "git", "-C", "x", "push"])[2]["workflows"] == "write"
