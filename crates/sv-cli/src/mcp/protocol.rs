@@ -137,52 +137,9 @@ pub(super) fn error_line(request: Option<&str>, reply: &str) -> Option<String> {
     ))
 }
 
-/// One line of input, as `serve` reads it.
-pub(super) enum Request {
-    Line(String),
-    TooLong,
-    NotText,
-    End,
-}
-
-/// Reads up to the next newline, keeping at most `max` bytes. A longer line is read to its end and
-/// thrown away, so the next request starts where it should.
-pub(super) fn read_request(input: &mut impl BufRead, max: usize) -> std::io::Result<Request> {
-    let mut kept = Vec::new();
-    let mut too_long = false;
-    let mut read_any = false;
-    loop {
-        let available = input.fill_buf()?;
-        if available.is_empty() {
-            break;
-        }
-        read_any = true;
-        let (chunk, ends_line) = match available.iter().position(|&b| b == b'\n') {
-            Some(at) => (&available[..at], true),
-            None => (available, false),
-        };
-        if kept.len() + chunk.len() > max {
-            too_long = true;
-        } else {
-            kept.extend_from_slice(chunk);
-        }
-        let used = chunk.len() + usize::from(ends_line);
-        input.consume(used);
-        if ends_line {
-            break;
-        }
-    }
-    if !read_any {
-        return Ok(Request::End);
-    }
-    if too_long {
-        return Ok(Request::TooLong);
-    }
-    Ok(match String::from_utf8(kept) {
-        Ok(line) => Request::Line(line),
-        Err(_) => Request::NotText,
-    })
-}
+// One line of input and the reading of it are in the crate `cv mcp` shares with this server, word for word, so the two
+// read a request the same way (backlog 0898; ADR-166).
+pub(super) use sv_frameworks::served::{Request, read_request};
 
 pub(super) fn ok_reply(id: Value, result: Value) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "result": result })

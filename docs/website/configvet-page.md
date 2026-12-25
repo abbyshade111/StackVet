@@ -32,10 +32,11 @@ cv live github <owner>/<repo> [--app <folder>] [--out <folder>] [--fail-on atten
 cv live cloudflare <zone> [--app <folder>] [--out <folder>] [--fail-on attention|not-assessed]
 cv verify <report folder>
 cv export --oscal <report folder> [--out <file>]
+cv mcp [--root <folder>]
 ```
 
 - The command lines are the usage text in `crates/cv-cli/src/main.rs`, less `cv --version`. ADR-157, decisions 1
-  and 7.
+  and 7. `cv mcp` was added on 25 December 2026 (backlog 0898; ADR-166).
 
 ## What it reads
 
@@ -239,13 +240,17 @@ runner of outside tools.
   doesn't include, and a test fails if it ever does.
 - **Installed separately.** `sv` and `cv` come from one release, with one version number, as separate packages.
   Installing StackVet never brings a program that can reach a live account.
+- **Your AI coding tool can ask either one.** `cv mcp` offers ConfigVet's own rules to an AI coding tool, as
+  StackVet's server offers its checks. It reads the files in one folder and nothing else: it writes no report, runs
+  none of the outside tools, and cannot read a live account. It is new, in no release yet, and has not been tried in
+  a real AI coding tool.
 
 StackVet is written for people who are not programmers. ConfigVet is written for ops and DevSecOps engineers, in the
 field's own terms.
 
 - ADR-157, decisions 1 to 4 and 7, "As built", parts 1 and 2 ("One rule, one home": `sv`'s
   `config.development-server-started`), and the owner's answer on the release. The shared crate is `sv-core`; the
-  runner is `sv_check::adapters`.
+  runner is `sv_check::adapters`. `cv mcp` is ADR-166 and `crates/cv-cli/src/mcp.rs`.
 
 ## Not there yet
 
@@ -262,13 +267,15 @@ field's own terms.
 - **It reads a short list of a compose file's settings.** Others, such as a read-only file system or dropped
   capabilities, are named in the report as read past, not assessed.
 - **A finding can't be set aside with a reason,** as one of StackVet's can.
-- **Your AI coding tool can't ask it anything:** it has no MCP server, as StackVet has.
+- **What your AI coding tool hears from it is the short version.** `cv mcp` gives ConfigVet's own findings, never
+  the outside tools' or a live account's, and nothing sets it up for you yet.
 
 Until these change, ConfigVet stays a preview, and this page says what each part really does as it lands.
 
 - Each line is an open backlog item, filed from the review the owner asked for on 23 December 2026: 0899 (the
   frameworks), 0902 (the hosts), 0905 (the file kinds), 0904 (Kubernetes), 0820 (compose settings read past, partly
-  done), 0903 (setting a finding aside), and 0898 (no MCP server). When one is done, take its line out.
+  done), and 0903 (setting a finding aside). The last line is what ADR-166 says `cv mcp` does not do; backlog 0898
+  (no MCP server) was done on 25 December 2026. When one is done, take its line out.
 
 ## Trying it
 
