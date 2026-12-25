@@ -1,0 +1,50 @@
+# After each push to `main`: which check judged what arrived (backlog 0927; ADR-158, Later, 25 December 2026).
+#
+# The ruleset on `main` requires a check named "Decision records", and to GitHub that is only a name. While the policy
+# in the repository's settings does not let `pull_request_target` start `decision-records.yml`, a pull request that
+# adds a workflow with a job of that name passes the required check without the real one ever running (backlog 0918).
+# Nothing in the repository can stop that, so this looks afterwards: `tools/merge_judged.py` reads the checks on the
+# commit that was merged and asks GitHub which workflow file and which trigger each came from. A merge the real check
+# did not pass turns this run red on `main`'s newest commit. It cannot undo the merge.
+#
+# It runs from the commit that was pushed, so a pull request that gets through can change or remove this file or the
+# script in the same merge. It reads GitHub only, with a token that may only read, and checks out nothing but `main`.
+
+name: Merges judged
+
+on:
+  push:
+    branches: [main]
+  # By hand: the newest twenty commits on `main`.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  checks: read
+  actions: read
+
+jobs:
+  merges-judged:
+    name: Merges judged by the real check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The script's own test
+        run: python3 -I tools/merge_judged.py --self-test
+
+      - name: Which check judged what reached main
+        # The two commits reach the script through the environment, never pasted into the command.
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$BEFORE" ]; then
+            python3 -I tools/merge_judged.py --before "$BEFORE" --after "$AFTER"
+          else
+            python3 -I tools/merge_judged.py --last 20
+          fi

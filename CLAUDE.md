@@ -28,7 +28,7 @@ to v1 is made there. **History is never rewritten** (no `filter-repo`, no squash
   `tools/py7zr-requirements.txt` (ADR-089): put `~/.venvs/sv-tests/bin` first on `PATH` for `cargo test`.
 - Inside the Claude Code sandbox, cargo cannot write `~/.cargo`: set `CARGO_HOME` and `CARGO_TARGET_DIR` under the
   sandbox's temporary folder, or run cargo in the Terminal panel. `tools/pwned_passwords.py`,
-  `tools/atlas_references.py`, `tools/nist_controls.py`, `tools/rulesets_check.py`, and `tools/session_token.py` need the network: run them outside the sandbox, whose
+  `tools/atlas_references.py`, `tools/nist_controls.py`, `tools/rulesets_check.py`, `tools/merge_judged.py`, and `tools/session_token.py` need the network: run them outside the sandbox, whose
   proxy cuts downloads short.
 
 ## Rules that hold everywhere

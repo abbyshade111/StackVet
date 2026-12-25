@@ -1,6 +1,6 @@
 # After a merge into main, say whether the real Decision records run judged it
 
-**Status:** claimed by cloud session laughing-wright, 25 December 2026
+**Status:** done, 25 December 2026
 
 From backlog 0918 (ADR-158, Later, 25 December 2026, "the check does not fail shut against a stand-in").
 
@@ -20,3 +20,10 @@ the loudest, and it cannot undo the merge.
 **Not this item:** closing the gap. Nothing in the repository can make GitHub tell two checks of one name apart;
 a rule that names the workflow file is offered to organizations, not to a repository under a personal account
 (not checked).
+
+**Done, 25 December 2026.** `tools/merge_judged.py`, run by `.github/workflows/merge-judged.yml` on every push to
+`main`: a merge the real check did not pass turns that run red. Run by hand it reported the trial commits of
+backlogs 0916 and 0918 rightly. It runs from the pushed commit, so a pull request that gets through can take it out
+in the same merge; ADR-158 (Later, 25 December 2026, "each merge into `main` is looked at afterwards") says so, and
+what else it does not do.
+
