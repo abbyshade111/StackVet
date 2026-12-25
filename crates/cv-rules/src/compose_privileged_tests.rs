@@ -264,19 +264,23 @@ fn the_settings_now_read_are_not_named_as_read_past_and_the_rest_still_are() {
     let checked = compose(
         "read-past",
         "    privileged: true\n    cap_add: [SYS_ADMIN]\n    pid: host\n    ipc: host\n    network_mode: host\n    \
-         volumes:\n      - /var/run/docker.sock:/var/run/docker.sock\n    security_opt:\n      - seccomp:unconfined\n",
+         volumes:\n      - ./data:/data\n    security_opt:\n      - seccomp:unconfined\n",
     );
     let past: Vec<(&str, &[String])> = checked
         .read_past
         .iter()
         .map(|p| (p.part.as_str(), p.settings.as_slice()))
         .collect();
-    // The Docker socket and `security_opt` have no rule yet (backlog 0920 and 0921), and are still said so.
+    // A mount that is not the Docker socket (backlog 0920) and `security_opt` (backlog 0921) have no rule, and are
+    // still said so.
     assert_eq!(
         past,
         [(
             "compose service `web`",
-            &["volumes".to_owned(), "security_opt".to_owned()][..]
+            &[
+                "volumes: ./data:/data".to_owned(),
+                "security_opt".to_owned()
+            ][..]
         )]
     );
 }

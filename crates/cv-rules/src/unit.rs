@@ -115,6 +115,12 @@ pub struct Unit {
     /// said to set none of them, and one whose `privileged` is so written is never credited as not running as root
     /// (23 December 2026; compose, backlog 0919).
     pub unclear: Vec<(String, usize)>,
+    /// Each compose mount (`volumes:`) that hands the service the Docker socket, as the file writes it, with its line:
+    /// the socket itself, or a folder of the host that holds it (backlog 0920).
+    pub socket_mounts: Vec<(String, usize)>,
+    /// Each compose mount whose source cv cannot read as a path, as the file writes it, with its line: one a variable
+    /// fills in when compose runs, say. A service with one is never said to mount no socket (backlog 0920).
+    pub mounts_unclear: Vec<(String, usize)>,
 }
 
 impl Unit {
@@ -135,6 +141,8 @@ impl Unit {
             privileged: None,
             escalated: Vec::new(),
             unclear: Vec::new(),
+            socket_mounts: Vec::new(),
+            mounts_unclear: Vec::new(),
         }
     }
 
