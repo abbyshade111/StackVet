@@ -1,6 +1,6 @@
 # The Decision records check judges a pull request with the pull request's own copy of its scripts
 
-**Status:** claimed by cloud session laughing-wright, 25 December 2026
+**Status:** on hold: the owner's policy in the repository's settings (Actions, Policies) that allows pull_request_target for .github/workflows/decision-records.yml; parts 2 to 4 follow it, and part 3 only after a run started by that trigger has been seen
 
 **Found,** by reading, on 25 December 2026. The owner's word the same day, asked with the recommendation to judge
 with `main`'s copy: "I agree with all your recommendations, please proceed".
@@ -37,7 +37,7 @@ default branch alone. ADR-158, Later, 25 December 2026, has the account.
 1. **The first pull request: `main`'s copy judges too.** The workflow answers `pull_request_target` as well as
    `pull_request`, brings the pull request's commit in as data, and never checks it out. `tools/cloud_session_check.py`
    reads CODEOWNERS from the two commits and not from the files on disk. Tests hold the workflow to all of this.
-   **Part status:** claimed by cloud session laughing-wright, 25 December 2026
+   **Part status:** done, 25 December 2026
 
 2. **A trial while both triggers run.** After part 1 merges and the owner's policy allows the trigger, a throwaway
    pull request that weakens `tools/cloud_session_check.py`, opened by the owner's account from a `claude/` branch:
