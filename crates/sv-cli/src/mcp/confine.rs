@@ -55,32 +55,9 @@ impl Server {
     }
 }
 
-/// Why a root is too wide to serve, if it is: the whole computer, the whole home folder, or any
-/// folder that holds the home folder (`/home`, `/Users`), where an AI tool talked into it could read
-/// keys, mail, and every other project, other people's included. `sv mcp` with no `--root` serves
-/// the folder it was started in, which is often the home folder (BACKLOG, "Hardening the MCP
-/// server", item 5). Until 5 October 2026 only `/` and the home folder itself were refused (R10 of
-/// the deep review). Both are canonical paths. With no home folder known, a folder just below the
-/// top, such as `/home`, is refused too, since it is where home folders are kept.
-pub(super) fn too_wide(root: &Path, home: Option<&Path>) -> Option<&'static str> {
-    if root.parent().is_none() {
-        return Some("it is the top of the computer's files");
-    }
-    match home {
-        Some(home) if home == root => {
-            Some("it is your whole home folder, where your keys and other projects are")
-        }
-        Some(home) if home.starts_with(root) => Some(
-            "it holds your home folder, and so your keys and other projects, and other people's \
-             home folders too",
-        ),
-        None if root.parent().is_some_and(|p| p.parent().is_none()) => Some(
-            "it is a folder at the top of the computer's files, where home folders are kept, and \
-             this computer's home folder could not be found to tell it apart",
-        ),
-        _ => None,
-    }
-}
+// Why a root is too wide to serve is in the crate `cv mcp` shares with this server, word for word (backlog 0898;
+// ADR-166).
+pub(super) use sv_frameworks::served::too_wide;
 
 // Making a folder below another one level at a time is in the shared record crate now, word for word, since the
 // build-loop record is written that way (backlog 0705, ADR-159).

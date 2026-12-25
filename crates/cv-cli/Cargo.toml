@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
-# The `cv` binary (ADR-157, decision 1; backlog 0687). It depends on `sv-check` for the runner of `sv`'s outside tools (the owner's choice, 21 November 2026; backlog 0693), and on `sv-report` for its SARIF writer only (backlog 0735).
+# The `cv` binary (ADR-157, decision 1; backlog 0687). It depends on `sv-check` for the runner of `sv`'s outside tools (the owner's choice, 21 November 2026; backlog 0693), and on `sv-report` for its SARIF writer (backlog 0735) and its fence around the app's own text (backlog 0898).
 [[bin]]
 name = "cv"
 path = "src/main.rs"
@@ -27,7 +27,8 @@ sv-frameworks = { path = "../sv-frameworks" }
 sv-manifest = { path = "../sv-manifest" }
 sv-scan = { path = "../sv-scan" }
 # `sv`'s SARIF writer, used as it is, so a finding of `cv`'s reads in SARIF as one of `sv`'s (backlog 0735; ADR-157, Later,
-# 10 December 2026). It reads and writes nothing of its own; `av` uses it already.
+# 10 December 2026). It reads and writes nothing of its own; `av` uses it already. `cv mcp` also uses its fence around
+# the app's own text, as `sv mcp` does (backlog 0898; ADR-166).
 sv-report = { path = "../sv-report" }
 # The UTC time `sv`'s run record writes, for when a run of `cv check` started (backlog 0735: the OSCAL export dates its
 # observations by it). It reads and writes nothing for `cv`.

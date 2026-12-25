@@ -22,6 +22,7 @@ pub mod names;
 pub mod paths;
 pub mod plain;
 pub mod scratch;
+pub mod served;
 #[doc(hidden)]
 pub mod test_home;
 
