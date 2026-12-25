@@ -2,7 +2,10 @@
 //! December 2026): `sv hook-record` before a turn's first command, after it, and at the turn's end, with a file
 //! changed in between as `sed -i` would change it. The record's last line names the file; the note kept between
 //! the looks is in a folder of its own beside the records', outside the app's folder, and is gone at the turn's end.
-#![cfg(unix)]
+//!
+//! It runs on every system. Until 25 December 2026 it was for Unix alone, for no reason the test had: nothing in it
+//! is Unix's, and the hook tests beside it that set their folders the same way already ran on Windows. So on Windows
+//! the looks were tested and the command that takes them was not.
 
 use serde_json::Value;
 use std::io::Write;
@@ -25,9 +28,11 @@ fn git(dir: &Path, args: &[&str]) {
         .args(args)
         .output()
         .expect("git runs");
+    // With what git said, so a setup that fails on one system says why there.
     assert!(
         out.status.success(),
-        "git {args:?} failed in the test's setup"
+        "git {args:?} failed in the test's setup: {}",
+        String::from_utf8_lossy(&out.stderr)
     );
 }
 
