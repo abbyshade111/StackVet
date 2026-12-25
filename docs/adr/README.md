@@ -215,6 +215,7 @@ source files, and in two tests:
 | [ADR-164](ADR-164.md) | A file opened by its name is read only when it is a plain file within a size, and a file's tree only to a depth (accepted, 23 December 2026) |
 | [ADR-165](ADR-165.md) | No outside tool is started inside the app's folder, and a tool handed its files reads a private copy of them (accepted, 23 December 2026) |
 | [ADR-166](ADR-166.md) | `cv mcp`, one tool that reads files, so an AI coding tool can ask ConfigVet what is wrong with a deployment file (accepted, 25 December 2026) |
+| [ADR-167](ADR-167.md) | A file a check meant to read and could not is said, and the check does not pass (accepted, 25 December 2026) |
 
 ## Names in the records
 

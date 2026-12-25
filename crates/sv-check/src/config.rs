@@ -614,7 +614,20 @@ fn in_history_finding(first: &str, how: &Held, count: usize) -> Finding {
 fn gitignore_covers_env(app_dir: &Path) -> Outcome {
     let root = repository_root(app_dir);
     let path = app_dir.join(".gitignore");
-    let Ok(text) = sv_frameworks::plain::read_to_string(&path) else {
+    let text = match sv_frameworks::plain::read_to_string(&path) {
+        Ok(text) => Some(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        // There, and not read: a link, too large, not UTF-8, or not allowed. Until 25 December 2026 this was
+        // reported as an app with no .gitignore, which is a finding in a repository (backlog 0876).
+        Err(e) => {
+            return Outcome::NotAssessed(format!(
+                "There is a .gitignore here and `sv` could not read it ({}), so whether it leaves out .env is not \
+                 known.",
+                sv_frameworks::plain::refusal(&e).unwrap_or_else(|| e.to_string())
+            ));
+        }
+    };
+    let Some(text) = text else {
         let full =
             sv_frameworks::paths::canonical(app_dir).unwrap_or_else(|_| app_dir.to_path_buf());
         if root.as_deref() == Some(full.as_path()) {
@@ -1191,6 +1204,10 @@ mod history_tests;
 #[cfg(test)]
 #[path = "config_pin_title_tests.rs"]
 mod pin_title_tests;
+
+#[cfg(test)]
+#[path = "config_gitignore_unread_tests.rs"]
+mod gitignore_unread_tests;
 
 #[cfg(test)]
 #[path = "config_npmrc_tests.rs"]

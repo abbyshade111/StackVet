@@ -204,9 +204,10 @@ type Place = (String, usize, &'static str, Vec<&'static str>);
 
 /// Every place in the app's files where a listed library switches on either grant: the file, the
 /// line, the library, and the grants.
-fn switched_on(listing: &Listing, sbom: &Sbom) -> (Vec<Place>, bool) {
+fn switched_on(listing: &Listing, sbom: &Sbom) -> (Vec<Place>, bool, crate::missed::Missed) {
     let mut found = Vec::new();
     let mut any_library = false;
+    let mut unread = crate::missed::Missed::default();
     for library in LIBRARIES {
         let installed = sbom.components.iter().any(|c| {
             c.ecosystem == library.ecosystem
@@ -220,7 +221,7 @@ fn switched_on(listing: &Listing, sbom: &Sbom) -> (Vec<Place>, bool) {
                 .as_deref()
                 .is_some_and(|e| library.extensions.contains(&e))
         }) {
-            let Ok(text) = entry.read_text() else {
+            let Some(text) = unread.text(entry) else {
                 continue;
             };
             // A settings file for django-oauth-toolkit names its own key, which is the marker.
@@ -245,12 +246,27 @@ fn switched_on(listing: &Listing, sbom: &Sbom) -> (Vec<Place>, bool) {
         }
         any_library |= installed;
     }
-    (found, any_library)
+    (found, any_library, unread)
 }
 
 pub fn check(listing: &Listing, sbom: &Sbom, report: &mut ConfigReport) {
-    let (found, any_library) = switched_on(listing, sbom);
+    let (found, any_library, unread) = switched_on(listing, sbom);
     let Some((file, line, _, _)) = found.first() else {
+        // With a sign-in server library in use, a file of the kind its settings are written in that could not be
+        // read may be the one that switches a grant on, so "nothing switches one on" is not said (backlog 0876;
+        // until 25 December 2026 it was). With no such library anywhere, a file not read is not held against the
+        // app here: a library is named by the package list first, and a large data file would otherwise leave this
+        // not assessed in every app that has one.
+        if any_library
+            && unread.say(
+                report,
+                RETIRED_GRANT,
+                "whether it switches on the password or implicit grant is not known; nothing in the files that \
+                 were read does",
+            )
+        {
+            return;
+        }
         report.passed.push(Verified::new(
             RETIRED_GRANT,
             &[],
@@ -541,3 +557,7 @@ mod tests {
         fs::remove_dir_all(&dir).ok();
     }
 }
+
+#[cfg(test)]
+#[path = "grants_unread_tests.rs"]
+mod unread_tests;

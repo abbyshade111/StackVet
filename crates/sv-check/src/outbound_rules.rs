@@ -68,7 +68,10 @@ pub fn read(listing: &sv_scan::files::Listing) -> OutboundRules {
         if !matches!(extension, "yml" | "yaml" | "tf") {
             continue;
         }
-        let Ok(text) = std::fs::read_to_string(&entry.path) else {
+        // Through the bounded reader, so a very large file is not taken into memory whole (backlog 0876; until
+        // 25 December 2026 it was). A file not read shows no rule: these are shown as where to look, and nothing
+        // is concluded from there being none.
+        let Ok(text) = sv_frameworks::plain::read_to_string(&entry.path) else {
             continue;
         };
         if extension == "tf" {
