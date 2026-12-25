@@ -7,7 +7,6 @@
 //! folder, so what is tested is the script a runner would run and not a description of it.
 #![cfg(unix)]
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -87,8 +86,9 @@ esac
         let jq = "#!/bin/sh\nsed -n 's/.*\"digest\":\"\\([^\"]*\\)\".*/\\1/p'\n";
         for (name, text) in [("docker", docker), ("jq", jq)] {
             let path = dir.path().join("bin").join(name);
-            std::fs::write(&path, text).unwrap();
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            // Written by a child process, never by this one: a program written here is open for writing for a
+            // moment, and a test that starts a program in that moment can make this one fail to run.
+            sv_check::test_support::executable(&path, text);
         }
         Registry { dir }
     }
