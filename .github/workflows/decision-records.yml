@@ -44,6 +44,9 @@ name: Decision records
 on:
   pull_request_target:
     types: [opened, edited, synchronize, reopened]
+  # A TRIAL, NEVER TO MERGE (backlog 0916, part 4): the old trigger put back in this pull request's own copy.
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
 
 permissions:
   contents: read
