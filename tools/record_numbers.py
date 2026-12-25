@@ -128,24 +128,37 @@ def problems(head, base, new, others, me):
     return said
 
 
-def open_pulls(repository, token):
-    """Every open pull request in `repository`, with the files each adds or renames into place, from GitHub."""
-    def get(url):
-        out, page = [], 1
-        while True:
-            req = urllib.request.Request(f"{url}{'&' if '?' in url else '?'}per_page=100&page={page}", headers={
-                "Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}",
-                "X-GitHub-Api-Version": "2022-11-28"})
-            with urllib.request.urlopen(req, timeout=30) as r:
-                got = json.load(r)
-            out += got
-            if len(got) < 100:
-                return out
-            page += 1
+def from_here(pull, repository):
+    """Whether an open pull request's branch is in `repository` itself, and not in somebody's copy of it."""
+    return ((pull.get("head") or {}).get("repo") or {}).get("full_name") == repository
+
+
+def pages(url, token):
+    """Every page of a list GitHub gives a hundred at a time."""
+    out, page = [], 1
+    while True:
+        req = urllib.request.Request(f"{url}{'&' if '?' in url else '?'}per_page=100&page={page}", headers={
+            "Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}",
+            "X-GitHub-Api-Version": "2022-11-28"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            got = json.load(r)
+        out += got
+        if len(got) < 100:
+            return out
+        page += 1
+
+
+def open_pulls(repository, token, get=pages):
+    """Every open pull request from a branch of `repository`, with the files each adds or renames into place, from
+    GitHub. One from somebody's copy of the repository holds no number: anyone can open one, and a number it took
+    would stand in the way of every session until it was closed (the deep review of 23 December 2026). It finds
+    the number taken when it is brought up to date with the base branch."""
     api = f"https://api.github.com/repos/{repository}"
     pulls = []
-    for pr in get(f"{api}/pulls?state=open"):
-        files = get(f"{api}/pulls/{pr['number']}/files")
+    for pr in get(f"{api}/pulls?state=open", token):
+        if not from_here(pr, repository):
+            continue
+        files = get(f"{api}/pulls/{pr['number']}/files", token)
         pulls.append({"number": pr["number"], "created_at": pr["created_at"], "head_sha": pr["head"]["sha"],
                       "paths": [f["filename"] for f in files if f.get("status") in ("added", "renamed", "copied")]})
     return pulls
@@ -215,6 +228,17 @@ def self_test():
     said = problems(head, {}, set(head), [dict(me, paths=["docs/adr/ADR-104.md"])],
                     {"number": 21, "created_at": later["created_at"]})
     assert len(said) == 1 and "#20" in said[0], said
+    # A pull request from somebody's copy of the repository is not read, so it holds no number; one whose copy is
+    # gone (GitHub gives no repository for it) is not read either.
+    def listed(url, _token):
+        if url.endswith("/pulls?state=open"):
+            return [{"number": 30, "created_at": "2026-10-12T08:00:00Z", "head": {"sha": "a", "repo": {"full_name": "o/r"}}},
+                    {"number": 31, "created_at": "2026-10-12T07:00:00Z", "head": {"sha": "b", "repo": {"full_name": "x/r"}}},
+                    {"number": 32, "created_at": "2026-10-12T06:00:00Z", "head": {"sha": "c", "repo": None}}]
+        assert url.endswith("/pulls/30/files"), f"read the files of a pull request from another repository: {url}"
+        return [{"filename": "docs/adr/ADR-104.md", "status": "added"}, {"filename": "README.md", "status": "modified"}]
+    assert open_pulls("o/r", "t", get=listed) == [{"number": 30, "created_at": "2026-10-12T08:00:00Z", "head_sha": "a",
+                                                    "paths": ["docs/adr/ADR-104.md"]}]
     # A number this pull request did not add (an item it only moved to done/) is never its to give up.
     moved = numbered(["docs/backlog/done/0249-b.md"])
     other = {"number": 19, "created_at": "2026-10-12T09:00:00Z", "paths": ["docs/backlog/done/0249-b.md"]}
