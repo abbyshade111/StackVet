@@ -140,6 +140,12 @@ fn a_report_named_with_report_is_repeated_under_the_same_seal_rule() {
     // Kept somewhere on purpose, it is still sv's, and is said to describe the app it was written
     // for, then (backlog 0286).
     assert!(said.contains("sealed in another folder"), "{said}");
+    // And with "nothing has changed it since" goes what a seal can and cannot show (backlog 0862).
+    assert!(
+        said.replace('\n', " ")
+            .contains("It cannot show that the tool did not change the report and seal it again."),
+        "{said}"
+    );
     // The same copy, rewritten, is left out as the app's own would be.
     let mut json: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&report).unwrap()).unwrap();
