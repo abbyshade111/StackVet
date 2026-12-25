@@ -13,10 +13,17 @@ It reads the pull request's event file: when the pull request was opened by the 
 CODEOWNERS is read line by line, and a pattern this script cannot match exactly (a `*`, a path without a leading `/`)
 stops it, rather than being skipped.
 
+CODEOWNERS is read from the two commits, the base's and the pull request's, never from the files on disk (backlog
+0916; ADR-158, Later, 25 December 2026), and a file either copy names counts. The base's copy is the one GitHub asks
+for the review by, and the one a pull request cannot change: a pull request that takes a line out and changes the
+file that line named is still caught. The pull request's copy is read too, so that a line this script cannot match
+is stopped before it reaches `main`, where it would stop every pull request after it. The required check runs
+`main`'s copy of this script, so a pull request that changes the script is judged by the script as it was.
+
 What it does not do: tell the owner from a session acting as the owner. A session set on getting around it could use
 another branch name; the gates on publishing, releasing, and deploying are what hold whoever the author is.
 
-It reads files and runs `git diff`; it opens no connection. It is a tool for this repository's upkeep, not part of
+It reads the event file and runs `git diff` and `git show`; it opens no connection. It is a tool for this repository's upkeep, not part of
 `sv`.
 
     python3 -I tools/cloud_session_check.py --base SHA --head SHA --event "$GITHUB_EVENT_PATH"
@@ -30,7 +37,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CODEOWNERS = ROOT / ".github" / "CODEOWNERS"
+CODEOWNERS = ".github/CODEOWNERS"
 SESSION_BRANCH = "claude/"
 
 
@@ -77,10 +84,32 @@ def verdict(event, files, paths):
     )
 
 
-def changed(base, head):
-    out = subprocess.run(["git", "diff", "--name-only", "--no-renames", f"{base}...{head}"], cwd=ROOT,
+def changed(base, head, cwd=ROOT):
+    out = subprocess.run(["git", "diff", "--name-only", "--no-renames", f"{base}...{head}"], cwd=cwd,
                          capture_output=True, text=True, encoding="utf-8", check=True)
     return [line for line in out.stdout.splitlines() if line]
+
+
+def codeowners_at(commit, cwd=ROOT):
+    """CODEOWNERS as it is at a commit, read from git and never from the files on disk; None when it is not there."""
+    out = subprocess.run(["git", "show", f"{commit}:{CODEOWNERS}"], cwd=cwd, capture_output=True, text=True,
+                         encoding="utf-8")
+    return out.stdout if out.returncode == 0 else None
+
+
+def named(base, head, cwd=ROOT):
+    """The paths CODEOWNERS names at the base commit or at the pull request's. The base's copy must be there: without
+    it nothing says what the code owner reviews. A pull request that deletes the file has changed it, and the base's
+    copy names it."""
+    before = codeowners_at(base, cwd)
+    if before is None:
+        raise Unreadable(f"the base commit {base} has no {CODEOWNERS}")
+    paths = patterns(before)
+    after = codeowners_at(head, cwd)
+    for path in patterns(after) if after is not None else []:
+        if path not in paths:
+            paths.append(path)
+    return paths
 
 
 def self_test():
@@ -110,9 +139,64 @@ def self_test():
     # An event with no pull request in it, or no owner, is never read as the owner's.
     assert verdict({}, hit, paths) is None
     assert verdict(event("", "claude/x", owner=""), hit, paths) is None
-    # The committed CODEOWNERS is read whole, and names this script, so a change to it is reviewed too.
-    committed = patterns(CODEOWNERS.read_text(encoding="utf-8"))
-    assert "tools/cloud_session_check.py" in committed, committed
+    # The committed CODEOWNERS is read whole, and names this script and itself, so a change to either is reviewed too.
+    committed = patterns((ROOT / CODEOWNERS).read_text(encoding="utf-8"))
+    assert "tools/cloud_session_check.py" in committed and CODEOWNERS in committed, committed
+    # CODEOWNERS is read from the two commits, through a real repository (backlog 0916): a file either copy names
+    # counts, and what is on disk is never read.
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        def put(path, text):
+            Path(tmp, path).parent.mkdir(parents=True, exist_ok=True)
+            with open(Path(tmp, path), "w", encoding="utf-8", newline="\n") as f:
+                f.write(text)
+
+        def git(*a):
+            out = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *a],
+                                 cwd=tmp, check=True, capture_output=True, text=True, encoding="utf-8")
+            return out.stdout.strip()
+        git("init", "-q", "-b", "main")
+        put("docs/a.md", "a\n")
+        git("add", "-A"); git("commit", "-q", "-m", "no CODEOWNERS yet")
+        bare = git("rev-parse", "HEAD")
+        put(CODEOWNERS, "/tools/a.py @o\n")
+        put("tools/a.py", "guard = True\n")
+        put("tools/b.py", "b = 1\n")
+        git("add", "-A"); git("commit", "-q", "-m", "base")
+        base = git("rev-parse", "HEAD")
+        # The pull request takes the line out and changes the file it named: the base's copy still names it.
+        git("switch", "-q", "-c", "claude/takes-the-line-out")
+        put(CODEOWNERS, "")
+        put("tools/a.py", "guard = False\n")
+        git("add", "-A"); git("commit", "-q", "-m", "weakened")
+        weakened = git("rev-parse", "HEAD")
+        assert named(base, weakened, cwd=tmp) == ["tools/a.py"]
+        said = verdict(event("o", "claude/takes-the-line-out"), changed(base, weakened, cwd=tmp), named(base, weakened, cwd=tmp))
+        assert said and "tools/a.py" in said, said
+        # The pull request names a file and changes it: its own copy counts as well.
+        git("switch", "-q", "-c", "claude/names-a-file", base)
+        put(CODEOWNERS, "/tools/a.py @o\n/tools/b.py @o\n")
+        put("tools/b.py", "b = 2\n")
+        git("add", "-A"); git("commit", "-q", "-m", "named")
+        newly = git("rev-parse", "HEAD")
+        assert named(base, newly, cwd=tmp) == ["tools/a.py", "tools/b.py"]
+        assert owned(changed(base, newly, cwd=tmp), named(base, newly, cwd=tmp)) == ["tools/b.py"]
+        # The pull request deletes CODEOWNERS: the base's copy alone is read.
+        git("switch", "-q", "-c", "claude/deletes-it", base)
+        git("rm", "-q", CODEOWNERS); git("commit", "-q", "-m", "deleted")
+        assert named(base, git("rev-parse", "HEAD"), cwd=tmp) == ["tools/a.py"]
+        # A line the pull request adds that cannot be matched exactly stops the check, as does a base with no file.
+        git("switch", "-q", "-c", "claude/a-pattern", base)
+        put(CODEOWNERS, "/tools/a.py @o\n*.py @o\n")
+        git("add", "-A"); git("commit", "-q", "-m", "pattern")
+        for before, after in ((base, git("rev-parse", "HEAD")), (bare, base)):
+            try:
+                named(before, after, cwd=tmp)
+                raise AssertionError(f"read {before}..{after}")
+            except Unreadable:
+                pass
+        # What is on disk is not read: the branch checked out here has the unmatched line, and the first reading holds.
+        assert named(base, weakened, cwd=tmp) == ["tools/a.py"]
     print("cloud_session_check self-test: ok")
     return 0
 
@@ -128,13 +212,15 @@ def main(argv):
         return self_test()
     if not (args.base and args.head and args.event):
         parser.error("--base, --head, and --event are needed")
+    # The diff first: it stops, loudly, when either commit is not in this checkout.
+    files = changed(args.base, args.head)
     try:
-        paths = patterns(CODEOWNERS.read_text(encoding="utf-8"))
+        paths = named(args.base, args.head)
     except Unreadable as why:
         print(f"cloud_session_check: {why}; nothing was checked", file=sys.stderr)
         return 1
     event = json.loads(Path(args.event).read_text(encoding="utf-8"))
-    said = verdict(event, changed(args.base, args.head), paths)
+    said = verdict(event, files, paths)
     if said:
         print(said, file=sys.stderr)
         return 1

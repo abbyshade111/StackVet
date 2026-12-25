@@ -16,10 +16,26 @@
 # It also fails a pull request that takes a record, backlog, or design-entry number another file already has: on the
 # base branch, twice in the branch, or added by another open pull request opened before it (backlog 0265; ADR-061,
 # Later). For the last it reads the open pull requests' file lists from GitHub, which is why it may read pull requests.
+#
+# WHOSE COPY JUDGES (backlog 0916; ADR-061 and ADR-158, Later, 25 December 2026). Started by `pull_request_target`,
+# GitHub takes this file from the base branch, and the checkout below, which names no commit, takes the base branch's
+# files. So the scripts that run are `main`'s, and a pull request that weakens one of them is judged by the script as
+# it was. The pull request's commit is brought in with `git fetch` and read as data (`git diff`, `git show`,
+# `git ls-tree`). It is never checked out, and nothing in it is run or imported: this trigger is the one that is
+# dangerous when a workflow runs a pull request's code, since it runs with the repository's own token. The token here
+# may only read.
+#
+# A pull request that changes these scripts or this file is therefore judged by the old ones. Each script's own test
+# still runs on the pull request's copy, in the `test` check (`crates/sv-cli/tests/`).
 
 name: Decision records
 
 on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened]
+  # The old trigger, kept for one more pull request (backlog 0916, part 3 takes it out). Started this way, GitHub takes
+  # this file and the files on disk from the pull request itself, as it always did. It stays because the pull request
+  # that added the trigger above could get the required check no other way: `main` did not answer that trigger yet.
   pull_request:
     types: [opened, edited, synchronize, reopened]
 
@@ -27,8 +43,9 @@ permissions:
   contents: read
   pull-requests: read
 
+# The trigger is part of the group, so that the two runs a pull request starts do not cancel each other.
 concurrency:
-  group: decision-records-${{ github.event.pull_request.number }}
+  group: decision-records-${{ github.event_name }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
@@ -38,10 +55,25 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # No commit is named here, on purpose: GitHub then gives the commit this workflow file itself came from, which
+      # under `pull_request_target` is the base branch's. Naming the pull request's commit here would run its scripts.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: The pull request's commits, brought in as data
+        # Fetched by fingerprint and never checked out, so the files on disk stay the base branch's. The token is
+        # handed to this one command and is not kept; it may only read. The two `cat-file` lines stop the job when
+        # either commit did not arrive, before a script reads them.
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          basic="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $basic" fetch --no-tags origin "$BASE_SHA" "$HEAD_SHA"
+          git cat-file -e "$BASE_SHA^{commit}"
+          git cat-file -e "$HEAD_SHA^{commit}"
       - name: The check's own test
         run: python3 -I tools/adr_check.py --self-test
       - name: What this pull request owes the decision records

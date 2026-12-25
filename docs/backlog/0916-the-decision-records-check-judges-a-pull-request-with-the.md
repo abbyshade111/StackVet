@@ -27,7 +27,7 @@ owner's Mac and waits for the owner's approving review. A cloud session builds t
 1. **The first pull request: `main`'s copy judges too.** The workflow answers `pull_request_target` as well as
    `pull_request`, brings the pull request's commit in as data, and never checks it out. `tools/cloud_session_check.py`
    reads CODEOWNERS from the two commits and not from the files on disk. Tests hold the workflow to all of this.
-   **Part status:** open
+   **Part status:** claimed by cloud session laughing-wright, 25 December 2026
 
 2. **A trial while both triggers run.** After part 1 merges, a throwaway pull request that weakens
    `tools/cloud_session_check.py`, opened by the owner's account from a `claude/` branch: its own copy passes it and
