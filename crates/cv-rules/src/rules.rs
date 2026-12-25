@@ -5,6 +5,8 @@
 //! - [`CONTAINER_ROOT`]: a container runs as root.
 //! - [`KUBERNETES_PRIVILEGED`]: a Kubernetes container is privileged, shares the host's namespaces, or adds a
 //!   capability (backlog 0849).
+//! - [`COMPOSE_PRIVILEGED`]: a compose service is privileged, shares the host's namespaces, or adds a capability
+//!   (backlog 0919).
 //!
 //! Each is asked of every deployment unit and answers with one of the five outcomes. A setting left out is a finding
 //! only when the table of defaults holds the default for the version in use; otherwise it is not assessed.
@@ -97,6 +99,28 @@ pub const KUBERNETES_PRIVILEGED: Rule = Rule {
     scope: "The privileges of",
 };
 
+pub const COMPOSE_PRIVILEGED: Rule = Rule {
+    id: "cv.compose-privileged",
+    setting: "privileged, the host's namespaces, and added capabilities",
+    // No ASVS 5.0 requirement asks this of a container (read again on 25 December 2026: V13.2.2's least privilege is
+    // of the accounts backend components talk to each other with, and V15.2.5's is sandboxing as an extra guard
+    // around dangerous functionality); like `KUBERNETES_PRIVILEGED`, the finding cites none.
+    requirement_ids: &[],
+    cwe: &["CWE-250"],
+    severity: Severity::High,
+    title: "A compose service is privileged, shares the host's namespaces, or adds capabilities",
+    impact: "Whoever takes over the app's process gets much of the computer it runs on: a privileged container has \
+             the host's devices and every capability, `network_mode: host` puts it on the host's own network, \
+             `pid: host` and `ipc: host` let it see and signal the host's processes and share their memory, and an \
+             added capability such as SYS_ADMIN undoes much of what keeps a container apart.",
+    fix: "Remove `privileged: true`, `pid: host`, `ipc: host`, and `network_mode: host` from the service, and every \
+          capability under `cap_add` that the app cannot run without; an app that answers requests needs none of \
+          them. To reach the app from outside, publish its port with `ports:` instead of sharing the host's network. \
+          If a tool truly needs one thing from the host, give it that one thing (a single capability, or a single \
+          device with `devices:`) rather than `privileged: true`.",
+    scope: "The privileges of",
+};
+
 /// Every rule, with what it settled.
 pub fn run(folder: &Folder, table: &Table) -> Vec<(&'static Rule, Vec<Assessed>)> {
     vec![
@@ -111,6 +135,7 @@ pub fn run(folder: &Folder, table: &Table) -> Vec<(&'static Rule, Vec<Assessed>)
         ),
         (&CONTAINER_ROOT, container_root(folder, table)),
         (&KUBERNETES_PRIVILEGED, kubernetes_privileged(folder)),
+        (&COMPOSE_PRIVILEGED, compose_privileged(folder)),
         (
             &crate::joins::PROXY_HEADER_OPEN_PORT,
             crate::joins::proxy_header_open_port(folder),
@@ -635,16 +660,50 @@ fn django_setting(folder: &Folder, table: &Table, rule: &'static Rule) -> Vec<As
     }]
 }
 
-// ---- Kubernetes privileges --------------------------------------------------------------------------------------
+// ---- Privileges -------------------------------------------------------------------------------------------------
 
 /// Each Kubernetes container: a finding for what the manifest writes that hands it more of the node, and otherwise not
 /// assessed. Kubernetes leaves all of these off unless asked, but the table of defaults holds no Kubernetes entry
 /// (as for `CONTAINER_ROOT`), so a manifest that writes none is not credited (backlog 0849).
 fn kubernetes_privileged(folder: &Folder) -> Vec<Assessed> {
+    more_of_the_host(
+        folder,
+        &KUBERNETES_PRIVILEGED,
+        Layer::Kubernetes,
+        "the manifest",
+        "the manifest sets none of `privileged`, `hostNetwork`, `hostPID`, `hostIPC`, or an added capability; \
+         Kubernetes leaves them off unless asked, but cv's table of defaults holds no Kubernetes entry to credit \
+         that with",
+    )
+}
+
+/// Each compose service, in the same way (backlog 0919): a finding for what the file writes that hands it more of the
+/// host, and otherwise not assessed. Docker leaves all of these off unless asked, but the table of defaults holds no
+/// entry for them, so a service that writes none is not credited.
+fn compose_privileged(folder: &Folder) -> Vec<Assessed> {
+    more_of_the_host(
+        folder,
+        &COMPOSE_PRIVILEGED,
+        Layer::Compose,
+        "the compose file",
+        "the service sets none of `privileged`, `pid: host`, `ipc: host`, `network_mode: host`, or an added \
+         capability; Docker leaves them off unless asked, but cv's table of defaults holds no entry to credit that \
+         with",
+    )
+}
+
+/// One rule's answer for each unit of a layer, from what its reader kept in `escalated` and `unclear`.
+fn more_of_the_host(
+    folder: &Folder,
+    rule: &Rule,
+    layer: Layer,
+    file_is: &str,
+    none_written: &str,
+) -> Vec<Assessed> {
     folder
         .units
         .iter()
-        .filter(|u| u.layer == Layer::Kubernetes)
+        .filter(|u| u.layer == layer)
         .map(|u| {
             let outcome = match u.escalated.first() {
                 Some((_, line)) => Outcome::SetUnsafe {
@@ -657,23 +716,19 @@ fn kubernetes_privileged(folder: &Folder) -> Vec<Assessed> {
                     at: Place {
                         file: u.file.clone(),
                         line: *line,
-                        layer: Layer::Kubernetes,
+                        layer,
                     },
                 },
                 None => match u.unclear.first() {
-                    // Never "sets none": the manifest does set one, in a way that reads neither as on nor as off.
+                    // Never "sets none": the file does set one, in a way that reads neither as on nor as off.
                     Some((said, line)) => unknown(format!(
-                        "the manifest writes `{said}` ({} line {line}), which cv cannot read as on or off",
+                        "{file_is} writes `{said}` ({} line {line}), which cv cannot read as on or off",
                         u.file
                     )),
-                    None => unknown(
-                        "the manifest sets none of `privileged`, `hostNetwork`, `hostPID`, `hostIPC`, or an added \
-                         capability; Kubernetes leaves them off unless asked, but cv's table of defaults holds no \
-                         Kubernetes entry to credit that with",
-                    ),
+                    None => unknown(none_written),
                 },
             };
-            assessed(&KUBERNETES_PRIVILEGED, &Target::Unit(u), outcome, None)
+            assessed(rule, &Target::Unit(u), outcome, None)
         })
         .collect()
 }
@@ -695,6 +750,36 @@ fn container_root(folder: &Folder, table: &Table) -> Vec<Assessed> {
 }
 
 fn root_of(folder: &Folder, table: &Table, target: &Target) -> Outcome {
+    let outcome = user_of(folder, table, target);
+    // A privileged compose service's user holds the host's devices and every capability whatever its name or number,
+    // so it is never credited as not root, whether the user is the compose file's or the Dockerfile's (backlog 0919,
+    // as backlog 0849 for Kubernetes): `COMPOSE_PRIVILEGED` has the finding. A finding that it is root stands.
+    if let (Target::Unit(u), Outcome::SetSafe { .. }) = (target, &outcome)
+        && u.layer == Layer::Compose
+    {
+        if let Some(line) = u.privileged {
+            return unknown(format!(
+                "the service is privileged ({} line {line}), so whatever user it runs as holds the host's devices \
+                 and every capability",
+                u.file
+            ));
+        }
+        if let Some((said, line)) = u
+            .unclear
+            .iter()
+            .find(|(said, _)| said.starts_with("privileged"))
+        {
+            return unknown(format!(
+                "the compose file writes `{said}` ({} line {line}), which cv cannot read as on or off, and a \
+                 privileged service's user holds the host's devices and every capability whatever its name or number",
+                u.file
+            ));
+        }
+    }
+    outcome
+}
+
+fn user_of(folder: &Folder, table: &Table, target: &Target) -> Outcome {
     if let Target::Unit(u) = target {
         if u.layer == Layer::Kubernetes {
             return kubernetes_user(u);

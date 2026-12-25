@@ -388,3 +388,7 @@ mod kubernetes_privileged_tests;
 #[cfg(test)]
 #[path = "spellings_tests.rs"]
 mod spellings_tests;
+
+#[cfg(test)]
+#[path = "compose_privileged_tests.rs"]
+mod compose_privileged_tests;
