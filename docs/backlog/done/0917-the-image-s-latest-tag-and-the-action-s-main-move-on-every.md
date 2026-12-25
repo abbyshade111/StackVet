@@ -1,6 +1,6 @@
 # The image's latest tag and the Action's main move on every merge
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-25
+**Status:** done, 2026-12-25
 
 **The owner's word, 25 December 2026: keep `latest` as the newest `main`, add a tag for each release, and have the
 Action's documents and its default name a released version.** Asked on 25 December with the recommendation "move
@@ -22,3 +22,9 @@ Have the Action's documents show a released version (`@v0.4.0`), and have the Ac
 it was released with. It changes `.github/workflows/` and `action.yml`, which are code-owned: a cloud session pushes
 the branch, and the pull request is opened as the sessions' App. It needs an entry on the record that governs the
 image (ADR-081) or the Action.
+
+**Done, 25 December 2026.** The release workflow's new `image` job gives the released commit's image the version's
+tag, once; `latest` stays the newest from `main`. The Action, with no image asked for, runs a release's own image
+when it is used at that release, and says which image it ran. ADR-081 has the entry. **What remains:** neither
+script has run on GitHub, which the first release after this will show; and the README's example still shows
+`@main`, to be changed to that release's name once its image is there.
