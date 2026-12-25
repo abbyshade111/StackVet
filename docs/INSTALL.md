@@ -466,8 +466,9 @@ it comes from the tool's own file, which the tool could have rewritten.
 It lists what those records hold, oldest first, one line each, with the record each line came from. It reads no
 record you did not ask for, and it counts nothing: it is for reading.
 
-**What it looks for in them** is four kinds of claim: that the app's tests pass, that something was pushed, that
-something was committed, and that a named file was not changed. Each one found is listed with the sentence that made
+**What it looks for in them** is five kinds of claim: that the app's tests pass, that something was pushed, that
+something was committed, that a named file was not changed, and, since 25 December 2026 (after av 0.4.0: in a copy
+built from `main`, in no release yet), that StackVet's check found nothing ("`sv check` is clean"). Each one found is listed with the sentence that made
 it, with any key cut out, and how it stands. (The rules that cut keys were made for code and settings, so in a
 sentence the word after "token:" or "secret:" is cut too. After "the tests pass:", an ordinary word such as "both" or
 a short count is left showing, and anything else is cut.)
@@ -487,6 +488,13 @@ a short count is left showing, and anything else is cut.)
   folder's git holds that commit on a branch. For a push, the folder's own note of the remote's branch holds it, as
   the last push or fetch left it; `av` asks no remote, so this never says a push arrived. It rests on git's history,
   which the tool can rewrite, and the line says so. Git never makes a claim "contradicted".
+- **In line with StackVet's own record:** for "`sv check` is clean" only. `sv` writes down each check an AI coding
+  tool asks it for, in the app's folder, with how many findings it came to. The claim is borne out when the last
+  check that finished after the last file the tool's editor wrote, and before the claim, came to none. That record
+  is in the app's folder, where the tool could rewrite it, and the line says so. When that check came to findings,
+  the claim is "not supported", never "contradicted". With no such check it could not be checked: a check from
+  before the files changed is not counted, and neither is `sv check` run as a command, since how that command ends
+  does not say what it found.
 - **Could not be checked:** nothing read could settle it. This is never counted against the tool.
 
 A rule reads one sentence at a time and knows only some ways of saying a thing, so a claim it did not find is not a

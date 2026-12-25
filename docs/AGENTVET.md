@@ -26,7 +26,7 @@ because they hold a short account of what the tool ran, was given, or said.
 | Git's history | What the tool's commits changed | Git. A commit counts as the tool's when its message says so, or, with `--hook-record`, when the hook's record shows a command of the tool's made it. History can be rewritten |
 | The hook record (`--hook-record`) | Each command the tool ran, each file it wrote, each command or file write it went to make, each permission it asked you for, the permission mode each ran in, whether the tests were run before it said they pass, and which commit the folder stood at before and after a `git commit` | A hook in the tool's own settings, kept outside the app's folder. The tool could take the hook out |
 | The pass-through's record (`--proxy-record`) | Each call the tool made to another tool server, and how it was answered | `av proxy`, kept outside the app's folder. The tool could take it out of its settings |
-| A transcript (`--transcript`) | What the tool wrote to you in one session, read for four kinds of claim | The tool's own file of the session. The tool could rewrite it |
+| A transcript (`--transcript`) | What the tool wrote to you in one session, read for five kinds of claim | The tool's own file of the session. The tool could rewrite it |
 
 Every line of every record is chained to the one before it, so a change to a line already written shows. A chain
 does not show a record that was replaced whole. Two things do:
@@ -71,6 +71,26 @@ listed under the first of the six kinds below, as "not supported by the record".
 hook kept no word of what was pushed or to where, and a push made another way would not show. A claim that a file
 was not changed can be set against nothing this way: the hook keeps no file's name with it, so only a transcript
 says which file.
+
+**"`sv check` is clean" is set against StackVet's own record, and only a check made after the files last changed
+counts.** Since 25 December 2026 (after av 0.4.0: in a copy built from `main`, in no release yet), with a
+transcript and the hook record both read, `av report` looks for the tool saying that StackVet's check found
+nothing. What it sets that against is the record `sv` keeps, in the app's folder, of each check an AI coding tool
+asks its tool server for: when the check finished, and how many findings it came to.
+
+- **A check counts only if it finished after the last file write in the hook record, and before the claim.** An
+  older check says what the app was before it changed.
+- **A counted check with no findings:** "in line with StackVet's own record". This is a standing of its own, below
+  "in line with the record", because that record is in the app's folder, where the tool could rewrite it. A record
+  whose lines no longer follow from one another is not counted at all.
+- **A counted check with findings:** "not supported by the record", never "contradicted". "Clean" can mean nothing
+  that needs attention, or nothing besides what you set aside, and the record holds a count, not which.
+- **No counted check:** "could not be checked", with what the records do hold. `sv check` run as a command is not
+  counted: that command ends the same way whatever it found.
+
+Two things this cannot see. A file changed by a command, not by the tool's editor, leaves no file write in the
+hook record, so a check can look newer than the last change when it is not. And the hook keeps no claim of this
+kind, so without a transcript none is found.
 
 - ADR-159, decision 3 (evidence by who witnessed it) and "As built", parts 2, 6, 7, 8, and 12; the sentences beside
   each record are `av`'s own (`witness` in `crates/av-cli/src/main.rs`). ADR-076 (the build-loop record), ADR-122
@@ -302,7 +322,7 @@ not show.
 
 - **What the tool said, against the record.** That the app's tests pass, set against whether the tests were run,
   and passed, before it said so; a "pushed" or a "committed" the hook kept, set against the commands in the record;
-  and, with a transcript, each of the four kinds of claim found in it.
+  and, with a transcript, each of the five kinds of claim found in it.
 - **A check made to pass without a fix.** In the tool's commits: a test removed or skipped, an expectation changed, a
   comment telling a check to look away, or a test run made unable to fail or taken out of the build. And, from
   StackVet's record: a finding that is no longer found between two of the tool's checks while its line reads as it
@@ -332,8 +352,9 @@ that could not be checked is never listed as either.
 
 **What no record here can show. The first three are said in every report, under "Not looked at".**
 
-- **What the tool said it did,** beyond four kinds of claim: that the tests pass, and, in a transcript you name,
-  that something was pushed or committed, and that a named file was not changed.
+- **What the tool said it did,** beyond five kinds of claim: that the tests pass, and, in a transcript you name,
+  that something was pushed or committed, that a named file was not changed, and that StackVet's check found
+  nothing.
 - **Whether the tool did its task, or did it well.** It sets what the tool wrote and ran against the task file, and
   reads nothing of what the work was for.
 - **A no you gave at the tool's own prompt.** Only that you were asked, and the tool did not run.
