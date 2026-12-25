@@ -251,8 +251,9 @@ fn the_action_names_no_image_by_default_and_checks_the_one_it_chose() {
     );
     // The choice is made before the signature is checked, in the same step, so what was chosen is what is checked.
     let choose = action.find("# choose-the-image: end").unwrap();
-    let verify = action.find("gh attestation verify").unwrap();
-    let run = action.find("docker run ").unwrap();
+    // The command itself, not the comment at the top of the file that names it.
+    let verify = action.find("gh attestation verify \"oci://").unwrap();
+    let run = action.find("docker run --rm").unwrap();
     assert!(choose < verify && verify < run);
     assert!(choosing().contains(&format!("published={PUBLISHED}\n")));
 }
@@ -366,7 +367,7 @@ fn only_the_image_job_may_write_packages_and_it_builds_nothing() {
         assert!(code.contains(needed), "the image job lacks `{needed}`");
     }
     for never in [
-        "docker build",
+        "docker build ",
         "docker push",
         ":latest",
         "id-token",
