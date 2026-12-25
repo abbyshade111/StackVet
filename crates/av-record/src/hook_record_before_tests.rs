@@ -98,13 +98,16 @@ fn before_a_command_a_line_is_kept_with_what_the_line_after_it_holds_and_no_more
         .map(String::as_str)
         .collect();
     names.sort_unstable();
+    // The mode's name is kept since 25 December 2026, at the owner's word (backlog 0908): until then this list
+    // had no `mode`, and `default` was among the words below that a line never held.
     assert_eq!(
         names,
-        ["at", "command", "event", "print", "session", "tool"]
+        ["at", "command", "event", "mode", "print", "session", "tool"]
     );
+    assert_eq!(kept[crate::hook_record::MODE], "default");
     // Nothing else Claude Code handed over is in it.
     let text = kept.to_string();
-    for never in ["toolu_01", "x.jsonl", "permission_mode", "default"] {
+    for never in ["toolu_01", "x.jsonl", "permission_mode"] {
         assert!(!text.contains(never), "{never} is in {text}");
     }
 }

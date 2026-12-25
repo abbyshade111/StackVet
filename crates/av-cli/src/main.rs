@@ -78,7 +78,8 @@ folder holds a task file, agentvet.toml, it says what that allows and what it le
 did that falls outside it. With --transcript <file> it also reads the words the tool wrote to you in that one transcript,
 for this run, and keeps nothing of it; with --transcript and no file, at a terminal, it lists this folder's transcripts
 by time and size and reads the one you pick. It says how much it read and what it could not, and lists each claim it
-finds there (that the tests pass, that something was pushed or committed, that a named file was not changed) with the
+finds there (that the tests pass, that something was pushed or committed, that a named file was not changed, that
+StackVet's check found nothing) with the
 sentence that made it, keys cut, and how it stands against the hook record; without --hook-record none can be checked.
 Your word for that transcript covers the files of the helpers it says the tool started, and no other file: av reads
 each from the folder beside it, the same way, and lists a helper's claims as the helper's, against its own commands.
@@ -1981,6 +1982,11 @@ fn page(read: &Read, folder: &Path) -> String {
             }
             if let Some(asked) = &read.asked {
                 for line in asked_lines(asked, read.marks.as_ref()) {
+                    say!("  {line}");
+                }
+                // The mode the calls ran in, beside the askings (backlog 0908): a report with no asking on record
+                // says whether asking was on.
+                for line in av_record::modes::lines(asked) {
                     say!("  {line}");
                 }
             }

@@ -60,6 +60,7 @@ pub mod hook_record;
 pub mod kept_against;
 pub mod kept_claims;
 pub mod marks;
+pub mod modes;
 pub mod outside_note;
 pub mod owner_sealed;
 pub mod passthrough;
