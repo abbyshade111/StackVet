@@ -31,6 +31,7 @@ fn an_app_a_request_stopped_is_found_stopped_and_one_left_alone_is_not() {
     let backend = DockerBackend::new();
     if let Err(absent) = backend.available() {
         println!("no container backend here; checking the honest-absence path instead");
+        sv_check::test_support::backend_may_be_absent();
         assert!(matches!(absent, CannotRun::NoBackend { .. }));
         assert!(
             absent.explain().contains("not assessed"),

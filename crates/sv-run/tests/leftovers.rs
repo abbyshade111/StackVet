@@ -31,6 +31,7 @@ fn backend() -> Option<DockerBackend> {
         }
         Err(absent) => {
             println!("no container backend here; checking the honest-absence path instead");
+            sv_check::test_support::backend_may_be_absent();
             assert!(matches!(absent, CannotRun::NoBackend { .. }));
             assert!(
                 absent.explain().contains("not assessed"),

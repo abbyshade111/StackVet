@@ -82,6 +82,7 @@ fn planted(name: &str) -> (sv_frameworks::scratch::Scratch, Vec<String>) {
 fn an_ai_commit_straight_onto_main_is_listed_and_a_merged_one_is_not() {
     if Command::new("git").arg("--version").output().is_err() {
         println!("no git here; this needs it");
+        crate::test_support::git_may_be_absent();
         return;
     }
     let (dir, _) = planted("listed");
@@ -121,6 +122,7 @@ fn an_ai_commit_straight_onto_main_is_listed_and_a_merged_one_is_not() {
 fn a_person_who_co_wrote_with_a_person_is_not_listed() {
     if Command::new("git").arg("--version").output().is_err() {
         println!("no git here; this needs it");
+        crate::test_support::git_may_be_absent();
         return;
     }
     let (dir, _) = planted("human");
@@ -135,6 +137,7 @@ fn a_person_who_co_wrote_with_a_person_is_not_listed() {
 fn an_unmerged_branch_is_not_read() {
     if Command::new("git").arg("--version").output().is_err() {
         println!("no git here; this needs it");
+        crate::test_support::git_may_be_absent();
         return;
     }
     let (dir, _) = planted("unmerged");
@@ -184,6 +187,7 @@ fn the_default_branch_read_runs_nothing_the_repository_names() {
     // program leaves a mark when it runs, and is set after the commits so the setup never runs it.
     if Command::new("git").arg("--version").output().is_err() {
         println!("no git here; this needs it");
+        crate::test_support::git_may_be_absent();
         return;
     }
     let (dir, _) = planted("planted");

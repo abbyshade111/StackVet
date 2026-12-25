@@ -621,6 +621,7 @@ mod tests {
     fn a_program_the_app_s_repository_names_is_not_run() {
         if Command::new("git").arg("--version").output().is_err() {
             println!("no git here; this needs it");
+            crate::test_support::git_may_be_absent();
             return;
         }
         // The control: plain git runs the planted program, so the setup is the attack.
@@ -720,6 +721,7 @@ mod tests {
     fn log_runs_nothing_the_repository_names_and_finds_a_file_untracked_since() {
         if Command::new("git").arg("--version").output().is_err() {
             println!("no git here; this needs it");
+            crate::test_support::git_may_be_absent();
             return;
         }
         // The control: the same `git log` `ever_added` runs, without its overrides, runs the planted

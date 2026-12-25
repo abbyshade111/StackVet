@@ -26,6 +26,7 @@ fn a_run_says_each_suite_and_the_app_s_own_tests_as_each_begins() {
             "SV_REQUIRE_BACKEND=1 and there is no container backend here"
         );
         println!("no container backend here; checking that nothing is said to begin");
+        sv_check::test_support::backend_may_be_absent();
         assert!(steps.is_empty(), "{stderr}");
         return;
     }

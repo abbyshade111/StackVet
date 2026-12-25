@@ -928,6 +928,7 @@ fn a_tool_that_runs_git_in_the_app_s_folder_runs_no_program_the_repository_names
     // app's folder, as Semgrep does for a folder it is given, started the way every tool is.
     if Command::new("git").arg("--version").output().is_err() {
         println!("no git here; this needs it");
+        crate::test_support::git_may_be_absent();
         return;
     }
     let planted = |name: &str| {

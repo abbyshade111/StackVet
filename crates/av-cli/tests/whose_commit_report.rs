@@ -80,6 +80,7 @@ fn what_a_commit_with_no_tool_in_its_message_did_is_listed_when_the_record_shows
 {
     if Command::new("git").arg("--version").output().is_err() {
         println!("no git here; this needs it");
+        sv_check::test_support::git_may_be_absent();
         return;
     }
     let (app, state) = (folder("listed"), folder("listed-state"));

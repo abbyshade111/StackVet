@@ -41,6 +41,7 @@ fn interrupt(command: &[&str]) {
     let docker_up = sv_run::detect().is_ok();
     if !docker_up {
         println!("no container backend here; there is no run to interrupt");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     let dir = sv_frameworks::scratch::Scratch::unmade(format!(

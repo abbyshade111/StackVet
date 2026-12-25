@@ -69,6 +69,48 @@ pub fn scratch(name: &str) -> Scratch {
     Scratch::new(format!("sv-{label}-{}-{n}", std::process::id()))
 }
 
+/// Call this where a test has found no git and is about to return without testing what it is for. Where git must
+/// be here, the test fails instead, saying so: a test that returns early is counted as passed, and until
+/// 25 December 2026 about forty did so wherever git was missing, this project's own checks included (backlog 0886).
+///
+/// Git must be here on GitHub's runners (`GITHUB_ACTIONS=true`, which every one of this project's workflows runs
+/// on, and which have git), where a container backend must be (`SV_REQUIRE_BACKEND=1`), and wherever
+/// `SV_REQUIRE_GIT=1` says so. Anywhere else this returns, and the test says in its own words that it did not run.
+#[track_caller]
+pub fn git_may_be_absent() {
+    assert!(
+        !git_required(&|name| std::env::var(name).ok()),
+        "this test found no git, and git must be here (GITHUB_ACTIONS=true, SV_REQUIRE_BACKEND=1, or \
+         SV_REQUIRE_GIT=1), so it did not test what it is for"
+    );
+}
+
+/// Call this where a test has found no container backend and is about to return, or to check only what `sv` says
+/// with none. Where a backend must be here (`SV_REQUIRE_BACKEND=1`, which the Linux suite sets), the test fails
+/// instead: a runner whose Docker broke would otherwise pass every one of these while testing nothing. One test
+/// in `sv-run` held this for the whole suite until 25 December 2026, in one of the four parts the suite runs in,
+/// each on a machine of its own (backlog 0886).
+#[track_caller]
+pub fn backend_may_be_absent() {
+    assert!(
+        !backend_required(&|name| std::env::var(name).ok()),
+        "this test found no container backend, and SV_REQUIRE_BACKEND=1 says one must be here, so it did not test \
+         what it is for"
+    );
+}
+
+/// Whether git must be here, by the environment `get` reads.
+pub(crate) fn git_required(get: &dyn Fn(&str) -> Option<String>) -> bool {
+    get("GITHUB_ACTIONS").as_deref() == Some("true")
+        || get("SV_REQUIRE_GIT").as_deref() == Some("1")
+        || backend_required(get)
+}
+
+/// Whether a container backend must be here, by the environment `get` reads.
+pub(crate) fn backend_required(get: &dyn Fn(&str) -> Option<String>) -> bool {
+    get("SV_REQUIRE_BACKEND").as_deref() == Some("1")
+}
+
 /// `lead`, then `line` again and again until the text is past the 2 MB a check reads whole
 /// (`sv_scan::files::MAX_FILE_BYTES`): a file a check has to read in pieces, or say it did not read (backlog 0876).
 pub fn past_the_whole_read(lead: &str, line: &str) -> String {
@@ -98,3 +140,6 @@ mod scratch_tests;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod absent_tests;

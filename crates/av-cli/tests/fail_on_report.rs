@@ -41,6 +41,7 @@ fn git(dir: &Path, args: &[&str]) {
 fn a_record_asked_for_and_not_read_fails_only_when_asked() {
     if Command::new("git").arg("--version").output().is_err() {
         println!("no git here; this needs it");
+        sv_check::test_support::git_may_be_absent();
         return;
     }
     let root = sv_frameworks::scratch::Scratch::new_canonical(format!(

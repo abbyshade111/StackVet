@@ -53,6 +53,7 @@ fn names_in(dir: &Path) -> Vec<String> {
 fn a_file_changed_by_a_command_is_named_on_the_turns_end_line() {
     if Command::new("git").arg("--version").output().is_err() {
         println!("no git here; this needs it");
+        sv_check::test_support::git_may_be_absent();
         return;
     }
     let scratch = sv_frameworks::scratch::Scratch::unmade(format!(

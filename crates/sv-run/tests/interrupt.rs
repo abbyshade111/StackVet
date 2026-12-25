@@ -32,6 +32,7 @@ fn ctrl_c_ends_the_run_and_the_teardown_still_runs() {
     let backend = DockerBackend::new();
     if backend.available().is_err() {
         println!("no container backend here; there is no run to interrupt");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/static-app");

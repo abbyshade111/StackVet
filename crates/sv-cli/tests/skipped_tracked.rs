@@ -66,6 +66,7 @@ fn app(root: &Path, tracked: bool) -> PathBuf {
 fn tracked_code_in_a_left_out_folder_is_not_assessed() {
     if Command::new("git").arg("--version").output().is_err() {
         eprintln!("git is not installed here: the case was not tested");
+        sv_check::test_support::git_may_be_absent();
         return;
     }
     let root = sv_frameworks::scratch::Scratch::unmade(format!(

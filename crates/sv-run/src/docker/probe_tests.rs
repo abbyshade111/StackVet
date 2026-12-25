@@ -664,6 +664,7 @@ fn an_answer_a_node_server_takes_a_moment_over_still_arrives() {
     let backend = DockerBackend::new();
     if backend.available().is_err() {
         println!("no container backend here; this needs one");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     let network = format!("sv-slowtest-{}", std::process::id());
@@ -735,6 +736,7 @@ fn requests_in_turn_reach_a_real_server_one_at_a_time_and_come_back_in_order() {
     let backend = DockerBackend::new();
     if backend.available().is_err() {
         println!("no container backend here; this needs one");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     let network = format!("sv-inturn-{}", std::process::id());
@@ -897,6 +899,7 @@ fn the_browser_signs_in_with_the_cookies_it_is_given_and_runs_the_page() {
     let backend = DockerBackend::new();
     if backend.available().is_err() {
         println!("no container backend here; this needs one");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     let network = format!("sv-browsertest-{}", std::process::id());
@@ -1017,6 +1020,7 @@ fn two_factor_codes_are_made_for_the_time_the_containers_read() {
     let backend = DockerBackend::new();
     if backend.available().is_err() {
         println!("no container backend here; this needs one");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     let network = format!("sv-clocktest-{}", std::process::id());
@@ -1057,6 +1061,7 @@ fn the_seed_command_is_given_the_passwords_though_they_are_not_on_the_command_li
     let backend = DockerBackend::new();
     if backend.available().is_err() {
         println!("no container backend here; this needs one");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     let name = format!("sv-seedtest-{}", std::process::id());
@@ -1103,6 +1108,7 @@ fn the_test_provider_is_given_its_secret_though_it_is_not_on_the_command_line() 
     let backend = DockerBackend::new();
     if backend.available().is_err() {
         println!("no container backend here; this needs one");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     let network = format!("sv-providertest-{}", std::process::id());
@@ -1134,6 +1140,7 @@ fn the_app_cannot_reach_the_browser_s_devtools_or_hide_its_storage_from_the_driv
     let backend = DockerBackend::new();
     if backend.available().is_err() {
         println!("no container backend here; this needs one");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     let network = format!("sv-devtools-{}", std::process::id());
@@ -1266,6 +1273,7 @@ fn what_a_page_sends_elsewhere_from_a_worker_or_over_a_websocket_is_recorded() {
     let backend = DockerBackend::new();
     if backend.available().is_err() {
         println!("no container backend here; this needs one");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     let network = format!("sv-wsworkers-{}", std::process::id());
@@ -1391,6 +1399,7 @@ fn a_host_prefixed_cookie_signs_the_browser_in_and_a_refused_one_is_named() {
     let backend = DockerBackend::new();
     if backend.available().is_err() {
         println!("no container backend here; this needs one");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     let network = format!("sv-hostcookie-{}", std::process::id());

@@ -62,6 +62,7 @@ fn an_ai_commit_outside_a_merge_is_a_info_note_that_names_it() {
         .is_err()
     {
         println!("no git here; this needs it");
+        crate::test_support::git_may_be_absent();
         return;
     }
     let dir = repo("named", true);
@@ -92,6 +93,7 @@ fn a_branch_with_no_ai_commit_is_a_check_that_found_nothing_not_a_finding() {
         .is_err()
     {
         println!("no git here; this needs it");
+        crate::test_support::git_may_be_absent();
         return;
     }
     let dir = repo("clean", false);

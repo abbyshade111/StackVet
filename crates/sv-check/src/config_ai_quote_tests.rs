@@ -30,6 +30,7 @@ fn repo_with(name: &str, message: &str) -> sv_frameworks::scratch::Scratch {
 fn a_key_in_a_commit_subject_is_masked_in_the_note() {
     if !git_here() {
         println!("no git here; this needs it");
+        crate::test_support::git_may_be_absent();
         return;
     }
     // Built from pieces, so no key is written in this file.
@@ -64,6 +65,7 @@ fn a_key_in_a_commit_subject_is_masked_in_the_note() {
 fn a_long_subject_is_cut_short() {
     if !git_here() {
         println!("no git here; this needs it");
+        crate::test_support::git_may_be_absent();
         return;
     }
     let long = "word ".repeat(200);

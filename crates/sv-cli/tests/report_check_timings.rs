@@ -39,6 +39,7 @@ fn each_signed_in_check_is_timed_in_the_report() {
             "SV_REQUIRE_BACKEND=1 and there is no container backend here"
         );
         println!("no container backend here; checking that no check is said to be timed");
+        sv_check::test_support::backend_may_be_absent();
         assert!(checks.is_empty(), "{checks:?}");
         return;
     }
