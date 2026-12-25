@@ -51,6 +51,11 @@ use sv_report::fence::Fence;
 /// module's documentation for why 40,000.
 pub const ANSWER_BUDGET: usize = 40_000;
 
+/// What is kept back from [`ANSWER_BUDGET`] in a whole answer's structured result for the list of where the app's
+/// own text is in it, which the server adds once the answer is made (`appText`, 25 December 2026). A test holds
+/// every answer's list to it.
+pub const APP_TEXT_ROOM: usize = 1_000;
+
 /// The most the pages in one answer hold together, leaving the rest of [`ANSWER_BUDGET`] for what frames them: the
 /// list of sections, the line naming each page, what the fence's tags mean, and the fields every part carries.
 pub const PAGE_BUDGET: usize = 30_000;
@@ -248,7 +253,7 @@ pub fn respond(answer: &Answer, ask: &Ask) -> Result<Value> {
         Ask::First => {
             let text = sv_report::fence::fenced(answer.whole_text);
             if text.len() <= ANSWER_BUDGET
-                && answer.whole_structured.to_string().len() <= ANSWER_BUDGET
+                && answer.whole_structured.to_string().len() + APP_TEXT_ROOM <= ANSWER_BUDGET
             {
                 return Ok(whole());
             }

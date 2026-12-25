@@ -13,7 +13,11 @@ pub(super) fn tools() -> Value {
             let description = tool["description"].as_str().unwrap_or_default();
             tool["description"] = json!(format!("{description} {}", sv_report::fence::ABOUT));
         }
-        if let Some(schema) = output_schema(&name) {
+        if let Some(mut schema) = output_schema(&name) {
+            // An answer that can quote the app says where, in the answer itself (`structured_app_text`).
+            if !structured_app_text::OWN_ANSWERS.contains(&name.as_str()) {
+                schema["properties"][structured_app_text::KEY] = structured_app_text::shape();
+            }
             tool["outputSchema"] = schema;
         }
     }

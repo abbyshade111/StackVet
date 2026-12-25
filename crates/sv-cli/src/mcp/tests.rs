@@ -3144,11 +3144,11 @@ fn nothing_is_said_about_a_check_after_its_answer() {
 }
 
 /// An answer long enough to count, in the AI coding tool's words.
-const TOOL_ANSWER: &str =
+pub(super) const TOOL_ANSWER: &str =
     "Bookings are kept for two years and then deleted by a nightly job, as the code does.";
 
 /// The id of the first question in the app's notes file, which this writes.
-fn first_question(app: &Path) -> String {
+pub(super) fn first_question(app: &Path) -> String {
     let written = crate::write_notes_file(app).unwrap();
     let text = std::fs::read_to_string(&written.path).unwrap();
     let id = text
@@ -4588,6 +4588,20 @@ fn holds_every_item(tool: &str, walked: &Walked, whole: &Value) {
                     assert_eq!(joined, items, "{tool}: {field}");
                 }
                 lists += 1;
+            }
+            // Where the app's text is: each part lists the places it holds itself, so a part's list is some of
+            // the whole's, and never a place the whole does not have (`structured_app_text`).
+            other if field == structured_app_text::KEY => {
+                let all = other["at"].as_array().unwrap();
+                for answer in &walked.answers {
+                    let part = &answer["structuredContent"][field];
+                    assert_eq!(part["note"], other["note"], "{tool}: {field}");
+                    let at = part["at"].as_array().unwrap();
+                    assert!(
+                        !at.is_empty() && at.iter().all(|place| all.contains(place)),
+                        "{tool}: {field}: {at:?}"
+                    );
+                }
             }
             other => {
                 for answer in &walked.answers {
