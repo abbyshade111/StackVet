@@ -16,7 +16,7 @@ session does not open a pull request for:
 1. **The pages' words.** Every claim on every page checked against `main`, the out-of-date ones corrected, and the
    long pages shortened and put in plainer words, with their detail kept in the guide they link to. Only files
    under `docs/website/` and `docs/`, and the tests that read them.
-   **Part status:** open
+   **Part status:** done, 25 December 2026
 2. **Fewer tabs.** The menu cut to the pages a visitor is looking for, with the rest reached from the page they
    belong to and from the foot of every page. This changes `tools/website.py`, so it is pushed as a branch for the
    owner, or a session on the owner's Mac, to open.
