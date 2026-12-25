@@ -1,9 +1,9 @@
-//! The required "Decision records" check judges a pull request with the base branch's copy of its workflow and
-//! scripts, not the pull request's own (backlog 0916; ADR-061 and ADR-158, Later, 25 December 2026).
+//! The required "Decision records" check judges a pull request with `main`'s copy of its workflow and scripts, not
+//! the pull request's own (backlog 0916; ADR-061 and ADR-158, Later, 25 December 2026).
 //!
 //! Started by `pull_request`, GitHub takes the workflow file and the files on disk from the pull request, so a pull
 //! request that weakened `tools/cloud_session_check.py` was judged by the weakened script. Started by
-//! `pull_request_target`, GitHub takes the workflow file from the base branch, and the job runs the base branch's
+//! `pull_request_target`, GitHub takes the workflow file from the default branch, and the job runs that branch's
 //! scripts on the pull request's commits, read as data. That trigger is the dangerous one when a job runs a pull
 //! request's code, so the first tests hold the workflow to never putting that code on disk; the last one is the hole
 //! itself, tried through a real repository.
@@ -46,7 +46,7 @@ fn on_block(text: &str) -> String {
 }
 
 #[test]
-fn the_base_branchs_copy_of_the_workflow_is_the_one_github_starts() {
+fn mains_copy_of_the_workflow_is_the_one_github_starts() {
     let on = on_block(&workflow());
     assert!(
         on.contains("  pull_request_target:\n    types: [opened, edited, synchronize, reopened]\n"),
@@ -55,7 +55,7 @@ fn the_base_branchs_copy_of_the_workflow_is_the_one_github_starts() {
 }
 
 #[test]
-fn the_checkout_names_no_commit_so_the_files_on_disk_are_the_base_branchs() {
+fn the_checkout_names_no_commit_so_the_files_on_disk_are_mains() {
     let text = workflow();
     let kept = lines(&text);
     // The setup: one step uses somebody else's code, and it is the checkout.
@@ -196,6 +196,26 @@ fn the_two_runs_a_pull_request_starts_do_not_cancel_each_other() {
     );
 }
 
+#[test]
+fn the_decision_records_check_passes_its_own_test() {
+    // The workflow runs `main`'s copy of each script, its own test included, so a pull request's copy of
+    // `tools/adr_check.py` is tested here or nowhere. The other two have had theirs run from `cloud_session_check.rs`
+    // and `record_numbers.rs`; this one was run by the workflow alone.
+    let out = Command::new("python3")
+        .arg("-I")
+        .arg(root().join("tools/adr_check.py"))
+        .arg("--self-test")
+        .output()
+        .expect("python3 runs");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success(), "{said}");
+    assert!(said.contains("adr_check self-test: ok"), "{said}");
+}
+
 fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
         .arg("-C")
@@ -286,11 +306,11 @@ fn a_pull_request_that_weakens_the_guard_is_judged_by_the_guard_as_it_was() {
     let (passed, said) = judged(&repo, &base, &head);
     assert!(passed, "the weakened guard did not pass itself: {said}");
 
-    // As `pull_request_target` runs it, with the base branch's files on disk and the pull request's commit read
-    // from git: the guard as it was fails the pull request, and names the file.
+    // As `pull_request_target` runs it, with `main`'s files on disk and the pull request's commit read from git: the
+    // guard as it was fails the pull request, and names the file.
     git(&repo, &["switch", "-q", "--detach", &base]);
     let (passed, said) = judged(&repo, &base, &head);
-    assert!(!passed, "the base branch's guard passed it: {said}");
+    assert!(!passed, "the guard as it was passed it: {said}");
     assert!(
         said.contains("changes 1 code-owned file(s): tools/cloud_session_check.py"),
         "{said}"

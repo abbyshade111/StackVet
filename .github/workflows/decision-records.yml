@@ -18,15 +18,19 @@
 # Later). For the last it reads the open pull requests' file lists from GitHub, which is why it may read pull requests.
 #
 # WHOSE COPY JUDGES (backlog 0916; ADR-061 and ADR-158, Later, 25 December 2026). Started by `pull_request_target`,
-# GitHub takes this file from the base branch, and the checkout below, which names no commit, takes the base branch's
-# files. So the scripts that run are `main`'s, and a pull request that weakens one of them is judged by the script as
-# it was. The pull request's commit is brought in with `git fetch` and read as data (`git diff`, `git show`,
-# `git ls-tree`). It is never checked out, and nothing in it is run or imported: this trigger is the one that is
-# dangerous when a workflow runs a pull request's code, since it runs with the repository's own token. The token here
-# may only read.
+# GitHub takes this file from `main`, the default branch, whatever branch the pull request is aimed at, and the
+# checkout below, which names no commit, takes `main`'s files. So the scripts that run are `main`'s, and a pull
+# request that weakens one of them is judged by the script as it was. The pull request's commit is brought in with
+# `git fetch` and read as data (`git diff`, `git show`, `git ls-tree`). It is never checked out, and nothing in it is
+# run or imported: this trigger is the one that is dangerous when a workflow runs a pull request's code, since it runs
+# with the repository's own token. The token here may only read.
 #
 # A pull request that changes these scripts or this file is therefore judged by the old ones. Each script's own test
 # still runs on the pull request's copy, in the `test` check (`crates/sv-cli/tests/`).
+#
+# GitHub has blocked this trigger in public repositories since 2 December 2026, unless a policy in the repository's
+# settings (Actions, Policies) allows it for the workflow file. Until the owner makes one for this file, the trigger
+# starts nothing here and only the old trigger below reports the check (ADR-158, Later, 25 December 2026).
 
 name: Decision records
 
@@ -56,13 +60,13 @@ jobs:
     timeout-minutes: 5
     steps:
       # No commit is named here, on purpose: GitHub then gives the commit this workflow file itself came from, which
-      # under `pull_request_target` is the base branch's. Naming the pull request's commit here would run its scripts.
+      # under `pull_request_target` is `main`'s newest. Naming the pull request's commit here would run its scripts.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
       - name: The pull request's commits, brought in as data
-        # Fetched by fingerprint and never checked out, so the files on disk stay the base branch's. The token is
+        # Fetched by fingerprint and never checked out, so the files on disk stay `main`'s. The token is
         # handed to this one command and is not kept; it may only read. The two `cat-file` lines stop the job when
         # either commit did not arrive, before a script reads them.
         env:
