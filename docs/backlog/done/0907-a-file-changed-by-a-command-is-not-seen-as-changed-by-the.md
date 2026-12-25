@@ -1,6 +1,6 @@
 # A file changed by a command is not seen as changed by the tool
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-25
+**Status:** done, 2026-12-25
 
 **The owner's word, 25 December 2026, on the three choices below: as recommended.** Told the assessment and the
 three recommendations, the owner answered "I agree with all your recommendations from earlier as well, please proceed
@@ -49,3 +49,10 @@ first.
    files that changed, cut short and with keys cut, as a file write's line is today.
 
 It needs entries on ADR-122 (what the hook writes) and ADR-159 (what a report says of the claim).
+
+**Done, 25 December 2026.** The hook looks at the files git tracks before a turn's first call and at its end, and
+the end line names those whose contents changed. A claim that a file was not changed is "not supported by the
+record" when the file changed in that turn with no edit of the tool's on record, and never contradicted for it.
+ADR-122 and ADR-159 each have the entry, with what the looks cannot show. **What remains:** it has not been tried in
+a real session of Claude Code or on Windows, and nothing yet gathers, in a report without a transcript, the files
+that changed with no edit on record.

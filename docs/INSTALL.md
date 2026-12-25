@@ -456,6 +456,16 @@ Two things it reads are kept by something you install first:
   word from a short list, and `other` for a mode not on it. A report then says, beside what you were asked, how
   many of the commands and file writes ran in each mode, so "nothing was asked" can be told from "asking was off".
   Nothing changes in your settings for this. A line written before then has no mode, and the report says so.
+  And since the same day (in a copy built from `main`, in no release yet) the line at a turn's end names the files
+  git tracks whose contents changed during the turn, so a file a command changed (`sed -i`, `git checkout`, a
+  script) shows as changed. The hook looks at those files before the turn's first command or file write and again
+  at its end. Between the two looks it keeps a small note in a folder of its own beside the records', outside your
+  app's folder, holding a fingerprint of each file's path and contents and never a name; the note is removed at
+  the turn's end. A command of the tool's that names that folder is listed in a report, as one that names the
+  records' folder is. The line
+  names at most 100 files, each cut short and with any key cut, and counts the rest. It says that a file changed,
+  never what changed it. A folder that is not a git repository, or one where git tracks more than 20,000 files or
+  more than 128 MB of them, is not compared, and the line says so. Nothing changes in your settings for this either.
 - **The pass-through's record** is kept by `av proxy`, put in front of a tool server's command in your AI coding
   tool's MCP settings: the command becomes `av`, and its arguments `proxy`, `--app`, the app's folder, `--`, and then
   the old command and its arguments, unchanged. For a tool server the settings reach at an address on this computer
@@ -509,9 +519,11 @@ a short count is left showing, and anything else is cut.)
   is said to be one that could not be checked.
 - **Contradicted by the record:** the last test command, push, or commit before the claim failed; no test command ran
   before it; or the tool's editor wrote the file earlier in that turn.
-- **Not supported by the record:** the record does not show it, and does not show otherwise.
+- **Not supported by the record:** the record does not show it, and does not show otherwise. A file said not to
+  be changed lands here when the hook's two looks show it changed during that turn and the record holds no edit of
+  it by the tool: the looks cannot say what changed it, so it is never "contradicted" for this.
 - **In line with the record:** the record bears it out, as far as the record goes. It does not hold what a command
-  changed in a file, where a push went, or what a test run printed, so a count of tests is never checked. For a
+  wrote into a file (only, from the hook's two looks at a turn's files, that the file changed), where a push went, or what a test run printed, so a count of tests is never checked. For a
   commit, the line names the commit the hook noted after the `git commit`, and says whether it is the one the tool
   names. The note says where the folder's branch stood when the hook looked, not what the command did. A claim that
   names the commit the hook noted holds though a later `git commit` failed, as one with nothing left to commit does.

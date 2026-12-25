@@ -728,6 +728,21 @@ pub struct Fact {
     pub head: Option<String>,
     /// The helper that made the call, by Claude Code's id for it, when the hook was told one did (backlog 0785).
     pub helper: Option<String>,
+    /// Its place among the record's lines, counted from 0, so it can be set against a turn's comparison of the
+    /// app's files (`Record::compared`; backlog 0907).
+    pub line: usize,
+}
+
+/// What the hook's two looks at the app's files showed for one turn, and where among the record's lines the turn
+/// lies (backlog 0907).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TurnCompared {
+    pub session: String,
+    /// The line the first look was taken at, when the record marks one for it.
+    pub from: Option<usize>,
+    /// The line written at the turn's end.
+    pub to: usize,
+    pub what: crate::turn_files::Compared,
 }
 
 /// The hook record, as claims are set against it.
@@ -751,6 +766,8 @@ pub struct Record {
     /// When each file write that finished was made, whoever made it: the tool, a helper, or another session. A
     /// helper's claims are set against the helper's own `facts`, and a file changed by anyone still dates a check.
     pub wrote_at: Vec<String>,
+    /// Each turn whose end line holds a comparison of the app's files, in the record's order (backlog 0907).
+    pub compared: Vec<TurnCompared>,
 }
 
 /// The hook record of the app at `app`, its path made canonical by the caller. Read only for a report the person
@@ -800,6 +817,8 @@ pub fn record_at(path: &Path) -> Record {
     // The test commands the tool went to run, not yet ended, by session, helper, tool, and fingerprint, oldest
     // first: a line after a call ends the newest one open, as `hook_before` reads them.
     let mut open: BTreeMap<CallKey, Vec<(usize, Fact)>> = BTreeMap::new();
+    // By session: the line the turn's first look at the app's files was taken at, until the turn's end line.
+    let mut looked_from: BTreeMap<String, usize> = BTreeMap::new();
     for (number, value) in String::from_utf8_lossy(&bytes)
         .lines()
         .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
@@ -808,6 +827,17 @@ pub fn record_at(path: &Path) -> Record {
         let session = value["session"].as_str().unwrap_or_default().to_owned();
         if !record.sessions.contains(&session) {
             record.sessions.push(session.clone());
+        }
+        // A turn's end that holds what the hook's two looks at the app's files showed (backlog 0907).
+        if value["event"].as_str() == Some("Stop")
+            && let Some(what) = crate::turn_files::compared_of(&value)
+        {
+            record.compared.push(TurnCompared {
+                from: looked_from.remove(&session),
+                session: session.clone(),
+                to: number,
+                what,
+            });
         }
         let (Some(tool), Some(print)) = (
             value["tool"]
@@ -821,6 +851,9 @@ pub fn record_at(path: &Path) -> Record {
         record.called.insert((session.clone(), print.to_owned()));
         if value["event"].as_str() == Some(hook_record::BEFORE) {
             record.keeps_before.insert(session.clone());
+            if value[crate::turn_files::COMPARES].as_bool() == Some(true) {
+                looked_from.insert(session.clone(), number);
+            }
         }
         let key = (
             session.clone(),
@@ -847,6 +880,7 @@ pub fn record_at(path: &Path) -> Record {
                             },
                             head: None,
                             helper,
+                            line: number,
                         },
                     ));
                 }
@@ -881,6 +915,7 @@ pub fn record_at(path: &Path) -> Record {
                 did,
                 head: hook_record::head_of(&value),
                 helper,
+                line: number,
             },
         ));
     }
@@ -1149,6 +1184,8 @@ pub fn judge_helper(
         // A check is dated by the last file write of anyone's, so those are the whole record's.
         checks: record.checks.clone(),
         wrote_at: record.wrote_at.clone(),
+        // The hook's two looks are at the whole folder, whoever changed a file in it.
+        compared: record.compared.clone(),
     });
     let mut judged = match &mine {
         Some(mine) if mine.not_read.is_none() && mine.facts.is_empty() => claims
@@ -1837,12 +1874,90 @@ fn stands(
                         )
                     }
                 }
-                None => silence_shows_nothing(false).unwrap_or((
-                    Standing::InLine,
-                    "no write of it by the tool's editor is in the hook record of that session before it. A \
-                     change made by a command would not show"
-                        .to_owned(),
-                )),
+                None => {
+                    // What the hook's two looks at the app's files showed for that turn (backlog 0907; ADR-159,
+                    // Later, 25 December 2026): the comparison that covers the turn's last call before the claim.
+                    let in_turn = |n: usize| turn.is_none_or(|turn| n > turn);
+                    let compared =
+                        before
+                            .iter()
+                            .rev()
+                            .find(|(n, _)| in_turn(*n))
+                            .and_then(|(_, fact)| {
+                                record
+                                    .compared
+                                    .iter()
+                                    .find(|c| c.session == claim.session && c.to > fact.line)
+                                    .filter(|c| c.from.is_none_or(|from| from <= fact.line))
+                            });
+                    // A first look taken in an earlier turn, which did not end in the record: the comparison
+                    // covers more than this turn.
+                    let earlier = compared.is_some_and(|c| {
+                        c.from.is_some_and(|from| {
+                            before
+                                .iter()
+                                .any(|(n, fact)| !in_turn(*n) && fact.line >= from)
+                        })
+                    });
+                    let span = |c: &TurnCompared| {
+                        format!(
+                            "between {} and that turn's end{}",
+                            short(&c.what.since, 40),
+                            if earlier {
+                                ", a stretch that began in an earlier turn"
+                            } else {
+                                ""
+                            }
+                        )
+                    };
+                    let changed = compared.and_then(|c| {
+                        c.what
+                            .changed
+                            .iter()
+                            .find(|file| claim.wanted.iter().any(|w| same_file(w, file)))
+                            .map(|file| (c, file))
+                    });
+                    if let Some((c, file)) = changed {
+                        // Never contradicted: the looks show that the file changed, not what changed it.
+                        return (
+                            Standing::NotSupported,
+                            format!(
+                                "the hook's comparison of the files git tracks shows {} changed {}, and the hook \
+                                 record holds no write of it by the tool's editor. The comparison cannot say what \
+                                 changed it: a command of the tool's, you in your editor, or another program",
+                                short(file, 200),
+                                span(c)
+                            ),
+                        );
+                    }
+                    let no_write = "no write of it by the tool's editor is in the hook record of that session \
+                                    before it";
+                    silence_shows_nothing(false).unwrap_or((
+                        Standing::InLine,
+                        match compared {
+                            Some(c) if c.what.names_all() => format!(
+                                "{no_write}, and the hook's comparison of the {} git tracks, {}, shows no change \
+                                 to it. A file git does not track is not compared, and a change made and undone \
+                                 in between would not show",
+                                count(c.what.files, "file", "files"),
+                                span(c)
+                            ),
+                            Some(c) => match c.what.why_not() {
+                                Some(why) => format!(
+                                    "{no_write}. That turn's files were not compared, because {why}, so a change \
+                                     made by a command would not show"
+                                ),
+                                None => format!(
+                                    "{no_write}. The hook's comparison of that turn does not name every file \
+                                     that changed ({} more changed, and {} no longer listed), so it does not \
+                                     show whether this one did",
+                                    c.what.more, c.what.gone
+                                ),
+                            },
+                            None => format!("{no_write}. A change made by a command would not show"),
+                        },
+                    ))
+                }
             }
         }
     }
