@@ -12,6 +12,7 @@
 /tools/rulesets_check.py @abbyshade111
 /tools/session_token.py  @abbyshade111
 /tools/cloud_session_check.py @abbyshade111
+/tools/merge_judged.py        @abbyshade111
 # What the required `test` check runs, and what it holds the repository to, and what the site and the image publish
 # (backlog 0720, the security review of 21 November 2026, A5): how the suite's tests are dealt between its jobs, the
 # lists the credits are held to, the hashed packages the archive tests install, the drive of the image before it is
