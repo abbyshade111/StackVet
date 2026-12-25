@@ -7,6 +7,7 @@
 //!   capability (backlog 0849).
 //! - [`COMPOSE_PRIVILEGED`]: a compose service is privileged, shares the host's namespaces, or adds a capability
 //!   (backlog 0919).
+//! - [`COMPOSE_DOCKER_SOCKET`]: a compose service mounts the Docker socket (backlog 0920).
 //!
 //! Each is asked of every deployment unit and answers with one of the five outcomes. A setting left out is a finding
 //! only when the table of defaults holds the default for the version in use; otherwise it is not assessed.
@@ -121,6 +122,26 @@ pub const COMPOSE_PRIVILEGED: Rule = Rule {
     scope: "The privileges of",
 };
 
+pub const COMPOSE_DOCKER_SOCKET: Rule = Rule {
+    id: "cv.compose-docker-socket",
+    setting: "volumes",
+    // No ASVS 5.0 requirement asks this of a container (read on 25 December 2026, with `COMPOSE_PRIVILEGED`); the
+    // finding cites none, as kube-linter's `docker-sock` is mapped to none in `data/cv-adapters.json`.
+    requirement_ids: &[],
+    cwe: &["CWE-250"],
+    severity: Severity::High,
+    title: "A compose service mounts the Docker socket",
+    impact: "Whoever takes over the app's process can give Docker orders through the socket: start any container, \
+             one that holds the whole computer among them, and read or change every other container and its data. \
+             Mounting the socket read-only does not prevent this, because orders are sent through the socket, not \
+             written to it.",
+    fix: "Remove the mount from the service's `volumes`; an app that answers requests has no need to control \
+          Docker. If a tool in the stack truly needs to (a proxy that finds the other containers by itself, say), \
+          put a socket proxy between it and Docker that allows only the requests it needs, and keep that tool off \
+          the internet.",
+    scope: "The mounts of",
+};
+
 /// Every rule, with what it settled.
 pub fn run(folder: &Folder, table: &Table) -> Vec<(&'static Rule, Vec<Assessed>)> {
     vec![
@@ -136,6 +157,7 @@ pub fn run(folder: &Folder, table: &Table) -> Vec<(&'static Rule, Vec<Assessed>)
         (&CONTAINER_ROOT, container_root(folder, table)),
         (&KUBERNETES_PRIVILEGED, kubernetes_privileged(folder)),
         (&COMPOSE_PRIVILEGED, compose_privileged(folder)),
+        (&COMPOSE_DOCKER_SOCKET, compose_docker_socket(folder)),
         (
             &crate::joins::PROXY_HEADER_OPEN_PORT,
             crate::joins::proxy_header_open_port(folder),
@@ -729,6 +751,51 @@ fn more_of_the_host(
                 },
             };
             assessed(rule, &Target::Unit(u), outcome, None)
+        })
+        .collect()
+}
+
+// ---- The Docker socket ------------------------------------------------------------------------------------------
+
+/// Each compose service that mounts the Docker socket, or a folder of the host that holds it: a finding, read-only or
+/// not (backlog 0920). A mount whose source `cv` cannot read as a path is not assessed. A service whose mounts were
+/// all read, with no socket among them, is not spoken of: a container has no socket unless one is mounted, so there is
+/// no default to credit and nothing left unknown, and the other mounts are named as read past.
+fn compose_docker_socket(folder: &Folder) -> Vec<Assessed> {
+    folder
+        .units
+        .iter()
+        .filter(|u| u.layer == Layer::Compose)
+        .filter_map(|u| {
+            let outcome = match (u.socket_mounts.first(), u.mounts_unclear.first()) {
+                (Some((_, line)), _) => Outcome::SetUnsafe {
+                    value: u
+                        .socket_mounts
+                        .iter()
+                        .map(|(said, _)| said.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    at: Place {
+                        file: u.file.clone(),
+                        line: *line,
+                        layer: Layer::Compose,
+                    },
+                },
+                // Never passed over: it may be the socket.
+                (None, Some((said, line))) => unknown(format!(
+                    "the compose file mounts `{said}` ({} line {line}), whose source cv cannot read as a path (a \
+                     variable fills it in when compose runs, or it is not in a form compose takes), so cv cannot \
+                     tell whether it is the Docker socket",
+                    u.file
+                )),
+                (None, None) => return None,
+            };
+            Some(assessed(
+                &COMPOSE_DOCKER_SOCKET,
+                &Target::Unit(u),
+                outcome,
+                None,
+            ))
         })
         .collect()
 }

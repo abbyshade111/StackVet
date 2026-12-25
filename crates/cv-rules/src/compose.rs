@@ -1,7 +1,7 @@
 //! A compose file (`compose.yaml`, `docker-compose.yml`, and their kin), read with `sv`'s YAML reader into one
 //! [`Unit`] per service: its `image`, `build`, `environment`, `env_file`, `user`, and published ports, and what hands
 //! it more of the host than a container has by default (`privileged`, `cap_add`, `pid`, `ipc`, and `network_mode`;
-//! backlog 0919).
+//! backlog 0919), and whether it mounts the Docker socket (`volumes`; backlog 0920).
 
 use crate::unit::{Build, EnvVar, HostAddress, Layer, Published, Unit, dir_of, join};
 use sv_yaml::{Value, parse_marking_aliases};
@@ -85,13 +85,25 @@ pub fn read(relative: &str, text: &str) -> Result<(Vec<Unit>, Vec<NotRead>), Str
             _ => None,
         };
         more_of_the_host(service, &mut unit);
+        for (written, line, mount) in mounts(service) {
+            match mount {
+                Mount::Socket => unit.socket_mounts.push((written, line)),
+                Mount::HoldsSocket => unit.socket_mounts.push((
+                    format!("{written} (a folder of the host that holds the Docker socket)"),
+                    line,
+                )),
+                Mount::Unclear => unit.mounts_unclear.push((written, line)),
+                Mount::Other => {}
+            }
+        }
         out.push(unit);
     }
     Ok((out, not_read))
 }
 
-/// The settings of a compose service that `cv` reads; any other is read past (backlog 0820).
-pub const READ: [&str; 11] = [
+/// The settings of a compose service that `cv` reads; any other is read past (backlog 0820). Of `volumes` it reads
+/// only whether a mount is the Docker socket, so every other mount is still named as read past (backlog 0920).
+pub const READ: [&str; 12] = [
     "image",
     "build",
     "environment",
@@ -103,7 +115,146 @@ pub const READ: [&str; 11] = [
     "cap_add",
     "pid",
     "ipc",
+    "volumes",
 ];
+
+/// What one entry of a service's `volumes` is, as far as `cv` has a rule for it (backlog 0920).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mount {
+    /// The Docker socket itself, wherever it is (`/var/run/docker.sock`, `/run/docker.sock`, a rootless one under
+    /// the person's own runtime folder), Podman's, which answers the same requests, or Docker's named pipe on Windows.
+    Socket,
+    /// A folder of the host that holds the socket: `/`, `/run`, or `/var/run`.
+    HoldsSocket,
+    /// A source `cv` cannot read as a path: one whose last part a variable fills in when compose runs, or an entry
+    /// in a form compose would not take.
+    Unclear,
+    /// Any other mount. No rule looks at it, so it is named as read past.
+    Other,
+}
+
+/// Each entry of a service's `volumes`, as the file writes it (the long form as `SOURCE:TARGET`), with its line and
+/// what it is. Whether a mount is read-only is not asked: requests go through the socket, they are not written to it,
+/// so a read-only mount of it gives the same control.
+pub fn mounts(service: &Value) -> Vec<(String, usize, Mount)> {
+    let entries = match service.get("volumes") {
+        None | Some(Value::Null) => return Vec::new(),
+        Some(Value::Seq(entries)) => entries,
+        Some(other) => {
+            return vec![(
+                "volumes, not written as a list".to_owned(),
+                other.line().unwrap_or(1),
+                Mount::Unclear,
+            )];
+        }
+    };
+    entries
+        .iter()
+        .map(|entry| {
+            let line = entry.line().unwrap_or(1);
+            match entry {
+                // The short form, `[SOURCE:]TARGET[:MODE]`. One part alone is a volume with no name, never the host's.
+                Value::Scalar(text, _) => {
+                    let parts = short_parts(text);
+                    let mount = match parts.as_slice() {
+                        [_] => Mount::Other,
+                        [source, ..] => source_is(source),
+                        [] => Mount::Unclear,
+                    };
+                    (text.clone(), line, mount)
+                }
+                // The long form: a map with `type`, `source`, and `target`. A volume's name is never a path, so the
+                // source alone says what is mounted, whatever `type` says.
+                Value::Map(_) => {
+                    let target = entry.get("target").and_then(Value::text).unwrap_or("?");
+                    match entry.get("source") {
+                        None | Some(Value::Null) => (target.to_owned(), line, Mount::Other),
+                        Some(Value::Scalar(source, _)) => {
+                            (format!("{source}:{target}"), line, source_is(source))
+                        }
+                        Some(_) => (
+                            format!("a mount to {target} whose source is not one path"),
+                            line,
+                            Mount::Unclear,
+                        ),
+                    }
+                }
+                _ => (
+                    "an entry that is neither text nor a map".to_owned(),
+                    line,
+                    Mount::Unclear,
+                ),
+            }
+        })
+        .collect()
+}
+
+/// The parts of a short-form mount, split at each colon that is not inside a variable's braces
+/// (`${SOCK:-/var/run/docker.sock}:/var/run/docker.sock` is two parts).
+fn short_parts(text: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let (mut depth, mut start) = (0usize, 0usize);
+    for (at, c) in text.char_indices() {
+        match c {
+            '{' => depth += 1,
+            '}' => depth = depth.saturating_sub(1),
+            ':' if depth == 0 => {
+                parts.push(&text[start..at]);
+                start = at + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&text[start..]);
+    parts
+}
+
+/// What a mount's source is. The path is read as written, `.` and `..` worked out, with either slash; links on the
+/// host are not followed, since `cv` reads files, not the host.
+fn source_is(source: &str) -> Mount {
+    // A variable in braces may hold slashes of its own (`${SOCK:-/var/run/docker.sock}`): it is one part of the path,
+    // whatever its default says, since the shell's value wins when there is one.
+    let mut whole = String::new();
+    let mut depth = 0usize;
+    for c in source.chars() {
+        match c {
+            '{' => depth += 1,
+            '}' => depth = depth.saturating_sub(1),
+            _ if depth == 0 => whole.push(c),
+            _ => {}
+        }
+    }
+    let slashed = whole.replace('\\', "/");
+    let mut parts: Vec<&str> = Vec::new();
+    for part in slashed.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            other => parts.push(other),
+        }
+    }
+    let last = parts.last().copied().unwrap_or("");
+    if last.contains('$') {
+        return Mount::Unclear;
+    }
+    let windows_pipe = parts.len() >= 2
+        && parts[parts.len() - 2].eq_ignore_ascii_case("pipe")
+        && last.eq_ignore_ascii_case("docker_engine");
+    if last == "docker.sock" || last == "podman.sock" || windows_pipe {
+        return Mount::Socket;
+    }
+    // Only a path written whole from the host's top can be said to hold the socket.
+    if slashed.starts_with('/')
+        && !slashed.starts_with("//")
+        && !slashed.contains('$')
+        && matches!(parts.as_slice(), [] | ["run"] | ["var", "run"])
+    {
+        return Mount::HoldsSocket;
+    }
+    Mount::Other
+}
 
 /// The settings that share one of the host's namespaces with the service when their value is `host`: its processes,
 /// its shared memory, and its network.
@@ -197,10 +348,19 @@ pub fn read_past(text: &str) -> Vec<(String, usize, Vec<String>)> {
             let Value::Map(settings) = service else {
                 return None;
             };
+            // `volumes` is read for the Docker socket alone (backlog 0920): each mount that is not one has had no rule
+            // look at what it mounts, and is named so, where `volumes` was once named whole.
             let past: Vec<String> = settings
                 .iter()
-                .map(|(key, _)| key.clone())
-                .filter(|key| !READ.contains(&key.as_str()))
+                .flat_map(|(key, _)| match key.as_str() {
+                    "volumes" => mounts(service)
+                        .into_iter()
+                        .filter(|(_, _, mount)| *mount == Mount::Other)
+                        .map(|(written, _, _)| format!("volumes: {written}"))
+                        .collect(),
+                    key if READ.contains(&key) => Vec::new(),
+                    key => vec![key.to_owned()],
+                })
                 .collect();
             (!past.is_empty()).then(|| (name.clone(), service.line().unwrap_or(1), past))
         })

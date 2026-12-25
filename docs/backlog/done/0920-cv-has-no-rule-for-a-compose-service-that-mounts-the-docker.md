@@ -1,6 +1,6 @@
 # cv has no rule for a compose service that mounts the Docker socket or the host's own folders
 
-**Status:** claimed by cloud session zen-edison, 25 December 2026
+**Status:** done, 25 December 2026
 
 **Found,** 25 December 2026, while filing backlog 0919 (a privileged compose service has no rule); checked the same day
 against `main` at `bce3d26`.
@@ -22,3 +22,16 @@ looked at.
 **What to do.** A finding for a compose service that mounts the Docker socket, read-only or not, and a decision,
 recorded, on the host's own folders; a mount written with a variable is not assessed. The mounts no rule looks at stay
 named as read past. Kubernetes's `hostPath` volumes are the same question and belong with backlog 0904.
+
+**Built, 25 December 2026,** at the owner's word. A new rule, `cv.compose-docker-socket` (High, CWE-250, citing no
+requirement), finds a compose service that mounts the Docker socket, read-only or not, in the short form or the long:
+any source named `docker.sock` (a rootless one under a variable's folder among them), Podman's `podman.sock`, Docker's
+named pipe on Windows, and `/`, `/run`, or `/var/run`, which hold the socket. A source whose last part is a variable
+is not assessed, whatever its default says. `volumes` is no longer named whole as read past: each mount that is not
+the socket is named by itself (`volumes: ./data:/data`), and a service with no socket among mounts that were all read
+draws no line from the rule (ADR-157, Later, 25 December 2026). **The host's own folders, decided:** those that hold
+the socket are findings here; the rest (`/etc`, `/proc`, `/sys`, `/dev`, `/var/lib/docker`) are not, since a
+read-only mount of one is not what a writable one is, and are backlog 0928. Tests:
+`crates/cv-rules/src/compose_docker_socket_tests.rs` and `crates/cv-cli/tests/check_compose_docker_socket.rs`; each
+guard was taken out in turn and at least one test failed each time. Not read: containerd's and CRI-O's sockets, a
+link on the host that leads to the socket, and a named volume bound to the socket's path at the top of the file.
