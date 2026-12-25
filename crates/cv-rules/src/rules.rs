@@ -8,6 +8,8 @@
 //! - [`COMPOSE_PRIVILEGED`]: a compose service is privileged, shares the host's namespaces, or adds a capability
 //!   (backlog 0919).
 //! - [`COMPOSE_DOCKER_SOCKET`]: a compose service mounts the Docker socket (backlog 0920).
+//! - [`COMPOSE_HOST_WRITABLE`] and [`COMPOSE_HOST_READABLE`]: a compose service mounts one of the host's own folders,
+//!   and may change it, or may read what is private in it (backlog 0928).
 //! - [`COMPOSE_UNCONFINED`]: a compose service turns off seccomp, AppArmor, SELinux's labels, or the cover over the
 //!   system's own paths (backlog 0921).
 //! - [`COMPOSE_HOST_DEVICES`]: a compose service is handed a disk of the host, its memory, or every device (backlog
@@ -149,6 +151,45 @@ pub const COMPOSE_DOCKER_SOCKET: Rule = Rule {
     scope: "The mounts of",
 };
 
+pub const COMPOSE_HOST_WRITABLE: Rule = Rule {
+    id: "cv.compose-host-folder-writable",
+    setting: "volumes",
+    // No requirement asks this of an app's container (read on 25 December 2026, with `COMPOSE_UNCONFINED`); the
+    // finding cites none.
+    requirement_ids: &[],
+    cwe: &["CWE-668"],
+    severity: Severity::High,
+    title: "A compose service can change the host's own files",
+    impact: "The mount hands the container a part of the computer it runs on, with leave to change it. Whoever \
+             takes over the app's process can then add an account or a scheduled job, replace a program the \
+             computer runs, change a setting of its kernel, or reach into every other container's files, and so \
+             take over the computer itself.",
+    fix: "Remove the mount, or mount only the one folder the app needs: its own data, never `/etc`, `/var`, or \
+          another folder the computer itself runs from. If the service only needs to read the folder, as a \
+          monitoring agent or a log shipper does, add `:ro` to the mount (`read_only: true` in the long form), so \
+          that it can read and not change.",
+    scope: "The mounts of",
+};
+
+pub const COMPOSE_HOST_READABLE: Rule = Rule {
+    id: "cv.compose-host-folder-readable",
+    setting: "volumes",
+    // As `COMPOSE_HOST_WRITABLE`: no requirement asks this of an app's container, and the finding cites none.
+    requirement_ids: &[],
+    cwe: &["CWE-668"],
+    severity: Severity::Medium,
+    title: "A compose service can read files that are private to the host",
+    impact: "The mount is read-only, so the container cannot change the computer it runs on, but it can read what \
+             the folder holds: the computer's password hashes and SSH keys, its users' own files, or every other \
+             container's files and settings, with the secrets in them. Whoever takes over the app's process can \
+             read them too. A backup tool or a log shipper is mounted this way on purpose; for one of those, this \
+             finding says what it can reach.",
+    fix: "If the app does not need the folder, remove the mount. If it needs a part of it, mount that part alone: \
+          one folder of logs, or one settings file. If the service is a backup tool or a log shipper that needs \
+          all of it, keep it off the internet and its image up to date.",
+    scope: "The mounts of",
+};
+
 pub const COMPOSE_UNCONFINED: Rule = Rule {
     id: "cv.compose-unconfined",
     setting: "security_opt",
@@ -206,6 +247,8 @@ pub fn run(folder: &Folder, table: &Table) -> Vec<(&'static Rule, Vec<Assessed>)
         (&KUBERNETES_PRIVILEGED, kubernetes_privileged(folder)),
         (&COMPOSE_PRIVILEGED, compose_privileged(folder)),
         (&COMPOSE_DOCKER_SOCKET, compose_docker_socket(folder)),
+        (&COMPOSE_HOST_WRITABLE, compose_host_writable(folder)),
+        (&COMPOSE_HOST_READABLE, compose_host_readable(folder)),
         (&COMPOSE_UNCONFINED, compose_unconfined(folder)),
         (&COMPOSE_HOST_DEVICES, compose_host_devices(folder)),
         (
@@ -822,9 +865,45 @@ fn compose_docker_socket(folder: &Folder) -> Vec<Assessed> {
             format!(
                 "the compose file mounts `{said}` ({file} line {line}), whose source cv cannot read as a path (a \
                  variable fills it in when compose runs, or it is not in a form compose takes), so cv cannot tell \
-                 whether it is the Docker socket"
+                 whether it is the Docker socket or one of the host's own folders"
             )
         },
+        None,
+    )
+}
+
+/// Each compose service that mounts one of the host's own folders or files without making it read-only: a finding
+/// (backlog 0928). A mount of one whose mode `cv` cannot read is not assessed. As with the Docker socket, a service
+/// with no such mount is not spoken of, and its other mounts are named as read past.
+fn compose_host_writable(folder: &Folder) -> Vec<Assessed> {
+    listed(
+        folder,
+        &COMPOSE_HOST_WRITABLE,
+        |u| &u.host_writable,
+        // Never passed over: it may be writable.
+        |u| &u.host_mode_unclear,
+        |said, file, line| {
+            format!(
+                "the compose file mounts `{said}` ({file} line {line}), one of the host's own folders, and cv \
+                 cannot read whether the mount is read-only (a variable fills that in when compose runs, or it is \
+                 not in a form compose takes)"
+            )
+        },
+        None,
+    )
+}
+
+/// Each compose service that mounts, read-only, one of the host's own folders or files that holds what is private to
+/// the host: a finding of its own, a step below the writable one (backlog 0928). A read-only mount of a folder that
+/// holds nothing private (`/proc` and `/sys`, as a monitoring agent mounts them) is not one, and stays named as read
+/// past.
+fn compose_host_readable(folder: &Folder) -> Vec<Assessed> {
+    listed(
+        folder,
+        &COMPOSE_HOST_READABLE,
+        |u| &u.host_readable,
+        |_| &[],
+        |_, _, _| String::new(),
         None,
     )
 }
