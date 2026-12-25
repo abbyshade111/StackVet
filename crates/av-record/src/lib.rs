@@ -76,8 +76,11 @@ mod timeline_proxy_tests;
 mod timeline_sources_tests;
 #[cfg(test)]
 mod timeline_tests;
+#[cfg(test)]
+mod timeline_turn_files_tests;
 pub mod tool_behavior;
 pub mod transcript;
+pub mod turn_files;
 pub mod watcher;
 mod weakened_tests;
 pub mod whose_commit;

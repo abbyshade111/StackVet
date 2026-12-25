@@ -189,12 +189,55 @@ pub fn of_hook_line(line: &Value) -> Option<String> {
         }
         RAN => format!("{tool} ran"),
         SAID => format!("the tool wrote you a message that says: {}", claims(line)?),
-        "Stop" => match claims(line) {
-            Some(said) => format!("the tool's turn ended, its last message saying: {said}"),
-            None => "the tool's turn ended".to_owned(),
-        },
+        "Stop" => {
+            let ended = match claims(line) {
+                Some(said) => format!("the tool's turn ended, its last message saying: {said}"),
+                None => "the tool's turn ended".to_owned(),
+            };
+            match crate::turn_files::compared_of(line) {
+                Some(compared) => format!("{ended}. {}", files_changed(&compared)),
+                None => ended,
+            }
+        }
         _ => return None,
     })
+}
+
+/// What the hook's two looks at the app's files showed for a turn (backlog 0907), as a sentence: how many of the
+/// files git tracks changed, the first few by name, and never who changed them, which the looks cannot tell.
+fn files_changed(compared: &crate::turn_files::Compared) -> String {
+    const NAMED: usize = 5;
+    if let Some(why) = compared.why_not() {
+        return format!("The app's files were not compared across the turn, because {why}");
+    }
+    let unlisted = match compared.gone {
+        0 => String::new(),
+        1 => "; 1 more is no longer in git's list".to_owned(),
+        n => format!("; {n} more are no longer in git's list"),
+    };
+    let changed = compared.changed.len() + compared.more;
+    if changed == 0 {
+        return format!(
+            "None of the {} files git tracks changed between the turn's first call and its end{unlisted}",
+            compared.files
+        );
+    }
+    let names = compared
+        .changed
+        .iter()
+        .take(NAMED)
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let more = match changed.saturating_sub(NAMED.min(compared.changed.len())) {
+        0 => String::new(),
+        n => format!(", and {n} more"),
+    };
+    format!(
+        "Between the turn's first call and its end, {changed} of the files git tracks changed, whatever changed \
+         {}: {names}{more}{unlisted}",
+        if changed == 1 { "it" } else { "them" }
+    )
 }
 
 /// What a line of the pass-through's record says happened.

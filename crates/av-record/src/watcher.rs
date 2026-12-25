@@ -11,11 +11,14 @@ use crate::shell;
 
 /// The folders `sv` keeps what it reads back in, under its own folder for state or for settings, as a path holds
 /// them (with `/`).
-const KEPT_IN: [&str; 8] = [
+const KEPT_IN: [&str; 10] = [
     "stackvet/hook-records",
+    // The hook's notes of how a turn's files stood at its first call (`turn_files::FOLDER`; backlog 0907).
+    "stackvet/hook-turns",
     "stackvet/proxy-records",
     "stackvet/checkpoints",
     "securevibe/hook-records",
+    "securevibe/hook-turns",
     "securevibe/proxy-records",
     "securevibe/checkpoints",
     ".config/stackvet",
@@ -84,3 +87,7 @@ pub fn touched(command: &str) -> Option<&'static str> {
 #[cfg(test)]
 #[path = "watcher_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "watcher_turn_notes_tests.rs"]
+mod turn_notes_tests;

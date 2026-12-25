@@ -8,8 +8,9 @@
 //! holds the time by `sv`'s clock, the event and tool, the session, and the command, cut short and with any key cut as
 //! the secrets scan cuts one, or the path of the file written, and, for a call a helper the tool started made, Claude
 //! Code's id for that helper (backlog 0785), and the permission mode Claude Code said the session was in, by its
-//! name from a short list (backlog 0908). Never a file's contents, a command's output, the person's prompts, or the
-//! tool's words.
+//! name from a short list (backlog 0908). The line at a turn's end also names the files git tracks whose contents
+//! changed during the turn, whatever changed them (`turn_files`; backlog 0907). Never a file's contents, a command's
+//! output, the person's prompts, or the tool's words.
 //!
 //! Each line is chained to the one before it, as the build-loop record's are (ADR-076): the tool runs as the person
 //! and could rewrite the record, and the chain, with its end kept under each report's seal, shows a change made after a
@@ -508,6 +509,9 @@ pub fn command(args: &[String]) -> Result<()> {
     let path = record_of(&app).context(
         "this computer has no folder for sv's records (none of HOME, USERPROFILE, and XDG_STATE_HOME is set)",
     )?;
+    // Around a turn: a look at the files git tracks before its first call, and another at its end (backlog 0907).
+    // A fault in it is said after the line is written, never in place of it.
+    let looked = crate::turn_files::around(&mut line, &app, &path, rules);
     if line["event"] == RAN {
         // A tool with no line of its own is written down only as the answer to an asking: the record does not
         // become a list of every tool the agent used.
@@ -524,7 +528,8 @@ pub fn command(args: &[String]) -> Result<()> {
             return Ok(());
         }
     }
-    append(&path, line)
+    append(&path, line)?;
+    looked.context("comparing the app's files around the turn")
 }
 
 fn now() -> String {
