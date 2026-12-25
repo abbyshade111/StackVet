@@ -24,7 +24,7 @@ because they hold a short account of what the tool ran, was given, or said.
 |---|---|---|
 | The build-loop record | Each time the tool asked StackVet something | StackVet's MCP server, in the app's own folder. The tool runs as you and could rewrite it |
 | Git's history | What the tool's commits changed | Git. A commit counts as the tool's when its message says so, or, with `--hook-record`, when the hook's record shows a command of the tool's made it. History can be rewritten |
-| The hook record (`--hook-record`) | Each command the tool ran, each file it wrote, each command or file write it went to make, each permission it asked you for, whether the tests were run before it said they pass, and which commit the folder stood at before and after a `git commit` | A hook in the tool's own settings, kept outside the app's folder. The tool could take the hook out |
+| The hook record (`--hook-record`) | Each command the tool ran, each file it wrote, each command or file write it went to make, each permission it asked you for, the permission mode each ran in, whether the tests were run before it said they pass, and which commit the folder stood at before and after a `git commit` | A hook in the tool's own settings, kept outside the app's folder. The tool could take the hook out |
 | The pass-through's record (`--proxy-record`) | Each call the tool made to another tool server, and how it was answered | `av proxy`, kept outside the app's folder. The tool could take it out of its settings |
 | A transcript (`--transcript`) | What the tool wrote to you in one session, read for four kinds of claim | The tool's own file of the session. The tool could rewrite it |
 
@@ -230,6 +230,16 @@ it tried instead.
 It says **asked, and did not run**, never that you refused: that is you saying no, or the prompt closed without an
 answer, or the session ending with it open, or you stopping the command partway (it may then have run in part), or
 what the tool was given being changed after you were asked. No hook says which.
+
+**Whether asking was on.** A report that shows no asking could mean nothing needed asking, or that asking was
+switched off. Since 25 December 2026 (after av 0.4.0: in a copy built from `main`, in no release yet) the hook
+keeps the name of the permission mode Claude Code said the session was in, and the report says how many of the
+commands and file writes ran in each. For `bypassPermissions`, where Claude Code does not ask before a call, it
+says that no asking is expected, and that this says nothing about what you would have allowed. For `acceptEdits`
+it says file edits are accepted without asking. The other modes are named and not explained: what they ask about
+is Claude Code's to say. The mode is one word from a short list, never text the tool chose, and it is the tool's
+own program's word, as the rest of the record is. Lines kept before then have no mode, and the report says it
+cannot tell for those.
 
 **The session's own file can say which, and `av` reads that only when you ask for both records.** Beside its answer
 to a call, Claude Code writes a mark when you refused the call before it ran, or stopped it while it ran. With

@@ -7,7 +7,8 @@
 //! the fields Claude Code's hooks page documents (`hook_event_name`, `session_id`, `tool_name`, `tool_input`). A line
 //! holds the time by `sv`'s clock, the event and tool, the session, and the command, cut short and with any key cut as
 //! the secrets scan cuts one, or the path of the file written, and, for a call a helper the tool started made, Claude
-//! Code's id for that helper (backlog 0785). Never a file's contents, a command's output, the person's prompts, or the
+//! Code's id for that helper (backlog 0785), and the permission mode Claude Code said the session was in, by its
+//! name from a short list (backlog 0908). Never a file's contents, a command's output, the person's prompts, or the
 //! tool's words.
 //!
 //! Each line is chained to the one before it, as the build-loop record's are (ADR-076): the tool runs as the person
@@ -22,6 +23,26 @@ use sv_frameworks::paths::Canonical;
 
 /// The tools whose use is recorded: those that run a command or write a file, as Claude Code's hooks page lists them.
 pub const TOOLS: [&str; 4] = ["Bash", "PowerShell", "Edit", "Write"];
+
+/// A line's key for the permission mode Claude Code said the session was in when it ran the hook (backlog 0908;
+/// ADR-122, Later, 25 December 2026): one of `MODES`, or `OTHER_MODE`. Without it a report that showed no asking
+/// could not say whether nothing needed asking or asking was off.
+pub const MODE: &str = "mode";
+
+/// The permission modes Claude Code names. A line keeps one of these words and nothing else of what it was handed
+/// as the mode: a word not listed here is kept as `OTHER_MODE`, so the record never holds text of the tool's
+/// choosing under this key.
+pub const MODES: [&str; 6] = [
+    "default",
+    "acceptEdits",
+    "plan",
+    "auto",
+    "dontAsk",
+    "bypassPermissions",
+];
+
+/// What a line keeps for a mode that is not one of `MODES`: a newer Claude Code's, or not a mode at all.
+pub const OTHER_MODE: &str = "other";
 
 /// The events recorded: a tool that finished, one that failed (a command that exits with an error, such as failing
 /// tests), and a turn's end.
@@ -115,6 +136,14 @@ pub fn line_of(
     let mut line = json!({ "at": at, "event": event });
     if let Some(session) = input["session_id"].as_str() {
         line["session"] = json!(sv_check::text::cut_with_count(session, 80));
+    }
+    // The permission mode, by its name from a short list and never as handed over (backlog 0908).
+    if let Some(mode) = input["permission_mode"].as_str() {
+        line[MODE] = json!(if MODES.contains(&mode) {
+            mode
+        } else {
+            OTHER_MODE
+        });
     }
     // Which helper made the call, when one did (backlog 0785). Claude Code hands a helper's calls to the hook with
     // the session's own id, so without this a helper's commands read as the session's.
