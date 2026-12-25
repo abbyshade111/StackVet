@@ -73,6 +73,7 @@ fn fact(at: &str, did: Did) -> Fact {
         did,
         head: None,
         helper: None,
+        line: 0,
     }
 }
 
