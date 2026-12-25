@@ -367,7 +367,7 @@ def self_test():
         there, ran = os.path.join(folder, "there.git"), os.path.join(folder, "ran")
         subprocess.run(["git", "init", "-q", "--bare", there], check=True, env=env)
         tried = subprocess.run(["git", "ls-remote", f"--upload-pack=touch {ran};", there], env=env,
-                               capture_output=True, text=True)
+                               capture_output=True, text=True, encoding="utf-8")
         assert tried.returncode != 0 and "not allowed" in tried.stderr, tried.stderr
         assert not os.path.exists(ran), "a program named for the other end ran with the token"
     # What sessions run is taken: the remote `origin`, and options that name no program.
