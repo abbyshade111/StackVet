@@ -1,6 +1,6 @@
 # No function is marked must_use, so a verdict that is worked out and then dropped compiles without a word
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-25
 
 **Found,** 25 December 2026, by a cloud session, when the owner asked which features of Rust the code does not
 yet use. Counted the same day on `main`. Filed at the owner's word. A small item.
