@@ -3,8 +3,8 @@
 The words of the page for somebody deciding whether to use a project they found (backlog 0671), for the feature backlog
 0670 built (ADR-154), as `home-page.md` keeps the home page's: `tools/website.py` reads them, shows each section's
 headline in bold as its heading, and leaves out each section's last list, the notes on it. Every claim is checked
-against what 0670 built; what was not tried is said in the notes, not on the page. **Nothing here is live** until the
-owner publishes the site.
+against what 0670 built; what was not tried is said in the notes, not on the page. **The site is live,** and it changes only
+when the owner starts the Site workflow.
 
 ## The opening
 

@@ -11,6 +11,7 @@ hand). Where to start, by who you are, is the reading order in the project's
 |---|---|---|
 | [`GETTING-STARTED.md`](GETTING-STARTED.md) | The guide: a first afternoon with StackVet, step by step. | live |
 | [`INSTALL.md`](INSTALL.md) | Installing StackVet on your own computer for `sv report --run`, an image of your own, and keeping it up to date. | live |
+| [`AGENTVET.md`](AGENTVET.md) | AgentVet (`av`) in detail: what each part reads, what it says, and how far each thing it says can be relied on. | live |
 | [`ALL-YOUR-APPS.md`](ALL-YOUR-APPS.md) | The page that shows all your apps, and what changed between checks. | live |
 | [`KNOWN-VULNERABILITIES.md`](KNOWN-VULNERABILITIES.md) | Checking the app's packages against known vulnerabilities, with data you download. | live |
 | [`REVIEW.md`](REVIEW.md) | Recording your own word with `sv review`, and the seals that keep it. | live |
