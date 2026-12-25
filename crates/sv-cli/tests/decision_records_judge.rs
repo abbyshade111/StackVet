@@ -55,6 +55,22 @@ fn mains_copy_of_the_workflow_is_the_one_github_starts() {
 }
 
 #[test]
+fn no_other_trigger_starts_the_check() {
+    // Started by `pull_request`, GitHub takes this file and the scripts from the pull request, and that run reports
+    // a check of the same name that the pull request's own copy decides (backlog 0916, part 3).
+    let on = on_block(&workflow());
+    let triggers: Vec<&str> = on.lines().filter(|line| !line.trim().is_empty()).collect();
+    assert_eq!(
+        triggers,
+        [
+            "  pull_request_target:",
+            "    types: [opened, edited, synchronize, reopened]"
+        ],
+        "the check answers a trigger other than pull_request_target"
+    );
+}
+
+#[test]
 fn the_checkout_names_no_commit_so_the_files_on_disk_are_mains() {
     let text = workflow();
     let kept = lines(&text);
@@ -184,9 +200,10 @@ fn the_jobs_token_may_only_read() {
 }
 
 #[test]
-fn the_two_runs_a_pull_request_starts_do_not_cancel_each_other() {
-    // While the old trigger is still answered (backlog 0916, part 3 takes it out), one pull request starts two runs.
-    // In one group, the second would cancel the first, and the required check would be a canceled one.
+fn a_run_from_an_older_copy_of_the_workflow_does_not_cancel_this_one() {
+    // A pull request aimed at a branch cut before the old trigger was taken out (backlog 0916, part 3) still starts
+    // a second run, from that branch's copy of the workflow, whose group is the bare number. With that group here
+    // too, one would cancel the other, and the required check would be a canceled one.
     let text = workflow();
     assert!(
         text.contains(

@@ -16,7 +16,8 @@ to v1 is made there. **History is never rewritten** (no `filter-repo`, no squash
 - As CI runs them: `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --workspace`.
   Run `cargo fmt` before committing, not after.
 - `docs/COVERAGE.md`, `docs/REQUIREMENTS.md` and `data/reach.json` are generated: after changing a rule, an adapter map,
-  or a hard-coded citation, run `python3 tools/coverage.py`.
+  or a hard-coded citation, run `python3 tools/coverage.py`. A new check written in Rust is cited in
+  `tools/coverage_new_checks.json`, not in the script, which is code-owned; that file only adds.
 - Every run-time read of `data/` goes through `sv_frameworks::data` (ADR-036); add a line to `data/README.md` with any
   new file there.
 - Tests that start the app need Docker or Colima; without one they take the honest-absence path and say so. Colima
@@ -75,7 +76,8 @@ to v1 is made there. **History is never rewritten** (no `filter-repo`, no squash
 - **A cloud session does not open a pull request that changes a file `.github/CODEOWNERS` names:** it opens pull
   requests as the owner's own account, which GitHub counts as reviewed by the code owner. It pushes its branch and says
   so; a session on the owner's Mac opens the pull request as the App. The "Decision records" check fails one that is
-  opened anyway (backlog 0710).
+  opened anyway, whatever its branch is called, and the owner's own too (backlog 0710; ADR-158, Later, 25 December
+  2026).
 - **Turn auto-merge on when you open a pull request** (a merge commit, never squash or rebase). When GitHub reports a
   conflict, run `python3 tools/merge_main.py`, settle what it leaves by keeping `main`'s side and putting your change
   back on top, commit, push, and leave auto-merge on.
