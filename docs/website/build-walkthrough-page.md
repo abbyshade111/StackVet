@@ -3,7 +3,7 @@
 The click-through of one real build (backlog 0373), for the home page's button *See how a build goes*. Like
 `home-page.md`, `tools/website.py` reads it: each section is one step, its headline in bold its heading, its words the
 caption, and its picture the screen; each section's last list, the notes on it, is left out. The first section is the
-page's opening. **Nothing here is live.**
+page's opening. **The site is live,** and it changes only when the owner starts the Site workflow.
 
 The screens are the owner's screenshots of a build in Cursor on 22 October 2026, from 6:09 to 6:59 in the evening,
 kept on the owner's drive with the build's chat, its app, and its report. Seventeen of the 28 are shown, in the order

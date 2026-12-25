@@ -1,9 +1,9 @@
 # stackvet.dev: what the home page says
 
-The words of the home page, settled by the owner section by section on 12 October 2026 (backlog 0224). They come
-before any design: the mock-ups use them as they stand. **Nothing here is live**, and the site does not go live while
-any line below marked *not yet true* is still not true of StackVet (the items are listed at the end). stackvet.dev is
-the site; stackvet.app redirects to it.
+The words of the home page, settled by the owner section by section on 12 October 2026 (backlog 0224), and gone over
+again on 25 December 2026, when the owner asked for the whole site to be brought up to date and made easier to read
+(backlog 0915). **The site is live** at stackvet.dev (stackvet.app redirects to it), and it changes only when the
+owner starts the Site workflow: a change here is on the site after the next run, not before.
 
 Every fact here is checked against `main` and the guide. Where a number comes from a generated file, the site reads
 it from that file when it is built rather than keeping its own copy.
@@ -121,8 +121,8 @@ whole requirement is met.
   in plain language" is *not yet true* (item 3): today each requirement is shown in OWASP's formal wording, with
   checks named by internal ids.
 - The example lines are the report on `examples/notes-with-users` the reports page links
-  (`docs/website/reports/notes-with-users/`, made 22 November 2026 by `sv` 0.3.0 at the commit its files name, backlog 0698; before that made 21 November 2026 by `sv` 0.2.0, backlog
-  0696): `fix-now.md`'s finding (V11.4.2), and `compliance.md`'s rows for V1.2.4 (checked), V3.7.2 (checked in part,
+  (`docs/website/reports/notes-with-users/`, made 11 December 2026 by `sv` 0.4.0 at the commit its files name, and
+  read against these lines again on 25 December 2026, backlog 0915): `fix-now.md`'s finding (V11.4.2), and `compliance.md`'s rows for V1.2.4 (checked), V3.7.2 (checked in part,
   `ast.open-redirect`), V6.2.12 (not verified, "only you can"), and its count of 241 not placed ("Not assessed —
   nobody has answered"). Each requirement's words are the report's plain ones, shortened; none is invented. When that
   report is made again, check these lines against it.
@@ -144,31 +144,32 @@ OWASP is a nonprofit that writes the security checklists many companies build to
 | AISVS 1.0, level 3 | The same, at the highest level | 45 | 1 |
 | Secure by Design 0.5 | Decisions made before the code | 36 | built into planning |
 
+The last column counts the requirements where one of StackVet's checks can come back either way: it can find a
+problem, or look and find nothing wrong. Everything else needs a person, and the report lists each of those as not
+verified, so you can see it and decide what to do.
+
 StackVet has a check for 61 more of the ASVS requirements and 19 more of the AISVS ones, but those checks can only
 show the protection missing: when they find nothing wrong, that doesn't show the protection is there.
 
-The AISVS rows leave out its Appendix C, 68 requirements for code an AI coding tool helped write; the
-[AISVS page](standards/aisvs.html) lists them with the rest.
+**Which level your app is held to.** ASVS and AISVS sort their requirements into three levels. Level 1 is the
+baseline for any app, and level 2 is for most apps that hold people's information; StackVet holds each app to one of
+those two, from what you tell it the app does and keeps. Level 3, for apps that need to show the highest level of
+security, such as a bank's online banking, is there when you ask for it: StackVet holds your app to level 3 if you
+set it.
+
+**Decisions made before the code.** The Secure by Design requirements are decisions, not code, so no check can settle
+them. Instead, StackVet builds them into the design process: before your AI tool writes a feature, it gets the
+decisions to make and the prompts that help you both make them, and you answer each one yourself.
+
+**The languages it reads.** Python, JavaScript, TypeScript, Go, Ruby, PHP, Java, C#, Kotlin, Rust, C, C++, Dart,
+Swift, and shell scripts. If your app uses a language it can't read, the report says so, rather than guessing.
+
+**Two things the table leaves out.** The AISVS rows leave out its Appendix C, 68 requirements for code an AI coding
+tool helped write; the [AISVS page](standards/aisvs.html) lists them with the rest.
 
 Five of the ASVS ones counted above only CodeQL can check, and it runs only when you turn it on, because its license
 allows it only for an open-source app, academic research, or a paid GitHub license. Without it, those five stay not
 verified.
-
-ASVS and AISVS sort their requirements into three levels. Level 1 is the baseline for any app, and level 2 is for
-most apps that hold people's information; StackVet holds each app to one of those two, from what you tell it the app
-does and keeps. Level 3, for apps that need to show the highest level of security, such as a bank's online
-banking, is there when you ask for it: StackVet holds your app to level 3 if you set it.
-
-The Secure by Design requirements are decisions, not code, so no check can settle them. Instead, StackVet builds them
-into the design process: before your AI tool writes a feature, it gets the decisions to make and the prompts that
-help you both make them, and you answer each one yourself.
-
-Everything StackVet can't check is still in your report, marked as not verified, so you can see it and decide what
-to do.
-
-It reads code in multiple programming languages: Python, JavaScript, TypeScript, Go, Ruby, PHP, Java, C#, Kotlin,
-Rust, C, C++, Dart, Swift, and shell scripts. If your app uses a language it can't read, the report says so, rather
-than guessing.
 
 - The counts are `docs/COVERAGE.md`'s "Can be credited", read from that file when the site is built
   (`tools/website.py`): the levels 1 and 2 rows add its "ASVS 5.0 by level" and "AISVS 1.0 by level" tables' L1 and
@@ -202,13 +203,17 @@ app uses anywhere. When it starts your app to test it, the app runs with no inte
 is different: it can read every file in your app's folder, including any data or keys kept there, and it sends what
 it reads to the company that runs it.
 
-There are four exceptions. Three you turn on yourself: a check of your live website, which makes at most a few
-requests to the address you type; if you ask for it, downloading your app's packages so it can start; and checking
-somebody else's public project on GitHub or GitLab, which downloads its code once, as files, and runs none of it
-unless you ask. The fourth is on unless you turn it off: StackVet runs the security tools each language already has, when they are installed on
-your computer, and one of them, Semgrep (or Opengrep in its place), downloads its rules from semgrep.dev each time it
-checks your app. Semgrep checks your code on your computer, with its usage reporting turned off. To check without any of
-these tools, add `--no-tools`.
+There are four exceptions. Three you turn on yourself:
+
+- **A check of your live website,** which makes at most a few requests to the address you type.
+- **Downloading your app's packages,** if you ask for it, so the app can start.
+- **Checking somebody else's public project** on GitHub or GitLab, which downloads its code once, as files, and runs
+  none of it unless you ask.
+
+The fourth is on unless you turn it off: StackVet runs the security tools each language already has, when they are
+installed on your computer, and one of them, Semgrep (or Opengrep in its place), downloads its rules from semgrep.dev
+each time it checks your app. Semgrep checks your code on your computer, with its usage reporting turned off. To
+check without any of these tools, add `--no-tools`.
 
 Thinking of using somebody else's code? [Check the project first](check-a-project.html).
 
@@ -255,19 +260,35 @@ and share it, even in their own work, as long as they keep the license with it, 
 new: very few people have used it yet, and what is known not to work is listed openly. If something confuses you,
 tell us in a [GitHub issue](https://github.com/abbyshade111/StackVet/issues).
 
-Deploy apps for a living? [ConfigVet](configvet.html), StackVet's companion for ops and DevSecOps engineers, reviews
-the files that say how an app is deployed. It's a preview.
-
-Building with an AI coding tool? [AgentVet](agentvet.html), StackVet's companion, says what the record shows the
-tool did, and what it could not see. It's a preview too.
+StackVet is held to its own checks: [its report on its own code](checks-itself.html), at the highest level there is,
+is published here in summary.
 
 - Contact is GitHub issues only, for now.
+- The line on its own report is so that the page *StackVet checks itself* is reached from here once it leaves the menu
+  (backlog 0915, part 2).
+
+## 9. Companion tools
+
+**Two companion tools, both previews.**
+
+StackVet checks the app's code and the app while it runs. Two smaller tools look at what is around the app. Each is a
+program of its own, installed separately, and each follows StackVet's rule: what was not looked at is never counted
+as a pass.
+
+| Tool | Who it is for | What it does |
+|---|---|---|
+| [ConfigVet](configvet.html) | People who put apps on the internet for a living | Reads the files that say how an app is deployed, and, when you ask, the settings of a GitHub repository or a Cloudflare site. For each setting that matters it says whether it is safe, unsafe, or something it could not tell |
+| [AgentVet](agentvet.html) | Anyone building with an AI coding tool | Reads the records kept while the tool worked, and says what they show the tool did, how far each record can be relied on, and what it could not see |
+
+Both are new and have been tried far less than StackVet, so each page says what its tool does not do yet.
+
 - The AgentVet line is the owner's word of 22 November 2026 ("an update to stackvet.dev about av (similar to cv)"):
   one page, labeled preview, linked from here (backlog 0725).
 - The ConfigVet line is the owner's choice of 21 November 2026: one page, labeled preview, linked from the home page
   (backlog 0695; ADR-132, Later).
+- A section of their own since 25 December 2026 (backlog 0915), so the menu can point to one place for both.
 
-## 9. The research
+## 10. The research
 
 *Left blank until the paper is finished and published. The owner supplies its title, summary, and citation then.*
 

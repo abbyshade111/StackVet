@@ -3,86 +3,88 @@
 The words of the page about ConfigVet (`cv`) for ops and DevSecOps engineers (backlog 0695), as `home-page.md` keeps
 the home page's: `tools/website.py` reads them, shows each section's headline in bold as its heading, and leaves out
 each section's last list, the notes on it. The owner chose on 21 November 2026 one page, labeled preview, linked from
-the home page, read by the owner before it merges. Every claim comes from ADR-157 (its decisions, the owner's answers,
-"As built" parts 1 to 4, and its Later entries), the design entry
-`docs/design/0396-configvet-a-companion-for-an-app-s-deployment-configuration.md`, `cv`'s usage text in
-`crates/cv-cli/src/main.rs` and `crates/cv-cli/src/live.rs`, each tool's `note` in `data/cv-adapters.json`, and
-`docs/INSTALL.md`'s sections on `cv live github` and `cv live cloudflare`; the notes say which. ADR-157's
-decision 7 lets ConfigVet's pages use the field's own terms; this page still explains the few that are StackVet's
-own. **Nothing here is live** until the owner publishes the site.
+the home page. It was written again on 25 December 2026 (backlog 0915), when the owner asked for the whole site to be
+brought up to date and made easier to read: `cv` had been built on for a month and the page still described its first
+week. Every claim was checked that day against `cv`'s usage text in `crates/cv-cli/src/main.rs` and
+`crates/cv-cli/src/live.rs`, the rules in `crates/cv-rules/src/`, `data/cv-adapters.json`,
+`data/config-defaults.json`, ADR-157, and `docs/INSTALL.md`'s sections on `cv`, which hold the detail this page leaves
+out; the notes say which. ADR-157's decision 7 lets ConfigVet's pages use the field's own terms; this page still
+explains the few that are StackVet's own. **The site is live,** and it changes only when the owner starts the Site
+workflow.
 
 ## The opening
 
 **ConfigVet: a review of how your app is deployed. A preview.**
 
 ConfigVet, `cv`, is StackVet's companion for ops and DevSecOps engineers. StackVet reads an app's code and tests the
-running app. ConfigVet reads the layer between them: the files that say how the app is deployed. For each setting
-that matters, it says whether the setting is safe, unsafe, or something it could not establish, and it never counts
-what it could not establish as a pass.
+running app. ConfigVet reads the layer between them: the files that say how the app is deployed, and, when you ask,
+the settings of the accounts it is deployed through.
 
-**This is a preview.** ConfigVet has five rules of its own for deployment files, and two more that read two layers
-together. It reads one GitHub repository's or one Cloudflare zone's settings only when you ask it to, and writes its
-results as one `report.json`, without the report pages StackVet has.
+For each setting that matters, it says whether the setting is safe, unsafe, or something it could not establish, and
+it never counts what it could not establish as a pass.
+
+**This is a preview.** It reads a short list of settings well, not every setting there is, and it has been used on
+far fewer real deployments than the tools it runs beside. The end of this page lists what it does not do yet.
 
 ```
 cv check <folder> [--out <folder>] [--fail-on attention|not-assessed] [--no-tools]
-cv live github <owner>/<repo> [--out <folder>] [--fail-on attention|not-assessed]
-cv live cloudflare <zone> [--out <folder>] [--fail-on attention|not-assessed]
+cv live github <owner>/<repo> [--app <folder>] [--out <folder>] [--fail-on attention|not-assessed]
+cv live cloudflare <zone> [--app <folder>] [--out <folder>] [--fail-on attention|not-assessed]
+cv verify <report folder>
+cv export --oscal <report folder> [--out <file>]
 ```
 
-- ADR-157, decisions 1 and 7, and "As built" parts 1 to 4 (backlogs 0686, 0687, 0693, 0717, and 0732, 20 to 22
-  November 2026). The command lines are the usage text in `crates/cv-cli/src/main.rs`. "Five rules of its own" are
-  `cv.express-node-env`, `cv.django-session-cookie-secure`, `cv.django-csrf-cookie-secure`, `cv.container-root`, and
-  `cv.kubernetes-privileged` (backlog 0849), counted by `tools/website.py` from `crates/cv-rules/src/rules.rs`. "Two more that read two layers together" are
-  `cv.django-proxy-header-open-port` and `cv.django-secret-key-fallback`, in `crates/cv-rules/src/joins.rs` (ADR-157,
-  Later, 9 December 2026; backlog 0733), which that count does not read.
-  "Report pages, SARIF, the seal, and the OSCAL export" wait for a later part (part 2's owner's choice).
+- The command lines are the usage text in `crates/cv-cli/src/main.rs`, less `cv --version`. ADR-157, decisions 1
+  and 7.
 
 ## What it reads
 
 **Deployment files, read the way they are deployed.**
 
-`cv check` reads the folder's Dockerfiles, compose files, Kubernetes manifests, and Terraform plans (as JSON), with
-the app's `package.json` and Django settings. It turns each layer into the units that are deployed:
+`cv check` reads the files in a folder, and nothing else: reading a live account is a command of its own, below. It
+reads:
 
-- **Dockerfiles:** each stage's `ENV` and `USER`, following the chain of `FROM` that a stage's name makes.
-- **Compose files:** each service's `image`, `build`, `environment` (in both forms), `env_file`, `user`, the ports
-  it publishes on the host, and `network_mode: host`.
-- **Kubernetes manifests:** each workload's containers, their `env` and `envFrom`, and `runAsUser` and
-  `runAsNonRoot`, a container's own setting outranking its pod's.
-- **Terraform plans:** ECS container definitions' `environment`, `secrets`, `environmentFiles`, and `user`. ConfigVet
-  reads a plan, not the `.tf` files, because a plan holds the values after variables and modules are worked out.
-- **The app itself:** `package.json`, for which major version of Express the defaults are for, and a Django app's
-  settings module, since that is where Django's settings are.
+- **Dockerfiles and compose files:** each stage's and each service's environment, user, and published ports.
+- **Kubernetes manifests:** each workload's containers, their environment, and who they run as.
+- **Terraform plans, saved as JSON.** A plan, not the `.tf` files, because a plan holds the values after variables
+  and modules are worked out.
+- **nginx configuration and Caddyfiles:** whether nginx sends its version, and which TLS versions each accepts.
+- **Hosting platforms' own files:** `vercel.json`, `netlify.toml`, `fly.toml`, and `render.yaml`.
+- **The app itself:** `package.json`, for which version of Express the defaults are for, and a Django app's settings.
 
-Its first rules: Express running in development mode, with stack traces in its error answers; Django's session and
-CSRF cookies without the `Secure` flag; a container that runs as root; and a Kubernetes container that is
-privileged, shares the host's namespaces, or adds capabilities.
+ConfigVet has five rules of its own for apps and containers: Express running in development mode, Django's session
+and CSRF cookies without the `Secure` flag, a container that runs as root, and a Kubernetes container that is
+privileged, shares the host's namespaces, or adds capabilities. Eight more are for web servers and hosting platforms:
+nginx sending its version, nginx or Caddy accepting TLS older than 1.2, Fly.io not sending plain HTTP on to HTTPS or
+allowing old TLS, a Render database open to the whole internet, Vercel's image optimizer serving SVG, and an HSTS
+header that lasts less than a year.
 
-Two more read two layers together, each only where a compose service is built from the folder that holds the Django
-settings, which is how ConfigVet knows the two are the same app:
+**Three rules read two layers together,** because some weaknesses are in neither file alone:
 
-- **A header anyone can fake:** Django trusts the proxy's `X-Forwarded-Proto` header, but the service publishes the
+- **A header anyone can fake.** Django trusts the proxy's `X-Forwarded-Proto` header, but the service publishes the
   app's port to the network, so a visitor can go around the proxy and send the header themselves.
-- **A secret key from the code:** Django's `SECRET_KEY` falls back to a value written in the settings, and nothing that
-  runs the app sets the variable, so anyone with the code knows the key. The report names the variable, never the
-  value.
+- **A secret key from the code.** Django's `SECRET_KEY` falls back to a value written in the settings, and nothing
+  that runs the app sets the variable, so anyone with the code knows the key. The report names the variable, never
+  the value.
+- **Encryption promised and not kept.** Cloudflare reaches the app over plain HTTP while the app's own HSTS header
+  promises browsers encryption all the way. This one needs a live reading of the Cloudflare zone, below.
 
-Where a layer can't be read in full, for example a port written with a variable or an `env_file`, the join is not
-assessed. Where both layers are read and nothing is wrong, that is not counted as a pass either: one way in being
-closed is not the same as the requirement being met.
+Where a layer can't be read in full, for example a port written with a variable, the rule is not assessed. Where both
+layers are read and nothing is wrong, that is not counted as a pass either: one way in being closed is not the same
+as the requirement being met.
 
-- ADR-157, "As built", part 2: the four readers, and why a plan is read. "For which major version of Express" is
-  `crates/cv-rules/src/rules.rs`, which reads every `package.json` that depends on Express and leaves the setting not
-  assessed when they do not agree on one major version.
-- The rules' citations: `cv.express-node-env` V13.4.2 and V16.5.1; the two Django rules V3.3.1, as a credit in part,
-  since they do not read the cookie-name prefix the requirement also asks for; `cv.container-root` cites no
-  requirement, since none in ASVS 5.0 asks it of a container (the owner's choice), nor does
-  `cv.kubernetes-privileged`, for the same reason; the proxy-header join V4.1.3 and
-  the secret-key join V13.3.1, each only ever as a finding, never a credit. Each written after reading the
-  requirement's text.
-- The joins: ADR-157, Later, 9 December 2026, and backlog 0733's record, read from Django's own documentation source
-  and Cloudflare's pages. A third, Cloudflare's Flexible mode under the app's HSTS, waits for backlog 0739.
+- The readers: ADR-157, "As built", part 2, and its Later entries of 10 December 2026 (nginx, Caddy, and the
+  platforms' files). The list is the usage text's.
+- "Five rules of its own" is counted by `tools/website.py` from `crates/cv-rules/src/rules.rs`, which holds
+  `cv.express-node-env`, `cv.django-session-cookie-secure`, `cv.django-csrf-cookie-secure`, `cv.container-root`, and
+  `cv.kubernetes-privileged`. The eight more are not counted by it yet (backlog 0915, part 2): three in
+  `crates/cv-rules/src/proxies.rs` (`cv.nginx-server-tokens`, `cv.nginx-tls-protocols`, `cv.caddy-tls-protocols`) and
+  five in `crates/cv-rules/src/platforms.rs` (`cv.fly-https-not-forced`, `cv.fly-old-tls`,
+  `cv.render-datastore-open`, `cv.vercel-svg-images`, `cv.platform-hsts-weak`). When a rule is added to either file,
+  change the word here.
+- The three that read two layers are `crates/cv-rules/src/joins.rs`: `cv.django-proxy-header-open-port`,
+  `cv.django-secret-key-fallback`, and `cv.cloudflare-flexible-under-django-hsts`, which runs only in
+  `cv live cloudflare --app` (ADR-157, Later, 9 December 2026, and backlog 0739's record).
 
 ## The five outcomes
 
@@ -100,20 +102,19 @@ documentation for a named range of versions. Every setting lands in one of five 
 | Missing, default unsafe | Not set, and the default for this version is unsafe | A finding, at medium confidence, since the deployment may set it somewhere the folder doesn't hold |
 | Unknown | The version is unknown, the default is not in the table, or the value comes from somewhere `cv` can't read | Not assessed, saying why |
 
-**Not assessed is never a pass.** A value that comes from a variable, a `valueFrom`, an `env_file`, an `envFrom`, or
-an image ConfigVet can't read is unknown, and so is a version outside what the table was read for. A hardening
-guide's recommendation is not enough on its own: unless the default is unsafe, reporting it would pass a preference
-off as a weakness, and a report that cries wolf teaches its reader to ignore it.
+**Not assessed is never a pass.** A value that comes from a variable, an `env_file`, or an image ConfigVet can't read
+is unknown, and so is a version outside what the table was read for. A hardening guide's recommendation is not enough
+on its own either: unless the default is unsafe, reporting it would pass a preference off as a weakness, and a report
+that cries wolf teaches its reader to ignore it.
 
-The table holds six defaults today, each read from the vendor's page on 20 November 2026: Express's `env` and its
-error handler's stack trace (Express 4 and 5), Django's `SESSION_COOKIE_SECURE` and `CSRF_COOKIE_SECURE` (4.2 to
-5.2), the official `node` image's `NODE_ENV` and `USER` (images 22 and 24), and Docker's default user, root.
+The table holds thirteen defaults today, for Express, Django, the official `node` image, Docker, nginx, Caddy, Vercel,
+and Render.
 
-- ADR-157, decision 3, and "As built", part 2 (`outcome.rs`, `data/config-defaults.json`); the design entry's table
-  of five outcomes, as built: "set, safe" is a credit in part, always. "Cries wolf" is ADR-157's rejected alternative,
-  "Treat a missing setting as a finding whenever a hardening guide recommends setting it".
-- Kubernetes' default for `runAsUser` is not in the table, since its API reference could not be read for it, so a pod
-  spec that sets neither field is not assessed. A range open at either end also leaves a setting not assessed.
+- ADR-157, decision 3, and "As built", part 2 (`outcome.rs`, `data/config-defaults.json`). "Cries wolf" is ADR-157's
+  rejected alternative, "Treat a missing setting as a finding whenever a hardening guide recommends setting it". The
+  count is read from `data/config-defaults.json` when the site is built; the names after it are that file's, as it
+  stood on 25 December 2026.
+- Kubernetes' default for `runAsUser` is not in the table, so a pod spec that sets neither field is not assessed.
 
 ## The outside tools
 
@@ -121,117 +122,107 @@ error handler's stack trace (Express 4 and 5), Django's `SESSION_COOKIE_SECURE` 
 
 `cv check` runs hadolint, Checkov, Trivy, and kube-linter over the same files, where they are installed, unless you
 add `--no-tools`. A tool that isn't installed is reported as not run, with how to install it, and never counted as a
-pass. ConfigVet was tried with hadolint 2.15.1, Checkov 3.4.6, Trivy 0.74.0, and kube-linter 0.8.3, each installed
-with Homebrew.
+pass.
 
 - **Offline, measured, not assumed.** Each tool was run in a sandbox that reports every connection a program tries.
-  Run as they come, Trivy connected to check.trivy.dev and Checkov to api0.prismacloud.io. ConfigVet runs them with
-  those switched off, and each gave the same results. Trivy uses the configuration rules built into its program, so
-  a report names the version whose rules ran. hadolint and kube-linter connected nowhere.
-- **The app can't switch a rule off unseen.** An app's `.hadolint.yaml`, `# hadolint ignore=` comments, `trivy.yaml`,
-  and `.trivyignore` each hid a rule when tried; Trivy's `trivy.yaml` hid every one. ConfigVet gives hadolint and
-  Trivy its own settings files in their place, and every rule came back; the same held for kube-linter and an app's
-  `.kube-linter.yaml`. Checkov reads a `.checkov.yaml` from the folder it is started in whatever it is told, and that file can name
-  programs of the folder's own for Checkov to run. So ConfigVet starts no tool inside the folder it is checking: each
-  is given a private copy of the files ConfigVet read, and nothing else of the folder's is there for it to obey. kube-linter skips its checks on a
-  Kubernetes object whose own annotations tell it to, and can't be told not to, so while a manifest carries one,
-  kube-linter's run counts as ran in part, and the file is named.
-- **Handed only what ConfigVet read.** hadolint, Checkov, and kube-linter are given ConfigVet's Dockerfiles,
-  Kubernetes manifests, and Terraform plans by name, never a file it could not read, since Checkov given a plan it
-  can't parse, and kube-linter a manifest, says nothing and exits 0. Trivy takes one target, so it is given the folder; it did not follow a link out of it. Neither Checkov
-  nor Trivy reads compose files.
-- **One finding where they agree.** When a tool reports a root container that ConfigVet's own rule also found, in the
-  same file, the report shows one finding and names the tools that agree. So do two tools' rules that say the same
-  thing, such as a privileged container.
+  Run as they come, Trivy and Checkov each connected to their makers' servers. ConfigVet runs them with that switched
+  off, and each gave the same results.
+- **The app can't switch a rule off unseen.** A settings file or a comment in the folder being checked can tell these
+  tools to skip a rule. ConfigVet starts no tool inside that folder: each is given a private copy of only the files
+  ConfigVet read, with ConfigVet's own settings. The one thing it can't override is an annotation on a Kubernetes
+  object that tells kube-linter to skip it, so then kube-linter's run counts as ran in part, and the file is named.
+- **One finding where they agree.** When a tool reports what ConfigVet's own rule also found, in the same file, the
+  report shows one finding and names the tools that agree.
 
 Each tool's rules are mapped to ASVS 5.0 one at a time, after reading the requirement. Of the 39 mapped so far, only
-a secret written into a Dockerfile's `ARG` or `ENV`, or into a Kubernetes manifest's environment variable, speaks to
-a requirement: it is evidence against V13.3.1 and never credits it, since finding none doesn't show that a vault is
-used. A rule that isn't mapped is still a finding, with no
-requirement attached.
+a secret written into a Dockerfile or a Kubernetes manifest speaks to a requirement, and only ever as evidence
+against it. A rule that isn't mapped is still a finding, with no requirement attached.
 
-- ADR-157, "As built", part 3, and its Later entry of 21 November 2026 (the owner's choices: built-in rules offline,
-  the tools tried for real with Homebrew, one finding where they agree). What each tool needed is its `note` in
-  `data/cv-adapters.json`: Trivy's `--skip-check-update`, `--skip-version-check`, and `--disable-telemetry`;
-  Checkov's `--skip-download`; hadolint's `-c` and `--disable-ignore-pragma`; Trivy's `--config` and `--ignorefile`;
-  Checkov's `switched_off_by`; kube-linter's `--config`, `unsuccessful_when_found`, and `unfinished_when`, and
-  `cv-cli`'s `tools::SKIPPED_BY_ANNOTATION` (backlog 0734).
-- The agreeing rules folded into `cv.container-root`: hadolint DL3002, Checkov CKV_DOCKER_8 and CKV_K8S_23, Trivy
-  DS-0002 and KSV-0012, and kube-linter run-as-non-root (`also_reported_by`). The secret rules: hadolint DL3064,
-  Trivy DS-0031, and kube-linter env-var-secret. With
-  `--fail-on not-assessed`, a tool that did not run, or ran in part, exits 2.
+- ADR-157, "As built", part 3, and its Later entries of 21 November and 10 December 2026. What each tool needed is its
+  `note` in `data/cv-adapters.json`; the versions tried (hadolint 2.15.1, Checkov 3.4.6, Trivy 0.74.0, kube-linter
+  0.8.3) and the hosts each asked for are there and in `docs/ARCHITECTURE.md`, "The fence". The secret rules are
+  hadolint DL3064, Trivy DS-0031, and kube-linter env-var-secret, against V13.3.1. The mapped count is read from
+  `data/cv-adapters.json` when the site is built.
 
-## Files, and live accounts: GitHub and Cloudflare
+## The report
 
-**Checking files and reading a live account are kept apart.**
+**Pages to read, files for other tools, and a seal.**
 
-- **`cv check` reads the folder you give it.** Reading a live account is never part of a check: it is
-  `cv live github` or `cv live cloudflare`, a command of its own, which you ask for by name.
-- **It never writes over your files.** It writes one file, `report.json`, into `--out`, by default
-  `<folder>/cv-report`, and refuses a folder that holds anything else.
-- **Its exit codes are StackVet's,** so a pipeline can stop on them: 0 when the run finished; 1 only with
-  `--fail-on attention` and a finding; 2 when a deployment file could not be read or the folder holds none, or with
-  `--fail-on not-assessed` and anything not assessed; and 3 when `cv` itself failed.
+`cv check` writes its report into `<folder>/cv-report`, or the folder you give with `--out`, and refuses a folder
+that holds anything else:
 
-**Reading a GitHub repository's settings, behind rules of their own.** `cv live github <owner>/<repo>` reads one
-repository's settings: the rules on its default branch, whether workflows may approve pull requests, what a
-workflow's token may do by default, which actions may run and whether they must be pinned, each environment's
-reviewers and deployment branches, and secret scanning. Reading a live account means holding a credential to
-production, a first for this project, so the rules were written before any of it was built:
+- **Four pages to read:** `report.html`, the whole report in a browser; `security.md`, each finding in full;
+  `fix-now.md`, what to fix, worst first; and `not-examined.md`, what the report could not look at, and why.
+- **Two files for other tools:** `report.json`, and `report.sarif` for an editor, a pipeline, or GitHub's Security
+  tab. SARIF has no way to say "not examined", so an empty list of findings in it is never, on its own, a clean
+  result.
+- **What changed since the last report.** When the folder already holds a report, the new one says which findings
+  are new and which are no longer found. It never says "fixed": a finding can go away because a file was removed.
+- **A seal.** `cv verify <report folder>` says whether `cv` on this computer wrote those files and whether they have
+  changed since. The seal's key is a file on your computer that anything running as you can read, so the seal shows
+  a report was not changed by accident, not that nobody could have changed it and sealed it again.
+- **An export.** `cv export --oscal` writes a sealed report as OSCAL assessment results, the form NIST's tools read.
 
-- **Off until you ask for it by name,** one provider at a time. Never on by default, and never part of `cv check`.
-- **The token comes from `GH_TOKEN` or `GITHUB_TOKEN`,** never from an option, since options are kept in shell
-  history. It goes to `curl` on its input, never on a command line, and is never written to any file, log, or report,
-  which show only its first characters and its length.
-- **Read only.** A classic token that can write is refused, and nothing more is read. GitHub doesn't let a
-  fine-grained token say what it can do, so the report says, before any finding, that ConfigVet could not confirm it
-  is read-only. Make it with read-only access to the repository's Administration and Actions, and nothing else.
-- **A fixed list of requests compiled into the program:** every one a `GET` to `api.github.com`, over HTTPS with
-  certificate checks, a redirect followed only to that host, and at most 40 requests of 1 MB and 20 seconds each.
-- **Settings, never data:** no secret's value, no logs, and nothing from the repository's files, which `cv check`
-  and StackVet read.
-- **Every request is listed in the report:** its method, host, path, and response status.
+Its exit codes are StackVet's, so a pipeline can stop on them: 0 when the run finished; 1 only with
+`--fail-on attention` and a finding; 2 when a deployment file could not be read or the folder holds none, or with
+`--fail-on not-assessed` and anything not assessed; and 3 when `cv` itself failed.
 
-A live reading counts as GitHub's own account of its settings: a safe setting is *checked in part*, since it shows a
-setting's value, never the behavior the setting is meant to cause. What GitHub does not show the token is *not
-assessed*, never a pass. Where the files and the account disagree, that will be drift, a finding of its own: the files
-are what someone intended, and the account is what is running.
+- The files are `crates/cv-cli/src/seal.rs`'s `CHECK_FILES`; `cv live` writes the same less the SARIF (`LIVE_FILES`).
+  The pages, the seal, and the export are backlog 0735 (the owner's choice of 10 December 2026); "since the last
+  report" is backlog 0900 (ADR-157, Later, 24 December 2026; `crates/cv-cli/src/since.rs`).
+- "Whether they have changed since" and what the seal rests on: `cv verify` itself says only the first today
+  (backlog 0862, open); the page says both, since both are true.
+- The exit codes are the usage text's; `cv verify` and `cv export` have their own, in `docs/INSTALL.md`.
 
-**Reading a Cloudflare zone's settings, behind the same rules.** `cv live cloudflare <zone>` reads the settings that
-sit between the visitor and the app: the SSL/TLS mode (the connection from Cloudflare to the app's server), the lowest
-TLS version accepted, TLS 1.3, Always Use HTTPS, HSTS, Automatic HTTPS Rewrites, and the cache rules, with ten
-requests, every one a `GET` to `api.cloudflare.com`. What differs from GitHub:
+## Live accounts: GitHub and Cloudflare
 
-- **The token comes from `CLOUDFLARE_API_TOKEN` alone.** A Global API Key and the token `wrangler login` keeps can
-  change the whole account, so either is refused before anything is sent, and the token must be active.
-- **Read only, as far as Cloudflare lets it be told.** Cloudflare shows a token its own permissions only if it may
-  read every API token on the account, which ConfigVet doesn't ask for, so the report says, before any finding, that it
-  could not confirm the token is read-only. Make it with Zone Read, Zone Settings Read, and Cache Rules Read, for the
-  one zone, and nothing else.
-- **A setting's value, said with what it depends on.** The SSL/TLS mode guards only a connection to a server behind
-  Cloudflare, which ConfigVet can't see without the DNS records, so its finding says so; Cloudflare's own HSTS being
-  off is *not assessed*, since the app may send the header itself. The cache rules are listed, never credited.
+**Reading a live account is a command of its own, behind rules of its own.**
+
+`cv check` never reads an account. `cv live github` and `cv live cloudflare` do, and only when you ask for one by
+name. Reading a live account means holding a credential to production, so the rules were written before any of it
+was built:
+
+- **The token comes from an environment variable,** never from an option, since options are kept in shell history:
+  `GH_TOKEN` or `GITHUB_TOKEN` for GitHub, and `CLOUDFLARE_API_TOKEN` for Cloudflare. It is never written to any
+  file, log, or report, which show only its first characters and its length.
+- **Read only.** A token that can plainly write is refused before anything is read: a classic GitHub token with
+  write access, a Cloudflare Global API Key, or the token `wrangler login` keeps. Neither provider lets a narrower
+  token say what it can do, so the report says, before any finding, that ConfigVet could not confirm it is
+  read-only.
+- **A fixed list of requests compiled into the program,** over HTTPS with certificate checks: for GitHub, every one a
+  `GET` to `api.github.com`; for Cloudflare, every one a `GET` to `api.cloudflare.com`. Each is listed in the
+  report.
+- **Settings, never data:** no secret's value, no logs, and nothing from the repository's files.
+
+**`cv live github <owner>/<repo>`** reads one repository's settings: the rules on its default branch, whether
+workflows may approve pull requests, what a workflow's token may do by default, which actions may run and whether
+they must be pinned, each environment's reviewers and deployment branches, and secret scanning.
+
+**`cv live cloudflare <zone>`** reads the settings that sit between the visitor and the app: the SSL/TLS mode (the
+connection from Cloudflare to the app's server), the lowest TLS version accepted, TLS 1.3, Always Use HTTPS, HSTS,
+Automatic HTTPS Rewrites, the cache rules, and how many of the zone's proxied DNS records send requests on to a
+server, which says whether the SSL/TLS mode guards anything. It keeps how many records there are, never their names.
+
+A live reading counts as the provider's own account of its settings: a safe setting is *checked in part*, since it
+shows a setting's value, never the behavior the setting is meant to cause. What the provider does not show the token
+is *not assessed*.
+
+**Drift: when the account is not what the files intend.** Add `--app <folder>` to either command, and ConfigVet also
+compares the account with any Terraform plan in that folder. A setting the plan intends that the account does not
+hold is drift, a finding of its own: someone changed the account outside Terraform, or the plan was never applied.
+ConfigVet does not say which side is right.
 
 It was tried first on stackvet.dev, this site's own zone, with a read-only token: two of its findings were real (TLS
 1.0 accepted, and plain HTTP not redirected), both were changed in Cloudflare, and the next reading credited both.
-Drift, where the files and the account disagree, comes next.
 
-- ADR-157, decision 5 (the live fence), decision 6 and the owner's answers (credit), and the design entry's
-  "Proposed order of the build", step 4 (GitHub first, its fine-grained tokens can be made read-only). Cloudflare
-  second is the owner's answer of 20 November 2026; stackvet.dev itself is hosted there, so the first client can be
-  tried on an account the project owns. Vercel comes later: its tokens can't be limited to reading, and its API can
-  return environment variables' values.
-- `cv live cloudflare` is ADR-157's "As built, part 4, Cloudflare" (backlog 0732); its three questions, the owner's
-  choice not to ask for API Tokens Read, and what each setting counts as are its Later entry of 22 November 2026. The
-  try on stackvet.dev, the two readings it corrected, and the two settings the owner then changed are in "As built";
-  the permissions are `docs/INSTALL.md`'s. Reading the DNS records is backlog 0739, the owner's choice first.
-- `cv live github` is ADR-157's "As built, part 4" (backlog 0717), and what it reads, what each setting counts as, and
-  why a fine-grained token cannot be confirmed read-only are its Later entry of 21 November 2026. "Administration and
-  Actions, read-only" is what each endpoint was found to need with a read-only token on this repository the same day;
-  `docs/INSTALL.md` says how to make one. "Before any finding" is decision 5's "where a provider cannot say".
-- The page makes no claim that `cv` opens no network connection: `cv check` opens none (ADR-157, "As built", part 2),
-  and `cv live github` and `cv live cloudflare` open connections to `api.github.com` and `api.cloudflare.com` only
-  (part 4), as `docs/ARCHITECTURE.md`, "The fence", says. "Never part of a check" is decision 5's "never from a report run".
+- ADR-157, decision 5 (the live fence), decision 6 and the owner's answers (credit). `cv live github` is "As built,
+  part 4" (backlog 0717) and its Later entry of 21 November 2026; `cv live cloudflare` is "As built, part 4,
+  Cloudflare" (backlog 0732) and its Later entry of 22 November 2026, with the DNS records and the third join in
+  backlog 0739's record. Drift is ADR-157's Later entry on `--app` (`crates/cv-live/src/drift.rs`).
+- The limits: at most 40 requests of 1 MB and 20 seconds each (`crates/cv-live/src/lib.rs`); about eleven for one
+  Cloudflare zone. How to make each token, and which permissions it needs, is `docs/INSTALL.md`'s.
+- The page makes no claim that `cv` connects nowhere: `cv check` connects nowhere, and the two live commands connect
+  to `api.github.com` and `api.cloudflare.com` only, as `docs/ARCHITECTURE.md`, "The fence", says.
 
 ## How it relates to StackVet
 
@@ -239,42 +230,44 @@ Drift, where the files and the account disagree, comes next.
 
 ConfigVet is built in StackVet's workspace, on StackVet's engine. The two share what a finding is, how much credit a
 piece of evidence earns, how a key is shown (its first four characters and its length, never the key), and the
-runner of outside tools. Every rule of evidence holds unchanged: something not assessed is never a pass and never a
-failure.
+runner of outside tools.
 
-- **One rule has one home.** A check StackVet already makes stays in StackVet. StackVet already reports a
-  Dockerfile's final stage setting `NODE_ENV` to `development`; ConfigVet lists that value as set unsafe and leaves
-  the finding to StackVet, naming its rule.
-- **StackVet's own network fence doesn't change.** StackVet gains no connection from ConfigVet. The live readers
-  are in a part of the code StackVet's program doesn't include, and a test fails if it ever does.
-- **Two programs, installed separately.** `sv` and `cv` come from one release, with one version number, as two
-  packages, since v0.3.0. Installing StackVet never brings a program that can reach a live account.
+- **One rule has one home.** A check StackVet already makes stays in StackVet, and ConfigVet's report names
+  StackVet's rule and leaves the finding to it.
+- **StackVet's own network fence doesn't change.** The live readers are in a part of the code StackVet's program
+  doesn't include, and a test fails if it ever does.
+- **Installed separately.** `sv` and `cv` come from one release, with one version number, as separate packages.
+  Installing StackVet never brings a program that can reach a live account.
 
 StackVet is written for people who are not programmers. ConfigVet is written for ops and DevSecOps engineers, in the
 field's own terms.
 
 - ADR-157, decisions 1 to 4 and 7, "As built", parts 1 and 2 ("One rule, one home": `sv`'s
-  `config.development-server-started`), and the owner's answer on the release. The shared crate is `sv-core`
-  (`Finding`, `Verified`, `Tier`, `Secret`); the runner is `sv_check::adapters`. `cv` runs none of `sv`'s checks yet.
-- `sv`'s counts in `docs/COVERAGE.md` are unchanged by ConfigVet; its own counts are for the part that gives it
-  report pages.
+  `config.development-server-started`), and the owner's answer on the release. The shared crate is `sv-core`; the
+  runner is `sv_check::adapters`.
 
 ## Not there yet
 
 **What the preview doesn't do.**
 
-- **No report pages yet:** the results are on the terminal and in `report.json`. The pages, SARIF, the seal, and the
-  OSCAL export come in a later part.
-- **No drift or joins between layers yet,** such as an app that trusts a proxy header with no proxy in front of it,
-  or Cloudflare's SSL mode leaving the hop to the origin unencrypted while the app's HSTS header promises otherwise.
-  With two live providers built, they come next.
-- **Not yet tried with the outside tools:** kube-linter isn't run, and no Terraform plan has been tried through
-  Checkov or Trivy yet, though Checkov is handed the plans `cv` read, and Trivy the whole folder.
+- **It knows the safe defaults of two frameworks,** Express and Django. Flask, Next.js, Rails, and Laravel settings
+  are not read.
+- **It reads two live accounts,** GitHub and Cloudflare, and none of the places apps are hosted, such as Vercel,
+  Fly.io, Render, or a cloud provider.
+- **It reads Terraform plans, not Terraform source,** and no CloudFormation, Helm, Kustomize, systemd, or Traefik
+  files.
+- **Most Kubernetes checks come from the outside tools.** Without kube-linter or Checkov installed, only a root or
+  privileged container is found.
+- **It reads a short list of a compose file's settings.** Others, such as a read-only file system or dropped
+  capabilities, are named in the report as read past, not assessed.
+- **A finding can't be set aside with a reason,** as one of StackVet's can.
+- **Your AI coding tool can't ask it anything:** it has no MCP server, as StackVet has.
 
-Until these are built, ConfigVet stays a preview, and this page says what each part really does as it lands.
+Until these change, ConfigVet stays a preview, and this page says what each part really does as it lands.
 
-- ADR-157, "As built", part 3, "Not done"; part 2's owner's choice on the report; the design entry's "One app across
-  its layers" (the two examples) and "Proposed order of the build", step 5.
+- Each line is an open backlog item, filed from the review the owner asked for on 23 December 2026: 0899 (the
+  frameworks), 0902 (the hosts), 0905 (the file kinds), 0904 (Kubernetes), 0820 (compose settings read past, partly
+  done), 0903 (setting a finding aside), and 0898 (no MCP server). When one is done, take its line out.
 
 ## Trying it
 
@@ -300,15 +293,17 @@ Or build it from StackVet's repository with Rust's `cargo`, and the program is `
 cargo build --release --locked -p cv-cli
 ```
 
-Install hadolint, Checkov, Trivy, and kube-linter yourself if you want ConfigVet to run them; without them, it says they did not
-run.
+Install hadolint, Checkov, Trivy, and kube-linter yourself if you want ConfigVet to run them; without them, it says
+they did not run.
+
+[The install guide](https://github.com/abbyshade111/StackVet/blob/main/docs/INSTALL.md#configvet-cv-stackvets-companion-for-deployment-files)
+has the rest: every file each command writes, how to make a read-only token for GitHub and for Cloudflare, and what
+each exit code means.
 
 If something is wrong or confusing, tell us in a [GitHub issue](https://github.com/abbyshade111/StackVet/issues).
 
 - The owner's answer on the release (ADR-157): a `cv` formula in `homebrew-stackvet` and a manifest in
-  `scoop-stack-vet`, no new repositories (backlog 0694). StackVet v0.3.0, published 21 November 2026, is the first
-  release with `cv`'s own Windows zip (#2462), signed beside `sv`'s. The bucket's `cv.json` (scoop-stack-vet#3) and
-  the tap's release formula (homebrew-stackvet#5) are the packages these lines install; the pull request that wrote
-  them (backlog 0696) merges only after both have merged with their install checks passing. `scoop bucket add` is only needed once, and is the same line as for `sv`; PowerShell
-  has no command named `cv`, which the release workflow checks. `--locked` is the formula's own. Contact is GitHub
-  issues only, as on the home page.
+  `scoop-stack-vet`. StackVet v0.3.0, published 21 November 2026, is the first release with `cv`. Each install line
+  is `docs/INSTALL.md`'s, which a test holds this page to. Both installs are tried automatically on every change to
+  the formula or the manifest and every week; neither has been tried by hand. Contact is GitHub issues only, as on
+  the home page.
