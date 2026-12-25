@@ -71,6 +71,27 @@ fn no_other_trigger_starts_the_check() {
 }
 
 #[test]
+fn the_weekly_check_watches_this_workflow_and_its_trigger() {
+    // While no policy allows the trigger, a pull request that adds a job of the same name passes the required check
+    // (backlog 0918). `tools/rulesets_check.py` says when the newest run was stopped at startup; its own test holds
+    // how it decides, and this holds that it watches the file and the trigger that are really here.
+    let script = std::fs::read_to_string(root().join("tools/rulesets_check.py")).unwrap();
+    assert!(
+        script.contains(
+            r#"WATCHED = {"repo": "abbyshade111/StackVet", "workflow": "decision-records.yml", "event": "pull_request_target"}"#
+        ),
+        "the weekly check does not name this workflow and its trigger"
+    );
+    assert!(
+        script.contains(
+            "blocked, missed = trigger_state(fetch(watched).get(\"workflow_runs\") or [])"
+        ) && script.contains("differences += [blocked] if blocked else []"),
+        "the weekly check does not count a run stopped at startup as a difference"
+    );
+    assert!(on_block(&workflow()).contains("  pull_request_target:\n"));
+}
+
+#[test]
 fn the_checkout_names_no_commit_so_the_files_on_disk_are_mains() {
     let text = workflow();
     let kept = lines(&text);

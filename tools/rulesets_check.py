@@ -12,6 +12,13 @@ its branches, and whether it is enforced, but not who may bypass it, and not a r
 are then listed as not read, never as matching: nothing here passes what it did not see. The owner's own run,
 `--gh`, reads them through the signed-in `gh` and so compares everything.
 
+It also says when the required "Decision records" check has stopped starting (backlog 0918; ADR-158, Later, 25
+December 2026). That check is started by `pull_request_target`, which GitHub lets start in a public repository only
+while a policy in the repository's settings allows it. With the trigger blocked, a pull request that adds a workflow
+with a job of the same name passes the required check without the real one ever running: tried, and GitHub counted it.
+The policy itself is not read here, and is listed as not read. What is read is what the policy does: how the newest
+run of the workflow started that way ended. Stopped at startup is a difference, and fails the run.
+
 It opens connections to api.github.com only, read-only. It is a tool for this repository's upkeep, not part of `sv`,
 whose fence (docs/ARCHITECTURE.md) is unchanged. A token, when one is given in GITHUB_TOKEN, is sent to GitHub and
 never printed.
@@ -43,6 +50,30 @@ SETTINGS = {
     "allow_squash_merge": "squash merging",
     "allow_rebase_merge": "rebase merging",
 }
+# The workflow whose start a policy in this repository's settings has to allow, and the trigger it starts on.
+WATCHED = {"repo": "abbyshade111/StackVet", "workflow": "decision-records.yml", "event": "pull_request_target"}
+POLICY_NOT_READ = (
+    f"{WATCHED['repo']}: the Actions policy that lets `{WATCHED['event']}` start `{WATCHED['workflow']}` (this "
+    "script reads how the workflow's newest run ended, not the policy)"
+)
+
+
+def trigger_state(runs):
+    """(difference, not read), each a line or None, from the watched workflow's runs started by the watched trigger."""
+    where = f"{WATCHED['repo']}: `{WATCHED['workflow']}`"
+    if not runs:
+        return None, f"{where}: no run started by `{WATCHED['event']}` was found, so whether it still starts"
+    newest = max(runs, key=lambda r: r.get("created_at") or "")
+    if newest.get("conclusion") != "startup_failure":
+        return None, None
+    return (
+        f"{where}: the newest run started by `{WATCHED['event']}` (run {newest.get('id')}, "
+        f"{newest.get('created_at')}) was stopped at startup, which is what GitHub does when no policy allows the "
+        "trigger (a workflow file GitHub cannot read ends the same way). Until it starts again, a pull request that "
+        'adds a workflow with a job named "Decision records" passes the required check without the real one. In '
+        f"Settings, Actions, Policies, allow `{WATCHED['event']}` for `.github/workflows/{WATCHED['workflow']}`, "
+        "then push to an open pull request and run this again"
+    ), None
 
 
 def canonical(value):
@@ -144,9 +175,19 @@ def run(fetch):
         found, missed = compare(repo, want, live)
         differences += found
         unread += missed
+    watched = f"repos/{WATCHED['repo']}/actions/workflows/{WATCHED['workflow']}/runs?event={WATCHED['event']}&per_page=20"
+    try:
+        blocked, missed = trigger_state(fetch(watched).get("workflow_runs") or [])
+    except (urllib.error.URLError, subprocess.CalledProcessError, OSError, ValueError, AttributeError) as error:
+        failed.append(f"{WATCHED['repo']}: the runs of `{WATCHED['workflow']}` could not be read ({error.__class__.__name__}: {error})")
+        blocked, missed = None, None
+    differences += [blocked] if blocked else []
+    unread += ([missed] if missed else []) + [POLICY_NOT_READ]
     lines = ["# Repository rules against `.github/rulesets.json`", ""]
     if not (differences or failed):
         lines.append(f"Every rule read matches the file ({len(expected)} repositories).")
+        if not missed:
+            lines.append(f"The newest run of `{WATCHED['workflow']}` started by `{WATCHED['event']}` was not stopped at startup.")
     for title, items in [("Differ", differences), ("Could not be read", failed), ("Not read", unread)]:
         if items:
             lines += ["", f"## {title}", ""] + [f"- {item}" for item in items]
@@ -202,6 +243,20 @@ def self_test():
     for setting in ("allow_squash_merge", "allow_rebase_merge"):
         found = compare("r", want, dict(live(), **{setting: True}))[0]
         assert len(found) == 1 and SETTINGS[setting] in found[0], found
+    # The watched check's start (backlog 0918). The newest run stopped at startup is a difference, whatever order the
+    # runs come in; an older one is not, since the policy has been put right since; no run at all is not read.
+    ran = {"id": 1, "created_at": "2026-12-25T13:57:34Z", "conclusion": "failure"}
+    stopped = {"id": 2, "created_at": "2026-12-25T14:22:13Z", "conclusion": "startup_failure"}
+    later = {"id": 3, "created_at": "2026-12-25T15:00:00Z", "conclusion": "success"}
+    for runs in ([ran, stopped], [stopped, ran]):
+        found, missed = trigger_state(runs)
+        assert found and "run 2" in found and "stopped at startup" in found and missed is None, (found, missed)
+    assert trigger_state([stopped, later]) == (None, None)
+    assert trigger_state([ran]) == (None, None)
+    found, missed = trigger_state([])
+    assert found is None and "no run started by" in missed, (found, missed)
+    assert WATCHED["repo"] in json.loads(EXPECTED.read_text(encoding="utf-8"))["repositories"]
+    assert (ROOT / ".github" / "workflows" / WATCHED["workflow"]).is_file()
     # The committed file is read, names the three repositories, and keeps each to merge commits, in its settings and
     # in every ruleset that names merge methods.
     repositories = json.loads(EXPECTED.read_text(encoding="utf-8"))["repositories"]

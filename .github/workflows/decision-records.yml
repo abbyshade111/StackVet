@@ -34,10 +34,11 @@
 # fails if any other trigger is here.
 #
 # GitHub has blocked this trigger in public repositories since 2 December 2026, unless a policy in the repository's
-# settings (Actions, Policies) allows it for the workflow file. The owner made that policy on 25 December 2026. If it
-# is ever taken away, the run stops at startup and reports no check (seen on 25 December 2026, before the policy). The
-# check is required, and GitHub says a required check that never reports holds the pull request, so that should fail
-# shut; it has not been tried here (ADR-158, Later, 25 December 2026).
+# settings (Actions, Policies) allows it for the workflow file. The owner made that policy on 25 December 2026, and it
+# is part of what guards `main`. While it does not allow the trigger, the run stops at startup and reports no check.
+# A pull request with no check of this name is then held, which is the safe way to fail. But one that adds a workflow
+# with a job of this name is not held: GitHub counts that job as the required check. Both were tried on 25 December
+# 2026 (backlog 0918; ADR-158, Later). `tools/rulesets_check.py` says, weekly, when the newest run stopped at startup.
 
 name: Decision records
 
