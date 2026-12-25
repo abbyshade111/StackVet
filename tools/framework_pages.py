@@ -373,21 +373,27 @@ def page(title, here, body, commit, home=None, menu=None):
     own = "".join(f'<a href="{f}"{" class=here" if k == here else ""}>{e(short)}</a>'
                   for k, (f, short, *_rest) in PAGES.items())
     nav = menu or own
+    # Inside the site, the foot links to the two pages that left the menu, as every other page's foot does.
+    site = home[:-len("index.html")] if menu and home and home.endswith("index.html") else None
     under = (f'<div class="under"><div class="wrap"><nav aria-label="The standards">{own}</nav></div></div>\n'
              if menu else "")
     return (f"<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
             f"<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{e(title)}</title>\n"
             f"<style>{CSS}</style>\n</head>\n<body>\n<header class=\"top\"><div class=\"wrap\">"
             f"<a class=\"wordmark\" href=\"{e(home or 'index.html')}\">StackVet</a><nav>{nav}</nav></div></header>\n{under}"
-            f"<main class=\"wrap\">\n{body}\n</main>\n<footer><div class=\"wrap\">{footer(here, commit)}</div></footer>\n"
+            f"<main class=\"wrap\">\n{body}\n</main>\n<footer><div class=\"wrap\">{footer(here, commit, site)}</div></footer>\n"
             f"<script>{FILTER_JS}</script>\n</body>\n</html>\n")
 
 
-def footer(here, commit):
+def footer(here, commit, site=None):
+    """`site` is the way to the site's own folder (`../`) when these pages are built into it, and nothing otherwise."""
     sources = [PAGES[k] for k in (PAGES if here == "index" else [here])]
     credit = " ".join(f"The requirements' own words are from the <a href=\"{e(url)}\">{e(long)}</a>, © OWASP, "
                       "shared under CC BY-SA 4.0, as these pages are." for _f, _s, long, _w, url in sources)
-    return (f"<p>{credit}</p><p>Built from StackVet's own data at commit <span class=mono>{e(commit)}</span>, by "
+    more = (f'<p><a href="{e(site)}checks-itself.html">StackVet checks itself</a>: its report on its own code. '
+            f'<a href="{e(site)}credits.html">Credits</a>: the standards and tools it builds on.</p>'
+            if site is not None else "")
+    return (f"<p>{credit}</p>{more}<p>Built from StackVet's own data at commit <span class=mono>{e(commit)}</span>, by "
             "<span class=mono>tools/framework_pages.py</span>: what each page says StackVet does is what its checks "
             "say in the code that day. A clean result is never proof that a requirement is met, and an answer a "
             "person gives counts only once <span class=mono>sv review</span> records it.</p>")
