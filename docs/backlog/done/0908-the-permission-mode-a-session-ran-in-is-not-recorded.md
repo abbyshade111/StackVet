@@ -1,6 +1,6 @@
 # The permission mode a session ran in is not recorded
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-25
+**Status:** done, 2026-12-25
 
 **Found,** by reading, in the deep review the owner asked for on 23 December 2026 (pass 3, AgentVet 4). The owner's
 word was to fix what the review found in its order; this one is filed, not built, because it adds a field to the
