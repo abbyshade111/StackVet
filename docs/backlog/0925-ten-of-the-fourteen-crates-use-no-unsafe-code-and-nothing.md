@@ -1,6 +1,6 @@
 # Ten of the fourteen crates use no unsafe code, and nothing stops it being added to them
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-25
 
 **Found,** 25 December 2026, by a cloud session, when the owner asked which features of Rust the code does not
 yet use. Counted the same day on `main`, over program code only. Filed at the owner's word. A small item.
