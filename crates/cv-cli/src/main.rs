@@ -1,7 +1,8 @@
 //! `cv`, ConfigVet's command (ADR-157; backlogs 0687 and 0693). One command, `cv check <folder>`, which reads the
 //! folder's deployment files, prints what each rule settled, runs the outside tools over the same files (hadolint,
 //! Checkov, Trivy, and kube-linter, `tools`), and writes `report.json`. Neither it nor the tools as it runs them open a network
-//! connection.
+//! connection. `cv mcp` (`mcp`; ADR-166) offers the same rules to an AI coding tool: it reads files, writes nothing,
+//! and runs no outside tool.
 //!
 //! Exit codes follow `sv`'s (ADR-029): 0 when the run finished; 1 only with `--fail-on attention` and a finding; 2 when
 //! a deployment file could not be read or the folder holds none (always), or with `--fail-on not-assessed` and anything
@@ -20,6 +21,7 @@
 )]
 
 mod live;
+mod mcp;
 mod pages;
 mod requirements;
 mod seal;
@@ -46,6 +48,7 @@ Usage:
   cv live cloudflare <zone> [--app <folder>] [--out <folder>] [--fail-on attention|not-assessed]
   cv verify <report folder>
   cv export --oscal <report folder> [--out <file>]
+  cv mcp [--root <folder>]
   cv --version
 
 cv check reads the folder's Dockerfiles, compose files, Kubernetes manifests, Terraform plans (as JSON), nginx
@@ -59,7 +62,10 @@ report of cv check as OSCAL assessment results, as sv export --oscal does.
 
 cv live github and cv live cloudflare, only when asked for by name, read one GitHub repository's settings with the
 token in GH_TOKEN, or one Cloudflare zone's with the token in CLOUDFLARE_API_TOKEN: every request a GET to
-api.github.com or api.cloudflare.com, each listed in its report. See `cv live --help`.";
+api.github.com or api.cloudflare.com, each listed in its report. See `cv live --help`.
+
+cv mcp offers cv check's own rules to an AI coding tool, over the Model Context Protocol: it reads the files in a
+folder inside --root, writes nothing, runs no other tool, and cannot run cv live. See `cv mcp --help`.";
 
 /// Each subcommand's own usage, printed for `--help` or `-h` after it (backlog 0822).
 const CHECK_USAGE: &str = "\
@@ -156,6 +162,7 @@ fn on_a_deep_stack() -> ExitCode {
             "live" => Some(format!("Usage:\n{}", live::USAGE)),
             "verify" => Some(VERIFY_USAGE.to_owned()),
             "export" => Some(EXPORT_USAGE.to_owned()),
+            "mcp" => Some(mcp::USAGE.to_owned()),
             _ => None,
         };
         if let Some(usage) = usage {
@@ -212,6 +219,7 @@ fn on_a_deep_stack() -> ExitCode {
                 ExitCode::from(FAILED)
             }
         },
+        Some("mcp") => ExitCode::from(mcp::cmd(&args[1..])),
         Some("--help" | "-h" | "help") => {
             println!("{USAGE}");
             ExitCode::from(CLEAN)

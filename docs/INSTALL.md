@@ -246,6 +246,37 @@ requirement `cv`'s rules name is listed:
   requirement asks;
 - *not verified* otherwise, which is neither a pass nor a failure.
 
+### Letting your AI coding tool ask `cv`
+
+`cv mcp` lets an AI coding tool ask ConfigVet what is wrong with a deployment file it has just written, over
+[MCP](GLOSSARY.md#mcp), the way it asks StackVet. **It is in the repository and in no release yet:** `cv` from
+v0.4.0 does not have it, so until the next release, build `cv` with `cargo` as above.
+
+It offers one tool, `configvet_check`, which runs `cv check`'s own rules over a folder and says what needs
+attention, what could not be assessed, and what was not examined. It is kept narrower than `cv check` on purpose,
+because the one asking is an AI tool and not you:
+
+- **It reads files and nothing else.** It writes no report, runs none of hadolint, Checkov, Trivy, or kube-linter,
+  and opens no network connection. Each answer says so, so a short list of findings is not mistaken for the whole
+  picture. For the report and the outside tools, run `cv check` yourself.
+- **It cannot run `cv live`.** Reading a GitHub repository's or a Cloudflare zone's settings stays something you ask
+  for by name in a terminal.
+- **It reads only inside the folder you start it for** (`--root`), and refuses your whole home folder.
+- **Text from your files is marked as yours** in what the AI tool is told, so a file cannot pass its own words off
+  as ConfigVet's.
+
+To connect it in Claude (the desktop app or Claude Code), add it to the `.mcp.json` in the app's folder, beside
+StackVet's entry if there is one, with `cv`'s full path (`which cv` in a terminal prints it):
+
+```json
+{ "mcpServers": { "configvet": {
+  "command": "/full/path/to/cv",
+  "args": ["mcp", "--root", "/Users/you/code/my-app"] } } }
+```
+
+Cursor reads the same block from `.cursor/mcp.json`. Nothing writes these lines for you yet, as `sv connect` does
+for StackVet. **Not yet tried in a real AI coding tool:** the server is held by tests that talk to it as one does.
+
 ### Reading a GitHub repository's settings
 
 `cv live github <owner>/<repo>` reads one repository's settings from GitHub: the rules on its default branch, whether
