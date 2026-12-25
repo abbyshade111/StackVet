@@ -1,6 +1,6 @@
 # Does Decision records fail shut when the Actions policy is taken away, and what says the policy is gone
 
-**Status:** claimed by cloud session laughing-wright, 25 December 2026
+**Status:** done, 25 December 2026
 
 From backlog 0916, part 4 (ADR-158, Later, 25 December 2026, "what GitHub did with four trials").
 
@@ -23,3 +23,11 @@ policy in place, the four trials of 0916 all ended with the pull request held.
    the weekly check can look for a recent run of the workflow that stopped at startup.
 
 **Waits on:** the owner, for step 1: only the owner can change the policy.
+
+**Done, 25 December 2026.** Step 1, on one throwaway pull request (#2877, closed unmerged), with the owner changing
+the policy: set to Disabled, the check still ran; set to allow another event, the trigger was blocked. With it
+blocked, a pull request that added a workflow with a job named "Decision records" was called clean by GitHub, and
+the same pull request without it was held. So the check fails shut unless the pull request brings a stand-in.
+Step 2: `tools/rulesets_check.py` now fails when the workflow's newest run started by `pull_request_target` was
+stopped at startup. Whether a program can read the policy itself was not found out. ADR-158 (Later, 25 December
+2026, "the check does not fail shut against a stand-in") has it in full; looking at each merge is backlog 0927.
