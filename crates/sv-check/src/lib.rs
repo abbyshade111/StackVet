@@ -64,6 +64,10 @@ pub mod logs;
 pub mod look_away;
 pub mod manifest_lock;
 pub mod mcp_server;
+mod missed;
+// Declared here by its own name, so the test that looks for reads from the build folder knows it is a test.
+#[cfg(test)]
+mod missed_census_tests;
 pub mod model_files;
 pub mod notes;
 pub mod oidc;

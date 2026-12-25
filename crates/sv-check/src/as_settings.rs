@@ -80,7 +80,7 @@ fn installed(sbom: &Sbom, ecosystem: &str, package: &str) -> bool {
 
 /// django-oauth-toolkit's settings, from the Python files that name `OAUTH2_PROVIDER`, and whether any Python file
 /// names the library at all (`oauth2_provider`, its app's name): one that keeps every default writes no setting.
-fn django(listing: &Listing) -> (Vec<Set>, bool) {
+fn django(listing: &Listing, unread: &mut crate::missed::Missed) -> (Vec<Set>, bool) {
     static KEY: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
             r#"["'](AUTHORIZATION_CODE_EXPIRE_SECONDS|REFRESH_TOKEN_EXPIRE_SECONDS|ROTATE_REFRESH_TOKEN)["']\s*\]?\s*[:=]\s*([^,\n}]+)"#,
@@ -93,7 +93,7 @@ fn django(listing: &Listing) -> (Vec<Set>, bool) {
         .app_files()
         .filter(|f| f.extension.as_deref() == Some("py"))
     {
-        let Ok(text) = entry.read_text() else {
+        let Some(text) = unread.text(entry) else {
             continue;
         };
         named |= text.contains("oauth2_provider") || text.contains("OAUTH2_PROVIDER");
@@ -116,7 +116,7 @@ fn django(listing: &Listing) -> (Vec<Set>, bool) {
 
 /// node-oidc-provider's settings, from the files that name the package, and whether any does: one that keeps every
 /// default writes no setting.
-fn node(listing: &Listing) -> (Vec<Set>, bool) {
+fn node(listing: &Listing, unread: &mut crate::missed::Missed) -> (Vec<Set>, bool) {
     static KEY: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"\b(AuthorizationCode|rotateRefreshToken)\s*:\s*([^,\n}]+)")
             .expect("a pattern written here compiles")
@@ -128,7 +128,7 @@ fn node(listing: &Listing) -> (Vec<Set>, bool) {
             .as_deref()
             .is_some_and(|e| ["js", "mjs", "cjs", "ts", "mts", "cts"].contains(&e))
     }) {
-        let Ok(text) = entry.read_text() else {
+        let Some(text) = unread.text(entry) else {
             continue;
         };
         if !text.contains("oidc-provider") {
@@ -218,8 +218,10 @@ fn first<'a>(sets: &'a [Set], name: &str) -> Option<&'a Set> {
 }
 
 pub fn check(listing: &Listing, sbom: &Sbom, report: &mut ConfigReport) {
-    let (django_sets, django_named) = django(listing);
-    let (node_sets, node_named) = node(listing);
+    let mut unread_python = crate::missed::Missed::default();
+    let mut unread_scripts = crate::missed::Missed::default();
+    let (django_sets, django_named) = django(listing, &mut unread_python);
+    let (node_sets, node_named) = node(listing, &mut unread_scripts);
     let has_django = installed(sbom, "Python", "django-oauth-toolkit") || django_named;
     let has_node = installed(sbom, "npm", "oidc-provider") || node_named;
     let mut code_ok = has_django || has_node;
@@ -227,21 +229,38 @@ pub fn check(listing: &Listing, sbom: &Sbom, report: &mut ConfigReport) {
     let mut refresh_ok = has_django || has_node;
     let mut refresh_said = Vec::new();
 
-    for (library, sets, code_key, default_place) in [
+    for (library, sets, code_key, default_place, unread) in [
         (
             has_django.then_some("django-oauth-toolkit"),
             &django_sets,
             "AUTHORIZATION_CODE_EXPIRE_SECONDS",
             "Django's settings",
+            &unread_python,
         ),
         (
             has_node.then_some("node-oidc-provider"),
             &node_sets,
             "AuthorizationCode",
             "the provider's configuration",
+            &unread_scripts,
         ),
     ] {
         let Some(library) = library else { continue };
+        // A setting nobody wrote is read here as the library's default. With a file of the kind the settings are
+        // written in not read, "nobody wrote it" is not known, so neither the default nor a missing limit is
+        // concluded for this library (backlog 0876; until 25 December 2026 both were).
+        if !unread.is_empty() {
+            for id in [CODE_LIFETIME, REFRESH_EXPIRY] {
+                unread.say(
+                    report,
+                    id,
+                    &format!("{library}'s settings, if any are written there, were not read"),
+                );
+            }
+            code_ok = false;
+            refresh_ok = false;
+            continue;
+        }
         // The authorization code: 60 seconds by default in both.
         let code = first(sets, code_key);
         match code.map(|(_, w, f, l)| (w.clone(), f.as_str(), *l)) {
@@ -363,3 +382,6 @@ pub fn check(listing: &Listing, sbom: &Sbom, report: &mut ConfigReport) {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod unread_tests;

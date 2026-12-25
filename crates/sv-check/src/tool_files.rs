@@ -93,8 +93,20 @@ pub fn plan(app_dir: &Path) -> Plan {
             has_claude_file = true;
             break;
         }
-        let Ok(text) = sv_frameworks::plain::read_to_string(&path) else {
-            continue;
+        let text = match sv_frameworks::plain::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            // There, and not read. Until 25 December 2026 this was taken as no such file, so nothing was said
+            // and the note about CLAUDE.local.md below could say the project has no CLAUDE.md (backlog 0876).
+            Err(e) => {
+                plan.notes.push(format!(
+                    "Claude Code: {file} is here and `sv` could not read it ({}), so `sv rules` does not write \
+                     into it. If it does not bring in AGENTS.md already, add the line `{import}` to it yourself.",
+                    sv_frameworks::plain::refusal(&e).unwrap_or_else(|| e.to_string())
+                ));
+                has_claude_file = true;
+                break;
+            }
         };
         has_claude_file = true;
         plan.claude = Some(if imports_outside_markers(&text, import) {
@@ -137,3 +149,7 @@ pub fn plan(app_dir: &Path) -> Plan {
     }
     plan
 }
+
+#[cfg(test)]
+#[path = "tool_files_unread_tests.rs"]
+mod unread_tests;

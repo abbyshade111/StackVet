@@ -29,16 +29,45 @@ pub const SECRET_UNDER_PUBLIC_NAME: &str = "config.secret-under-public-name";
 const PUBLIC_PREFIXES: &[&str] = &["NEXT_PUBLIC_", "VITE_", "EXPO_PUBLIC_", "REACT_APP_"];
 
 /// Reads every file of the app, and adds what it finds to `report`.
+///
+/// A file over 2 MB is read a piece at a time, as the credential scan reads it: until 25 December 2026 it was
+/// passed over without a word (backlog 0876). Any other file not read here is one the credential scan could not
+/// read either, for the same reason, and that scan names it, which the report shows as a gap; a file that is not
+/// text holds no variable.
 pub fn check(listing: &Listing, report: &mut ConfigReport) {
     for entry in listing.app_files() {
         if is_prose(entry.file_name()) {
             continue;
         }
-        let Ok(text) = entry.read_text() else {
-            continue;
-        };
-        report.findings.extend(findings_in(&entry.relative, &text));
+        match entry.read_text() {
+            Ok(text) => report.findings.extend(findings_in(&entry.relative, &text)),
+            Err(sv_scan::files::Unread::TooLarge) => {
+                report.findings.extend(findings_in_large(entry));
+            }
+            Err(_) => {}
+        }
     }
+}
+
+/// `findings_in`, for a file over 2 MB: in pieces of 1 MB overlapping by 64 KB, which is longer than any name with
+/// its value, so each is whole inside some piece and counted by the one piece it starts in. What was found before
+/// a read failed part of the way through is kept; the credential scan, which reads the same pieces, names the file.
+fn findings_in_large(entry: &sv_scan::files::Entry) -> Vec<Finding> {
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    // A failure is the file being over the larger limit, not text, or not readable, and leaves nothing to add here.
+    entry
+        .in_pieces(1024 * 1024, 64 * 1024, |piece| {
+            out.extend(findings_in_piece(
+                &entry.relative,
+                piece.text,
+                piece.first_line,
+                Some(&piece.keep),
+                &mut seen,
+            ));
+        })
+        .ok();
+    out
 }
 
 /// Documents that talk about a variable without making the app use it.
@@ -52,20 +81,36 @@ fn is_prose(name: &str) -> bool {
 /// One finding for each public name in a file that says it holds a secret or is given one, at the
 /// first line it does so.
 fn findings_in(file: &str, text: &str) -> Vec<Finding> {
+    findings_in_piece(file, text, 1, None, &mut BTreeSet::new())
+}
+
+/// `findings_in` over one piece of a file: `text` starts on line `first_line`, only a name that starts inside
+/// `keep` is counted (every name, with none given), and `seen` holds the names already found in the file.
+fn findings_in_piece(
+    file: &str,
+    text: &str,
+    first_line: usize,
+    keep: Option<&std::ops::Range<usize>>,
+    seen: &mut BTreeSet<String>,
+) -> Vec<Finding> {
     static NAME: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"\b(?:NEXT_PUBLIC_|VITE_|EXPO_PUBLIC_|REACT_APP_)[A-Z0-9_]+\b")
             .expect("static pattern")
     });
     static VALUE: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r#"^\s*[=:]\s*["']?([^\s"'`,;#]+)"#).expect("static pattern"));
-    let mut seen = BTreeSet::new();
     let mut out = Vec::new();
     for (index, line) in text.lines().enumerate() {
         if is_comment(line) {
             continue;
         }
+        // Where the line starts in `text`: a line is a slice of it.
+        let line_at = line.as_ptr() as usize - text.as_ptr() as usize;
         for m in NAME.find_iter(line) {
             let name = m.as_str();
+            if keep.is_some_and(|keep| !keep.contains(&(line_at + m.start()))) {
+                continue;
+            }
             if seen.contains(name) {
                 continue;
             }
@@ -76,7 +121,7 @@ fn findings_in(file: &str, text: &str) -> Vec<Finding> {
                 continue;
             }
             seen.insert(name.to_owned());
-            out.push(finding(file, index + 1, name, held));
+            out.push(finding(file, first_line + index, name, held));
         }
     }
     out
@@ -377,6 +422,10 @@ mod tests {
         assert!(found(".env", "VITE_OPENAI_KEY=sk-your-key\n").is_empty());
     }
 }
+
+#[cfg(test)]
+#[path = "public_keys_large_tests.rs"]
+mod large_tests;
 
 #[cfg(test)]
 #[path = "public_keys_alphabet_tests.rs"]

@@ -241,27 +241,43 @@ fn procfile_start(relative: &str, text: &str) -> Option<Start> {
     })
 }
 
-/// The package.json scripts in the same folder as `relative`, or at the top of the app.
+/// The package.json scripts in the same folder as `relative`, or at the top of the app; `None` when neither holds
+/// any. A package.json that is there and cannot be read, or is not JSON, is an error that names it with why: its
+/// scripts are not known, which is not the same as its having none (backlog 0876).
 fn scripts_beside(
     listing: &Listing,
     relative: &str,
-) -> Option<serde_json::Map<String, serde_json::Value>> {
+) -> Result<Option<serde_json::Map<String, serde_json::Value>>, String> {
     let dir = relative.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
     let beside = if dir.is_empty() {
         "package.json".to_owned()
     } else {
         format!("{dir}/package.json")
     };
-    [beside, "package.json".to_owned()].iter().find_map(|path| {
-        let entry = listing.app_files().find(|f| &f.relative == path)?;
-        let text = entry.read_text().ok()?;
-        let json: serde_json::Value = serde_json::from_str(&text).ok()?;
-        json.get("scripts")?.as_object().cloned()
-    })
+    let mut seen: Vec<&str> = Vec::new();
+    for path in [beside.as_str(), "package.json"] {
+        if seen.contains(&path) {
+            continue;
+        }
+        seen.push(path);
+        let Some(entry) = listing.app_files().find(|f| f.relative == path) else {
+            continue;
+        };
+        let text = entry
+            .read_text()
+            .map_err(|why| format!("`{path}` ({})", why.explain()))?;
+        let json: serde_json::Value = serde_json::from_str(&text)
+            .map_err(|_| format!("`{path}` (it is not written as JSON)"))?;
+        if let Some(scripts) = json.get("scripts").and_then(|s| s.as_object()) {
+            return Ok(Some(scripts.clone()));
+        }
+    }
+    Ok(None)
 }
 
-/// What in this command is a development server, following one hand-over to a package.json script.
-fn development_part(listing: &Listing, start: &Start) -> Option<String> {
+/// What in `start`'s command starts a development server, when something does. An error when the command hands
+/// over to a package.json script and that file could not be read: the sentence that says so.
+fn development_part(listing: &Listing, start: &Start) -> Result<Option<String>, String> {
     let direct = |command: &str| {
         DEV_COMMANDS
             .iter()
@@ -269,18 +285,35 @@ fn development_part(listing: &Listing, start: &Start) -> Option<String> {
             .map(|(_, what)| (*what).to_owned())
     };
     if let Some(what) = direct(&start.command) {
-        return Some(what);
+        return Ok(Some(what));
     }
-    let script = RUNS_SCRIPT.captures(&start.command)?;
-    let name = script.get(3)?.as_str();
+    let Some(name) = RUNS_SCRIPT
+        .captures(&start.command)
+        .and_then(|script| script.get(3))
+        .map(|name| name.as_str())
+    else {
+        return Ok(None);
+    };
     // `npm install` and `npm ci` are not scripts.
     if matches!(name, "install" | "ci" | "i" | "add" | "exec" | "x") {
-        return None;
+        return Ok(None);
     }
-    let scripts = scripts_beside(listing, &start.file)?;
-    let body = scripts.get(name)?.as_str()?;
-    direct(body)
-        .map(|what| format!("{what}, through the `{name}` script in package.json (`{body}`)"))
+    let scripts = scripts_beside(listing, &start.file).map_err(|unread| {
+        format!(
+            "`{}` starts the app with `{}`, and `sv` could not read {unread}, where the `{name}` script would be \
+             written",
+            start.file, start.command
+        )
+    })?;
+    let Some(body) = scripts
+        .as_ref()
+        .and_then(|scripts| scripts.get(name))
+        .and_then(|body| body.as_str())
+    else {
+        return Ok(None);
+    };
+    Ok(direct(body)
+        .map(|what| format!("{what}, through the `{name}` script in package.json (`{body}`)")))
 }
 
 fn development_server(listing: &Listing, report: &mut ConfigReport) {
@@ -306,8 +339,14 @@ fn development_server(listing: &Listing, report: &mut ConfigReport) {
         }
     }
     let mut found = false;
+    // Start commands whose script could not be read. Until 25 December 2026 each read as a command that starts no
+    // development server, and the check passed (backlog 0876).
+    let mut unknown = Vec::new();
     for start in &starts {
-        let part = development_part(listing, start);
+        let part = development_part(listing, start).unwrap_or_else(|why| {
+            unknown.push(why);
+            None
+        });
         let (line, what) = match (&part, &start.setting) {
             (Some(what), _) => (start.line, what.clone()),
             (None, Some((line, setting))) => {
@@ -329,6 +368,14 @@ fn development_server(listing: &Listing, report: &mut ConfigReport) {
             format!(
                 "`sv` could not read {}, so how the app is started there is not known.",
                 unread.join(", ")
+            ),
+        ));
+    } else if !unknown.is_empty() {
+        report.not_assessed.push((
+            DEV_SERVER.to_owned(),
+            format!(
+                "{}, so whether that starts a development server is not known.",
+                unknown.join("; ")
             ),
         ));
     } else if read.is_empty() {
@@ -1398,3 +1445,7 @@ mod tests {
         fs::remove_dir_all(&dir).ok();
     }
 }
+
+#[cfg(test)]
+#[path = "launch_script_unread_tests.rs"]
+mod script_unread_tests;

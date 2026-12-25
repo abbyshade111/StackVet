@@ -25,6 +25,10 @@ pub const POLICY_ALLOWS_ALL: &str = "config.supabase-policy-allows-all";
 pub fn check(listing: &Listing, report: &mut ConfigReport) {
     let mut tables: BTreeMap<String, (String, usize)> = BTreeMap::new();
     let mut protected: Vec<String> = Vec::new();
+    // A file of these kinds that is there and could not be read is said, each kind under the check that reads it
+    // (backlog 0876): until 25 December 2026 it was passed over without a word.
+    let mut unread_rules = crate::missed::Missed::default();
+    let mut unread_migrations = crate::missed::Missed::default();
     for entry in listing.app_files() {
         let name = entry.file_name();
         let firebase = name.ends_with(".rules");
@@ -33,7 +37,12 @@ pub fn check(listing: &Listing, report: &mut ConfigReport) {
         if !(firebase || realtime || migration) {
             continue;
         }
-        let Ok(text) = entry.read_text() else {
+        let unread = if migration {
+            &mut unread_migrations
+        } else {
+            &mut unread_rules
+        };
+        let Some(text) = unread.text(entry) else {
             continue;
         };
         if firebase && is_firebase_rules(&text) {
@@ -56,6 +65,22 @@ pub fn check(listing: &Listing, report: &mut ConfigReport) {
                 .findings
                 .extend(policies_allowing_all(&entry.relative, &sql));
         }
+    }
+    unread_rules.say(
+        report,
+        FIREBASE_OPEN,
+        "whether it holds Firebase rules that let anyone read or write is not known",
+    );
+    // Which tables have row-level security is worked out across every migration: a table one file creates is often
+    // protected by a later one. With a migration unread, a table named as unprotected may be protected there, and
+    // a table it creates is not seen at all, so nothing is concluded about any table.
+    if unread_migrations.say(
+        report,
+        TABLE_WITHOUT_RLS,
+        "which tables have row-level security switched on was not worked out: that file may create a table, or \
+         switch it on for one",
+    ) {
+        return;
     }
     for (table, (file, line)) in tables {
         if !protected.contains(&table) {
@@ -516,3 +541,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "hosted_rules_unread_tests.rs"]
+mod unread_tests;

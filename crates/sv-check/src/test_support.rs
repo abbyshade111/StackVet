@@ -69,6 +69,19 @@ pub fn scratch(name: &str) -> Scratch {
     Scratch::new(format!("sv-{label}-{}-{n}", std::process::id()))
 }
 
+/// `lead`, then `line` again and again until the text is past the 2 MB a check reads whole
+/// (`sv_scan::files::MAX_FILE_BYTES`): a file a check has to read in pieces, or say it did not read (backlog 0876).
+pub fn past_the_whole_read(lead: &str, line: &str) -> String {
+    let most = usize::try_from(sv_scan::files::MAX_FILE_BYTES)
+        .expect("2 MB is a size this machine can hold");
+    let mut text = String::with_capacity(most + lead.len() + 2 * line.len());
+    text.push_str(lead);
+    while text.len() <= most {
+        text.push_str(line);
+    }
+    text
+}
+
 /// The status `compliance.md` gives requirement `id`: the second column of its row. Six of `sv-cli`'s tests each had
 /// a copy until backlog 0462. A report with no row for `id` fails the test, naming it.
 pub fn status_of<'a>(compliance: &'a str, id: &str) -> &'a str {

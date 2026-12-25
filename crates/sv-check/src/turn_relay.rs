@@ -164,8 +164,9 @@ fn from_compose(file: &str, text: &str) -> Vec<Settings> {
 }
 
 /// Every relay's settings in the app: each `turnserver.conf`, and each coturn service in a compose file.
-fn relays(listing: &Listing) -> Vec<Settings> {
+fn relays(listing: &Listing) -> (Vec<Settings>, crate::missed::Missed) {
     let mut out = Vec::new();
+    let mut unread = crate::missed::Missed::default();
     for entry in listing.app_files() {
         let name = entry
             .relative
@@ -179,7 +180,7 @@ fn relays(listing: &Listing) -> Vec<Settings> {
         if name != "turnserver.conf" && !compose {
             continue;
         }
-        let Ok(text) = entry.read_text() else {
+        let Some(text) = unread.text(entry) else {
             continue;
         };
         if compose {
@@ -188,7 +189,7 @@ fn relays(listing: &Listing) -> Vec<Settings> {
             out.push(from_conf(&entry.relative, &text));
         }
     }
-    out
+    (out, unread)
 }
 
 /// What a relay's settings leave open of the reserved ranges, in words; empty when every one is refused.
@@ -293,9 +294,21 @@ fn finding(
 }
 
 pub fn check(listing: &Listing, report: &mut ConfigReport) {
-    let relays = relays(listing);
-    let mut peers_ok = !relays.is_empty();
-    let mut quota_ok = !relays.is_empty();
+    let (relays, unread) = relays(listing);
+    // A settings file or a compose file that is there and could not be read may hold a relay, or the one relay's
+    // settings. Until 25 December 2026 (backlog 0876) it was passed over, and the relays that were read could be
+    // credited as if they were all of them. What is found in the files that were read is still reported.
+    let all_read = unread.is_empty();
+    for id in [PEERS, QUOTA] {
+        unread.say(
+            report,
+            id,
+            "a TURN relay's settings in it, if it holds any, were not read, and nothing is credited for the relays \
+             that were",
+        );
+    }
+    let mut peers_ok = all_read && !relays.is_empty();
+    let mut quota_ok = all_read && !relays.is_empty();
     for settings in &relays {
         let open = open_to(settings);
         if !open.is_empty() {
@@ -379,3 +392,6 @@ pub fn check(listing: &Listing, report: &mut ConfigReport) {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod unread_tests;
