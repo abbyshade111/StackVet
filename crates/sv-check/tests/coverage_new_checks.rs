@@ -41,7 +41,9 @@ fn the_script_is_code_owned_and_the_file_of_new_checks_is_not() {
     // And the point of the file: a new check lands without the owner's review of the script.
     assert!(!owned("/tools/coverage_new_checks.json"), "{owners}");
     assert!(
-        !owners.lines().any(|line| line.trim_start().starts_with("/tools/ ")),
+        !owners
+            .lines()
+            .any(|line| line.trim_start().starts_with("/tools/ ")),
         "the whole tools folder is owned, so the file is too: {owners}"
     );
 }
@@ -50,7 +52,12 @@ fn the_script_is_code_owned_and_the_file_of_new_checks_is_not() {
 fn the_committed_file_is_read_and_holds_only_what_it_may() {
     let text = std::fs::read_to_string(root().join("tools/coverage_new_checks.json")).unwrap();
     let file: serde_json::Value = serde_json::from_str(&text).expect("the file is JSON");
-    let keys: Vec<&str> = file.as_object().unwrap().keys().map(String::as_str).collect();
+    let keys: Vec<&str> = file
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
     assert_eq!(keys, ["about", "checks", "mentions"]);
     // The script reads it on every run, and stops on a fault in it: `the_coverage_document_matches_the_checks`
     // (`coverage_doc.rs`) is the run. Here, only that the script names this file as the one it reads.
