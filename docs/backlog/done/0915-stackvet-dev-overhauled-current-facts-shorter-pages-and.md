@@ -1,6 +1,6 @@
 # stackvet.dev overhauled: current facts, shorter pages, and fewer tabs
 
-**Status:** claimed by cloud session funny-thompson, 25 December 2026
+**Status:** done, 25 December 2026
 
 **Asked for** by the owner on 25 December 2026: "do an overhaul of the whole StackVet website - update the
 information, consolidate so there aren't so many tabs, make sure the content is accurate and approachable".
@@ -20,6 +20,6 @@ session does not open a pull request for:
 2. **Fewer tabs.** The menu cut to the pages a visitor is looking for, with the rest reached from the page they
    belong to and from the foot of every page. This changes `tools/website.py`, so it is pushed as a branch for the
    owner, or a session on the owner's Mac, to open.
-   **Part status:** open
+   **Part status:** done, 25 December 2026
 
 The site is published only when the owner starts the Site workflow, so nothing here changes stackvet.dev by itself.

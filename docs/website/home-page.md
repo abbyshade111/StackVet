@@ -264,8 +264,8 @@ StackVet is held to its own checks: [its report on its own code](checks-itself.h
 is published here in summary.
 
 - Contact is GitHub issues only, for now.
-- The line on its own report is so that the page *StackVet checks itself* is reached from here once it leaves the menu
-  (backlog 0915, part 2).
+- The line on its own report is one of two ways to the page *StackVet checks itself* since it left the menu; the other
+  is the foot of every page (backlog 0915, part 2).
 
 ## 9. Companion tools
 
@@ -286,7 +286,8 @@ Both are new and have been tried far less than StackVet, so each page says what 
   one page, labeled preview, linked from here (backlog 0725).
 - The ConfigVet line is the owner's choice of 21 November 2026: one page, labeled preview, linked from the home page
   (backlog 0695; ADR-132, Later).
-- A section of their own since 25 December 2026 (backlog 0915), so the menu can point to one place for both.
+- A section of their own since 25 December 2026 (backlog 0915). The menu's entry *Companion tools* opens this
+  section, so the section's title, which makes the address `#companion-tools`, is held by a test.
 
 ## 10. The research
 

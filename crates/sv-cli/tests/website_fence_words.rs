@@ -3,8 +3,10 @@
 //! makes of its own", and the check-a-project page said that, while a project was fetched, "nothing else leaves your
 //! computer", though Semgrep fetches its rules in the same run.
 //!
-//! A refused phrase may stand in a paragraph that also names what it leaves out. The paper's own description, which
-//! How it works shows as the paper has it, may say it only below the page's note that says what has changed since.
+//! A refused phrase may stand in a paragraph that also names what it leaves out. Until 25 December 2026 the paper's
+//! own description, which How it works showed as the paper has it, was let say it below the page's note of what had
+//! changed since; the page now links to the paper's description and does not show it (backlog 0915, part 2), so no
+//! page is let off, and the test fails if the description comes back.
 //! The build itself holds the home page's count of exceptions to the fence table (`tools/website.py`,
 //! `with_exceptions`).
 
@@ -17,7 +19,6 @@ const REFUSED: [&str; 2] = [
 ];
 /// Words that name an exception the refused phrase would leave out.
 const NAMES_ONE: [&str; 3] = ["Semgrep", "semgrep.dev", "exceptions"];
-const NOTE: &str = "no longer StackVet's only network connection";
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -89,22 +90,7 @@ fn no_page_says_fewer_network_connections_than_the_fence() {
     );
     let mut said = Vec::new();
     for path in &pages {
-        let mut page = std::fs::read_to_string(path).unwrap();
-        if path.ends_with("how-it-works.html") {
-            // The paper's description, shown as the paper has it, comes last, in the page's last Markdown block, and
-            // may say what the paper said only under the note that says what changed since.
-            let note = page
-                .find(NOTE)
-                .expect("How it works shows the note on what changed since the paper");
-            let paper = page
-                .rfind(r#"<div class="md">"#)
-                .expect("the setup: the paper's description is shown");
-            assert!(
-                note < paper,
-                "the note comes after the paper's description, so it does not lead into it"
-            );
-            page.truncate(paper);
-        }
+        let page = std::fs::read_to_string(path).unwrap();
         for p in refused_in(&page) {
             said.push(format!(
                 "{}: {p}",

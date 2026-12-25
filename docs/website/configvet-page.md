@@ -54,10 +54,11 @@ reads:
 
 ConfigVet has five rules of its own for apps and containers: Express running in development mode, Django's session
 and CSRF cookies without the `Secure` flag, a container that runs as root, and a Kubernetes container that is
-privileged, shares the host's namespaces, or adds capabilities. Eight more are for web servers and hosting platforms:
-nginx sending its version, nginx or Caddy accepting TLS older than 1.2, Fly.io not sending plain HTTP on to HTTPS or
-allowing old TLS, a Render database open to the whole internet, Vercel's image optimizer serving SVG, and an HSTS
-header that lasts less than a year.
+privileged, shares the host's namespaces, or adds capabilities.
+
+Eight more are for web servers and hosting platforms: nginx sending its version, nginx or Caddy accepting TLS older
+than 1.2, Fly.io not sending plain HTTP on to HTTPS or allowing old TLS, a Render database open to the whole
+internet, Vercel's image optimizer serving SVG, and an HSTS header that lasts less than a year.
 
 **Three rules read two layers together,** because some weaknesses are in neither file alone:
 
@@ -75,13 +76,13 @@ as the requirement being met.
 
 - The readers: ADR-157, "As built", part 2, and its Later entries of 10 December 2026 (nginx, Caddy, and the
   platforms' files). The list is the usage text's.
-- "Five rules of its own" is counted by `tools/website.py` from `crates/cv-rules/src/rules.rs`, which holds
-  `cv.express-node-env`, `cv.django-session-cookie-secure`, `cv.django-csrf-cookie-secure`, `cv.container-root`, and
-  `cv.kubernetes-privileged`. The eight more are not counted by it yet (backlog 0915, part 2): three in
+- The three numbers are counted by `tools/website.py` when the site is built, each from the rule ids in its files
+  (backlog 0915, part 2), so a rule added to one changes the number here; its name is still added by hand. "Five" is
+  `crates/cv-rules/src/rules.rs`: `cv.express-node-env`, `cv.django-session-cookie-secure`,
+  `cv.django-csrf-cookie-secure`, `cv.container-root`, and `cv.kubernetes-privileged`. "Eight more" is three in
   `crates/cv-rules/src/proxies.rs` (`cv.nginx-server-tokens`, `cv.nginx-tls-protocols`, `cv.caddy-tls-protocols`) and
   five in `crates/cv-rules/src/platforms.rs` (`cv.fly-https-not-forced`, `cv.fly-old-tls`,
-  `cv.render-datastore-open`, `cv.vercel-svg-images`, `cv.platform-hsts-weak`). When a rule is added to either file,
-  change the word here.
+  `cv.render-datastore-open`, `cv.vercel-svg-images`, `cv.platform-hsts-weak`).
 - The three that read two layers are `crates/cv-rules/src/joins.rs`: `cv.django-proxy-header-open-port`,
   `cv.django-secret-key-fallback`, and `cv.cloudflare-flexible-under-django-hsts`, which runs only in
   `cv live cloudflare --app` (ADR-157, Later, 9 December 2026, and backlog 0739's record).

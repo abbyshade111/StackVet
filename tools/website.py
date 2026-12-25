@@ -18,7 +18,8 @@ Every word is read from where it is kept, never copied here, so the site cannot 
 - the coverage numbers in the home page's "What it checks" from `docs/COVERAGE.md`'s level tables, and the AI tools
   the setup prompts were tried in from `docs/prompts/setup.md`'s "Tried so far". The home page holds the numbers of the
   day it was written; the site puts the file's in their place, and stops if the words they sit in have changed;
-- How StackVet works from `docs/website/how-it-works-page.md`, then `docs/paper/HOW-SV-WORKS.md`'s description;
+- How StackVet works from `docs/website/how-it-works-page.md`, which links to the technical accounts and no longer
+  shows the paper's description of 4 October 2026 after it (backlog 0915, part 2);
 - How a build goes, the click-through of one real build, from `docs/website/build-walkthrough-page.md` and its
   screenshots in `docs/website/walkthrough/`: one step to a section, each with a link to the next, so it needs no
   script;
@@ -67,18 +68,21 @@ GITHUB = "https://github.com/abbyshade111/StackVet"
 WEBSITE = ROOT / "docs" / "website"
 SELF = WEBSITE / "self-assessment"
 
-# The pages, in the order the top of every page lists them: (file, the name in the list).
+# The menu at the top of every page, in order: (file, the name in the list). Five entries and GitHub, so it stays on
+# one line of a laptop's screen (backlog 0915, part 2: it had nine, and wrapped onto two).
 PAGES = {
     "home": ("index.html", "Home"),
     "how": ("how-it-works.html", "How it works"),
     "standards": ("standards/index.html", "What it checks"),
     "reports": ("reports.html", "The report"),
     "project": ("check-a-project.html", "Check a project"),
-    "itself": ("checks-itself.html", "StackVet checks itself"),
-    "configvet": ("configvet.html", "ConfigVet (preview)"),
-    "agentvet": ("agentvet.html", "AgentVet (preview)"),
-    "credits": ("credits.html", "Credits"),
+    "companions": ("index.html#companion-tools", "Companion tools"),
 }
+
+# A page that has no entry of its own, and the entry that is lit while a reader is on it. The two companions' pages
+# are reached from the home page's section on them, which the menu's entry opens. StackVet checks itself and the
+# credits are reached from the foot of every page.
+UNDER = {"configvet": "companions", "agentvet": "companions"}
 
 # Where each button the home page names goes. None is a button for something not made yet: it is shown as coming.
 BUTTONS = {
@@ -222,12 +226,19 @@ def once(pattern, repl, text, what, where="docs/website/home-page.md", source="d
     return new
 
 
-def configvet_counts(rules_rs, cv_adapters, defaults):
-    """What the ConfigVet page counts (backlog 0699): the rules `cv check` reports, by their ids in
-    crates/cv-rules/src/rules.rs; the outside tools' rules mapped in data/cv-adapters.json; and the defaults in
-    data/config-defaults.json."""
+def configvet_counts(rules_rs, served_rs, joins_rs, cv_adapters, defaults):
+    """What the ConfigVet page counts (backlog 0699): the rules `cv check` reports, by their ids, for apps and
+    containers in crates/cv-rules/src/rules.rs, for web servers and hosting platforms in proxies.rs and platforms.rs
+    (`served_rs`, a list of files' text), and those that read two layers together in joins.rs (backlog 0915, part 2:
+    only the first was read, so the page's other two numbers were written by hand); the outside tools' rules mapped
+    in data/cv-adapters.json; and the defaults in data/config-defaults.json."""
+    def ids(text):
+        return len(re.findall(r'^\s*id: "cv\.[a-z0-9-]+"', text, re.M))
+
     return {
-        "rules": len(re.findall(r'^\s*id: "cv\.[a-z0-9-]+"', rules_rs, re.M)),
+        "rules": ids(rules_rs),
+        "served": sum(ids(text) for text in served_rs),
+        "joins": ids(joins_rs),
         "mapped": sum(len(a.get("rules", {})) for a in cv_adapters["adapters"]),
         "defaults": len(defaults["defaults"]),
     }
@@ -238,6 +249,13 @@ def with_configvet_counts(text, c):
     where = "docs/website/configvet-page.md"
     text = once(r"has \w+ rules of its own", f"has {word(c['rules'])} rules of its own", text,
                 "the count of its own rules", where, "crates/cv-rules/src/rules.rs")
+    text = once(r"^\w+ more are for web servers and hosting platforms",
+                f"{word(c['served'], True)} more are for web servers and hosting platforms", text,
+                "the count of its rules for web servers and hosting platforms", where,
+                "crates/cv-rules/src/proxies.rs and platforms.rs")
+    text = once(r"^\*\*\w+ rules read two layers together,\*\*",
+                f"**{word(c['joins'], True)} rules read two layers together,**", text,
+                "the count of its rules that read two layers together", where, "crates/cv-rules/src/joins.rs")
     text = once(r"The table holds \w+ defaults today", f"The table holds {word(c['defaults'])} defaults today", text,
                 "the count of defaults", where, "data/config-defaults.json")
     return once(r"Of the \d+ mapped so far", f"Of the {c['mapped']} mapped so far", text,
@@ -438,17 +456,22 @@ def section_id(title):
 
 
 # ---------------------------------------------------------------- pages
+def menu(here, up=""):
+    """The menu's links, the same on every page, with the entry for the page `here` lit."""
+    lit = UNDER.get(here, here)
+    return "".join(f'<a href="{up}{f}"{" class=here" if k == lit else ""}>{e(name)}</a>'
+                   for k, (f, name) in PAGES.items() if k != "home") + f'<a href="{GITHUB}">GitHub</a>'
+
+
 def shell(title, here, body, commit, depth=0, credit=""):
     up = "../" * depth
-    nav = "".join(f'<a href="{up}{f}"{" class=here" if k == here else ""}>{e(name)}</a>'
-                  for k, (f, name) in PAGES.items() if k != "home")
     return (f"<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
             f"<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{e(title)}</title>\n"
             f"<link rel=\"icon\" href=\"{up}favicon.svg\" type=\"image/svg+xml\">\n<style>{CSS}</style>\n</head>\n<body>\n<header class=\"top\"><div class=\"wrap\">"
-            f"<a class=\"wordmark\" href=\"{up}index.html\">StackVet</a><nav>{nav}"
-            f"<a href=\"{GITHUB}\">GitHub</a></nav></div></header>\n"
+            f"<a class=\"wordmark\" href=\"{up}index.html\">StackVet</a><nav>{menu(here, up)}</nav></div></header>\n"
             f"<main class=\"wrap\">\n{body}\n</main>\n<footer><div class=\"wrap\">"
             f"<p>StackVet is free and open source, under the MIT license, on <a href=\"{GITHUB}\">GitHub</a>. "
+            f"<a href=\"{up}checks-itself.html\">StackVet checks itself</a>: its report on its own code. "
             f"<a href=\"{up}credits.html\">Credits</a>: the standards and tools it builds on. {credit}</p>"
             f"<p>Built from the repository at commit <span class=mono>{e(commit)}</span> by "
             "<span class=mono>tools/website.py</span>.</p></div></footer>\n</body>\n</html>\n")
@@ -523,17 +546,13 @@ def reports_page(reports_md, commit):
     return shell("The report — StackVet", "reports", f'<div class="md">{"".join(out)}</div>', commit)
 
 
-def how_page(page_md, how_md, commit):
-    found = re.search(r"^## Description\n(.*?)(?=^## |\Z)", how_md, re.M | re.S)
-    if not found:
-        die("docs/paper/HOW-SV-WORKS.md has no Description section")
+def how_page(page_md, commit):
     out = []
     for title, body in sections(page_md):
         headline, rest = heading_of(without_notes(blocks(body)))
         level = "h1" if not out else "h2"
         out.append(f'<section id="{section_id(title)}"><{level}>{e(headline or title)}</{level}>'
                    + blocks_html(rest, "how.md") + "</section>")
-    out.append(f'<div class="md">{md(found[1], "how.md")}</div>')
     return shell("How StackVet works — StackVet", "how", "".join(out), commit)
 
 
@@ -735,7 +754,9 @@ def build(out):
     if left_out:
         die("the credits in docs/website/home-page.md do not name " + ", ".join(left_out) + ", which sv or cv runs "
             "(data/adapters.json, data/cv-adapters.json). Add each, with its license read from its source.")
-    counted = configvet_counts(read("crates/cv-rules/src/rules.rs"), json.loads(read("data/cv-adapters.json")),
+    counted = configvet_counts(read("crates/cv-rules/src/rules.rs"),
+                               [read("crates/cv-rules/src/proxies.rs"), read("crates/cv-rules/src/platforms.rs")],
+                               read("crates/cv-rules/src/joins.rs"), json.loads(read("data/cv-adapters.json")),
                                json.loads(read("data/config-defaults.json")))
     pages = {
         "index.html": home_page(home_md, read("docs/COVERAGE.md"), read("docs/prompts/setup.md"), commit,
@@ -743,7 +764,7 @@ def build(out):
         "credits.html": credits_page(home_md, commit),
         "reports.html": reports_page(read("docs/website/reports-page.md"), commit),
         "how-a-build-goes.html": build_page(read("docs/website/build-walkthrough-page.md"), commit),
-        "how-it-works.html": how_page(read("docs/website/how-it-works-page.md"), read("docs/paper/HOW-SV-WORKS.md"),
+        "how-it-works.html": how_page(read("docs/website/how-it-works-page.md"),
                                       commit),
         "checks-itself.html": itself_page(commit),
         "check-a-project.html": project_page(read("docs/website/check-a-project-page.md"), commit),
@@ -769,7 +790,7 @@ def build(out):
                        markdown_page(src, "an example report", commit, len(rel.parts)))
     for name in self_files():
         copy(SELF / name, out / "self-assessment" / name)
-    framework_pages.build(out / "standards", home="../index.html")
+    framework_pages.build(out / "standards", home="../index.html", menu=menu("standards", "../"))
     write_text(out / "_headers", headers(out))
     # What Cloudflare is not to upload when the site is deployed (deploy/stackvet.dev/wrangler.jsonc): the markers
     # that say these folders are this tool's own, which are for this repository, not for a reader.
@@ -821,15 +842,25 @@ def self_test():
     assert counted("1", "thing to fix") == "1 thing to fix was" and counted("151", "thing to fix") == "151 things to fix were"
     assert counted("1", "thing") == "1 thing was" and counted("29", "thing") == "29 things were"
     assert inline_scripts("<script>a()</script><SCRIPT type=module>b()</SCRIPT ><p>") == ["a()", "b()"]
+    # The menu is the same links on every page, with one lit, and a page with no entry lights the one it is under.
+    assert menu("how").count("<a ") == len(PAGES) and menu("how").count("class=here") == 1
+    assert 'href="index.html#companion-tools" class=here' in menu("agentvet") and "class=here" not in menu("credits")
+    assert 'href="../reports.html"' in menu("standards", "../") and all(k in PAGES for k in UNDER.values())
     # The ConfigVet page's counts come from their sources, and changed words stop the build (backlog 0699).
     rules_rs = '    id: "cv.a",\n    id: "cv.b-c",\n// id: "cv.not-at-line-start" is a comment\n'
     cv = {"adapters": [{"name": "T", "rules": {"x": 1, "y": 2}}, {"name": "U", "rules": {"z": 3}}]}
-    cc = configvet_counts(rules_rs, cv, {"defaults": [1, 2, 3, 4, 5, 6, 7]})
-    assert cc == {"rules": 2, "mapped": 3, "defaults": 7}, cc
-    page = "has four rules of its own.\nThe table holds six defaults today.\nOf the 23 mapped so far, only"
+    cc = configvet_counts(rules_rs, ['    id: "cv.d",\n', rules_rs], '    id: "cv.e",\n', cv,
+                          {"defaults": [1, 2, 3, 4, 5, 6, 7]})
+    assert cc == {"rules": 2, "served": 3, "joins": 1, "mapped": 3, "defaults": 7}, cc
+    page = ("has four rules of its own.\nNine more are for web servers and hosting platforms: a.\n"
+            "**Two rules read two layers together,** because.\n"
+            "The table holds six defaults today.\nOf the 23 mapped so far, only")
     built = with_configvet_counts(page, cc)
     assert "has two rules of its own" in built and "holds seven defaults" in built and "Of the 3 mapped" in built
+    assert "Three more are for web servers" in built and "**One rules read two layers together,**" in built, built
     for old, new in (("has four rules of its own", "has four rules we wrote"),
+                     ("Nine more are for web servers", "Nine others are for web servers"),
+                     ("**Two rules read two layers together,**", "**Two rules join two layers,**"),
                      ("The table holds six defaults", "The table has six defaults"),
                      ("Of the 23 mapped", "Of the twenty-three mapped")):
         try:
