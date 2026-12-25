@@ -193,8 +193,9 @@ fn a_place_is_read_by_its_names_in_whatever_home_it_is() {
         "~/.docker/cli-plugins",
         "~/.config/gcloud/configurations",
         "~/.config",
-        "~",
-        "/home/ana",
+        // A home folder whole holds no key cv can name; it is the host-folder rules' since backlog 0930.
+        "~/projects",
+        "/home/ana/shop",
         "~/ssh",
         "~/.sshd",
         "~/aws",
@@ -210,9 +211,13 @@ fn a_place_is_read_by_its_names_in_whatever_home_it_is() {
     assert_eq!(mount("~/.ssh/docker.sock:/s"), Mount::Socket);
     assert_eq!(mount("~/.ssh/${KEY}:/key"), Mount::Unclear);
     assert_eq!(mount("~/${KEYS}:/keys"), Mount::Unclear);
-    // A home folder a variable names is not a path cv can read either, so it is not assessed, never passed over.
-    assert_eq!(mount("${HOME}:/home/app"), Mount::Unclear);
-    assert_eq!(mount("$HOME/:/home/app"), Mount::Unclear);
+    // A home folder whole is not this rule's, by its variable or by `~`: it is the host-folder rules' (backlog 0930).
+    for home in ["${HOME}", "$HOME/", "~"] {
+        assert!(
+            matches!(mount(&format!("{home}:/home/app")), Mount::HostWritable(_)),
+            "{home}"
+        );
+    }
 }
 
 #[test]
