@@ -109,6 +109,7 @@ pub fn read(relative: &str, text: &str) -> Result<(Vec<Unit>, Vec<NotRead>), Str
                 }
                 Mount::ModeUnclear => unit.host_mode_unclear.push((written, line)),
                 Mount::Keys(what) => unit.key_mounts.push((format!("{written} ({what})"), line)),
+                Mount::Agent => unit.agent_sockets.push((written, line)),
                 Mount::Other => {}
             }
         }
@@ -142,7 +143,7 @@ pub fn read(relative: &str, text: &str) -> Result<(Vec<Unit>, Vec<NotRead>), Str
 
 /// The settings of a compose service that `cv` reads; any other is read past (backlog 0820). Of `volumes` it reads
 /// only whether a mount is the Docker socket (backlog 0920), one of the host's own folders (backlog 0928), or a place
-/// where keys are kept (backlog 0929), so every
+/// where keys are kept (backlog 0929), or an SSH agent's socket (backlog 0930), so every
 /// other mount is still named as read past, and of
 /// `devices` and `device_cgroup_rules` only whether one is a disk, the memory, or every device of the host, so every
 /// other device is named as read past too (backlog 0921).
@@ -442,6 +443,9 @@ pub enum Mount {
     /// A folder or file where keys or sign-ins are kept, by its name (`.ssh`, `.aws/credentials`, `.kube/config`),
     /// with what it holds. Read-only or not is not asked: reading a key is the harm (backlog 0929).
     Keys(&'static str),
+    /// The socket of an SSH agent, by its name: the variable `SSH_AUTH_SOCK`, or a socket named `ssh-auth.sock`. The
+    /// container can use the keys the agent holds, read-only or not, and cannot copy them (backlog 0930).
+    Agent,
     /// One of the host's own folders or files, which the service may change, with what it holds (backlog 0928).
     HostWritable(&'static str),
     /// One of the host's own folders or files that holds what is private to the host, mounted read-only, with what it
@@ -568,7 +572,13 @@ fn mount_is<'a>(
 ) -> (Mount, Option<&'a str>) {
     let device = bound.get(source).map(String::as_str);
     let path = device.unwrap_or(source);
-    let mount = match (source_is(path), key_store(path), host_folder(path)) {
+    let read = match source_is(path) {
+        _ if agent_socket(path) => Mount::Agent,
+        // A home folder named by its variable is still a home folder, though no path can be read from it.
+        Mount::Unclear if home_whole(path) => Mount::Other,
+        read => read,
+    };
+    let mount = match (read, key_store(path), host_place(path)) {
         // A key is a key in whatever home it is kept, root's among them, and read-only does not keep it from being read.
         (Mount::Other, Some(what), _) => Mount::Keys(what),
         (Mount::Other, None, Some((what, private))) => match read_only {
@@ -598,7 +608,11 @@ fn key_store(path: &str) -> Option<&'static str> {
             (".ssh", [file, ..])
                 if !matches!(
                     *file,
-                    "known_hosts" | "known_hosts.old" | "config" | "authorized_keys"
+                    "known_hosts"
+                        | "known_hosts.old"
+                        | "config"
+                        | "authorized_keys"
+                        | "authorized_keys2"
                 ) && !file.ends_with(".pub") =>
             {
                 Some("SSH keys")
@@ -657,6 +671,68 @@ fn unbraced(source: &str) -> String {
     whole
 }
 
+/// Whether a source is the variable `name` and nothing else, braces or not, with or without a default
+/// (`$HOME`, `${HOME}`, `${HOME:-/root}`), and with or without a slash after it.
+fn variable_alone(source: &str, name: &str) -> bool {
+    let source = source.trim().trim_end_matches(['/', '\\']);
+    if let Some(inner) = source
+        .strip_prefix("${")
+        .and_then(|rest| rest.strip_suffix('}'))
+    {
+        // One variable and nothing after it: `${HOME:-/srv}/data${N}` also starts and ends with a brace.
+        return unbraced(source) == "$"
+            && inner
+                .strip_prefix(name)
+                .is_some_and(|after| after.is_empty() || after.starts_with([':', '-', '?', '+']));
+    }
+    source.strip_prefix('$') == Some(name)
+}
+
+/// Whether a source is the socket of an SSH agent, by its name: the variable every SSH tool reads to find it, or the
+/// name Docker Desktop gives the one it passes on (`/run/host-services/ssh-auth.sock`). A socket under another name
+/// is not known to be one (backlog 0930).
+fn agent_socket(source: &str) -> bool {
+    variable_alone(source, "SSH_AUTH_SOCK")
+        || path_parts(&unbraced(source).replace('\\', "/")).last() == Some(&"ssh-auth.sock")
+}
+
+/// Whether a source is a person's home folder, whole: `~`, the variable that names it (`$HOME`, and
+/// `$USERPROFILE` on Windows), or one folder under `/home` or macOS's `/Users` (backlog 0930). `cv` reads the compose
+/// file, not the folder, so it says what a home folder is, not what this one holds.
+fn home_whole(source: &str) -> bool {
+    if variable_alone(source, "HOME") || variable_alone(source, "USERPROFILE") {
+        return true;
+    }
+    if source.contains('$') || source.starts_with("//") {
+        return false;
+    }
+    match path_parts(source).as_slice() {
+        ["~"] => !source.starts_with('/'),
+        ["home", _] => source.starts_with('/'),
+        // `/Users/Shared` is the folder a Mac's users share, not one person's.
+        ["Users", name] => source.starts_with('/') && *name != "Shared",
+        _ => false,
+    }
+}
+
+/// Whether a source is one of the host's own folders or files, or one that belongs to one of its users, with what
+/// it holds in a few words and whether that is private, so that reading it alone is a finding: a person's home
+/// folder whole, the list of keys that may sign in as someone, then [`host_folder`]'s list.
+fn host_place(path: &str) -> Option<(&'static str, bool)> {
+    if home_whole(path) {
+        return Some((
+            "a person's home folder, with their own files and any keys kept there",
+            true,
+        ));
+    }
+    // A list of public keys is not private, wherever it is; changing it adds a key that may sign in.
+    let slashed = unbraced(path).replace('\\', "/");
+    if let [.., ".ssh", "authorized_keys" | "authorized_keys2"] = path_parts(&slashed).as_slice() {
+        return Some(("the list of keys that may sign in as its owner", false));
+    }
+    host_folder(path)
+}
+
 /// Whether a path, written whole from the host's top, is one of the host's own folders or files, with what it holds
 /// in a few words and whether that is private to the host, so that reading it alone is a finding (backlog 0928; the
 /// list is ADR-157's, Later, 25 December 2026). `/`, `/run`, and `/var/run` are [`Mount::HoldsSocket`] already. A
@@ -689,8 +765,12 @@ fn host_folder(path: &str) -> Option<(&'static str, bool)> {
         ["home"] => ("the home folders of the host's users", true),
         ["boot", ..] => ("the host's kernel and how it starts", false),
         ["usr" | "bin" | "sbin" | "lib" | "lib64"]
-        | ["usr", "bin" | "sbin" | "lib" | "lib64" | "local"] => {
-            ("the programs the host runs", false)
+        | ["usr", "bin" | "sbin" | "lib" | "lib64" | "local"]
+        | ["usr", "local", "bin" | "sbin"] => ("the programs the host runs", false),
+        // One program (`/usr/bin/docker`): read-only it gives the container nothing its image could not hold, and
+        // writable it changes what the host runs (backlog 0930).
+        ["bin" | "sbin", _] | ["usr", "bin" | "sbin", _] | ["usr", "local", "bin" | "sbin", _] => {
+            ("a program the host runs", false)
         }
         ["var"] | ["var", "lib"] => (
             "the host's own data, every container's files among it",

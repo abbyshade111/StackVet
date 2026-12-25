@@ -413,3 +413,7 @@ mod compose_host_folder_tests;
 #[cfg(test)]
 #[path = "compose_keys_tests.rs"]
 mod compose_keys_tests;
+
+#[cfg(test)]
+#[path = "compose_home_and_agent_tests.rs"]
+mod compose_home_and_agent_tests;

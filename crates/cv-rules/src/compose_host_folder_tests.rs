@@ -164,7 +164,6 @@ fn a_mount_is_read_as_what_it_is_by_its_folder_and_its_mode() {
         "/root",
         // Root's own keys are the key rule's since backlog 0929; what else is in the folder is still the host's.
         "/root/.ssh/known_hosts",
-        "/root/.ssh/authorized_keys",
         "/home",
         "/var",
         "/var/lib",
@@ -224,6 +223,8 @@ fn a_mount_is_read_as_what_it_is_by_its_folder_and_its_mode() {
         "/etc/systemd/system",
         "/etc/ld.so.preload",
         "/var/spool/cron/crontabs",
+        // A list of public keys is not private, wherever it is (backlog 0930); changing it adds a way in.
+        "/root/.ssh/authorized_keys",
     ] {
         assert!(
             matches!(mount(&format!("{open}:/x")), Mount::HostWritable(_)),
@@ -245,7 +246,8 @@ fn a_mount_is_read_as_what_it_is_by_its_folder_and_its_mode() {
         "/etc/nginx",
         "/etc/letsencrypt",
         "/etc/ssl/certs",
-        "/home/ana",
+        // A person's home folder whole is a finding since backlog 0930; a folder in it may be the app's own.
+        "/home/ana/shop",
         "/home/ana/.ssh/known_hosts",
         "/root/app/data",
         "/usr/share/zoneinfo",

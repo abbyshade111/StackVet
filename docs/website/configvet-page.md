@@ -47,8 +47,8 @@ reads:
 
 - **Dockerfiles and compose files:** each stage's and each service's environment, user, and published ports, and
   whether a service is privileged, shares the host's namespaces, mounts the Docker socket, one of the host's own
-  folders, or a place where keys are kept, turns off one of the kernel's guards around its container, or is handed a disk or the memory of the
-  computer it runs on.
+  folders, a place where keys are kept, or an SSH agent's socket, turns off one of the kernel's guards around its
+  container, or is handed a disk or the memory of the computer it runs on.
 - **Kubernetes manifests:** each workload's containers, their environment, and who they run as.
 - **Terraform plans, saved as JSON.** A plan, not the `.tf` files, because a plan holds the values after variables
   and modules are worked out.
@@ -56,12 +56,13 @@ reads:
 - **Hosting platforms' own files:** `vercel.json`, `netlify.toml`, `fly.toml`, and `render.yaml`.
 - **The app itself:** `package.json`, for which version of Express the defaults are for, and a Django app's settings.
 
-ConfigVet has twelve rules of its own for apps and containers: Express running in development mode, Django's session
-and CSRF cookies without the `Secure` flag, a container that runs as root, a Kubernetes container or a compose
-service that is privileged, shares the host's namespaces, or adds capabilities, and a compose service that mounts
-the Docker socket, can change one of the host's own folders (`/etc`, say) or read the private files in one, is
-handed a folder where keys are kept (`~/.ssh`, say), turns off one of the kernel's guards around its container
-(seccomp, AppArmor, or SELinux's labels), or is handed a disk or the memory of the computer it runs on.
+ConfigVet has thirteen rules of its own for apps and containers: Express running in development mode, Django's
+session and CSRF cookies without the `Secure` flag, a container that runs as root, a Kubernetes container or a
+compose service that is privileged, shares the host's namespaces, or adds capabilities, and a compose service that
+mounts the Docker socket, can change one of the host's own folders (`/etc`, say) or read the private files in one,
+is handed a folder where keys are kept (`~/.ssh`, say) or the socket of an SSH agent, turns off one of the kernel's
+guards around its container (seccomp, AppArmor, or SELinux's labels), or is handed a disk or the memory of the
+computer it runs on.
 
 Eight more are for web servers and hosting platforms: nginx sending its version, nginx or Caddy accepting TLS older
 than 1.2, Fly.io not sending plain HTTP on to HTTPS or allowing old TLS, a Render database open to the whole
@@ -84,12 +85,12 @@ as the requirement being met.
 - The readers: ADR-157, "As built", part 2, and its Later entries of 10 December 2026 (nginx, Caddy, and the
   platforms' files). The list is the usage text's.
 - The three numbers are counted by `tools/website.py` when the site is built, each from the rule ids in its files
-  (backlog 0915, part 2), so a rule added to one changes the number here; its name is still added by hand. "Twelve" is
+  (backlog 0915, part 2), so a rule added to one changes the number here; its name is still added by hand. "Thirteen" is
   `crates/cv-rules/src/rules.rs`: `cv.express-node-env`, `cv.django-session-cookie-secure`,
   `cv.django-csrf-cookie-secure`, `cv.container-root`, `cv.kubernetes-privileged`, `cv.compose-privileged`,
   `cv.compose-docker-socket`, `cv.compose-host-folder-writable`, `cv.compose-host-folder-readable`,
-  `cv.compose-keys-mounted`, `cv.compose-unconfined`, and `cv.compose-host-devices` (ADR-157, Later, 25 December
-  2026; backlog 0919, 0920, 0921, 0928, and 0929). "Eight more" is three in
+  `cv.compose-keys-mounted`, `cv.compose-ssh-agent`, `cv.compose-unconfined`, and `cv.compose-host-devices`
+  (ADR-157, Later, 25 December 2026; backlog 0919, 0920, 0921, 0928, 0929, and 0930). "Eight more" is three in
   `crates/cv-rules/src/proxies.rs` (`cv.nginx-server-tokens`, `cv.nginx-tls-protocols`, `cv.caddy-tls-protocols`) and
   five in `crates/cv-rules/src/platforms.rs` (`cv.fly-https-not-forced`, `cv.fly-old-tls`,
   `cv.render-datastore-open`, `cv.vercel-svg-images`, `cv.platform-hsts-weak`).

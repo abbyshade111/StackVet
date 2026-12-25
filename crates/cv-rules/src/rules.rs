@@ -11,6 +11,7 @@
 //! - [`COMPOSE_HOST_WRITABLE`] and [`COMPOSE_HOST_READABLE`]: a compose service mounts one of the host's own folders,
 //!   and may change it, or may read what is private in it (backlog 0928).
 //! - [`COMPOSE_KEYS`]: a compose service mounts a folder or file where keys or sign-ins are kept (backlog 0929).
+//! - [`COMPOSE_SSH_AGENT`]: a compose service mounts an SSH agent's socket (backlog 0930).
 //! - [`COMPOSE_UNCONFINED`]: a compose service turns off seccomp, AppArmor, SELinux's labels, or the cover over the
 //!   system's own paths (backlog 0921).
 //! - [`COMPOSE_HOST_DEVICES`]: a compose service is handed a disk of the host, its memory, or every device (backlog
@@ -163,8 +164,9 @@ pub const COMPOSE_HOST_WRITABLE: Rule = Rule {
     title: "A compose service can change the host's own files",
     impact: "The mount hands the container a part of the computer it runs on, with leave to change it. Whoever \
              takes over the app's process can then add an account or a scheduled job, replace a program the \
-             computer runs, change a setting of its kernel, or reach into every other container's files, and so \
-             take over the computer itself.",
+             computer runs, change a setting of its kernel, reach into every other container's files, or add a \
+             key or a startup file that lets them in as one of its users, and so take over the computer or an \
+             account on it.",
     fix: "Remove the mount, or mount only the one folder the app needs: its own data, never `/etc`, `/var`, or \
           another folder the computer itself runs from. If the service only needs to read the folder, as a \
           monitoring agent or a log shipper does, add `:ro` to the mount (`read_only: true` in the long form), so \
@@ -210,6 +212,25 @@ pub const COMPOSE_KEYS: Rule = Rule {
     fix: "If the service does not need the keys, remove the mount. If it does, give it a key made for that one job \
           (a deploy key for one repository, or an account that can do only what the job needs) and mount that one \
           file, not a person's own folder of keys.",
+    scope: "The mounts of",
+};
+
+pub const COMPOSE_SSH_AGENT: Rule = Rule {
+    id: "cv.compose-ssh-agent",
+    setting: "volumes",
+    // As `COMPOSE_KEYS`: no requirement asks this of an app's container, and the finding cites none.
+    requirement_ids: &[],
+    cwe: &["CWE-668"],
+    severity: Severity::Medium,
+    title: "A compose service can use the SSH keys of the person who runs it",
+    impact: "The mount is the socket of an SSH agent, the program that holds a person's unlocked SSH keys. The \
+             container cannot copy the keys, but for as long as it runs it can ask the agent to sign in with them, \
+             to other computers or to a code host, as that person. Whoever takes over the app's process can do \
+             the same. Lending keys this way is safer than mounting the keys themselves, and a deploy tool does \
+             it on purpose; for one of those, this finding says what it can use.",
+    fix: "If the service does not sign in anywhere, remove the mount. If only building the image needs the keys, \
+          lend the agent to the build alone (`ssh` under the service's `build`), so that the running service has \
+          none. If the running service needs them, load into the agent only a key made for that one job.",
     scope: "The mounts of",
 };
 
@@ -273,6 +294,7 @@ pub fn run(folder: &Folder, table: &Table) -> Vec<(&'static Rule, Vec<Assessed>)
         (&COMPOSE_HOST_WRITABLE, compose_host_writable(folder)),
         (&COMPOSE_HOST_READABLE, compose_host_readable(folder)),
         (&COMPOSE_KEYS, compose_keys(folder)),
+        (&COMPOSE_SSH_AGENT, compose_ssh_agent(folder)),
         (&COMPOSE_UNCONFINED, compose_unconfined(folder)),
         (&COMPOSE_HOST_DEVICES, compose_host_devices(folder)),
         (
@@ -939,6 +961,19 @@ fn compose_keys(folder: &Folder) -> Vec<Assessed> {
         folder,
         &COMPOSE_KEYS,
         |u| &u.key_mounts,
+        |_| &[],
+        |_, _, _| String::new(),
+        None,
+    )
+}
+
+/// Each compose service that mounts an SSH agent's socket: it can use the keys the agent holds while it runs, though
+/// it cannot copy them, so it is a step below a mount of the keys themselves (backlog 0930).
+fn compose_ssh_agent(folder: &Folder) -> Vec<Assessed> {
+    listed(
+        folder,
+        &COMPOSE_SSH_AGENT,
+        |u| &u.agent_sockets,
         |_| &[],
         |_, _, _| String::new(),
         None,
