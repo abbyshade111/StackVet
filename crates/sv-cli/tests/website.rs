@@ -261,13 +261,23 @@ fn the_site_says_the_settled_words_and_coverage_md_s_numbers_and_nothing_else() 
         );
     }
 
-    // How StackVet works: its own words, with the real VS Code line, then the paper's description.
+    // How StackVet works: its own words, with the real VS Code line, and a link to the paper's description, which
+    // the page showed in full until 25 December 2026 (backlog 0915, part 2; ADR-132, Later).
     let how = read("how-it-works.html");
     assert!(how.contains("When only you can answer, your AI tool stops and asks."));
     assert!(how.contains("I shouldn’t invent a contact address"));
     assert!(
-        how.contains("does not write the app"),
-        "the paper's description is not shown"
+        how.contains("What happens at each step."),
+        "the five steps are not said in plain words"
+    );
+    assert!(
+        how.contains("blob/main/docs/paper/HOW-SV-WORKS.md")
+            && how.contains("blob/main/docs/ARCHITECTURE.md"),
+        "the technical accounts are not linked"
+    );
+    assert!(
+        !how.contains("securevibe.toml") && !how.contains("does not write the app"),
+        "the paper's description of 4 October 2026 is still shown on the page"
     );
     assert!(
         !how.contains("make_how_it_works.py"),

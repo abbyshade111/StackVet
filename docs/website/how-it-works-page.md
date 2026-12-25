@@ -2,7 +2,7 @@
 
 The words of the page for people who want the detail (backlog 0376, ADR-132), as `home-page.md` keeps the home page's:
 `tools/website.py` reads them, shows each section's headline in bold as its heading, and leaves out each section's last
-list, the notes on it. After the last section it shows the description from `docs/paper/HOW-SV-WORKS.md`. **The site
+list, the notes on it. **The site
 is live,** and it changes only when the owner starts the Site workflow. The five steps in plain words were added on 25
 December 2026 (backlog 0915), so a reader need not go through the paper's account to learn what happens.
 
@@ -61,25 +61,17 @@ AI tool would not make up an address to put there.
 
 ## In detail
 
-**In detail**
+**For the technical account.**
 
-For readers who want the technical account: this is the one written for the research paper about StackVet, of
-StackVet as it was on 4 October 2026, when it was still called SecureVibe and its settings file `securevibe.toml`.
-The way it works is the same; its counts, such as the number of rules, commands, and tools, have grown since. Four
-things have changed what the account below says:
+Two documents in StackVet's repository say how it works in a programmer's terms.
+[The map of the code](https://github.com/abbyshade111/StackVet/blob/main/docs/ARCHITECTURE.md) is kept current: what
+each part does, what StackVet runs and connects to, and why.
+[The research paper's description](https://github.com/abbyshade111/StackVet/blob/main/docs/paper/HOW-SV-WORKS.md) is
+of StackVet as it was on 4 October 2026, when it was still called SecureVibe. The way it works is the same; its
+counts and some of its details have changed since.
 
-- **The settings file** is now `stackvet.toml`.
-- **The outside tools run with every report** unless you add `--no-tools`; on 4 October they ran only when asked for.
-- **The report starts with the most important things to fix,** then what was not examined; on 4 October it opened
-  with what was not examined.
-- **The live-site check is no longer StackVet's only network connection.** There are four exceptions now, and
-  [what StackVet does with your code](index.html#what-it-does-with-your-code) lists them all. The live-site check
-  itself makes at most five requests when you ask it to look at an API too.
-
-The current map of the code is
-[docs/ARCHITECTURE.md](https://github.com/abbyshade111/StackVet/blob/main/docs/ARCHITECTURE.md).
-
-- The paper's description is read from `docs/paper/HOW-SV-WORKS.md`, "Description", and shown after this. It is left
-  as the paper has it; the three changes above are ADR-111 (the outside tools by default, 13 October 2026), CLAUDE.md's
-  network fence and `docs/ARCHITECTURE.md`, "The fence" (ADR-027 with `--api`, ADR-052, ADR-111, ADR-154), and the
-  rename (backlog 0696).
+- Until 25 December 2026 this page ended with the paper's description itself, read from
+  `docs/paper/HOW-SV-WORKS.md`, under a list of what had changed since it was written (three things, then four). It
+  stood in for an inventory the owner had named for the page and that was never in the repository (ADR-132, "Where
+  the build differs"). It named the old settings file and counts that are no longer true, in terms the site's readers
+  are not expected to know, so the page now links to it and to the map that is kept current (backlog 0915, part 2).

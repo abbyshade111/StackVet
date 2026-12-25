@@ -300,6 +300,8 @@ header.top .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: c
 .wordmark { font-weight: 700; color: var(--text); text-decoration: none; font-size: 18px; }
 nav a { color: var(--soft); text-decoration: none; display: inline-block; padding: 10px 6px; min-height: 44px; }
 nav a.here { color: var(--accent-text); font-weight: 700; }
+.under { background: var(--panel); border-bottom: 1px solid var(--line); }
+.under nav a { font-size: 15px; }
 a { color: var(--accent-text); }
 h1 { font-size: 32px; line-height: 1.2; margin: 32px 0 8px; }
 h2 { font-size: 24px; margin: 40px 0 8px; padding-top: 8px; border-top: 1px solid var(--line); }
@@ -364,13 +366,19 @@ def code_words(text):
     return re.sub(r"`([^`]+)`", r"<code>\1</code>", e(text))
 
 
-def page(title, here, body, commit, home=None):
-    nav = "".join(f'<a href="{f}"{" class=here" if k == here else ""}>{e(short)}</a>'
+def page(title, here, body, commit, home=None, menu=None):
+    """`menu` is the site's own menu, already drawn, when tools/website.py builds these pages into the site: it goes at
+    the top, as on every other page, and these pages' own three links go on a line under it (backlog 0915, part 2:
+    before, a reader who opened What it checks lost the site's menu). Built alone, the three links are the menu."""
+    own = "".join(f'<a href="{f}"{" class=here" if k == here else ""}>{e(short)}</a>'
                   for k, (f, short, *_rest) in PAGES.items())
+    nav = menu or own
+    under = (f'<div class="under"><div class="wrap"><nav aria-label="The standards">{own}</nav></div></div>\n'
+             if menu else "")
     return (f"<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
             f"<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{e(title)}</title>\n"
             f"<style>{CSS}</style>\n</head>\n<body>\n<header class=\"top\"><div class=\"wrap\">"
-            f"<a class=\"wordmark\" href=\"{e(home or 'index.html')}\">StackVet</a><nav>{nav}</nav></div></header>\n"
+            f"<a class=\"wordmark\" href=\"{e(home or 'index.html')}\">StackVet</a><nav>{nav}</nav></div></header>\n{under}"
             f"<main class=\"wrap\">\n{body}\n</main>\n<footer><div class=\"wrap\">{footer(here, commit)}</div></footer>\n"
             f"<script>{FILTER_JS}</script>\n</body>\n</html>\n")
 
@@ -447,7 +455,7 @@ def entry(i, words, other_page):
             f"<dt>When it applies</dt><dd>{e(i['applies'])}</dd>{level_note}{severity}{related}</dl></article>")
 
 
-def framework_page(key, items, commit, home=None):
+def framework_page(key, items, commit, home=None, menu=None):
     _file, short, long, what, url = PAGES[key]
     words = SBD_COVERAGE if key == "sbd" else COVERAGE
     statuses = ["support", "owner"] if key == "sbd" else ["settle", "found", "support", "owner", "none"]
@@ -455,8 +463,8 @@ def framework_page(key, items, commit, home=None):
     intro = {
         "asvs": "ASVS sorts its requirements into three levels. Level 1 is the baseline for any app, and level 2 is "
                 "for most apps that hold people's information; StackVet holds each app to one of those two, from "
-                "what the app does and keeps. Level 3, for apps where a break-in would do the most harm, is listed "
-                "here, though StackVet does not yet hold any app to it.",
+                "what the app does and keeps. Level 3, for apps that need to show the highest level of security, "
+                "such as a bank's online banking, is listed here too: StackVet holds your app to it if you set it.",
         "aisvs": "AISVS uses the same three levels as ASVS, for an app's AI features. Its Appendix C is about code an "
                  "AI tool helps write; StackVet hands your AI tool its coding rules while it builds.",
         "sbd": "The checklist's controls are decisions made before the code, so no check can settle them: a person "
@@ -484,10 +492,10 @@ def framework_page(key, items, commit, home=None):
             body.append(f"<h3>{e(section)} {e(i['section_name'])}</h3>")
         body.append(entry(i, words, other))
     body.append("</section>")
-    return page(f"{short} — StackVet", key, "\n".join(body), commit, home)
+    return page(f"{short} — StackVet", key, "\n".join(body), commit, home, menu)
 
 
-def index_page(pages, commit, home=None):
+def index_page(pages, commit, home=None, menu=None):
     cards = []
     for key, (f, short, long, what, _url) in PAGES.items():
         items = pages[key]
@@ -504,7 +512,7 @@ def index_page(pages, commit, home=None):
             '<p class="lede">OWASP is a nonprofit that writes the security checklists many companies build to. '
             "StackVet uses three of them. Each page lists every requirement, says what StackVet does about it, "
             "and says plainly what it does not.</p>" f'<div class="grid">{"".join(cards)}</div>')
-    return page("What StackVet checks — StackVet", "index", body, commit, home)
+    return page("What StackVet checks — StackVet", "index", body, commit, home, menu)
 
 
 # ---------------------------------------------------------------- writing
@@ -520,16 +528,16 @@ def safe_out(out):
     return out
 
 
-def build(out, home=None):
+def build(out, home=None, menu=None):
     out = safe_out(out)
     pages = entries()
     commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], capture_output=True,
                             text=True, encoding="utf-8").stdout.strip() or "unknown"
     out.mkdir(parents=True, exist_ok=True)
     write_text(out / MARK, "Made by tools/framework_pages.py. Run it again to bring these pages up to date.\n")
-    write_text(out / "index.html", index_page(pages, commit, home))
+    write_text(out / "index.html", index_page(pages, commit, home, menu))
     for key, items in pages.items():
-        write_text(out / PAGES[key][0], framework_page(key, items, commit, home))
+        write_text(out / PAGES[key][0], framework_page(key, items, commit, home, menu))
     print(f"wrote {out}: index.html and " + ", ".join(f"{PAGES[k][0]} ({len(v)})" for k, v in pages.items()))
 
 
