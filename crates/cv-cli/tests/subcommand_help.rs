@@ -22,6 +22,8 @@ fn every_subcommand_answers_help_with_its_own_usage() {
         ("live", &["github", "owner/repo"][..]),
         ("verify", &[][..]),
         ("export", &["--oscal"][..]),
+        ("mcp", &[][..]),
+        ("mcp", &["--root", "some-folder"][..]),
     ] {
         for help in ["--help", "-h"] {
             let mut args = vec![sub];

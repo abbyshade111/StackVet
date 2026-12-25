@@ -1,6 +1,6 @@
 # The record does not say why av has no MCP server
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-25
+**Status:** done, 2026-12-25
 
 **The owner's word, 25 December 2026: `av` stays off MCP.** Asked whether a tool server for `av` was worth
 considering, this session recommended against it, for the reason this item gives, and the owner answered "I agree
@@ -15,3 +15,5 @@ to record.
 call would let the watched tool read its own report, and ask what `av` can see before it acts.
 
 **What to do.** A dated entry on ADR-159 saying `av` stays off MCP and why, once the owner agrees.
+
+**Done, 25 December 2026.** ADR-159 has the entry, "Later, 25 December 2026: `av` has no tool server, and why".

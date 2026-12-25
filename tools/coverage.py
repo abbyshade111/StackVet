@@ -6,6 +6,7 @@ with it, docs/REQUIREMENTS.md (every requirement and its checks) and data/reach.
     python3 tools/coverage.py --check    # fail if any of the three is not what this would write
     python3 tools/coverage.py --credits LOG  # fail if the suite's credits disagree with the lists below
     python3 tools/coverage.py --withheld LOG # list the checks the suite saw credit and never saw withhold
+    python3 tools/coverage.py --self-test    # the file of new checks only adds: made-up files, and what each comes to
 
 Everything is read from where the checks themselves keep their citations, so the document cannot
 claim a check the code does not have:
@@ -16,6 +17,9 @@ claim a check the code does not have:
   of materials, advisories), listed in `RUST_CHECKS` below. A requirement id written into `sv`'s
   code as a string of its own that is in neither that table nor `MENTIONS` stops this script, so a
   new hard-coded check cannot be left out;
+- `tools/coverage_new_checks.json`, for a check written in Rust since the tables below were last gone
+  over. This script is code-owned and that file is not, so a new check does not wait for a change
+  here; the file can only add, never change what the tables hold (`new_checks`);
 - `data/knowledge/applicability.json`'s `manualOnly`, and the Secure by Design prefix, for the
   requirements a check can support but never settle;
 - `data/sbd-asvs-crosswalk.json`, for the checklist controls with an ASVS counterpart.
@@ -731,6 +735,166 @@ DESCRIBED = {
 }
 
 
+# ---------------------------------------------------------------------------------------------------
+# Checks added since the tables above were last gone over (ADR-051, Later, 25 December 2026).
+#
+# This script is code-owned, because `--credits` is a step of the required `test` check and the tables
+# above are what it holds the suite to. So until 25 December 2026 a new check written in Rust could not
+# land without a change here, which a cloud session cannot propose. A new check is now listed in the
+# file below, which is not code-owned, and this script adds it to the tables. The rule that keeps the
+# guard: **the file only adds.** It cannot change or remove anything the tables above hold, and it
+# cannot excuse a check from being seen to withhold (`NEVER_WITHHELD`). Everything it adds is still
+# held to the code and to the suite as the tables are: the check must be in the code, the ids must be
+# written there, and `--credits` compares what the suite saw with what the file says.
+#
+# From time to time the owner moves the file's entries into the tables above, where a change to one
+# waits for review, and empties the file.
+NEW_CHECKS_FILE = HERE / "coverage_new_checks.json"
+NEW_CHECK_KEYS = {"tier", "requirements", "findings_only", "credits_only", "in_part", "described", "why"}
+
+
+def new_checks(raw, checks, mentions, tiers):
+    """What the file of new checks adds, and what is wrong with it: (added, faults). `raw` is the file's
+    JSON; `checks` and `mentions` are what the tables above already hold; `tiers` the tiers' names.
+    `added` holds `checks` (id -> (tier, ids)), `findings_only`, `credits_only`, `in_part` (sets of
+    ids), `described` (id -> words), and `mentions` (a set of requirement ids)."""
+    added = {"checks": {}, "findings_only": set(), "credits_only": set(), "in_part": set(), "described": {},
+             "mentions": set()}
+    faults = []
+    if not isinstance(raw, dict):
+        return added, ["it is not a JSON object"]
+    for key in sorted(set(raw) - {"about", "checks", "mentions"}):
+        faults.append(f'"{key}" is not something this file can hold: only "about", "checks", and "mentions". '
+                      "Anything else, NEVER_WITHHELD included, is changed in tools/coverage.py, with the "
+                      "owner's review")
+    entries = raw.get("checks", {})
+    if not isinstance(entries, dict):
+        faults.append('"checks" is not an object of check id -> entry')
+        entries = {}
+    for check, entry in sorted(entries.items()):
+        if check in checks:
+            faults.append(f"{check} is already in tools/coverage.py: this file only adds, and a change to a "
+                          "check listed there is made there, with the owner's review")
+            continue
+        if not isinstance(entry, dict):
+            faults.append(f"{check}: its entry is not an object")
+            continue
+        unknown = sorted(set(entry) - NEW_CHECK_KEYS)
+        if unknown:
+            faults.append(f"{check}: {', '.join(unknown)} is not a key an entry has ({', '.join(sorted(NEW_CHECK_KEYS))})")
+            continue
+        tier, ids = entry.get("tier"), entry.get("requirements")
+        if tier not in tiers:
+            faults.append(f"{check}: its tier is {tier!r}, and the tiers are {', '.join(tiers)}")
+            continue
+        if not isinstance(ids, list) or not ids or not all(isinstance(q, str) and re.fullmatch(ID, q) for q in ids):
+            faults.append(f"{check}: \"requirements\" must list at least one requirement id, such as V1.2.3")
+            continue
+        flags = {name: entry.get(name, False) for name in ("findings_only", "credits_only", "in_part")}
+        if not all(isinstance(value, bool) for value in flags.values()):
+            faults.append(f"{check}: findings_only, credits_only, and in_part are each true or false")
+            continue
+        if flags["findings_only"] and flags["credits_only"]:
+            faults.append(f"{check}: it cannot both only find and only credit")
+            continue
+        described = entry.get("described")
+        if described is not None and not (isinstance(described, str) and described.strip()):
+            faults.append(f"{check}: \"described\" is the words a reader is shown for it, or is left out")
+            continue
+        added["checks"][check] = (tier, list(ids))
+        for name, value in flags.items():
+            if value:
+                added[name].add(check)
+        if described is not None:
+            added["described"][check] = described
+    noted = raw.get("mentions", {})
+    if not isinstance(noted, dict):
+        faults.append('"mentions" is not an object of requirement id -> why it is not evidence')
+        noted = {}
+    for q, why in sorted(noted.items()):
+        if not re.fullmatch(ID, q):
+            faults.append(f"{q} is not a requirement id")
+        elif q in mentions:
+            faults.append(f"{q} is already among MENTIONS in tools/coverage.py")
+        elif not (isinstance(why, str) and len(why.strip()) >= 10):
+            faults.append(f"{q}: say why the id in the code is not evidence, in a sentence")
+        else:
+            added["mentions"].add(q)
+    return added, faults
+
+
+def add_new_checks(path=NEW_CHECKS_FILE):
+    """Adds the file's checks to the tables above. A file that is not there adds nothing; one with a
+    fault stops the script, so nothing half-read is ever printed as coverage."""
+    if not path.exists():
+        return
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as error:
+        sys.exit(f"{path.relative_to(ROOT)} is not JSON: {error}")
+    added, faults = new_checks(raw, RUST_CHECKS, MENTIONS, [name for name, _, _ in TIERS])
+    if faults:
+        sys.exit(f"{path.relative_to(ROOT)} cannot be read as new checks:\n  " + "\n  ".join(faults))
+    RUST_CHECKS.update(added["checks"])
+    RUST_FINDINGS_ONLY.update(added["findings_only"])
+    RUST_CREDITS_ONLY.update(added["credits_only"])
+    RUST_IN_PART.update(added["in_part"])
+    DESCRIBED.update(added["described"])
+    MENTIONS.update(added["mentions"])
+
+
+def self_test():
+    """The file of new checks only adds: made-up files, and what each must come to."""
+    checks = {"config.old": ("static", ["V1.1.1"])}
+    mentions = {"V9.9.9"}
+    tiers = ["static", "running"]
+
+    def faults_of(raw):
+        return new_checks(raw, checks, mentions, tiers)[1]
+
+    good = {"about": "words", "checks": {"config.new": {"tier": "running", "requirements": ["V2.2.2", "C1.2.3"],
+                                                         "in_part": True, "credits_only": True,
+                                                         "described": "What it looks for", "why": "a note"}},
+            "mentions": {"SBD-AC-02": "named only to say it is not assessed"}}
+    added, faults = new_checks(good, checks, mentions, tiers)
+    assert faults == [], faults
+    assert added["checks"] == {"config.new": ("running", ["V2.2.2", "C1.2.3"])}, added
+    assert added["in_part"] == {"config.new"} and added["credits_only"] == {"config.new"}, added
+    assert added["findings_only"] == set() and added["described"] == {"config.new": "What it looks for"}, added
+    assert added["mentions"] == {"SBD-AC-02"}, added
+    assert new_checks({}, checks, mentions, tiers) == (
+        {"checks": {}, "findings_only": set(), "credits_only": set(), "in_part": set(), "described": {},
+         "mentions": set()}, [])
+    entry = {"tier": "static", "requirements": ["V2.2.2"]}
+    for name, raw, said in [
+        # The guard: nothing the tables hold is changed from here.
+        ("a check the tables hold", {"checks": {"config.old": entry}}, "already in tools/coverage.py"),
+        ("the list of checks excused from withholding", {"never_withheld": {"config.new": "because"}},
+         "NEVER_WITHHELD included"),
+        ("a table by its own name", {"RUST_IN_PART": []}, "is not something this file can hold"),
+        ("an id already among the mentions", {"mentions": {"V9.9.9": "named, never evidence"}}, "already among MENTIONS"),
+        # And a file that would be half-read says so.
+        ("a tier there is not", {"checks": {"config.new": {**entry, "tier": "everything"}}}, "its tier is"),
+        ("no requirement", {"checks": {"config.new": {**entry, "requirements": []}}}, "at least one requirement id"),
+        ("an id that is not one", {"checks": {"config.new": {**entry, "requirements": ["1.2.3"]}}}, "at least one"),
+        ("a key misspelled", {"checks": {"config.new": {**entry, "in-part": True}}}, "is not a key an entry has"),
+        ("a flag that is a word", {"checks": {"config.new": {**entry, "in_part": "yes"}}}, "each true or false"),
+        ("both only finding and only crediting",
+         {"checks": {"config.new": {**entry, "findings_only": True, "credits_only": True}}}, "cannot both"),
+        ("a mention with no reason", {"mentions": {"V8.8.8": ""}}, "say why"),
+        ("a list in place of the file", [], "not a JSON object"),
+    ]:
+        found = faults_of(raw)
+        assert len(found) == 1 and said in found[0], (name, found)
+        # A file with a fault adds nothing of the entry at fault.
+        assert "config.old" not in new_checks(raw, checks, mentions, tiers)[0]["checks"], name
+    print("coverage.py self-test: ok")
+
+
+add_new_checks()
+
+
+
 def rust_string(text, i):
     """The Rust string literal that starts at the quote at `text[i]`, with line continuations joined."""
     out, j = [], i + 1
@@ -1418,6 +1582,9 @@ def explain_checks(rows):
 
 
 def main():
+    if "--self-test" in sys.argv[1:]:
+        self_test()
+        return
     if "--withheld" in sys.argv[1:]:
         log = sys.argv[sys.argv.index("--withheld") + 1]
         crediting, seen, never = withheld_report(log)
@@ -1444,17 +1611,19 @@ def main():
     if missing:
         sys.exit(
             "requirement ids written into sv's code that tools/coverage.py does not know about; add the "
-            "check to RUST_CHECKS, or the id to MENTIONS if it is not evidence:\n  "
+            "check to tools/coverage_new_checks.json, or the id to its \"mentions\" if it is not evidence:\n  "
             + "\n  ".join(f"{q} in {', '.join(f)}" for q, f in sorted(missing.items()))
         )
     code = "".join(code for _, code in rust_code())
     unnamed = sorted(c for c in RUST_CHECKS if f'"{c}"' not in code)
     if unnamed:
-        sys.exit("RUST_CHECKS names checks the code does not have: " + ", ".join(unnamed))
+        sys.exit("RUST_CHECKS or tools/coverage_new_checks.json names checks the code does not have: "
+                 + ", ".join(unnamed))
     stale = sorted(q for _, ids in RUST_CHECKS.values() for q in ids if q not in written)
     stale += sorted(q for q in MENTIONS if q not in written)
     if stale:
-        sys.exit("RUST_CHECKS or MENTIONS names ids no longer in the code: " + ", ".join(stale))
+        sys.exit("RUST_CHECKS, MENTIONS, or tools/coverage_new_checks.json names ids no longer in the code: "
+                 + ", ".join(stale))
 
     asvs = framework(ROOT / "data/frameworks/asvs-5.0.0.json")
     aisvs = framework(ROOT / "data/frameworks/aisvs-1.0.json")

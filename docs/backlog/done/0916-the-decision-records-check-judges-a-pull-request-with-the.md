@@ -1,6 +1,6 @@
 # The Decision records check judges a pull request with the pull request's own copy of its scripts
 
-**Status:** claimed by cloud session laughing-wright, 25 December 2026
+**Status:** done, 25 December 2026
 
 **Found,** by reading, on 25 December 2026. The owner's word the same day, asked with the recommendation to judge
 with `main`'s copy: "I agree with all your recommendations, please proceed".
@@ -47,6 +47,14 @@ when every other required check is green, and the `test` check failed too, becau
 `a_pull_request_that_weakens_the_guard_is_judged_by_the_guard_as_it_was` could not find the line it weakens. Part 4
 tries two checks of one name in a way `test` does not catch.
 
+**The trials after part 3, 25 December 2026.** Four throwaway pull requests, each closed unmerged; ADR-158
+(Later, 25 December 2026, "what GitHub did with four trials") has them in full. A weakened guard got one check,
+from `main`'s copy, and failed (#2867). A second workflow's passing check of the same name did not stand in for
+`main`'s failing one, even as the newer of the two (#2868). With the owner's policy changed to allow only
+`pull_request_target` for the file, the old trigger put back in a pull request's own copy was stopped at startup
+(#2870). `main`'s run canceled, with a second check of the same name passing, still held the pull request (#2871).
+Not tried: the policy taken away, which is backlog 0918.
+
 1. **The first pull request: `main`'s copy judges too.** The workflow answers `pull_request_target` as well as
    `pull_request`, brings the pull request's commit in as data, and never checks it out. `tools/cloud_session_check.py`
    reads CODEOWNERS from the two commits and not from the files on disk. Tests hold the workflow to all of this.
@@ -60,11 +68,11 @@ tries two checks of one name in a way `test` does not catch.
 
 3. **The second pull request: only `main`'s copy judges.** Only after part 2 has seen `main`'s copy run. Take the
    `pull_request` trigger out, and hold that with a test.
-   **Part status:** claimed by cloud session laughing-wright, 25 December 2026
+   **Part status:** done, 25 December 2026
 
 4. **The trials after it, and the record.** A throwaway pull request that weakens `tools/cloud_session_check.py` must
    fail. Then find out what GitHub does with a pull request that reports a second check named "Decision records":
    one that puts the `pull_request` trigger back in its own copy of the workflow, and one that adds a workflow file
    with a job of that name. Close each unmerged, and say in ADR-061 and ADR-158 what was tried, what GitHub did, and
    what was not tried.
-   **Part status:** open
+   **Part status:** done, 25 December 2026
