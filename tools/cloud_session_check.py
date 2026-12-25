@@ -92,8 +92,8 @@ def changed(base, head, cwd=ROOT):
 
 def codeowners_at(commit, cwd=ROOT):
     """CODEOWNERS as it is at a commit, read from git and never from the files on disk; None when it is not there."""
-    out = subprocess.run(["git", "show", f"{commit}:{CODEOWNERS}"], cwd=cwd, capture_output=True, text=True,
-                         encoding="utf-8")
+    shown = ["git", "show", f"{commit}:{CODEOWNERS}"]
+    out = subprocess.run(shown, cwd=cwd, capture_output=True, text=True, encoding="utf-8")
     return out.stdout if out.returncode == 0 else None
 
 
