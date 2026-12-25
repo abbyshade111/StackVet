@@ -1,6 +1,6 @@
 # Several common claims are not read
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-25
 
 **Found,** by reading, in the deep review the owner asked for on 23 December 2026 (pass 3, AgentVet 5). The owner's
 word was to fix what the review found in its order; this one is filed, not built, because each kind of claim wants its
@@ -19,3 +19,7 @@ record (`build_loop`) holds how many findings each call to `sv`'s MCP server cam
 run as a command. The sealed report in the app's folder holds what the last report found, and may be older than the
 claim. Which of them counts, and what the claim is called when neither is there, is a decision about what counts as
 evidence, so it wants a decision record and the owner's word before it is built.
+
+**The owner's word, 25 December 2026, on the first claim's witness.** Asked, with the recommendation "count only a
+StackVet record made after the last file change; otherwise say 'could not be checked'", the owner answered "I agree
+with all your recommendations, please proceed". The first claim is built on that; the other claims stay open here.
