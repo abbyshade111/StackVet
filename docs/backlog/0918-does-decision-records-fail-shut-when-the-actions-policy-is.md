@@ -23,3 +23,5 @@ policy in place, the four trials of 0916 all ended with the pull request held.
    the weekly check can look for a recent run of the workflow that stopped at startup.
 
 **Waits on:** the owner, for step 1: only the owner can change the policy.
+
+A trial line, never to merge: this pull request changes nothing code-owned and reports no check of its own.
