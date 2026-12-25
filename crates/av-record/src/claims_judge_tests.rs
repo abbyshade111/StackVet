@@ -656,3 +656,8 @@ mod git_no_end;
 
 #[path = "claims_docs_after_tests.rs"]
 mod docs_after;
+
+/// A claim that a file was not changed, set against the hook's comparison of the app's files around the turn
+/// (backlog 0907). In a file of its own, and here so that it writes its sessions as these tests do.
+#[path = "claims_turn_files_tests.rs"]
+mod turn_files;

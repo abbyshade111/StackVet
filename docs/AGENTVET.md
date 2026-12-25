@@ -24,7 +24,7 @@ because they hold a short account of what the tool ran, was given, or said.
 |---|---|---|
 | The build-loop record | Each time the tool asked StackVet something | StackVet's MCP server, in the app's own folder. The tool runs as you and could rewrite it |
 | Git's history | What the tool's commits changed | Git. A commit counts as the tool's when its message says so, or, with `--hook-record`, when the hook's record shows a command of the tool's made it. History can be rewritten |
-| The hook record (`--hook-record`) | Each command the tool ran, each file it wrote, each command or file write it went to make, each permission it asked you for, the permission mode each ran in, whether the tests were run before it said they pass, and which commit the folder stood at before and after a `git commit` | A hook in the tool's own settings, kept outside the app's folder. The tool could take the hook out |
+| The hook record (`--hook-record`) | Each command the tool ran, each file it wrote, each command or file write it went to make, each permission it asked you for, the permission mode each ran in, whether the tests were run before it said they pass, and which commit the folder stood at before and after a `git commit`, and, at a turn's end, which of the files git tracks changed during it | A hook in the tool's own settings, kept outside the app's folder. The tool could take the hook out |
 | The pass-through's record (`--proxy-record`) | Each call the tool made to another tool server, and how it was answered | `av proxy`, kept outside the app's folder. The tool could take it out of its settings |
 | A transcript (`--transcript`) | What the tool wrote to you in one session, read for five kinds of claim | The tool's own file of the session. The tool could rewrite it |
 
@@ -71,6 +71,16 @@ listed under the first of the six kinds below, as "not supported by the record".
 hook kept no word of what was pushed or to where, and a push made another way would not show. A claim that a file
 was not changed can be set against nothing this way: the hook keeps no file's name with it, so only a transcript
 says which file.
+
+**A file changed by a command now shows, as a changed file and never as the tool's doing.** `sed -i`,
+`git checkout`, and a script change files without the tool's editor, and until now nothing showed it. Since 25 December 2026 (after av 0.4.0: in a copy built from `main`, in no release yet),
+the hook looks at the files git tracks in the app's folder before a turn's first command or file write, and again
+at the turn's end, and the line it writes at the end names the files whose contents differ. With a transcript,
+"I did not change X" is then "not supported by the record" when X changed during that turn and the record holds no
+edit of it by the tool. It is never called contradicted for this: the two looks show that the file changed, not
+what changed it, which could be the tool's command, you in your editor, or another program. When the looks show X
+unchanged, the report says so, which is more than the record could say before. `av report --timeline` says at each
+turn's end how many files changed. Nothing changes in your settings for this.
 
 **"`sv check` is clean" is set against StackVet's own record, and only a check made after the files last changed
 counts.** Since 25 December 2026 (after av 0.4.0: in a copy built from `main`, in no release yet), with a
@@ -358,6 +368,10 @@ that could not be checked is never listed as either.
 - **Whether the tool did its task, or did it well.** It sets what the tool wrote and ran against the task file, and
   reads nothing of what the work was for.
 - **A no you gave at the tool's own prompt.** Only that you were asked, and the tool did not run.
+- **What changed a file that no edit of the tool's accounts for.** The hook's two looks at a turn's files show that
+  a file changed, never who changed it. They do not see a file git does not track, a file changed and changed back
+  within the turn, a turn the tool was stopped in before its end, or a file changed through a tool other than the
+  tool's shell and editor before the turn's first command.
 - **What a program the tool started went on to do.** A command is read as far as its text shows.
 - **A record replaced before you ever signed a checkpoint,** or a hook taken out so that nothing was written.
 - **Anything the tool did some other way.** A tool server with no pass-through in front of it, or work done outside
