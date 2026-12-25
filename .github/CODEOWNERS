@@ -23,4 +23,10 @@
 /tools/website.py             @abbyshade111
 /tools/prompt_stamps.py       @abbyshade111
 /docs/prompts/                @abbyshade111
+# What `sv`, `cv`, and `av` are built from (the deep review of 23 December 2026; ADR-051, Later, 25 December 2026): a
+# crate added, or one moved to another version, changes a lock, so a change to what is built waits for the owner.
+/Cargo.toml              @abbyshade111
+/Cargo.lock              @abbyshade111
+/fuzz/Cargo.toml         @abbyshade111
+/fuzz/Cargo.lock         @abbyshade111
 /.github/CODEOWNERS      @abbyshade111
