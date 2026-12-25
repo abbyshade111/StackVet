@@ -1,6 +1,6 @@
 # cv does not read four compose mounts that can hand over a home folder, a way in, or the host's Docker
 
-**Status:** open
+**Status:** claimed by cloud session zen-edison, 25 December 2026
 
 **Found,** 25 December 2026, while building backlog 0929 (a compose service handed a place where keys are kept),
 which left each of these out on purpose; checked the same day against that build.
