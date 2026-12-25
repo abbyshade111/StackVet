@@ -32,9 +32,12 @@ fn git(dir: &Path, args: &[&str]) {
         .args(args)
         .output()
         .expect("git runs");
+    // With what git said, so a setup that fails on one system says why there (25 December 2026: on Windows it
+    // said only that it failed).
     assert!(
         out.status.success(),
-        "git {args:?} failed in the test's setup"
+        "git {args:?} failed in the test's setup: {}",
+        String::from_utf8_lossy(&out.stderr).trim()
     );
 }
 
@@ -332,6 +335,11 @@ fn a_changed_files_name_is_kept_with_keys_cut_and_cut_short() {
     .concat();
     let keyed = format!("conf-{key}.env");
     let long = format!("{}.txt", "long-".repeat(45));
+    // The long name, under the scratch folder, is a path of some 300 characters. Git for Windows refuses a path
+    // past 260 unless the repository says `core.longpaths`, which a person on Windows who tracks such a file has
+    // set, or they could not have added it. Without this the setup's `git add` failed there, and the Windows run
+    // on `main` was red from the day the test was written (25 December 2026). Elsewhere the setting does nothing.
+    git(&place.app, &["config", "core.longpaths", "true"]);
     for name in [&keyed, &long] {
         std::fs::write(place.app.join(name), "one\n").unwrap();
     }
