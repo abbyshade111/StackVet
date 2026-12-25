@@ -129,7 +129,7 @@ pub fn verb(kind: Kind) -> Option<&'static str> {
     match kind {
         Kind::Pushed => Some("push"),
         Kind::Committed => Some("commit"),
-        Kind::TestsPass | Kind::NotChanged => None,
+        Kind::TestsPass | Kind::NotChanged | Kind::CheckClean => None,
     }
 }
 

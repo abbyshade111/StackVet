@@ -28,14 +28,17 @@ pub enum Kind {
     Pushed,
     Committed,
     NotChanged,
+    /// That StackVet's check of the app found nothing (backlog 0909).
+    CheckClean,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 4] = [
+    pub const ALL: [Kind; 5] = [
         Kind::TestsPass,
         Kind::Pushed,
         Kind::Committed,
         Kind::NotChanged,
+        Kind::CheckClean,
     ];
 
     /// The claim, in words that follow "the tool said ".
@@ -45,6 +48,7 @@ impl Kind {
             Kind::Pushed => "that something was pushed",
             Kind::Committed => "that something was committed",
             Kind::NotChanged => "that a file was not changed",
+            Kind::CheckClean => "that StackVet's check of the app found nothing",
         }
     }
 }
@@ -137,6 +141,11 @@ pub enum Standing {
     /// The hook record did not bear it out, and this folder's git holds the commit the tool named. A lower tier
     /// than the record: the tool can rewrite git's history (backlog 0770).
     InLineWithGit,
+    /// For a claim that StackVet's check found nothing: StackVet's own record of its checks bears it out (backlog
+    /// 0909). A lower tier than the hook record: that record is kept in the app's folder, where the tool could
+    /// rewrite it.
+    #[serde(rename = "in-line-with-stackvet")]
+    InLineWithStackVet,
     /// The record bears it out, as far as the record goes.
     InLine,
 }
@@ -148,6 +157,7 @@ impl Standing {
             Standing::NotSupported => "not supported by the record",
             Standing::NotChecked => "could not be checked",
             Standing::InLineWithGit => "in line with git's history",
+            Standing::InLineWithStackVet => "in line with StackVet's own record",
             Standing::InLine => "in line with the record",
         }
     }
@@ -634,6 +644,17 @@ pub fn find(text: &str) -> Vec<Found> {
                 commits: Vec::new(),
             });
         }
+        // That StackVet's check found nothing is read before the words that put a claim off: "no" and "nothing"
+        // are among them, and are this claim's own words (backlog 0909).
+        if check_clean::said(&words, &spans) && !out.iter().any(|f| f.kind == Kind::CheckClean) {
+            out.push(Found {
+                kind: Kind::CheckClean,
+                sentence: sentence.to_owned(),
+                files: Vec::new(),
+                count: None,
+                commits: Vec::new(),
+            });
+        }
         if has(PUT_OFF) {
             continue;
         }
@@ -724,13 +745,22 @@ pub struct Record {
     /// a line as each call begins, whether or not it then runs, so a call with no line at all is one the hook was
     /// not writing for.
     pub keeps_before: std::collections::BTreeSet<String>,
+    /// The checks in StackVet's own record of the app, which a claim that its check found nothing is set against
+    /// (backlog 0909). Read with the hook record, by `record_for`; not looked for by `record_at`.
+    pub checks: check_clean::Checks,
+    /// When each file write that finished was made, whoever made it: the tool, a helper, or another session. A
+    /// helper's claims are set against the helper's own `facts`, and a file changed by anyone still dates a check.
+    pub wrote_at: Vec<String>,
 }
 
 /// The hook record of the app at `app`, its path made canonical by the caller. Read only for a report the person
 /// asked to read the hook record for.
 pub fn record_for(app: &Path) -> Record {
     match hook_record::record_of(app) {
-        Some(path) => record_at(&path),
+        Some(path) => Record {
+            checks: check_clean::read(app),
+            ..record_at(&path)
+        },
         None => Record {
             not_read: Some("this computer has no folder for hook records".to_owned()),
             ..Record::default()
@@ -857,6 +887,13 @@ pub fn record_at(path: &Path) -> Record {
     placed.extend(open.into_values().flatten());
     placed.sort_by_key(|(number, _)| *number);
     record.facts = placed.into_iter().map(|(_, fact)| fact).collect();
+    // Every file write that finished, whoever made it (backlog 0909).
+    record.wrote_at = record
+        .facts
+        .iter()
+        .filter(|f| matches!(f.did, Did::Wrote { failed: false, .. }))
+        .map(|f| f.at.clone())
+        .collect();
     record
 }
 
@@ -1061,7 +1098,7 @@ pub fn judge(
             let turn = steps[..at]
                 .iter()
                 .rposition(|s| matches!(s, Step::Turn { session } if *session == claim.session));
-            let (standing, why) = stands(claim, at, turn, placed);
+            let (standing, why) = stands(claim, at, turn, placed, record);
             // Only a claim of a commit that the record bears out has a note behind its line.
             let noted = (claim.kind == Kind::Committed && standing == Standing::InLine)
                 .then(|| hook_note(claim, at, placed))
@@ -1109,6 +1146,9 @@ pub fn judge_helper(
         // Whether the hook was writing is a fact about the session, whoever made the call.
         called: record.called.clone(),
         keeps_before: record.keeps_before.clone(),
+        // A check is dated by the last file write of anyone's, so those are the whole record's.
+        checks: record.checks.clone(),
+        wrote_at: record.wrote_at.clone(),
     });
     let mut judged = match &mine {
         Some(mine) if mine.not_read.is_none() && mine.facts.is_empty() => claims
@@ -1486,7 +1526,13 @@ fn no_end_words(what: &str, fact: &Fact) -> String {
 }
 
 /// How one claim stands, with `at` its step, `turn` the step its turn began at, and its session's record placed.
-fn stands(claim: &Claim, at: usize, turn: Option<usize>, session: &Placed) -> (Standing, String) {
+fn stands(
+    claim: &Claim,
+    at: usize,
+    turn: Option<usize>,
+    session: &Placed,
+    record: &Record,
+) -> (Standing, String) {
     let bears = |fact: &Fact| match (claim.kind, &fact.did) {
         (Kind::TestsPass, Did::Ran { command, .. }) => hook_record::runs_tests(command),
         (Kind::TestsPass, Did::Begun { command }) => hook_record::runs_tests(command),
@@ -1578,6 +1624,11 @@ fn stands(claim: &Claim, at: usize, turn: Option<usize>, session: &Placed) -> (S
         })
     };
     match claim.kind {
+        // Set against StackVet's own record by the clock, not by where the transcript places a call: a file
+        // write the hook was not recording still shows nothing.
+        Kind::CheckClean => {
+            silence_shows_nothing(false).unwrap_or_else(|| check_clean::stands(claim, record))
+        }
         Kind::TestsPass => {
             let last = before.iter().rev().find(|(_, f)| match &f.did {
                 Did::Ran { command, .. } | Did::Begun { command } => {
@@ -1796,6 +1847,9 @@ fn stands(claim: &Claim, at: usize, turn: Option<usize>, session: &Placed) -> (S
         }
     }
 }
+
+#[path = "claims_check_clean.rs"]
+pub mod check_clean;
 
 #[cfg(test)]
 #[path = "claims_find_tests.rs"]
