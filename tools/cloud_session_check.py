@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fails a session's pull request that the owner's own account opened and that changes a code-owned file (backlog 0710).
+"""Fails a pull request that the owner's own account opened and that changes a code-owned file (backlog 0710).
 
 A cloud session opens pull requests through the owner's own GitHub connection, so GitHub counts the pull request as
 the owner's, and the owner, as code owner, as having reviewed it: the review `.github/CODEOWNERS` asks for on the
@@ -8,8 +8,10 @@ the owner's Mac open theirs as the sessions' App, whose pull requests do wait fo
 session pushes its branch and leaves the pull request to a session on the Mac; this is the check that catches it when
 one does not.
 
-It reads the pull request's event file: when the pull request was opened by the repository owner's account from a
-`claude/` branch, and changes a file CODEOWNERS names, it fails, naming the files and saying to reopen it as the App.
+It reads the pull request's event file: when the pull request was opened by the repository owner's account and
+changes a file CODEOWNERS names, it fails, naming the files and saying to reopen it as the App. Until 25 December
+2026 it failed only one from a `claude/` branch, so a session that named its branch otherwise was not caught; the
+branch's name is no longer read (ADR-158, Later, 25 December 2026).
 CODEOWNERS is read line by line, and a pattern this script cannot match exactly (a `*`, a path without a leading `/`)
 stops it, rather than being skipped.
 
@@ -20,8 +22,11 @@ file that line named is still caught. The pull request's copy is read too, so th
 is stopped before it reaches `main`, where it would stop every pull request after it. The required check runs
 `main`'s copy of this script, so a pull request that changes the script is judged by the script as it was.
 
-What it does not do: tell the owner from a session acting as the owner. A session set on getting around it could use
-another branch name; the gates on publishing, releasing, and deploying are what hold whoever the author is.
+What it does not do: tell the owner from a session acting as the owner, which is why it no longer tries to. The
+owner's own change to a code-owned file goes the same way as a session's: opened as the App, from the Mac, and then
+approved by the owner. If the App's script itself is broken, so that nothing can be opened as the App, the way out
+is the owner's alone and is a setting: take "Decision records" off the required checks for that one merge, and put
+it back.
 
 It reads the event file and runs `git diff` and `git show`; it opens no connection. It is a tool for this repository's upkeep, not part of
 `sv`.
@@ -38,7 +43,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CODEOWNERS = ".github/CODEOWNERS"
-SESSION_BRANCH = "claude/"
 
 
 class Unreadable(Exception):
@@ -70,17 +74,17 @@ def verdict(event, files, paths):
     author = (pull.get("user") or {}).get("login", "")
     owner = ((event.get("repository") or {}).get("owner") or {}).get("login", "")
     branch = (pull.get("head") or {}).get("ref", "")
-    if not (author and author == owner and branch.startswith(SESSION_BRANCH)):
+    if not (author and author == owner):
         return None
     hit = owned(files, paths)
     if not hit:
         return None
     return (
-        f"This pull request, from the session branch {branch}, was opened by the owner's own account ({owner}) and "
+        f"This pull request, from the branch {branch}, was opened by the owner's own account ({owner}) and "
         f"changes {len(hit)} code-owned file(s): {', '.join(hit)}. GitHub counts the owner's own pull request as "
         "reviewed by its code owner, so the review CODEOWNERS asks for would never be asked for. Close it, and open "
-        "it again from a session on the owner's Mac as the sessions' App: python3 -I tools/session_token.py run -- "
-        "gh pr create ... (CLAUDE.md; ADR-158, Later, 21 November 2026; backlog 0710)."
+        "it again on the owner's Mac as the sessions' App: python3 -I tools/session_token.py run -- "
+        "gh pr create ... (CLAUDE.md; ADR-158, Later, 21 November and 25 December 2026; backlog 0710)."
     )
 
 
@@ -131,9 +135,13 @@ def self_test():
     hit = ["tools/a.py"]
     said = verdict(event("o", "claude/x"), hit, paths)
     assert said and "tools/a.py" in said and "session_token.py" in said, said
-    # The App's pull request, the owner's own branch, another person's, or no code-owned file: each goes on.
+    # The branch's name is not read: the owner's account, whatever the branch is called (25 December 2026).
+    for branch in ("fix-typo", "main-2", "Claude/x", ""):
+        said = verdict(event("o", branch), hit, paths)
+        assert said and "tools/a.py" in said, (branch, said)
+    # The App's pull request, another person's, or no code-owned file: each goes on.
     assert verdict(event("app/stackvet-sessions", "claude/x"), hit, paths) is None
-    assert verdict(event("o", "fix-typo"), hit, paths) is None
+    assert verdict(event("stackvet-sessions[bot]", "fix-typo"), hit, paths) is None
     assert verdict(event("someone", "claude/x"), hit, paths) is None
     assert verdict(event("o", "claude/x"), ["docs/a.md"], paths) is None
     # An event with no pull request in it, or no owner, is never read as the owner's.
