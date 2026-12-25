@@ -33,6 +33,7 @@ fn an_app_that_needs_a_package_starts_with_it_installed_and_a_second_run_reuses_
     let backend = DockerBackend::new();
     if let Err(absent) = backend.available() {
         println!("no container backend here; checking the honest-absence path instead");
+        sv_check::test_support::backend_may_be_absent();
         assert!(matches!(absent, CannotRun::NoBackend { .. }));
         return;
     }
@@ -74,6 +75,7 @@ fn without_install_the_same_app_cannot_start_because_its_package_is_missing() {
     let backend = DockerBackend::new();
     if backend.available().is_err() {
         println!("no container backend here; nothing to compare");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     match backend

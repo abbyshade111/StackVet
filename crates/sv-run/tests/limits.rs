@@ -41,6 +41,7 @@ fn a_suite_that_hangs_is_stopped_at_the_limit_and_the_run_still_cleans_up() {
     let backend = DockerBackend::new();
     if backend.available().is_err() {
         println!("no container backend here; the limit on the app's tests cannot be exercised");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     // The control: the same app, a suite that finishes, is not stopped.

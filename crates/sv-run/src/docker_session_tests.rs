@@ -20,6 +20,7 @@ fn requests_through_one_session_reach_a_real_server_with_one_exec() {
     let backend = DockerBackend::new();
     if backend.available().is_err() {
         println!("no container backend here; this needs one");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     let network = format!("sv-session-{}-{}", std::process::id(), crate::random_hex(3));

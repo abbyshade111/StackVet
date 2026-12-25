@@ -47,6 +47,7 @@ fn an_app_runs_inside_the_fence_or_sv_says_it_was_not_assessed() {
             // No backend. The thing to verify is that `sv` says so honestly rather than reporting
             // the app as failing — which is the case most people running `sv` will be in.
             println!("no container backend here; checking the honest-absence path instead");
+            sv_check::test_support::backend_may_be_absent();
             assert!(matches!(absent, CannotRun::NoBackend { .. }));
             assert!(
                 absent.explain().contains("not assessed"),
@@ -79,6 +80,7 @@ fn an_app_that_never_starts_is_not_assessed_rather_than_failed() {
     let backend = DockerBackend::new();
     if backend.available().is_err() {
         println!("no container backend here; nothing to run");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     // A start command that exits immediately. An app that will not run under `sv` has not been
@@ -124,6 +126,7 @@ fn the_fence_really_blocks_outbound_traffic() {
     let backend = DockerBackend::new();
     if backend.available().is_err() {
         println!("no container backend here; the fence cannot be exercised");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
 
@@ -202,6 +205,7 @@ fn the_runner_refuses_to_run_anything_on_an_unfenced_network() {
     let backend = DockerBackend::new();
     if backend.available().is_err() {
         println!("no container backend here; the fence check cannot be exercised");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     let network = "sv-unfenced-assert-net";
@@ -239,6 +243,7 @@ fn the_fence_the_runner_creates_is_the_fenced_kind() {
     let backend = DockerBackend::new();
     if backend.available().is_err() {
         println!("no container backend here; nothing to verify");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     let network = "sv-fenced-assert-net";
@@ -277,6 +282,7 @@ fn the_probes_reach_the_app_through_the_fence_or_sv_says_it_was_not_assessed() {
 
     if let Err(absent) = backend.available() {
         println!("no container backend here; checking the honest-absence path instead");
+        sv_check::test_support::backend_may_be_absent();
         assert!(matches!(absent, CannotRun::NoBackend { .. }));
         assert!(
             absent.explain().contains("not assessed"),
@@ -368,6 +374,7 @@ fn two_runs_in_one_process_do_not_collide() {
     let backend = DockerBackend::new();
     if let Err(absent) = backend.available() {
         println!("no container backend here; checking the honest-absence path instead");
+        sv_check::test_support::backend_may_be_absent();
         assert!(matches!(absent, CannotRun::NoBackend { .. }));
         assert!(
             absent.explain().contains("not assessed"),
@@ -393,6 +400,7 @@ fn the_fence_closes_the_way_to_this_computer_through_the_gateway() {
     let backend = DockerBackend::new();
     if backend.available().is_err() {
         println!("no container backend here; the gateway cannot be exercised");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     let make = |name: &str, extra: &[&str]| {

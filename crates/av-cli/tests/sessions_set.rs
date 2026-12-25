@@ -66,6 +66,7 @@ fn names() -> Vec<String> {
     // A session with a history needs git to make its commits. Without git those are left out, and said to be.
     if Command::new("git").arg("--version").output().is_err() {
         println!("no git here: the sessions with a history of commits are left out");
+        sv_check::test_support::git_may_be_absent();
         names.retain(|name| !set().join(name).join("history.json").is_file());
     }
     names

@@ -19,6 +19,7 @@ fn git(dir: &Path, args: &[&str]) {
 fn the_narrowed_history_finds_every_secrets_file_the_whole_history_does() {
     if Command::new("git").arg("--version").output().is_err() {
         println!("no git here; this needs it");
+        crate::test_support::git_may_be_absent();
         return;
     }
     let dir = sv_frameworks::scratch::Scratch::unmade(format!(

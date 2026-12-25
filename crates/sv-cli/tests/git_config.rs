@@ -19,6 +19,7 @@ fn git(dir: &Path, args: &[&str]) {
 fn checking_an_app_runs_no_program_its_repository_names() {
     if Command::new("git").arg("--version").output().is_err() {
         println!("no git here; this needs it");
+        sv_check::test_support::git_may_be_absent();
         return;
     }
     let root =

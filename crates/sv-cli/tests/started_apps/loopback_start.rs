@@ -70,6 +70,7 @@ fn an_app_listening_on_loopback_is_warned_about_and_named_as_the_likely_cause() 
     assert_eq!(code, Some(2), "{stdout}\n{stderr}");
     if !docker_ok() {
         println!("no container backend here; checking the honest-absence path instead");
+        sv_check::test_support::backend_may_be_absent();
         assert!(stdout.contains("Not assessed"), "{stdout}\n{stderr}");
         return;
     }
@@ -106,6 +107,7 @@ fn the_same_app_listening_on_every_address_answers_and_is_not_warned_about() {
     let (stdout, stderr, code) = sv_run(&open);
     if !docker_ok() {
         println!("no container backend here; checking the honest-absence path instead");
+        sv_check::test_support::backend_may_be_absent();
         assert!(stdout.contains("Not assessed"), "{stdout}\n{stderr}");
         assert_eq!(code, Some(2), "{stdout}\n{stderr}");
         return;

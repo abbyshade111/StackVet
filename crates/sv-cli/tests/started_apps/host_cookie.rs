@@ -104,6 +104,7 @@ fn a_host_prefixed_cookie_signs_the_browser_in_and_a_weakened_start_is_warned_ab
     .unwrap_or_else(|e| panic!("no report ({e}): {stderr}"));
     if !docker_ok() {
         println!("no container backend here; checking the honest-absence path instead");
+        sv_check::test_support::backend_may_be_absent();
         assert!(!report.contains("signed in a real browser"), "{report}");
         return;
     }

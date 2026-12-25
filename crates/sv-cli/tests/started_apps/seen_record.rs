@@ -61,6 +61,7 @@ fn what_the_running_app_answered_is_kept_with_no_credential_in_it() {
     let exchanges = value["exchanges"].as_array().expect("a list of exchanges");
     if sv_run::detect().is_err() {
         println!("no container backend here; checking the honest-absence path instead");
+        sv_check::test_support::backend_may_be_absent();
         assert!(exchanges.is_empty(), "{seen}");
         assert!(
             value["about"].as_str().unwrap().contains("did not ask"),

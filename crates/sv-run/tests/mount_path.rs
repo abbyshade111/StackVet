@@ -25,6 +25,7 @@ fn a_colon_a_comma_and_a_quote_are_carried_in_the_mount() {
 fn docker_mounts_a_folder_whose_name_holds_a_colon_and_a_comma() {
     if DockerBackend::new().available().is_err() {
         println!("no container backend here; only the mount's text is checked (the test above)");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     let root =

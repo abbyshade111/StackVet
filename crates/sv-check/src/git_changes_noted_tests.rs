@@ -30,6 +30,7 @@ fn run(dir: &Path, args: &[&str]) -> String {
 fn no_git() -> bool {
     if Command::new("git").arg("--version").output().is_err() {
         println!("no git here; this needs it");
+        crate::test_support::git_may_be_absent();
         return true;
     }
     false

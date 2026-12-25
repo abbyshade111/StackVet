@@ -101,6 +101,8 @@ fn answer(id: &str, answer: &str, seal: Option<&str>) -> String {
 #[test]
 fn an_entry_the_owner_sealed_and_the_tool_committed_is_listed_once_as_theirs() {
     if Command::new("git").arg("--version").output().is_err() {
+        println!("no git here; this needs it");
+        sv_check::test_support::git_may_be_absent();
         return;
     }
     let (app, state, seal) = app("theirs");
@@ -128,6 +130,8 @@ fn an_entry_the_owner_sealed_and_the_tool_committed_is_listed_once_as_theirs() {
 #[test]
 fn a_seal_copied_onto_another_entry_or_an_unsealed_entry_beside_it_is_still_listed() {
     if Command::new("git").arg("--version").output().is_err() {
+        println!("no git here; this needs it");
+        sv_check::test_support::git_may_be_absent();
         return;
     }
     let (app, state, seal) = app("copied");

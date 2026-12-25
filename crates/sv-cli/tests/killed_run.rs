@@ -184,6 +184,7 @@ fn nothing_left(left: &[String]) -> bool {
 fn a_run_killed_outright_is_cleaned_up_by_the_next_one_and_said_to_be() {
     if !docker_ok() {
         println!("no container backend here; nothing to leave behind");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     let quick = app("next", "");

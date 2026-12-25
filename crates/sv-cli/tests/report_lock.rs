@@ -171,6 +171,7 @@ fn remove_left_by(pid: u32) {
 fn a_second_run_is_refused_while_the_first_holds_the_folder_and_the_first_finishes() {
     if !docker_ok() {
         println!("no container backend here, so no run lasts long enough to overlap; not checked");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     let dir = app("two", "test = \"sleep 20\"");
@@ -261,6 +262,7 @@ fn a_second_run_is_refused_while_the_first_holds_the_folder_and_the_first_finish
 fn a_run_killed_outright_does_not_block_the_folder_and_the_next_says_so() {
     if !docker_ok() {
         println!("no container backend here, so no run lasts long enough to kill; not checked");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     let dir = app("killed", "test = \"sleep 300\"");

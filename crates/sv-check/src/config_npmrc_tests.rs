@@ -100,6 +100,7 @@ fn a_credential_line_is_found_in_each_kind_of_settings_file_and_a_setting_is_not
 fn a_committed_npmrc_with_settings_alone_is_no_finding_and_one_with_a_token_is() {
     if !has_git() {
         println!("no git here; this needs it");
+        crate::test_support::git_may_be_absent();
         return;
     }
     // The setup this item was filed from: `sv`'s own v1 `.npmrc`, five settings and no credential.
@@ -150,6 +151,7 @@ fn a_committed_npmrc_with_settings_alone_is_no_finding_and_one_with_a_token_is()
 fn a_token_taken_out_of_a_later_version_is_still_in_the_history() {
     if !has_git() {
         println!("no git here; this needs it");
+        crate::test_support::git_may_be_absent();
         return;
     }
     let t = token();
@@ -175,6 +177,7 @@ fn a_token_taken_out_of_a_later_version_is_still_in_the_history() {
 fn a_file_whose_only_job_is_a_credential_still_goes_by_its_name() {
     if !has_git() {
         println!("no git here; this needs it");
+        crate::test_support::git_may_be_absent();
         return;
     }
     // An .env with nothing that looks like a key in it is still a secrets file: that is all it is for.

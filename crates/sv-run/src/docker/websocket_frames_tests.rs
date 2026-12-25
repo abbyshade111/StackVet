@@ -137,6 +137,7 @@ fn through_the_real_sidecar_the_messages_wait_for_the_101_and_a_server_that_stop
     let backend = DockerBackend::new();
     if backend.available().is_err() {
         println!("no container backend here; this needs one");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     let network = format!("sv-ws-{}-{}", std::process::id(), crate::random_hex(3));

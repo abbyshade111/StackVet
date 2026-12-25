@@ -54,6 +54,7 @@ fn an_ipv6_gateway_left_open_stops_the_run() {
     let backend = DockerBackend::new();
     if backend.available().is_err() {
         println!("no container backend here; the IPv6 gateway cannot be exercised");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     // IPv4 closed the way the runner closes it, IPv6 left as the daemon gives it: the case 0300 is about.
@@ -125,6 +126,7 @@ fn a_network_with_ipv6_is_refused_even_with_both_gateways_isolated() {
     let backend = DockerBackend::new();
     if backend.available().is_err() {
         println!("no container backend here; the IPv6 gateway cannot be exercised");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     let net = "sv-fence-ipv6-closed-net";
@@ -171,6 +173,7 @@ fn the_network_the_runner_makes_is_judged_by_the_branch_it_took() {
     let backend = DockerBackend::new();
     if backend.available().is_err() {
         println!("no container backend here; the runner's network cannot be exercised");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     let net = "sv-fence-runner-net";

@@ -54,6 +54,7 @@ fn reported(app: &Path) -> Option<Value> {
             "SV_REQUIRE_BACKEND=1 and there is no container backend here"
         );
         println!("no container backend here; checking the honest-absence path instead");
+        sv_check::test_support::backend_may_be_absent();
         assert!(
             !credited(&json).contains(&PROBE.to_owned()),
             "credited with no app run: {text}"

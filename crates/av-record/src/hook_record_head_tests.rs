@@ -14,6 +14,7 @@ fn rules() -> &'static sv_check::secrets::SecretRules {
 fn no_git() -> bool {
     if Command::new("git").arg("--version").output().is_err() {
         println!("no git here; this needs it");
+        sv_check::test_support::git_may_be_absent();
         return true;
     }
     false

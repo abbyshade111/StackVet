@@ -41,6 +41,7 @@ fn each_suite_and_the_app_s_own_tests_are_timed_in_the_report() {
             "SV_REQUIRE_BACKEND=1 and there is no container backend here"
         );
         println!("no container backend here; checking that no suite is said to be timed");
+        sv_check::test_support::backend_may_be_absent();
         assert!(suites.is_empty(), "{suites:?}");
         return;
     }

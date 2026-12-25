@@ -25,6 +25,7 @@ fn a_quote_in_the_report_path_is_part_of_its_name_and_runs_nothing() {
     let backend = DockerBackend::new();
     if backend.available().is_err() {
         println!("no container backend here; the removal is not tried");
+        sv_check::test_support::backend_may_be_absent();
         return;
     }
     let app = format!("sv-stale-report-{}", std::process::id());
