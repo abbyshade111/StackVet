@@ -424,6 +424,9 @@ pub fn command(id: &str, app: Option<&Path>, report_file: Option<&Path>) -> Resu
              wrote it, and nothing has changed it since, but it describes the app it was written \
              for, when its run started, not the app as it is now.\n",
         );
+        // "Nothing has changed it since" is said here, so what a seal can show is said with it (backlog 0862).
+        out.push_str(sv_check::report_seal::WHAT_A_SEAL_RESTS_ON);
+        out.push('\n');
     }
     Ok(out)
 }

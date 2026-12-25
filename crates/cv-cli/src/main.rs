@@ -764,9 +764,12 @@ fn verify(folder: &Path) -> u8 {
                          since. But it is not the newest: cv has sealed a newer report in this folder since, and \
                          this earlier one was put back in its place. Write the report again."
                     );
+                    println!("{}", sv_check::report_seal::WHAT_A_SEAL_RESTS_ON);
                     return ATTENTION;
                 }
             }
+            // Said after every seal that holds, as `av verify` says it (backlog 0862).
+            println!("{}", sv_check::report_seal::WHAT_A_SEAL_RESTS_ON);
             CLEAN
         }
         Err(why) => {

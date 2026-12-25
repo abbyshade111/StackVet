@@ -238,6 +238,10 @@ report key, the same key `sv` uses. `cv verify <report folder>` then says whethe
 files there and nothing has changed them since, the pages included, or why it cannot show that. A report written on another computer
 cannot be checked on this one. `cv live` seals its report the same way.
 
+What a seal that holds rests on, which `cv verify` says each time: the key is kept in a file on this computer, which
+anything that runs as you can read, your AI coding tool included. So a seal shows the report was not changed by
+accident, or by anything without that key. It cannot show that the tool did not change the report and seal it again.
+
 `cv export --oscal <report folder> [--out <file>]` writes a report of `cv check` as OSCAL assessment results, the form
 NIST's tools read, as `sv export --oscal` does for `sv`'s, and only from a report whose seal holds. Each ASVS
 requirement `cv`'s rules name is listed:

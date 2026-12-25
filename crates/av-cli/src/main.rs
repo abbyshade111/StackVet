@@ -2369,13 +2369,6 @@ fn nothing_said(options: &Options) -> String {
     )
 }
 
-/// What `av verify` says after a seal that holds (23 December 2026). The sentence before it said more than a seal
-/// shows: the key is a plain file, so a tool that runs as the owner can change a report and seal it again.
-const WHAT_A_SEAL_RESTS_ON: &str = "What that rests on: the seal is made with a key kept in a file on this computer, \
-    which anything that runs as you can read, your AI coding tool included. So it shows the report was not changed \
-    by accident, or by anything without that key. It cannot show that the tool did not change the report and seal \
-    it again.";
-
 /// `av verify <folder>`: whether `av` on this computer wrote the report there and nothing has changed it since
 /// (backlog 0783). 0 when it holds, 1 when it does not, 3 when there is no folder to look at, as `cv verify`.
 fn verify(folder: &Path) -> u8 {
@@ -2388,7 +2381,7 @@ fn verify(folder: &Path) -> u8 {
             println!(
                 "av wrote this report on this computer, in this folder, and nothing has changed it since."
             );
-            println!("{WHAT_A_SEAL_RESTS_ON}");
+            println!("{}", sv_check::report_seal::WHAT_A_SEAL_RESTS_ON);
             MADE
         }
         Ok(sv_check::report_seal::Place::Elsewhere) => {
@@ -2396,7 +2389,7 @@ fn verify(folder: &Path) -> u8 {
                 "av wrote this report on this computer, in another folder, and it was copied or moved here; \
                  nothing has changed it since."
             );
-            println!("{WHAT_A_SEAL_RESTS_ON}");
+            println!("{}", sv_check::report_seal::WHAT_A_SEAL_RESTS_ON);
             MADE
         }
         Ok(sv_check::report_seal::Place::Earlier) => {
@@ -2405,7 +2398,7 @@ fn verify(folder: &Path) -> u8 {
                  is not the newest: av has sealed a newer report in this folder since, and this earlier one was \
                  put back in its place. Write the report again."
             );
-            println!("{WHAT_A_SEAL_RESTS_ON}");
+            println!("{}", sv_check::report_seal::WHAT_A_SEAL_RESTS_ON);
             DOES_NOT_HOLD
         }
         Err(why) => {

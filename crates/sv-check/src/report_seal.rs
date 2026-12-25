@@ -59,6 +59,14 @@ pub const EARLIER: &str = "it is an earlier report of this folder: a newer one h
                            this one was put back in its place; write the report again";
 
 /// The folder, beside the report key in `keys`, where the seal of the newest report sealed in each folder is kept.
+/// What each tool says after telling a person that a seal holds (`av verify` since 23 December 2026; `cv verify` and
+/// `sv explain` since backlog 0862). "Nothing has changed it since" alone says more than a seal shows: the key is a
+/// plain file, so anything that runs as the owner can change a report and seal it again.
+pub const WHAT_A_SEAL_RESTS_ON: &str = "What that rests on: the seal is made with a key kept in a file on this \
+    computer, which anything that runs as you can read, your AI coding tool included. So it shows the report was not \
+    changed by accident, or by anything without that key. It cannot show that the tool did not change the report and \
+    seal it again.";
+
 pub const NEWEST_FOLDER: &str = "newest-seals";
 
 /// Where the seal of the newest report of `kind` sealed in the folder `here` (a `folder_id`) is kept.
