@@ -12,4 +12,4 @@ FROM docker.io/axllent/mailpit:v1.34@sha256:1c0beb8db617aa61841cfcbb166529a6c246
 # The test OpenID Connect provider, the test model, the name server, and the browser driver: a stock Node image.
 FROM docker.io/library/node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS provider
 # The headless browser. Its version is read from the tag, so a change of tag is a change of browser.
-FROM docker.io/chromedp/headless-shell:160.0.8195.7@sha256:25af4b7b775bcdacd7b4b7e9e7474fe323910a42d4fa81b1bc0ddff8f245f2cc AS browser
+FROM docker.io/chromedp/headless-shell:160.0.8195.19@sha256:d37e2e4618c3c2616e71c17a22df2689c5c22ce526972fb759b60d009251832b AS browser
