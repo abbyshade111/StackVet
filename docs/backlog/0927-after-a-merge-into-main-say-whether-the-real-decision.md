@@ -1,6 +1,6 @@
 # After a merge into main, say whether the real Decision records run judged it
 
-**Status:** open
+**Status:** claimed by cloud session laughing-wright, 25 December 2026
 
 From backlog 0918 (ADR-158, Later, 25 December 2026, "the check does not fail shut against a stand-in").
 
