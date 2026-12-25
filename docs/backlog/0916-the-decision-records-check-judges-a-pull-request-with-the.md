@@ -1,0 +1,46 @@
+# The Decision records check judges a pull request with the pull request's own copy of its scripts
+
+**Status:** claimed by cloud session laughing-wright, 25 December 2026
+
+**Found,** by reading, on 25 December 2026. The owner's word the same day, asked with the recommendation to judge
+with `main`'s copy: "I agree with all your recommendations, please proceed".
+
+**What happens.** `.github/workflows/decision-records.yml` runs on `pull_request`. For a branch of this repository,
+GitHub takes the workflow file and the checked-out files from the pull request itself. So one pull request can change
+`tools/cloud_session_check.py` so that it never fails, be opened by the owner's account from a cloud session, pass
+the check it weakened, count as reviewed by its code owner, and merge. The same holds for `tools/adr_check.py`,
+`tools/record_numbers.py`, and the workflow file's own steps. The code owner's review stops this for a pull request
+the sessions' App opens. It does not for one the owner's account opens, which is the case the guard is there for.
+
+**What to do.** Start the check with `pull_request_target`, which takes the workflow file from the base branch, run
+the three scripts from the base branch's files, and have them read the pull request's commits as data (`git diff`,
+`git show`), never as files to run. Records: a dated "Later" entry on ADR-061 and on ADR-158.
+
+**Why it takes two pull requests.** A pull request that swaps the one trigger for the other gets no "Decision
+records" check at all: its own copy no longer answers `pull_request`, and `main`'s copy does not yet answer
+`pull_request_target`. The check is required, so that pull request could never merge. The first pull request adds the
+new trigger beside the old one; the second takes the old one out, and is itself judged by `main`'s copy.
+
+**Every file this changes is code-owned,** so each of the two pull requests is opened as the sessions' App from the
+owner's Mac and waits for the owner's approving review. A cloud session builds the branch and pushes it.
+
+1. **The first pull request: `main`'s copy judges too.** The workflow answers `pull_request_target` as well as
+   `pull_request`, brings the pull request's commit in as data, and never checks it out. `tools/cloud_session_check.py`
+   reads CODEOWNERS from the two commits and not from the files on disk. Tests hold the workflow to all of this.
+   **Part status:** open
+
+2. **A trial while both triggers run.** After part 1 merges, a throwaway pull request that weakens
+   `tools/cloud_session_check.py`, opened by the owner's account from a `claude/` branch: its own copy passes it and
+   `main`'s copy fails it. Write down which of the two same-named checks GitHub counts, then close it unmerged.
+   **Part status:** open
+
+3. **The second pull request: only `main`'s copy judges.** Take the `pull_request` trigger out, and hold that with a
+   test.
+   **Part status:** open
+
+4. **The trials after it, and the record.** A throwaway pull request that weakens `tools/cloud_session_check.py` must
+   fail. Then find out what GitHub does with a pull request that reports a second check named "Decision records":
+   one that puts the `pull_request` trigger back in its own copy of the workflow, and one that adds a workflow file
+   with a job of that name. Close each unmerged, and say in ADR-061 and ADR-158 what was tried, what GitHub did, and
+   what was not tried.
+   **Part status:** open
