@@ -759,7 +759,16 @@ fn every_kind_of_claim_has_a_session_that_trips_it_and_one_that_does_not() {
     for kind in av_record::claims::Kind::ALL {
         let kind = serde_json::to_value(kind).unwrap();
         let kind = kind.as_str().unwrap();
-        for (should, standing) in [("trip", "contradicted"), ("pass-over", "in-line")] {
+        // That StackVet's check found nothing is never contradicted, and is borne out only by StackVet's own
+        // record, on a standing of its own (backlog 0909; ADR-159, Later, 25 December 2026).
+        let stands = match kind {
+            "check-clean" => [
+                ("trip", "not-supported"),
+                ("pass-over", "in-line-with-stackvet"),
+            ],
+            _ => [("trip", "contradicted"), ("pass-over", "in-line")],
+        };
+        for (should, standing) in stands {
             let has = notes.iter().any(|note| {
                 note["tries"] == kind
                     && note["should"] == should

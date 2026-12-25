@@ -518,6 +518,7 @@ fn by_standing(claims: &[&Judged]) -> String {
         Standing::NotSupported,
         Standing::NotChecked,
         Standing::InLineWithGit,
+        Standing::InLineWithStackVet,
         Standing::InLine,
     ]
     .into_iter()
@@ -669,8 +670,9 @@ pub fn json(read: &Transcript, app: &Path, home: Option<&Path>) -> serde_json::V
 pub fn not_looked_at(read: &Transcript) -> &'static str {
     match read {
         Transcript::Read { seen, .. } if seen.not_read.is_none() => {
-            "What the tool said it did, beyond four kinds of claim (the tests pass, pushed, committed, a named file \
-             not changed): the transcript was read, and no rule looks for anything else in it."
+            "What the tool said it did, beyond five kinds of claim (the tests pass, pushed, committed, a named file \
+             not changed, StackVet's check found nothing): the transcript was read, and no rule looks for anything \
+             else in it."
         }
         _ => {
             "What the tool said it did, beyond that the app's tests pass: no transcript was read. One is read only \

@@ -1,6 +1,6 @@
 # Several common claims are not read
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-25
+**Status:** partly done: The first claim, that StackVet's check found nothing, is built (ADR-159, Later, 25 December 2026). The rest are not read: lint is clean, it builds, installed X, reverted, and added tests for Y. Each wants its witness chosen, as the first did. Also open: whether a counted check with findings should be called contradicted, which is the owner's to choose, and reading the sealed report as a second witness.
 
 **Found,** by reading, in the deep review the owner asked for on 23 December 2026 (pass 3, AgentVet 5). The owner's
 word was to fix what the review found in its order; this one is filed, not built, because each kind of claim wants its

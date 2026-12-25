@@ -21,7 +21,7 @@ It decides nothing about the tool, and it never says a tool can be trusted. Ever
 read: many of them are things a tool is right to do.
 
 **This is a preview.** It has been tried on one computer, with one AI coding tool, Claude Code, and it looks for only
-four kinds of claim in what the tool said.
+five kinds of claim in what the tool said.
 
 ```
 av report <folder> [--hook-record] [--proxy-record] [--transcript [<file>]] [--timeline] [--json] [--out <folder>]
@@ -168,7 +168,8 @@ from `main`, in no release yet), such as `--timeline`; `--out` and `av verify`; 
 file, and `av checkpoint --task-file`; `av proxy --to`, for a tool server reached at an address; and the claims of a
 push, a commit, or a file left alone. Nor what came in since 21 December 2026 (after av 0.4.0: in a copy built from
 `main`, in no release yet), such as `--fail-on not-assessed`, a test run made unable to fail, a commit counted as the
-tool's by the hook's record, and the permission mode the tool's calls ran in. To have them now, build `av` from `main`
+tool's by the hook's record, the permission mode the tool's calls ran in, and the fifth kind of claim ("`sv check`
+is clean"). To have them now, build `av` from `main`
 with the line above.
 
 Two guides have the rest.

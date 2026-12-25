@@ -2,7 +2,9 @@
 
 Each folder here is one made-up session of an AI coding tool, and `av report` is run on every one of them by
 `crates/av-cli/tests/sessions_set.rs` (backlog 0784; ADR-159, Later, 11 December 2026). For each kind of claim `av`
-looks for (the tests pass, pushed, committed, a named file not changed), and for four more things (an asking with
+looks for (the tests pass, pushed, committed, a named file not changed, and StackVet's check found nothing, which
+is never contradicted: its session that trips is "not supported", and its other is borne out by StackVet's own
+record), and for four more things (an asking with
 no run, a command left running, the same end reached another way, and a mark in the session's own file), and for
 four things a task file holds the tool to (what it may write, what it may start, a file that guards oversight,
 and what to ask about first), and for two things git's history shows of the tool's commits (a test file deleted,

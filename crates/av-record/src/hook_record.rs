@@ -651,6 +651,9 @@ pub fn kinds_in(said: &str) -> Vec<&'static str> {
             crate::claims::Kind::NotChanged => NOT_CHANGED,
             // Kept already, by the hook's own rule.
             crate::claims::Kind::TestsPass => continue,
+            // Read from the session's own file only (backlog 0909): the hook keeps no such kind, so what it
+            // writes is as it was.
+            crate::claims::Kind::CheckClean => continue,
         };
         if !out.contains(&kind) {
             out.push(kind);
