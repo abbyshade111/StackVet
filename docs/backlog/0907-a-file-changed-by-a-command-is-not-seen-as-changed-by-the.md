@@ -1,6 +1,12 @@
 # A file changed by a command is not seen as changed by the tool
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-25
+
+**The owner's word, 25 December 2026, on the three choices below: as recommended.** Told the assessment and the
+three recommendations, the owner answered "I agree with all your recommendations from earlier as well, please proceed
+when ready". So: a changed file with no edit of the tool's on record makes the claim "not supported by the record",
+never contradicted; a file is fingerprinted by its contents, with a limit; and the snapshot is kept beside the hook
+record, outside the app's folder, holding fingerprints and never a name.
 
 **Found,** by reading, in the deep review the owner asked for on 23 December 2026 (pass 3, AgentVet 2). The owner's
 word was to fix what the review found in its order; this one is filed, not built, because it changes what the hook
