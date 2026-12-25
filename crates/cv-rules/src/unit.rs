@@ -127,6 +127,9 @@ pub struct Unit {
     /// Each compose mount, read-only, of one of the host's own folders or files that holds what is private to the
     /// host (its passwords, its users' files, every container's files), written the same way (backlog 0928).
     pub host_readable: Vec<(String, usize)>,
+    /// Each compose mount of a folder or file where keys or sign-ins are kept (`~/.ssh`, `~/.aws/credentials`), as the
+    /// file writes it with what it holds, and its line, read-only or not (backlog 0929).
+    pub key_mounts: Vec<(String, usize)>,
     /// Each compose mount of one of the host's own folders or files that `cv` cannot say is read-only or not, as the
     /// file writes it, with its line: a variable fills the mode in when compose runs, say (backlog 0928).
     pub host_mode_unclear: Vec<(String, usize)>,
@@ -168,6 +171,7 @@ impl Unit {
             mounts_unclear: Vec::new(),
             host_writable: Vec::new(),
             host_readable: Vec::new(),
+            key_mounts: Vec::new(),
             host_mode_unclear: Vec::new(),
             unconfined: Vec::new(),
             confinement_unclear: Vec::new(),
