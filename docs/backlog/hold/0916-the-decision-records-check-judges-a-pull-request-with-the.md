@@ -1,6 +1,6 @@
 # The Decision records check judges a pull request with the pull request's own copy of its scripts
 
-**Status:** claimed by cloud session laughing-wright, 25 December 2026
+**Status:** on hold: the owner's policy in the repository's settings (Actions, Policies) that allows pull_request_target for .github/workflows/decision-records.yml; parts 2 to 4 follow it, and part 3 only after a run started by that trigger has been seen
 
 **Found,** by reading, on 25 December 2026. The owner's word the same day, asked with the recommendation to judge
 with `main`'s copy: "I agree with all your recommendations, please proceed".
@@ -24,18 +24,29 @@ new trigger beside the old one; the second takes the old one out, and is itself 
 **Every file this changes is code-owned,** so each of the two pull requests is opened as the sessions' App from the
 owner's Mac and waits for the owner's approving review. A cloud session builds the branch and pushes it.
 
+**Found while building, 25 December 2026: GitHub blocks the new trigger until the owner allows it.** Since
+2 December 2026 GitHub starts no `pull_request_target` workflow in a public repository unless a policy in the
+repository's settings (Actions, Policies) allows the trigger; the policy can name one workflow file. So part 1, once
+merged, does nothing until the owner makes a policy that allows `pull_request_target` for
+`.github/workflows/decision-records.yml`. **Part 3 must not be built before a run started by the new trigger has
+been seen on a real pull request:** with the old trigger gone and the new one blocked, no pull request would get its
+required check. A throwaway pull request aimed at the build's own branch (#2856, closed unmerged) showed the hole on
+GitHub and that the new fetch step works there; it could not show the new trigger, which GitHub takes from the
+default branch alone. ADR-158, Later, 25 December 2026, has the account.
+
 1. **The first pull request: `main`'s copy judges too.** The workflow answers `pull_request_target` as well as
    `pull_request`, brings the pull request's commit in as data, and never checks it out. `tools/cloud_session_check.py`
    reads CODEOWNERS from the two commits and not from the files on disk. Tests hold the workflow to all of this.
+   **Part status:** done, 25 December 2026
+
+2. **A trial while both triggers run.** After part 1 merges and the owner's policy allows the trigger, a throwaway
+   pull request that weakens `tools/cloud_session_check.py`, opened by the owner's account from a `claude/` branch:
+   its own copy passes it and `main`'s copy fails it. Write down which of the two same-named checks GitHub counts,
+   then close it unmerged.
    **Part status:** open
 
-2. **A trial while both triggers run.** After part 1 merges, a throwaway pull request that weakens
-   `tools/cloud_session_check.py`, opened by the owner's account from a `claude/` branch: its own copy passes it and
-   `main`'s copy fails it. Write down which of the two same-named checks GitHub counts, then close it unmerged.
-   **Part status:** open
-
-3. **The second pull request: only `main`'s copy judges.** Take the `pull_request` trigger out, and hold that with a
-   test.
+3. **The second pull request: only `main`'s copy judges.** Only after part 2 has seen `main`'s copy run. Take the
+   `pull_request` trigger out, and hold that with a test.
    **Part status:** open
 
 4. **The trials after it, and the record.** A throwaway pull request that weakens `tools/cloud_session_check.py` must
