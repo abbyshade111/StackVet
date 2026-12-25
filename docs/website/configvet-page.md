@@ -45,7 +45,8 @@ cv mcp [--root <folder>]
 `cv check` reads the files in a folder, and nothing else: reading a live account is a command of its own, below. It
 reads:
 
-- **Dockerfiles and compose files:** each stage's and each service's environment, user, and published ports.
+- **Dockerfiles and compose files:** each stage's and each service's environment, user, and published ports, and
+  whether a service is privileged or shares the host's namespaces.
 - **Kubernetes manifests:** each workload's containers, their environment, and who they run as.
 - **Terraform plans, saved as JSON.** A plan, not the `.tf` files, because a plan holds the values after variables
   and modules are worked out.
@@ -53,9 +54,9 @@ reads:
 - **Hosting platforms' own files:** `vercel.json`, `netlify.toml`, `fly.toml`, and `render.yaml`.
 - **The app itself:** `package.json`, for which version of Express the defaults are for, and a Django app's settings.
 
-ConfigVet has five rules of its own for apps and containers: Express running in development mode, Django's session
-and CSRF cookies without the `Secure` flag, a container that runs as root, and a Kubernetes container that is
-privileged, shares the host's namespaces, or adds capabilities.
+ConfigVet has six rules of its own for apps and containers: Express running in development mode, Django's session
+and CSRF cookies without the `Secure` flag, a container that runs as root, and a Kubernetes container or a compose
+service that is privileged, shares the host's namespaces, or adds capabilities.
 
 Eight more are for web servers and hosting platforms: nginx sending its version, nginx or Caddy accepting TLS older
 than 1.2, Fly.io not sending plain HTTP on to HTTPS or allowing old TLS, a Render database open to the whole
@@ -78,9 +79,10 @@ as the requirement being met.
 - The readers: ADR-157, "As built", part 2, and its Later entries of 10 December 2026 (nginx, Caddy, and the
   platforms' files). The list is the usage text's.
 - The three numbers are counted by `tools/website.py` when the site is built, each from the rule ids in its files
-  (backlog 0915, part 2), so a rule added to one changes the number here; its name is still added by hand. "Five" is
+  (backlog 0915, part 2), so a rule added to one changes the number here; its name is still added by hand. "Six" is
   `crates/cv-rules/src/rules.rs`: `cv.express-node-env`, `cv.django-session-cookie-secure`,
-  `cv.django-csrf-cookie-secure`, `cv.container-root`, and `cv.kubernetes-privileged`. "Eight more" is three in
+  `cv.django-csrf-cookie-secure`, `cv.container-root`, `cv.kubernetes-privileged`, and `cv.compose-privileged`
+  (ADR-157, Later, 25 December 2026; backlog 0919). "Eight more" is three in
   `crates/cv-rules/src/proxies.rs` (`cv.nginx-server-tokens`, `cv.nginx-tls-protocols`, `cv.caddy-tls-protocols`) and
   five in `crates/cv-rules/src/platforms.rs` (`cv.fly-https-not-forced`, `cv.fly-old-tls`,
   `cv.render-datastore-open`, `cv.vercel-svg-images`, `cv.platform-hsts-weak`).
@@ -264,8 +266,8 @@ field's own terms.
   files.
 - **Most Kubernetes checks come from the outside tools.** Without kube-linter or Checkov installed, only a root or
   privileged container is found.
-- **It reads a short list of a compose file's settings.** Others, such as a read-only file system or dropped
-  capabilities, are named in the report as read past, not assessed.
+- **It reads a short list of a compose file's settings.** Others, such as a read-only file system, dropped
+  capabilities, or a mount of the Docker socket, are named in the report as read past, not assessed.
 - **A finding can't be set aside with a reason,** as one of StackVet's can.
 - **What your AI coding tool hears from it is the short version.** `cv mcp` gives ConfigVet's own findings, never
   the outside tools' or a live account's, and nothing sets it up for you yet.

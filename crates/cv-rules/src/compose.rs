@@ -1,5 +1,7 @@
 //! A compose file (`compose.yaml`, `docker-compose.yml`, and their kin), read with `sv`'s YAML reader into one
-//! [`Unit`] per service: its `image`, `build`, `environment`, `env_file`, and `user`.
+//! [`Unit`] per service: its `image`, `build`, `environment`, `env_file`, `user`, and published ports, and what hands
+//! it more of the host than a container has by default (`privileged`, `cap_add`, `pid`, `ipc`, and `network_mode`;
+//! backlog 0919).
 
 use crate::unit::{Build, EnvVar, HostAddress, Layer, Published, Unit, dir_of, join};
 use sv_yaml::{Value, parse_marking_aliases};
@@ -82,13 +84,14 @@ pub fn read(relative: &str, text: &str) -> Result<(Vec<Unit>, Vec<NotRead>), Str
             Some(Value::Scalar(mode, line)) if mode == "host" => Some(*line),
             _ => None,
         };
+        more_of_the_host(service, &mut unit);
         out.push(unit);
     }
     Ok((out, not_read))
 }
 
 /// The settings of a compose service that `cv` reads; any other is read past (backlog 0820).
-pub const READ: [&str; 7] = [
+pub const READ: [&str; 11] = [
     "image",
     "build",
     "environment",
@@ -96,7 +99,87 @@ pub const READ: [&str; 7] = [
     "user",
     "ports",
     "network_mode",
+    "privileged",
+    "cap_add",
+    "pid",
+    "ipc",
 ];
+
+/// The settings that share one of the host's namespaces with the service when their value is `host`: its processes,
+/// its shared memory, and its network.
+const HOST_NAMESPACES: [&str; 3] = ["pid", "ipc", "network_mode"];
+
+/// What hands the service more of the host than a container has by default (backlog 0919, as backlog 0849 reads a
+/// Kubernetes container): `privileged`, a host namespace, and each capability `cap_add` adds beyond
+/// `NET_BIND_SERVICE`, which Docker's containers hold already. A value written with a variable (`${MODE}`), or in a
+/// form compose would not take, reads neither as on nor as off, and is kept apart so that the service is never said to
+/// set none of them.
+fn more_of_the_host(service: &Value, unit: &mut Unit) {
+    match service.get("privileged") {
+        None | Some(Value::Null) => {}
+        Some(Value::Scalar(value, line)) => match boolean(value) {
+            Some(true) => {
+                unit.privileged = Some(*line);
+                unit.escalated.push((format!("privileged: {value}"), *line));
+            }
+            Some(false) => {}
+            None => unit.unclear.push((format!("privileged: {value}"), *line)),
+        },
+        Some(other) => unit.unclear.push((
+            "privileged, as a list or a map".to_owned(),
+            other.line().unwrap_or(unit.line),
+        )),
+    }
+    for namespace in HOST_NAMESPACES {
+        if let Some(Value::Scalar(value, line)) = service.get(namespace) {
+            if value == "host" {
+                unit.escalated
+                    .push((format!("{namespace}: {value}"), *line));
+            } else if value.contains('$') {
+                unit.unclear.push((format!("{namespace}: {value}"), *line));
+            }
+        }
+    }
+    match service.get("cap_add") {
+        None | Some(Value::Null) => {}
+        Some(Value::Seq(added)) => {
+            for capability in added {
+                let Value::Scalar(name, line) = capability else {
+                    unit.unclear.push((
+                        "cap_add, with an entry that is not one word".to_owned(),
+                        capability.line().unwrap_or(unit.line),
+                    ));
+                    continue;
+                };
+                let upper = name.to_ascii_uppercase();
+                let bare = upper.strip_prefix("CAP_").unwrap_or(&upper);
+                if name.contains('$') {
+                    unit.unclear.push((format!("cap_add: {name}"), *line));
+                } else if bare != "NET_BIND_SERVICE" {
+                    unit.escalated.push((format!("cap_add: {name}"), *line));
+                }
+            }
+        }
+        Some(other) => unit.unclear.push((
+            match other.text() {
+                Some(value) => format!("cap_add: {value}"),
+                None => "cap_add, as a map".to_owned(),
+            },
+            other.line().unwrap_or(unit.line),
+        )),
+    }
+}
+
+/// A setting that is on or off, as compose reads it: `true` and `false` in any mix of capitals, and, with a warning,
+/// YAML 1.1's `y`, `yes`, `on`, `n`, `no`, and `off` (compose-go's `toBoolean`, `loader/interpolate.go`, read on 25
+/// December 2026). `None` for anything else, a variable among them, which compose fills in from the shell.
+fn boolean(value: &str) -> Option<bool> {
+    match value.to_ascii_lowercase().as_str() {
+        "true" | "y" | "yes" | "on" => Some(true),
+        "false" | "n" | "no" | "off" => Some(false),
+        _ => None,
+    }
+}
 
 /// Each service read, with its line and the settings it sets that `cv` reads past and so does not assess, in the file's
 /// order (backlog 0820). A service with none is left out, and so is one `read` could not read, which is said apart.

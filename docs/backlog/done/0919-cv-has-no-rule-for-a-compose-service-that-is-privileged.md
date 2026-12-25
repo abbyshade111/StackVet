@@ -1,6 +1,6 @@
 # cv has no rule for a compose service that is privileged
 
-**Status:** claimed by cloud session zen-edison, 25 December 2026
+**Status:** done, 25 December 2026
 
 **Found,** 25 December 2026, by the owner, trying the new `cv mcp` server by hand on a scratch folder holding a
 Dockerfile and a compose file; checked the same day against `main` at `bce3d26`.
@@ -26,3 +26,15 @@ credits a privileged service as not root. A value written with a variable reads 
 assessed, never "sets none". Cite a requirement only after reading its text. The Docker socket and the host's own
 folders mounted into a service are backlog 0920, and `security_opt`, `devices`, and the namespaces left are backlog
 0921: each needs a reader this one does not.
+
+**Built, 25 December 2026.** A new rule, `cv.compose-privileged` (High, CWE-250, citing no requirement, after reading
+ASVS 5.0 for one), finds a compose service that is `privileged: true`, adds a capability other than
+`NET_BIND_SERVICE`, or sets `pid: host`, `ipc: host`, or `network_mode: host`; `cv.container-root` no longer credits a
+privileged service as not root, whether its user is the compose file's or its Dockerfile's; a value `cv` cannot read
+as on or off, a variable among them, is not assessed; and the four settings newly read are no longer named as read
+past (ADR-157, Later, 25 December 2026). A service that writes none of them is not assessed, as for Kubernetes: the
+table of defaults holds no entry to credit Docker's default with. Tests:
+`crates/cv-rules/src/compose_privileged_tests.rs` and `crates/cv-cli/tests/check_compose_privileged.rs`; each guard was
+taken out in turn and at least one test failed each time. Seen through `cv mcp` too, on the scratch folder the gap was
+found with: "Needs attention (1)". Not built: the Docker socket and the host's folders (backlog 0920), and
+`security_opt`, `devices`, and the namespaces left (backlog 0921).
