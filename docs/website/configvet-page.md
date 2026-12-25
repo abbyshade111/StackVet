@@ -46,7 +46,8 @@ cv mcp [--root <folder>]
 reads:
 
 - **Dockerfiles and compose files:** each stage's and each service's environment, user, and published ports, and
-  whether a service is privileged, shares the host's namespaces, or mounts the Docker socket.
+  whether a service is privileged, shares the host's namespaces, mounts the Docker socket, turns off one of the
+  kernel's guards around its container, or is handed a disk or the memory of the computer it runs on.
 - **Kubernetes manifests:** each workload's containers, their environment, and who they run as.
 - **Terraform plans, saved as JSON.** A plan, not the `.tf` files, because a plan holds the values after variables
   and modules are worked out.
@@ -54,10 +55,11 @@ reads:
 - **Hosting platforms' own files:** `vercel.json`, `netlify.toml`, `fly.toml`, and `render.yaml`.
 - **The app itself:** `package.json`, for which version of Express the defaults are for, and a Django app's settings.
 
-ConfigVet has seven rules of its own for apps and containers: Express running in development mode, Django's session
+ConfigVet has nine rules of its own for apps and containers: Express running in development mode, Django's session
 and CSRF cookies without the `Secure` flag, a container that runs as root, a Kubernetes container or a compose
 service that is privileged, shares the host's namespaces, or adds capabilities, and a compose service that mounts
-the Docker socket.
+the Docker socket, turns off one of the kernel's guards around its container (seccomp, AppArmor, or SELinux's
+labels), or is handed a disk or the memory of the computer it runs on.
 
 Eight more are for web servers and hosting platforms: nginx sending its version, nginx or Caddy accepting TLS older
 than 1.2, Fly.io not sending plain HTTP on to HTTPS or allowing old TLS, a Render database open to the whole
@@ -80,10 +82,11 @@ as the requirement being met.
 - The readers: ADR-157, "As built", part 2, and its Later entries of 10 December 2026 (nginx, Caddy, and the
   platforms' files). The list is the usage text's.
 - The three numbers are counted by `tools/website.py` when the site is built, each from the rule ids in its files
-  (backlog 0915, part 2), so a rule added to one changes the number here; its name is still added by hand. "Seven" is
+  (backlog 0915, part 2), so a rule added to one changes the number here; its name is still added by hand. "Nine" is
   `crates/cv-rules/src/rules.rs`: `cv.express-node-env`, `cv.django-session-cookie-secure`,
-  `cv.django-csrf-cookie-secure`, `cv.container-root`, `cv.kubernetes-privileged`, `cv.compose-privileged`, and
-  `cv.compose-docker-socket` (ADR-157, Later, 25 December 2026; backlog 0919 and 0920). "Eight more" is three in
+  `cv.django-csrf-cookie-secure`, `cv.container-root`, `cv.kubernetes-privileged`, `cv.compose-privileged`,
+  `cv.compose-docker-socket`, `cv.compose-unconfined`, and `cv.compose-host-devices` (ADR-157, Later, 25 December
+  2026; backlog 0919, 0920, and 0921). "Eight more" is three in
   `crates/cv-rules/src/proxies.rs` (`cv.nginx-server-tokens`, `cv.nginx-tls-protocols`, `cv.caddy-tls-protocols`) and
   five in `crates/cv-rules/src/platforms.rs` (`cv.fly-https-not-forced`, `cv.fly-old-tls`,
   `cv.render-datastore-open`, `cv.vercel-svg-images`, `cv.platform-hsts-weak`).

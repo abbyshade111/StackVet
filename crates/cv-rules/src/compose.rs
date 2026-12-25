@@ -1,7 +1,9 @@
 //! A compose file (`compose.yaml`, `docker-compose.yml`, and their kin), read with `sv`'s YAML reader into one
 //! [`Unit`] per service: its `image`, `build`, `environment`, `env_file`, `user`, and published ports, and what hands
 //! it more of the host than a container has by default (`privileged`, `cap_add`, `pid`, `ipc`, and `network_mode`;
-//! backlog 0919), and whether it mounts the Docker socket (`volumes`; backlog 0920).
+//! backlog 0919), whether it mounts the Docker socket (`volumes`; backlog 0920), and whether it turns off one of the
+//! kernel's guards (`security_opt`), shares more of the host's namespaces (`userns_mode`, `cgroup`, `uts`), or is
+//! handed a disk or the memory of the host (`devices`, `device_cgroup_rules`; backlog 0921).
 
 use crate::unit::{Build, EnvVar, HostAddress, Layer, Published, Unit, dir_of, join};
 use sv_yaml::{Value, parse_marking_aliases};
@@ -96,14 +98,39 @@ pub fn read(relative: &str, text: &str) -> Result<(Vec<Unit>, Vec<NotRead>), Str
                 Mount::Other => {}
             }
         }
+        for (written, line, guard) in guards(service) {
+            match guard {
+                // The finding's setting is `security_opt` already, so each entry is named bare.
+                Guard::Off => unit.unconfined.push((
+                    written
+                        .strip_prefix("security_opt: ")
+                        .unwrap_or(&written)
+                        .to_owned(),
+                    line,
+                )),
+                Guard::Unclear => unit.confinement_unclear.push((written, line)),
+                Guard::Kept => {}
+            }
+        }
+        for (written, line, device) in devices(service).into_iter().chain(device_rules(service)) {
+            match device.said() {
+                Some(what) => unit
+                    .host_devices
+                    .push((format!("{written} ({what})"), line)),
+                None if device == Device::Unclear => unit.devices_unclear.push((written, line)),
+                None => {}
+            }
+        }
         out.push(unit);
     }
     Ok((out, not_read))
 }
 
 /// The settings of a compose service that `cv` reads; any other is read past (backlog 0820). Of `volumes` it reads
-/// only whether a mount is the Docker socket, so every other mount is still named as read past (backlog 0920).
-pub const READ: [&str; 12] = [
+/// only whether a mount is the Docker socket, so every other mount is still named as read past (backlog 0920), and of
+/// `devices` and `device_cgroup_rules` only whether one is a disk, the memory, or every device of the host, so every
+/// other device is named as read past too (backlog 0921).
+pub const READ: [&str; 18] = [
     "image",
     "build",
     "environment",
@@ -116,7 +143,274 @@ pub const READ: [&str; 12] = [
     "pid",
     "ipc",
     "volumes",
+    "security_opt",
+    "userns_mode",
+    "cgroup",
+    "uts",
+    "devices",
+    "device_cgroup_rules",
 ];
+
+/// The parts of a path between its slashes, with `.` dropped and `..` taking the part before it.
+fn path_parts(path: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            other => parts.push(other),
+        }
+    }
+    parts
+}
+
+/// What one entry of a service's `security_opt` does to the kernel's guards around its container, as far as `cv` has
+/// a rule for it (backlog 0921).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Guard {
+    /// It turns one off: seccomp (the filter on what the container may ask of the kernel) or AppArmor `unconfined`,
+    /// SELinux's `label` `disable`, or `systempaths=unconfined` (the cover over the parts of `/proc` and `/sys` that
+    /// speak for the whole computer).
+    Off,
+    /// It leaves the guards as Docker has them, or adds one: `no-new-privileges`, `seccomp=builtin`, and
+    /// `apparmor=docker-default`.
+    Kept,
+    /// `cv` cannot say: a seccomp or AppArmor profile or a label of the person's own, which `cv` does not read, an
+    /// entry a variable fills in when compose runs, or one Docker has no such option for.
+    Unclear,
+}
+
+/// Each entry of a service's `security_opt`, written as `security_opt: ENTRY`, with its line and what it does.
+pub fn guards(service: &Value) -> Vec<(String, usize, Guard)> {
+    let entries = match service.get("security_opt") {
+        None | Some(Value::Null) => return Vec::new(),
+        Some(Value::Seq(entries)) => entries,
+        Some(other) => {
+            return vec![(
+                "security_opt, not written as a list".to_owned(),
+                other.line().unwrap_or(1),
+                Guard::Unclear,
+            )];
+        }
+    };
+    entries
+        .iter()
+        .map(|entry| {
+            let line = entry.line().unwrap_or(1);
+            match entry {
+                Value::Scalar(text, _) => (format!("security_opt: {text}"), line, guard_is(text)),
+                _ => (
+                    "security_opt, with an entry that is not text".to_owned(),
+                    line,
+                    Guard::Unclear,
+                ),
+            }
+        })
+        .collect()
+}
+
+/// One `security_opt` entry, read as Docker reads it: `KEY=VALUE`, or `KEY:VALUE` when it holds no `=`, with the
+/// names matched letter for letter (anything else Docker refuses, and `cv` calls unclear).
+fn guard_is(text: &str) -> Guard {
+    if text.contains('$') {
+        return Guard::Unclear;
+    }
+    if text == "no-new-privileges" {
+        return Guard::Kept;
+    }
+    let Some((key, value)) = text.split_once('=').or_else(|| text.split_once(':')) else {
+        return Guard::Unclear;
+    };
+    match (key, value) {
+        ("seccomp" | "apparmor" | "systempaths", "unconfined") | ("label", "disable") => Guard::Off,
+        ("seccomp", "builtin") | ("apparmor", "docker-default") => Guard::Kept,
+        // On or off, as Go's `ParseBool` reads it: off is what a container has when nothing is written.
+        (
+            "no-new-privileges",
+            "1" | "t" | "T" | "TRUE" | "true" | "True" | "0" | "f" | "F" | "FALSE" | "false"
+            | "False",
+        ) => Guard::Kept,
+        _ => Guard::Unclear,
+    }
+}
+
+/// What one entry of a service's `devices` or `device_cgroup_rules` hands it, as far as `cv` has a rule for it
+/// (backlog 0921).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Device {
+    /// Every device of the host: `/dev` whole, or a rule for every device.
+    All,
+    /// The host's memory: `/dev/mem`, `/dev/kmem`, `/dev/port`, or a rule that allows them.
+    Memory,
+    /// A disk of the host, or a part of one: `/dev/sda`, `/dev/nvme0n1p2`, anything under `/dev/mapper` or
+    /// `/dev/disk`, or a rule for block devices, which are disks.
+    Disk,
+    /// An entry `cv` cannot read: one a variable fills in when compose runs, or one in a form compose would not take.
+    Unclear,
+    /// Any other device (a serial port, a sound card, a graphics card). No rule looks at it, so it is named as read
+    /// past: it may be what the app is for.
+    Other,
+}
+
+impl Device {
+    /// What a device that is a finding is, in a few words; `None` for one that is not.
+    pub fn said(self) -> Option<&'static str> {
+        match self {
+            Device::All => Some("every device of the host"),
+            Device::Memory => Some("the host's memory"),
+            Device::Disk => Some("a disk of the host"),
+            Device::Unclear | Device::Other => None,
+        }
+    }
+}
+
+/// Each entry of a service's `devices`, written as `devices: ENTRY` (the long form as `SOURCE:TARGET`), with its line
+/// and what it is. What the service may do with the device (`r`, `w`, `m`) is not asked: reading a disk or the memory
+/// whole already reads everything on it.
+pub fn devices(service: &Value) -> Vec<(String, usize, Device)> {
+    let entries = match service.get("devices") {
+        None | Some(Value::Null) => return Vec::new(),
+        Some(Value::Seq(entries)) => entries,
+        Some(other) => {
+            return vec![(
+                "devices, not written as a list".to_owned(),
+                other.line().unwrap_or(1),
+                Device::Unclear,
+            )];
+        }
+    };
+    entries
+        .iter()
+        .map(|entry| {
+            let line = entry.line().unwrap_or(1);
+            match entry {
+                // The short form, `HOST_PATH[:CONTAINER_PATH[:PERMISSIONS]]`: the first part is the host's.
+                Value::Scalar(text, _) => {
+                    let source = short_parts(text).first().copied().unwrap_or("");
+                    (format!("devices: {text}"), line, device_is(source))
+                }
+                Value::Map(_) => match entry.get("source") {
+                    Some(Value::Scalar(source, _)) => (
+                        match entry.get("target").and_then(Value::text) {
+                            Some(target) => format!("devices: {source}:{target}"),
+                            None => format!("devices: {source}"),
+                        },
+                        line,
+                        device_is(source),
+                    ),
+                    _ => (
+                        "devices, with an entry that names no one source".to_owned(),
+                        line,
+                        Device::Unclear,
+                    ),
+                },
+                _ => (
+                    "devices, with an entry that is neither text nor a map".to_owned(),
+                    line,
+                    Device::Unclear,
+                ),
+            }
+        })
+        .collect()
+}
+
+/// What the host's side of a device mapping is. Only a path written whole from the host's top is read; a name the
+/// container runtime picks a device by (`vendor.com/gpu=all`) is no path, and is another device.
+fn device_is(source: &str) -> Device {
+    if source.is_empty() || source.contains('$') {
+        return Device::Unclear;
+    }
+    if !source.starts_with('/') {
+        return Device::Other;
+    }
+    match path_parts(source).as_slice() {
+        ["dev"] => Device::All,
+        ["dev", "mem" | "kmem" | "port"] => Device::Memory,
+        ["dev", "mapper" | "disk" | "block", ..] => Device::Disk,
+        ["dev", name] if is_disk(name) => Device::Disk,
+        _ => Device::Other,
+    }
+}
+
+/// Whether a device's name under `/dev` is one Linux gives a disk or a part of one: `sda`, `sdb1`, `vda`, `xvdf`,
+/// `hda`, `nvme0n1p2`, `mmcblk0`, `dm-0`, `md0`, `loop0` (and `loop-control`, which makes them), `nbd0`, `zd0`.
+fn is_disk(name: &str) -> bool {
+    let digits_off = name.trim_end_matches(|c: char| c.is_ascii_digit());
+    // A prefix, then letters that count the disks (one for `hd`, at most three otherwise), then a part's number.
+    let lettered = [("sd", 3), ("vd", 3), ("xvd", 3), ("hd", 1)]
+        .iter()
+        .any(|(prefix, most)| {
+            digits_off.strip_prefix(prefix).is_some_and(|letters| {
+                (1..=*most).contains(&letters.len())
+                    && letters.chars().all(|c| c.is_ascii_lowercase())
+            })
+        });
+    let numbered = ["nvme", "mmcblk", "dm-", "md", "loop", "nbd", "zd"]
+        .iter()
+        .any(|prefix| {
+            name.strip_prefix(prefix)
+                .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+        });
+    lettered || numbered || name == "loop-control"
+}
+
+/// Each entry of a service's `device_cgroup_rules`, written as `device_cgroup_rules: ENTRY`, with its line and what
+/// it allows. A rule allows a device without handing over its node; the container's root can make the node itself,
+/// since Docker leaves it the capability to (`MKNOD`), so a rule for a disk is read as the disk.
+pub fn device_rules(service: &Value) -> Vec<(String, usize, Device)> {
+    let entries = match service.get("device_cgroup_rules") {
+        None | Some(Value::Null) => return Vec::new(),
+        Some(Value::Seq(entries)) => entries,
+        Some(other) => {
+            return vec![(
+                "device_cgroup_rules, not written as a list".to_owned(),
+                other.line().unwrap_or(1),
+                Device::Unclear,
+            )];
+        }
+    };
+    entries
+        .iter()
+        .map(|entry| {
+            let line = entry.line().unwrap_or(1);
+            match entry {
+                Value::Scalar(text, _) => {
+                    (format!("device_cgroup_rules: {text}"), line, rule_is(text))
+                }
+                _ => (
+                    "device_cgroup_rules, with an entry that is not text".to_owned(),
+                    line,
+                    Device::Unclear,
+                ),
+            }
+        })
+        .collect()
+}
+
+/// One rule, `TYPE MAJOR:MINOR ACCESS`, as the kernel's device controller takes it: `a` is every device, `b` a block
+/// device (a disk), and `c` a character device, of which number 1's first, second, and fourth are the host's memory
+/// (`/dev/mem`, `/dev/kmem`, `/dev/port`).
+fn rule_is(text: &str) -> Device {
+    if text.contains('$') {
+        return Device::Unclear;
+    }
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let [kind, numbers, _access] = words.as_slice() else {
+        return Device::Unclear;
+    };
+    let Some((major, minor)) = numbers.split_once(':') else {
+        return Device::Unclear;
+    };
+    match (*kind, major, minor) {
+        ("a", _, _) => Device::All,
+        ("b", _, _) => Device::Disk,
+        ("c", "*", _) | ("c", "1", "*" | "1" | "2" | "4") => Device::Memory,
+        ("c", _, _) => Device::Other,
+        _ => Device::Unclear,
+    }
+}
 
 /// What one entry of a service's `volumes` is, as far as `cv` has a rule for it (backlog 0920).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -225,16 +519,7 @@ fn source_is(source: &str) -> Mount {
         }
     }
     let slashed = whole.replace('\\', "/");
-    let mut parts: Vec<&str> = Vec::new();
-    for part in slashed.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                parts.pop();
-            }
-            other => parts.push(other),
-        }
-    }
+    let parts = path_parts(&slashed);
     let last = parts.last().copied().unwrap_or("");
     if last.contains('$') {
         return Mount::Unclear;
@@ -257,8 +542,9 @@ fn source_is(source: &str) -> Mount {
 }
 
 /// The settings that share one of the host's namespaces with the service when their value is `host`: its processes,
-/// its shared memory, and its network.
-const HOST_NAMESPACES: [&str; 3] = ["pid", "ipc", "network_mode"];
+/// its shared memory, and its network (backlog 0919), and its users, its resource groups, and its name (backlog
+/// 0921).
+const HOST_NAMESPACES: [&str; 6] = ["pid", "ipc", "network_mode", "userns_mode", "cgroup", "uts"];
 
 /// What hands the service more of the host than a container has by default (backlog 0919, as backlog 0849 reads a
 /// Kubernetes container): `privileged`, a host namespace, and each capability `cap_add` adds beyond
@@ -358,6 +644,20 @@ pub fn read_past(text: &str) -> Vec<(String, usize, Vec<String>)> {
                         .filter(|(_, _, mount)| *mount == Mount::Other)
                         .map(|(written, _, _)| format!("volumes: {written}"))
                         .collect(),
+                    // As with `volumes`: a device that is no disk and no memory of the host has had no rule look at
+                    // what it is, and may be what the app is for (backlog 0921).
+                    "devices" | "device_cgroup_rules" => {
+                        let entries = if key == "devices" {
+                            devices(service)
+                        } else {
+                            device_rules(service)
+                        };
+                        entries
+                            .into_iter()
+                            .filter(|(_, _, device)| *device == Device::Other)
+                            .map(|(written, _, _)| written)
+                            .collect()
+                    }
                     key if READ.contains(&key) => Vec::new(),
                     key => vec![key.to_owned()],
                 })

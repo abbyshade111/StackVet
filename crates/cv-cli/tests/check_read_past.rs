@@ -44,8 +44,10 @@ fn cv(root: &Path) -> (i32, String, serde_json::Value, String) {
 fn the_settings_cv_reads_past_are_named_as_not_assessed() {
     let root = folder();
     let (code, stdout, report, not_examined) = cv(&root);
-    let compose_said = "compose service `web` (line 3) sets `read_only`, `cap_drop`, `security_opt`, `mem_limit`, which cv \
-                        read past: it has no rule for them, so they were not assessed, safe or not";
+    // `security_opt` was once named here too; since backlog 0921 a rule reads it, and `no-new-privileges:true` turns
+    // no guard off.
+    let compose_said = "compose service `web` (line 3) sets `read_only`, `cap_drop`, `mem_limit`, which cv read past: \
+                        it has no rule for them, so they were not assessed, safe or not";
     let docker_said = "the Dockerfile (line 2) sets `WORKDIR`, `COPY`, `RUN`, `EXPOSE`, `CMD`, which cv read past";
     let stdout_flat = stdout.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(
@@ -65,7 +67,7 @@ fn the_settings_cv_reads_past_are_named_as_not_assessed() {
     let web = past.iter().find(|p| p["file"] == "compose.yaml").unwrap();
     assert_eq!(
         web["settings"],
-        serde_json::json!(["read_only", "cap_drop", "security_opt", "mem_limit"])
+        serde_json::json!(["read_only", "cap_drop", "mem_limit"])
     );
     // The settings it does read are not said to be read past.
     for read in ["`build`", "`ports`", "`user`"] {
