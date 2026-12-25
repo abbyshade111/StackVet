@@ -1,6 +1,6 @@
 # The Decision records check judges a pull request with the pull request's own copy of its scripts
 
-**Status:** on hold: the owner's policy in the repository's settings (Actions, Policies) that allows pull_request_target for .github/workflows/decision-records.yml; parts 2 to 4 follow it, and part 3 only after a run started by that trigger has been seen
+**Status:** claimed by cloud session laughing-wright, 25 December 2026
 
 **Found,** by reading, on 25 December 2026. The owner's word the same day, asked with the recommendation to judge
 with `main`'s copy: "I agree with all your recommendations, please proceed".
@@ -34,6 +34,19 @@ required check. A throwaway pull request aimed at the build's own branch (#2856,
 GitHub and that the new fetch step works there; it could not show the new trigger, which GitHub takes from the
 default branch alone. ADR-158, Later, 25 December 2026, has the account.
 
+**The owner's policy, and the trial, 25 December 2026.** The owner made the policy the same day, from steps
+that allow `pull_request_target` and `pull_request` for `.github/workflows/decision-records.yml` alone. A session
+cannot read the policy; what it saw is that the trigger now starts a run, and that the other workflows still run. Six runs started before
+it was saved were stopped by GitHub at startup, with the message "GitHub restricts `pull_request_target` on public
+repositories by default"; they reported no check, so no pull request was held up. After it, a throwaway pull request
+(#2863, closed unmerged), opened by the owner's account from a `claude/` branch with
+`tools/cloud_session_check.py` changed to pass everything, started two "Decision records" runs. The one started by
+`pull_request_target` ran `main`'s copy and failed at the guard's step, naming the file; the one started by
+`pull_request` ran the weakened copy and passed. **Which of the two GitHub counts was not seen:** that shows only
+when every other required check is green, and the `test` check failed too, because the new test
+`a_pull_request_that_weakens_the_guard_is_judged_by_the_guard_as_it_was` could not find the line it weakens. Part 4
+tries two checks of one name in a way `test` does not catch.
+
 1. **The first pull request: `main`'s copy judges too.** The workflow answers `pull_request_target` as well as
    `pull_request`, brings the pull request's commit in as data, and never checks it out. `tools/cloud_session_check.py`
    reads CODEOWNERS from the two commits and not from the files on disk. Tests hold the workflow to all of this.
@@ -43,11 +56,11 @@ default branch alone. ADR-158, Later, 25 December 2026, has the account.
    pull request that weakens `tools/cloud_session_check.py`, opened by the owner's account from a `claude/` branch:
    its own copy passes it and `main`'s copy fails it. Write down which of the two same-named checks GitHub counts,
    then close it unmerged.
-   **Part status:** open
+   **Part status:** done, 25 December 2026
 
 3. **The second pull request: only `main`'s copy judges.** Only after part 2 has seen `main`'s copy run. Take the
    `pull_request` trigger out, and hold that with a test.
-   **Part status:** open
+   **Part status:** claimed by cloud session laughing-wright, 25 December 2026
 
 4. **The trials after it, and the record.** A throwaway pull request that weakens `tools/cloud_session_check.py` must
    fail. Then find out what GitHub does with a pull request that reports a second check named "Decision records":
