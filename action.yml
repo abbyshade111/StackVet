@@ -5,6 +5,10 @@
 #     with:
 #       path: .            # the folder holding the app's stackvet.toml
 #
+# Used at `@main` it runs the newest image from main, which moves with every merge. Used at a release (`@v0.5.0`) it
+# runs that release's own image (`stackvet-sv:v0.5.0`), which the release workflow tags and never moves (ADR-081,
+# Later, 25 December 2026; backlog 0917). Each run says which image it chose, and why.
+#
 # What it does not do, by the owner's decision of 9 October 2026: run the outside tools (it passes `--no-tools`, as they
 # run by default since ADR-111, and the image carries none) or start the app (`--run`; that would run the code in the
 # pull request, a stranger's on one from a fork). It fails the check only when a check could not run (exit 2), unless
@@ -49,9 +53,11 @@ inputs:
     default: 'false'
   image:
     description: >
-      The image to run. The published one is checked against its signature before it runs; any other, such as one
-      built from this repository's Dockerfile, is run as given.
-    default: ghcr.io/abbyshade111/stackvet-sv:latest
+      The image to run. Left empty, the default: when this Action is used at a release (`@v0.5.0`), that release's
+      image (`ghcr.io/abbyshade111/stackvet-sv:v0.5.0`); otherwise the newest image from main
+      (`ghcr.io/abbyshade111/stackvet-sv:latest`). The published one is checked against its signature before it runs;
+      any other, such as one built from this repository's Dockerfile, is run as given.
+    default: ''
 
 outputs:
   exit-code:
@@ -89,8 +95,32 @@ runs:
       shell: bash
       env:
         IMAGE: ${{ inputs.image }}
+        # The branch, tag, or commit this Action is used at (`main`, `v0.5.0`), as GitHub gives it; empty for `./`.
+        ACTION_REF: ${{ github.action_ref }}
         GH_TOKEN: ${{ github.token }}
       run: |
+        # choose-the-image: begin
+        # With no image asked for: a release's own image when the Action is used at that release, and the newest
+        # from main otherwise. A version is three plain numbers after a `v`; `v1` is the branch v1 is archived on,
+        # and is never taken for one. A release whose image cannot be pulled is said, loudly, and the newest is run:
+        # v0.4.0 and earlier were released before releases had images of their own.
+        published=ghcr.io/abbyshade111/stackvet-sv
+        if [ -z "$IMAGE" ]; then
+          version='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          if [[ "$ACTION_REF" =~ $version ]]; then
+            if docker pull --quiet "$published:$ACTION_REF" > /dev/null 2>&1; then
+              IMAGE="$published:$ACTION_REF"
+              echo "::notice title=StackVet::Running the image of the release $ACTION_REF, the version this Action is used at."
+            else
+              IMAGE="$published:latest"
+              echo "::warning title=StackVet::This Action is used at $ACTION_REF, and no image could be pulled under that version, so the newest image from main is run instead. Set image: to choose one."
+            fi
+          else
+            IMAGE="$published:latest"
+            echo "::notice title=StackVet::Running the newest image from main. To run one release's image every time, use this Action at a release."
+          fi
+        fi
+        # choose-the-image: end
         case "$IMAGE" in
           ghcr.io/abbyshade111/stackvet-sv|ghcr.io/abbyshade111/stackvet-sv:*|ghcr.io/abbyshade111/stackvet-sv@*)
             docker pull --quiet "$IMAGE" > /dev/null

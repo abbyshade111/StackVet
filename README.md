@@ -587,6 +587,11 @@ without write access to your code. What it found appears in three places: GitHub
 Security tab, and notes on the pull request's changed lines), a summary on the run's page, and the whole
 report folder kept with the run as an artifact.
 
+- **`@main` runs the newest `sv`, which changes with every merge here.** To stay on one release, use the Action at
+  that release instead, as `abbyshade111/StackVet@v0.5.0`: it then runs that release's own image every time, and a
+  report changes only when you move to a newer release. This starts with the release after v0.4.0, the first whose
+  image gets a tag of its own; used at v0.4.0 or earlier, the Action runs the newest image. Each run says which
+  image it ran, and why.
 - **It fails the check only when a check could not run.** To fail it on findings too, add
   `fail-on: attention` (or `attention:high` for high and critical only).
 - **Code scanning is free on a public repository.** On a private one it needs GitHub's paid code security,
