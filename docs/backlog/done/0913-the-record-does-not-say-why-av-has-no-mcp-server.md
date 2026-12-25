@@ -2,6 +2,11 @@
 
 **Status:** done, 2026-12-25
 
+**The owner's word, 25 December 2026: `av` stays off MCP.** Asked whether a tool server for `av` was worth
+considering, this session recommended against it, for the reason this item gives, and the owner answered "I agree
+with all your recommendations from earlier as well, please proceed when ready". The entry on ADR-159 goes in the pull
+request that closes this.
+
 **Found,** by reading, in the deep review the owner asked for on 23 December 2026 (pass 3, AgentVet 9). The owner's
 word was to fix what the review found in its order; this one is filed, not built, because it is the owner's decision
 to record.
