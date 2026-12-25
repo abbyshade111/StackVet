@@ -42,7 +42,7 @@ import sys
 import tempfile
 import zipfile
 from pathlib import Path
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from _shared import write_text  # noqa: E402  (tools/_shared.py)
 
 

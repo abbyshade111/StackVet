@@ -79,7 +79,7 @@ jobs:
           full=true
           if [ "$EVENT" = pull_request ]; then
             git diff --no-renames --name-only HEAD^1 HEAD | tee "$RUNNER_TEMP/changed.txt"
-            full=$(python3 tools/ci_scope.py < "$RUNNER_TEMP/changed.txt") || full=true
+            full=$(python3 -I tools/ci_scope.py < "$RUNNER_TEMP/changed.txt") || full=true
           fi
           [ "$full" = false ] || full=true
           echo "full=$full" >> "$GITHUB_OUTPUT"
@@ -243,8 +243,8 @@ jobs:
               python3 -m pip install --require-hashes -r tools/py7zr-requirements.txt
               cargo test -p sv-check
               ;;
-            cli-1) cargo test -p sv-cli $(python3 tools/ci_shards.py args 1 2) ;;
-            cli-2) cargo test -p sv-cli $(python3 tools/ci_shards.py args 2 2) ;;
+            cli-1) cargo test -p sv-cli $(python3 -I tools/ci_shards.py args 1 2) ;;
+            cli-2) cargo test -p sv-cli $(python3 -I tools/ci_shards.py args 2 2) ;;
             *) echo "::error::no such part: $PART"; exit 1 ;;
           esac
           PART
@@ -349,7 +349,7 @@ jobs:
           done
           cat "$RUNNER_TEMP"/credits/credits-*/credits.log > "$RUNNER_TEMP/credits.log"
           cat "$RUNNER_TEMP"/credits/credits-*/credits.log.withheld > "$RUNNER_TEMP/credits.log.withheld"
-          python3 tools/coverage.py --credits "$RUNNER_TEMP/credits.log"
+          python3 -I tools/coverage.py --credits "$RUNNER_TEMP/credits.log"
 
       - name: The suite ran no fewer test programs than its floor
         if: needs.scope.outputs.full != 'false'
@@ -473,7 +473,7 @@ jobs:
         run: rustup toolchain install stable --profile minimal && rustup default stable && cargo build --release --locked -p sv-cli
 
       - name: Drive the image as an AI coding tool would
-        run: python3 tools/image_smoke.py stackvet/sv --native target/release/sv --commit ${{ github.sha }}
+        run: python3 -I tools/image_smoke.py stackvet/sv --native target/release/sv --commit ${{ github.sha }}
 
       # The GitHub Action (action.yml, ADR-081), run as an app's workflow would run it, on the image just built:
       # one example app it should report on, and one folder with no stackvet.toml, where it should stop and say so.
@@ -601,7 +601,7 @@ jobs:
           rustup toolchain install stable --profile minimal && rustup default stable && cargo build --release --locked -p sv-cli
 
       - name: Drive the image as an AI coding tool would
-        run: python3 tools/image_smoke.py stackvet/sv --native target/release/sv --commit ${{ github.sha }}
+        run: python3 -I tools/image_smoke.py stackvet/sv --native target/release/sv --commit ${{ github.sha }}
 
       - name: Keep the image the steps above drove, for publish
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -632,8 +632,10 @@ jobs:
     # image (this repository, this workflow, this commit) for its digest, signed keylessly through
     # Sigstore with a certificate tied to this run, and pushes it beside the image. No key is kept.
     # Anybody can check it: `gh attestation verify oci://ghcr.io/abbyshade111/stackvet-sv:latest
-    # --owner abbyshade111 --source-ref refs/heads/main`. The `--source-ref` is what keeps the check to
-    # main: this job's `if:` and Environment are in a file a branch can change (backlog 0711).
+    # --repo abbyshade111/StackVet --signer-workflow abbyshade111/StackVet/.github/workflows/rust.yml
+    # --source-ref refs/heads/main`. The `--source-ref` is what keeps the check to main: this job's `if:` and
+    # Environment are in a file a branch can change (backlog 0711). `--repo` and `--signer-workflow` keep it to this
+    # repository and this workflow: `--owner` alone took an image any repository of the owner's had signed.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [test, image, image-arm64]
     # The `publish` Environment, made by the owner in the repository's settings on 13 October 2026,
@@ -775,7 +777,8 @@ jobs:
           for digest in $digests; do
             signed=false
             for try in 1 2 3; do
-              if gh attestation verify "oci://$IMAGE@$digest" --owner abbyshade111 \
+              if gh attestation verify "oci://$IMAGE@$digest" --repo abbyshade111/StackVet \
+                  --signer-workflow abbyshade111/StackVet/.github/workflows/rust.yml \
                   --source-ref refs/heads/main > /dev/null; then
                 signed=true
                 break

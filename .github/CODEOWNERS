@@ -19,6 +19,7 @@
 /tools/coverage.py            @abbyshade111
 /tools/py7zr-requirements.txt @abbyshade111
 /tools/image_smoke.py         @abbyshade111
+/tools/_shared.py             @abbyshade111
 /tools/website.py             @abbyshade111
 /tools/prompt_stamps.py       @abbyshade111
 /docs/prompts/                @abbyshade111
