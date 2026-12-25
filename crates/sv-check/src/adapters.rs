@@ -591,6 +591,7 @@ impl Adapter {
 }
 
 /// What happened when an adapter was asked to run.
+#[must_use = "what happened when a tool was asked to run is said in the report"]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     /// It ran and produced a report. `loaded` is every rule id the report says was run, whether or

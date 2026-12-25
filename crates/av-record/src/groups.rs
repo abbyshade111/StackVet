@@ -48,6 +48,7 @@ impl Group {
 
 /// How a claim stands against the record (ADR-159, decision 4). A claim that could not be checked is never a line:
 /// it is said under what the group could not show.
+#[must_use = "a group's verdict is worked out to be reported"]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Verdict {

@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use sv_scan::ecosystems::Pinning;
 
 /// What a configuration check concluded.
+#[must_use = "what a configuration check concluded is worked out to be reported"]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     /// Passed, and the requirements this check is evidence about.
@@ -34,6 +35,7 @@ pub enum Outcome {
     NotAssessed(String),
 }
 
+#[must_use = "what the configuration checks found is worked out to be reported"]
 #[derive(Debug, Default)]
 pub struct ConfigReport {
     pub findings: Vec<Finding>,

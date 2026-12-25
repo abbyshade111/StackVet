@@ -260,6 +260,7 @@ impl ThreatRules {
 }
 
 /// What the evidence says about one threat. There is no "mitigated".
+#[must_use = "how a threat stands is worked out to be reported"]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ThreatStatus {

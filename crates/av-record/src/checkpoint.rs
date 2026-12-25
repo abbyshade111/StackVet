@@ -233,6 +233,7 @@ pub fn read(app: &Path) -> Vec<Checkpoint> {
 }
 
 /// How a record stands against its checkpoints.
+#[must_use = "how a record stands against its checkpoints is worked out to be reported"]
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "kebab-case", tag = "standing")]
 pub enum Standing {

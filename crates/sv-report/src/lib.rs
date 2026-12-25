@@ -66,6 +66,7 @@ use sv_frameworks::{Condition, Frameworks, Source};
 use sv_manifest::{ClaimState, ResolvedClaim};
 
 /// What is known about one applicable requirement.
+#[must_use = "what is known about a requirement is worked out to be reported"]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Status {
@@ -1712,6 +1713,7 @@ pub struct TestToWrite {
 /// The report's counts change a great deal with it, and a reader, or the AI coding tool reading the
 /// terminal for the owner, should not have to work out from them which happened. On the owner's
 /// first build from scratch the tool had to.
+#[must_use = "how a run ended is worked out to be reported"]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "state", rename_all = "kebab-case")]
 pub enum RunStatus {

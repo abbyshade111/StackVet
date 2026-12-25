@@ -65,6 +65,7 @@ pub fn annotated(adapter: &Adapter, folder: &Path, files: &[String]) -> Vec<Stri
 /// How far one tool's run went. What reads a run asks this, never the words of a sentence: until 23 December 2026 a
 /// tool with nothing to read was told from one that could not run by a phrase in what it said, so rewording the
 /// sentence would have changed what the report concluded.
+#[must_use = "how an outside tool's run ended is said in the report"]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
     /// It ran over everything it was given.
@@ -538,7 +539,8 @@ pub fn fold_shared(findings: &mut Vec<Finding>) -> usize {
                 }
             }
             for &i in at[1..].iter().rev() {
-                findings.remove(i);
+                // Dropped on purpose: it was folded into the first, which names its rule just above.
+                let _ = findings.remove(i);
                 folded += 1;
             }
         }

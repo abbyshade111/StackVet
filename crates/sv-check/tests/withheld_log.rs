@@ -98,7 +98,7 @@ fn a_finding_is_written_down_with_the_place_that_made_it_and_only_the_checks_own
     // And into the suite's own log, when there is one, for the census to leave out: made here, by a test.
     if let Some(ci) = ci {
         unsafe { std::env::set_var("SV_CREDIT_LOG", ci) };
-        sv_check::finding::found(a_finding("probe.security-headers"));
+        let _ = sv_check::finding::found(a_finding("probe.security-headers"));
     }
 
     // The report: a credit made by the check, in the code that ships.

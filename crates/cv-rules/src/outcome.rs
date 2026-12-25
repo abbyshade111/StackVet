@@ -22,6 +22,7 @@ pub struct Place {
     pub layer: Layer,
 }
 
+#[must_use = "what a rule settled is worked out to be reported"]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "outcome", rename_all = "kebab-case")]
 pub enum Outcome {

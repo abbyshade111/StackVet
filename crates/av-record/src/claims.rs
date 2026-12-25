@@ -129,6 +129,7 @@ pub enum Step {
 
 /// How a claim stands against the record (ADR-159, decision 4, with a fourth outcome added on 9 December 2026 and a
 /// fifth, for a commit the tool names, on 10 December).
+#[must_use = "how a claim stands is worked out to be reported"]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Standing {
@@ -1211,6 +1212,7 @@ pub fn judge_helper(
 // A commit the tool names, looked up in the folder's git (ADR-159, Later, 10 December 2026; backlog 0770).
 
 /// What the folder's git holds of a commit the tool named.
+#[must_use = "whether the record bears a claim out is worked out to be reported"]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Held {
     /// No one commit there has that name.

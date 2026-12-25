@@ -105,6 +105,7 @@ pub fn read(app: &Path) -> Vec<Word> {
 }
 
 /// How a task file stands against the words recorded for it.
+#[must_use = "how a task file stands is worked out to be reported"]
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "kebab-case", tag = "standing")]
 pub enum Standing {
