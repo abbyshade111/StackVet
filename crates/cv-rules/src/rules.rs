@@ -10,6 +10,7 @@
 //! - [`COMPOSE_DOCKER_SOCKET`]: a compose service mounts the Docker socket (backlog 0920).
 //! - [`COMPOSE_HOST_WRITABLE`] and [`COMPOSE_HOST_READABLE`]: a compose service mounts one of the host's own folders,
 //!   and may change it, or may read what is private in it (backlog 0928).
+//! - [`COMPOSE_KEYS`]: a compose service mounts a folder or file where keys or sign-ins are kept (backlog 0929).
 //! - [`COMPOSE_UNCONFINED`]: a compose service turns off seccomp, AppArmor, SELinux's labels, or the cover over the
 //!   system's own paths (backlog 0921).
 //! - [`COMPOSE_HOST_DEVICES`]: a compose service is handed a disk of the host, its memory, or every device (backlog
@@ -190,6 +191,28 @@ pub const COMPOSE_HOST_READABLE: Rule = Rule {
     scope: "The mounts of",
 };
 
+pub const COMPOSE_KEYS: Rule = Rule {
+    id: "cv.compose-keys-mounted",
+    setting: "volumes",
+    // No requirement asks this of an app's container (read on 25 December 2026). ASVS 5.0's V13.3.1 and V13.3.2 are
+    // about how the app keeps its own backend secrets, and whether a service needs the keys it is handed is not
+    // something a compose file says. AISVS 1.0's C9.2.9 and C9.5.4 are about an agent's credentials. The finding cites
+    // none.
+    requirement_ids: &[],
+    cwe: &["CWE-668"],
+    severity: Severity::High,
+    title: "A compose service is handed a folder or file where keys are kept",
+    impact: "The mount puts keys or sign-ins from outside the app inside its container: SSH keys, the keys to a \
+             cloud account, or the sign-in to a cluster, a registry, or a code host. Whoever takes over the app's \
+             process can read them, whether the mount is read-only or not, and use them from anywhere, as the \
+             person they belong to. A deploy tool is mounted this way on purpose; for one of those, this finding \
+             says what it holds.",
+    fix: "If the service does not need the keys, remove the mount. If it does, give it a key made for that one job \
+          (a deploy key for one repository, or an account that can do only what the job needs) and mount that one \
+          file, not a person's own folder of keys.",
+    scope: "The mounts of",
+};
+
 pub const COMPOSE_UNCONFINED: Rule = Rule {
     id: "cv.compose-unconfined",
     setting: "security_opt",
@@ -249,6 +272,7 @@ pub fn run(folder: &Folder, table: &Table) -> Vec<(&'static Rule, Vec<Assessed>)
         (&COMPOSE_DOCKER_SOCKET, compose_docker_socket(folder)),
         (&COMPOSE_HOST_WRITABLE, compose_host_writable(folder)),
         (&COMPOSE_HOST_READABLE, compose_host_readable(folder)),
+        (&COMPOSE_KEYS, compose_keys(folder)),
         (&COMPOSE_UNCONFINED, compose_unconfined(folder)),
         (&COMPOSE_HOST_DEVICES, compose_host_devices(folder)),
         (
@@ -865,7 +889,7 @@ fn compose_docker_socket(folder: &Folder) -> Vec<Assessed> {
             format!(
                 "the compose file mounts `{said}` ({file} line {line}), whose source cv cannot read as a path (a \
                  variable fills it in when compose runs, or it is not in a form compose takes), so cv cannot tell \
-                 whether it is the Docker socket or one of the host's own folders"
+                 whether it is the Docker socket, one of the host's own folders, or a place where keys are kept"
             )
         },
         None,
@@ -902,6 +926,19 @@ fn compose_host_readable(folder: &Folder) -> Vec<Assessed> {
         folder,
         &COMPOSE_HOST_READABLE,
         |u| &u.host_readable,
+        |_| &[],
+        |_, _, _| String::new(),
+        None,
+    )
+}
+
+/// Each compose service that mounts a folder or file where keys or sign-ins are kept, read-only or not: reading a key
+/// is the harm (backlog 0929). A mount whose source `cv` cannot read as a path is the socket rule's to say.
+fn compose_keys(folder: &Folder) -> Vec<Assessed> {
+    listed(
+        folder,
+        &COMPOSE_KEYS,
+        |u| &u.key_mounts,
         |_| &[],
         |_, _, _| String::new(),
         None,

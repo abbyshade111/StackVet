@@ -1,8 +1,9 @@
 //! A compose file (`compose.yaml`, `docker-compose.yml`, and their kin), read with `sv`'s YAML reader into one
 //! [`Unit`] per service: its `image`, `build`, `environment`, `env_file`, `user`, and published ports, and what hands
 //! it more of the host than a container has by default (`privileged`, `cap_add`, `pid`, `ipc`, and `network_mode`;
-//! backlog 0919), whether it mounts the Docker socket (`volumes`; backlog 0920) or one of the host's own folders
-//! (`volumes`, and the file's own named volumes bound to a path of the host; backlog 0928), and whether it turns off one of the
+//! backlog 0919), whether it mounts the Docker socket (`volumes`; backlog 0920), one of the host's own folders
+//! (`volumes`, and the file's own named volumes bound to a path of the host; backlog 0928), or a place where keys are
+//! kept (backlog 0929), and whether it turns off one of the
 //! kernel's guards (`security_opt`), shares more of the host's namespaces (`userns_mode`, `cgroup`, `uts`), or is
 //! handed a disk or the memory of the host (`devices`, `device_cgroup_rules`; backlog 0921).
 
@@ -107,6 +108,7 @@ pub fn read(relative: &str, text: &str) -> Result<(Vec<Unit>, Vec<NotRead>), Str
                         .push((format!("{written} ({what})"), line));
                 }
                 Mount::ModeUnclear => unit.host_mode_unclear.push((written, line)),
+                Mount::Keys(what) => unit.key_mounts.push((format!("{written} ({what})"), line)),
                 Mount::Other => {}
             }
         }
@@ -139,7 +141,8 @@ pub fn read(relative: &str, text: &str) -> Result<(Vec<Unit>, Vec<NotRead>), Str
 }
 
 /// The settings of a compose service that `cv` reads; any other is read past (backlog 0820). Of `volumes` it reads
-/// only whether a mount is the Docker socket (backlog 0920) or one of the host's own folders (backlog 0928), so every
+/// only whether a mount is the Docker socket (backlog 0920), one of the host's own folders (backlog 0928), or a place
+/// where keys are kept (backlog 0929), so every
 /// other mount is still named as read past, and of
 /// `devices` and `device_cgroup_rules` only whether one is a disk, the memory, or every device of the host, so every
 /// other device is named as read past too (backlog 0921).
@@ -436,6 +439,9 @@ pub enum Mount {
     /// A source `cv` cannot read as a path: one whose last part a variable fills in when compose runs, or an entry
     /// in a form compose would not take.
     Unclear,
+    /// A folder or file where keys or sign-ins are kept, by its name (`.ssh`, `.aws/credentials`, `.kube/config`),
+    /// with what it holds. Read-only or not is not asked: reading a key is the harm (backlog 0929).
+    Keys(&'static str),
     /// One of the host's own folders or files, which the service may change, with what it holds (backlog 0928).
     HostWritable(&'static str),
     /// One of the host's own folders or files that holds what is private to the host, mounted read-only, with what it
@@ -552,8 +558,9 @@ fn said_bound(written: &str, device: Option<&str>) -> String {
     }
 }
 
-/// What a mount's source is, read-only or not: the Docker socket first, then one of the host's own folders. A source
-/// that is the name of a volume bound to a path of the host is read as that path, which is given back with it.
+/// What a mount's source is, read-only or not: the Docker socket first, then a place where keys are kept, then one of
+/// the host's own folders. A source that is the name of a volume bound to a path of the host is read as that path,
+/// which is given back with it.
 fn mount_is<'a>(
     source: &str,
     read_only: Option<bool>,
@@ -561,17 +568,93 @@ fn mount_is<'a>(
 ) -> (Mount, Option<&'a str>) {
     let device = bound.get(source).map(String::as_str);
     let path = device.unwrap_or(source);
-    let mount = match (source_is(path), host_folder(path)) {
-        (Mount::Other, Some((what, private))) => match read_only {
+    let mount = match (source_is(path), key_store(path), host_folder(path)) {
+        // A key is a key in whatever home it is kept, root's among them, and read-only does not keep it from being read.
+        (Mount::Other, Some(what), _) => Mount::Keys(what),
+        (Mount::Other, None, Some((what, private))) => match read_only {
             Some(false) => Mount::HostWritable(what),
             Some(true) if private => Mount::HostReadable(what),
             // Read-only, and nothing private in it: what a monitoring agent mounts by design.
             Some(true) => Mount::Other,
             None => Mount::ModeUnclear,
         },
-        (mount, _) => mount,
+        (mount, _, _) => mount,
     };
     (mount, device)
+}
+
+/// Whether a path is a place where keys or sign-ins are kept, with what it holds in a few words (backlog 0929; the
+/// list is ADR-157's, Later, 25 December 2026). It is read by its names, wherever it is: `~/.ssh`, `${HOME}/.ssh`,
+/// `/home/ana/.ssh`, and `./deploy/.ssh` are all a folder of SSH keys. A file under one that holds no key
+/// (`.ssh/known_hosts`, `.aws/config`) is not on the list, and neither is a home folder whole, which may hold none.
+fn key_store(path: &str) -> Option<&'static str> {
+    let slashed = unbraced(path).replace('\\', "/");
+    let parts = path_parts(&slashed);
+    for (at, part) in parts.iter().enumerate() {
+        let under = &parts[at + 1..];
+        let what = match (*part, under) {
+            // The folder whole, or anything in it that is not a list of other computers, settings, or a public key.
+            (".ssh", []) => Some("SSH keys"),
+            (".ssh", [file, ..])
+                if !matches!(
+                    *file,
+                    "known_hosts" | "known_hosts.old" | "config" | "authorized_keys"
+                ) && !file.ends_with(".pub") =>
+            {
+                Some("SSH keys")
+            }
+            (".aws", [] | ["credentials" | "sso" | "cli", ..]) => {
+                Some("the keys to an AWS account")
+            }
+            (".kube", [] | ["config"]) => Some("the sign-in to Kubernetes clusters"),
+            (".azure", []) => Some("the sign-in to an Azure account"),
+            (".gnupg", [] | ["private-keys-v1.d" | "secring.gpg", ..]) => {
+                Some("GnuPG's private keys")
+            }
+            (".docker", [] | ["config.json"]) => Some("Docker's sign-ins to registries"),
+            (".config", ["gcloud"])
+            | (
+                ".config",
+                [
+                    "gcloud",
+                    "application_default_credentials.json"
+                    | "credentials.db"
+                    | "access_tokens.db"
+                    | "legacy_credentials",
+                    ..,
+                ],
+            ) => Some("the sign-in to a Google Cloud account"),
+            (".config", ["gh"] | ["gh", "hosts.yml"]) => Some("the sign-in to GitHub"),
+            // One file, by the name the tools that write it give it.
+            ("id_rsa" | "id_ed25519" | "id_ecdsa" | "id_dsa", []) => Some("an SSH private key"),
+            (
+                ".netrc" | "_netrc" | ".git-credentials" | ".pypirc" | ".pgpass" | ".vault-token",
+                [],
+            ) => Some("saved passwords or sign-in tokens"),
+            _ => None,
+        };
+        if what.is_some() {
+            return what;
+        }
+    }
+    None
+}
+
+/// A source with what is inside each variable's braces taken out: a variable in braces may hold slashes of its own
+/// (`${SOCK:-/var/run/docker.sock}`), and it is one part of the path whatever its default says, since the shell's
+/// value wins when there is one.
+fn unbraced(source: &str) -> String {
+    let mut whole = String::new();
+    let mut depth = 0usize;
+    for c in source.chars() {
+        match c {
+            '{' => depth += 1,
+            '}' => depth = depth.saturating_sub(1),
+            _ if depth == 0 => whole.push(c),
+            _ => {}
+        }
+    }
+    whole
 }
 
 /// Whether a path, written whole from the host's top, is one of the host's own folders or files, with what it holds
@@ -646,19 +729,7 @@ fn short_parts(text: &str) -> Vec<&str> {
 /// What a mount's source is. The path is read as written, `.` and `..` worked out, with either slash; links on the
 /// host are not followed, since `cv` reads files, not the host.
 fn source_is(source: &str) -> Mount {
-    // A variable in braces may hold slashes of its own (`${SOCK:-/var/run/docker.sock}`): it is one part of the path,
-    // whatever its default says, since the shell's value wins when there is one.
-    let mut whole = String::new();
-    let mut depth = 0usize;
-    for c in source.chars() {
-        match c {
-            '{' => depth += 1,
-            '}' => depth = depth.saturating_sub(1),
-            _ if depth == 0 => whole.push(c),
-            _ => {}
-        }
-    }
-    let slashed = whole.replace('\\', "/");
+    let slashed = unbraced(source).replace('\\', "/");
     let parts = path_parts(&slashed);
     let last = parts.last().copied().unwrap_or("");
     if last.contains('$') {

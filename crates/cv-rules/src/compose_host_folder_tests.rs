@@ -162,8 +162,9 @@ fn a_mount_is_read_as_what_it_is_by_its_folder_and_its_mode() {
         "/etc/ssh",
         "/etc/ssh/sshd_config",
         "/root",
-        "/root/.ssh",
-        "/root/.ssh/id_ed25519",
+        // Root's own keys are the key rule's since backlog 0929; what else is in the folder is still the host's.
+        "/root/.ssh/known_hosts",
+        "/root/.ssh/authorized_keys",
         "/home",
         "/var",
         "/var/lib",
@@ -245,7 +246,7 @@ fn a_mount_is_read_as_what_it_is_by_its_folder_and_its_mode() {
         "/etc/letsencrypt",
         "/etc/ssl/certs",
         "/home/ana",
-        "/home/ana/.ssh",
+        "/home/ana/.ssh/known_hosts",
         "/root/app/data",
         "/usr/share/zoneinfo",
         "/usr/local/share/app",
@@ -345,7 +346,9 @@ fn a_mode_cv_cannot_read_is_not_assessed_and_never_read_as_read_only() {
         panic!("a source from a variable is not assessed");
     };
     assert!(
-        why.contains("whether it is the Docker socket or one of the host's own folders"),
+        why.contains(
+            "whether it is the Docker socket, one of the host's own folders, or a place where keys are kept"
+        ),
         "{why}"
     );
 }
