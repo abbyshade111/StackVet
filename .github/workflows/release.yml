@@ -291,3 +291,65 @@ jobs:
             "dist/$AV_NAME.zip" "dist/$AV_NAME.zip.sha256" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "sv $TAG" \
             --notes "The Windows programs of sv $TAG, of ConfigVet's cv, and of AgentVet's av, each zipped with its data. On Windows, install them with Scoop (see docs/GETTING-STARTED.md), or unzip one and run sv.exe, cv.exe, or av.exe from that folder. Check where each was built with: gh attestation verify $NAME.zip --repo $GITHUB_REPOSITORY --signer-workflow $GITHUB_REPOSITORY/.github/workflows/release.yml --source-ref refs/tags/$TAG (and the same for $CV_NAME.zip and $AV_NAME.zip). Mac and Linux: Homebrew, or the container image for sv."
+
+  image:
+    # Gives the image of the released commit a tag of its own, the version's (`stackvet-sv:v0.5.0`), which is made
+    # once and never moved (ADR-081, Later, 25 December 2026; backlog 0917). `latest` is not touched here: it stays
+    # the newest image from main, moved by the Rust workflow. The GitHub Action, used at a release, runs this tag,
+    # so a project that names a release gets that release's `sv` every time and not whatever merged last.
+    #
+    # It is a copy of a tag, not a build: the image is the one the Rust workflow built, drove, and signed when that
+    # commit reached main, so its signature holds for the new tag as it does for `latest` (signed by rust.yml, from
+    # main). After the release is made, so a fault here leaves the release whole and this job to be run again.
+    # Inside the `release` Environment, as the job above is, and the one job of this workflow that may write packages.
+    #
+    # Only a tag of three plain numbers gets one (`v0.5.0`, not `v0.5.0-rc1`): that is the form the Action reads.
+    if: github.event_name == 'push'
+    needs: release
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/abbyshade111/stackvet-sv
+    steps:
+      - name: Give the released commit's image the version's tag
+        # The token reaches the script through the environment, never as its text (backlog 0318).
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          GHCR_USER: ${{ github.actor }}
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          version='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          if ! [[ "$TAG" =~ $version ]]; then
+            echo "::notice title=Release::$TAG is not three plain numbers after a v, so its image gets no tag of its own"
+            exit 0
+          fi
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+          digest_of() {
+            docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | jq -r .digest
+          }
+          if ! docker buildx imagetools inspect "$IMAGE:$SHA" > /dev/null 2>&1; then
+            echo "::error title=Release::no image is published for $SHA, the commit $TAG is at, so $TAG's image got no tag. Run the Rust workflow again for that commit on main, then run this job again."
+            exit 1
+          fi
+          # Made once: a version's tag that is already there and names another image is never moved.
+          if docker buildx imagetools inspect "$IMAGE:$TAG" > /dev/null 2>&1; then
+            if [ "$(digest_of "$IMAGE:$TAG")" = "$(digest_of "$IMAGE:$SHA")" ]; then
+              echo "$IMAGE:$TAG is already the image of $SHA"
+              exit 0
+            fi
+            echo "::error title=Release::$IMAGE:$TAG is already there and is not the image of $SHA, so it was left as it is. A version's tag is never moved."
+            exit 1
+          fi
+          docker buildx imagetools create -t "$IMAGE:$TAG" "$IMAGE:$SHA"
+          test "$(digest_of "$IMAGE:$TAG")" = "$(digest_of "$IMAGE:$SHA")" \
+            || { echo "::error title=Release::$TAG is not the same image as $SHA's, so its signature would not match"; exit 1; }
+          echo "$IMAGE:$TAG is the image of $SHA"
+
+      - name: Log out of the registry
+        if: always()
+        run: docker logout ghcr.io

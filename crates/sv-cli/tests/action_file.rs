@@ -58,9 +58,12 @@ fn the_action_runs_the_published_image_and_checks_its_signature_first() {
     let action = read("action.yml");
     let image = published_image();
     assert_eq!(image, "ghcr.io/abbyshade111/stackvet-sv", "the setup");
+    // With no image asked for it chooses between a release's and the newest, both of the one the publish job pushes
+    // (`action_release_image.rs` runs the choosing; backlog 0917).
     assert!(
-        action.contains(&format!("default: {image}:latest")),
-        "the Action's default image is not the one the publish job pushes ({image})"
+        action.contains(&format!("published={image}\n"))
+            && action.contains("IMAGE=\"$published:latest\""),
+        "the image the Action runs by default is not the one the publish job pushes ({image})"
     );
     let verify = action
         .find("gh attestation verify")
@@ -151,7 +154,7 @@ fn every_action_it_uses_is_pinned_to_a_commit() {
 }
 
 #[test]
-fn the_readme_uses_the_action_from_main_not_the_archived_v1_branch() {
+fn the_readme_uses_the_action_from_main_or_a_release_not_the_archived_v1_branch() {
     // `v1` is the branch SecureVibe v1 is archived on: `@v1` would load the old app, which has no Action (ADR-081).
     let readme = read("README.md");
     let uses: Vec<&str> = readme
@@ -163,9 +166,19 @@ fn the_readme_uses_the_action_from_main_not_the_archived_v1_branch() {
         "the setup: the README shows no workflow using the Action"
     );
     for reference in uses {
-        assert_eq!(
-            reference.trim(),
-            "main",
+        // At `main`, or at a release, three plain numbers (backlog 0917): never `v1`.
+        let reference = reference.trim();
+        let numbers: Vec<&str> = reference
+            .strip_prefix('v')
+            .unwrap_or("")
+            .split('.')
+            .collect();
+        let release = numbers.len() == 3
+            && numbers
+                .iter()
+                .all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+        assert!(
+            reference == "main" || release,
             "the README uses the Action at @{reference}"
         );
     }
