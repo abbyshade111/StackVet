@@ -76,7 +76,8 @@ to v1 is made there. **History is never rewritten** (no `filter-repo`, no squash
 - **A cloud session does not open a pull request that changes a file `.github/CODEOWNERS` names:** it opens pull
   requests as the owner's own account, which GitHub counts as reviewed by the code owner. It pushes its branch and says
   so; a session on the owner's Mac opens the pull request as the App. The "Decision records" check fails one that is
-  opened anyway (backlog 0710).
+  opened anyway, whatever its branch is called, and the owner's own too (backlog 0710; ADR-158, Later, 25 December
+  2026).
 - **Turn auto-merge on when you open a pull request** (a merge commit, never squash or rebase). When GitHub reports a
   conflict, run `python3 tools/merge_main.py`, settle what it leaves by keeping `main`'s side and putting your change
   back on top, commit, push, and leave auto-merge on.
