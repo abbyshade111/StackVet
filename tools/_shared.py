@@ -1,10 +1,14 @@
 """What the scripts in tools/ share, so a change to how they write a file or name one is made once (backlog 0464).
 
-Not a tool of its own: nothing runs it. A script imports it after putting its own folder first on `sys.path`, since
+Not a tool of its own: nothing runs it. A script imports it after putting its own folder on `sys.path`, since
 `python3 -I`, as CI runs the tools, leaves the script's folder off it:
 
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    sys.path.append(os.path.dirname(os.path.abspath(__file__)))
     from _shared import write_text  # noqa: E402
+
+A script that judges a required check (`coverage.py`, `image_smoke.py`) puts the folder last, as above, so that no
+file beside it stands in for one of Python's own modules; this file is code-owned for the same reason (ADR-051,
+Later, 25 December 2026). The other scripts put it first, which is theirs to change.
 
 `pwned_passwords.py` keeps its own `write_text`: CodeQL's alerts on the public password it writes were dismissed
 where they stand, in that file (its comment says more).

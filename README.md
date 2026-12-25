@@ -522,7 +522,8 @@ this repository, its workflow, its branch, and that commit. To check the one you
 `main` rather than another branch, with the [GitHub CLI](https://cli.github.com/):
 
 ```bash
-gh attestation verify oci://ghcr.io/abbyshade111/stackvet-sv:latest --owner abbyshade111 --source-ref refs/heads/main
+gh attestation verify oci://ghcr.io/abbyshade111/stackvet-sv:latest --repo abbyshade111/StackVet \
+  --signer-workflow abbyshade111/StackVet/.github/workflows/rust.yml --source-ref refs/heads/main
 ```
 
 That checks the image both platforms share. The image for each platform inside it, which is what `docker pull`
