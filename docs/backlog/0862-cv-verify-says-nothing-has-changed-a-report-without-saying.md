@@ -1,6 +1,6 @@
 # cv verify says nothing has changed a report without saying what its seal rests on
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-25
 
 **Found,** 23 December 2026, while building backlog 0860, by reading; not built there.
 
