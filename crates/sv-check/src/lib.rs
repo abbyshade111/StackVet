@@ -16,6 +16,8 @@
         clippy::unimplemented
     )
 )]
+// No `unsafe` in this crate, and none can be added without taking this line out (backlog 0925).
+#![forbid(unsafe_code)]
 
 /// How a pip requirements file is read, line by line, shared with `sv-run`'s install step, which reads
 /// `sv-scan` only through this crate (backlog 0291).

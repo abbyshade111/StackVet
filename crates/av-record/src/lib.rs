@@ -40,7 +40,8 @@
         clippy::unwrap_used,
         clippy::dbg_macro,
         clippy::todo,
-        clippy::unimplemented
+        clippy::unimplemented,
+        clippy::undocumented_unsafe_blocks
     )
 )]
 

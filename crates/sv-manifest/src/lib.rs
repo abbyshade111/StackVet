@@ -19,6 +19,8 @@
         clippy::unimplemented
     )
 )]
+// No `unsafe` in this crate, and none can be added without taking this line out (backlog 0925).
+#![forbid(unsafe_code)]
 
 use anyhow::{Context, Result};
 use serde::Deserialize;

@@ -47,3 +47,126 @@ fn every_crate_root_refuses_unwrap_and_its_kin_outside_tests() {
         }
     }
 }
+
+/// The crates that call the operating system directly, each with what for. Every other crate forbids `unsafe`.
+const KEEPS_UNSAFE: [(&str, &str); 4] = [
+    ("sv-run", "ending a process group, and Windows job objects"),
+    (
+        "av-record",
+        "turning the terminal's echo off for a typed passphrase",
+    ),
+    (
+        "sv-cli",
+        "asking what standard output is, and dropping typed-ahead input",
+    ),
+    (
+        "sv-frameworks",
+        "registering the removal of scratch folders at exit",
+    ),
+];
+
+/// Each crate's name with the text of its roots, white space taken out.
+fn roots_by_crate() -> Vec<(String, Vec<String>, std::path::PathBuf)> {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(crates).unwrap().flatten() {
+        let mut roots = Vec::new();
+        for name in ["lib.rs", "main.rs"] {
+            if let Ok(text) = std::fs::read_to_string(entry.path().join("src").join(name)) {
+                roots.push(text.chars().filter(|c| !c.is_whitespace()).collect());
+            }
+        }
+        if !roots.is_empty() {
+            found.push((
+                entry.file_name().to_string_lossy().into_owned(),
+                roots,
+                entry.path().join("src"),
+            ));
+        }
+    }
+    found.sort();
+    found
+}
+
+/// Whether any Rust file under `dir` that is not a test's has an `unsafe` block or declaration.
+fn has_unsafe(dir: &Path) -> bool {
+    std::fs::read_dir(dir).unwrap().flatten().any(|entry| {
+        let path = entry.path();
+        if path.is_dir() {
+            return has_unsafe(&path);
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.ends_with(".rs") || name.ends_with("tests.rs") {
+            return false;
+        }
+        std::fs::read_to_string(&path).unwrap().lines().any(|line| {
+            let line = line.trim_start();
+            !line.starts_with("//") && (line.contains("unsafe {") || line.contains("unsafe extern"))
+        })
+    })
+}
+
+/// Backlog 0925: a crate either forbids `unsafe`, so none can be added to it without a build error, or is one of
+/// the four named above, and those say why each `unsafe` block is sound.
+#[test]
+fn every_crate_forbids_unsafe_code_or_is_named_as_one_that_calls_the_system() {
+    let crates = roots_by_crate();
+    assert!(
+        crates.len() >= 14 && crates.iter().any(|(name, ..)| name == "sv-yaml"),
+        "the setup: the crates are found: {}",
+        crates.len()
+    );
+    let mut kept = 0;
+    for (name, roots, src) in &crates {
+        let keeps = KEEPS_UNSAFE.iter().find(|(krate, _)| krate == name);
+        for root in roots {
+            let forbids = root.contains("#![forbid(unsafe_code)]")
+                || root.contains("#![cfg_attr(not(test),forbid(unsafe_code))]");
+            match keeps {
+                None => assert!(
+                    forbids,
+                    "{name} does not forbid unsafe code. Add `#![forbid(unsafe_code)]` to its root, or name it in \
+                     KEEPS_UNSAFE with what it calls the system for"
+                ),
+                Some(_) => {
+                    assert!(
+                        !forbids,
+                        "{name} forbids unsafe code and is named as keeping it"
+                    );
+                    assert!(
+                        root.contains("clippy::undocumented_unsafe_blocks"),
+                        "{name} keeps unsafe code and does not refuse a block that does not say why it is sound"
+                    );
+                }
+            }
+        }
+        if let Some((_, what_for)) = keeps {
+            kept += 1;
+            // The list does not go stale: a crate whose last system call is gone takes the forbid line.
+            assert!(
+                has_unsafe(src),
+                "{name} is named as keeping unsafe code ({what_for}) and has none: forbid it there too"
+            );
+        }
+    }
+    assert_eq!(
+        kept,
+        KEEPS_UNSAFE.len(),
+        "a crate named in KEEPS_UNSAFE was not found"
+    );
+}
+
+#[test]
+fn a_line_of_unsafe_is_seen_and_a_comment_or_a_test_file_is_not() {
+    let dir = crate::scratch::Scratch::new(format!("sv-lints-unsafe-{}", std::process::id()));
+    std::fs::write(dir.join("a.rs"), "// unsafe { nothing }\nfn f() {}\n").unwrap();
+    std::fs::write(dir.join("a_tests.rs"), "fn t() { unsafe { g() } }\n").unwrap();
+    assert!(!has_unsafe(&dir));
+    std::fs::create_dir_all(dir.join("deeper")).unwrap();
+    std::fs::write(
+        dir.join("deeper").join("b.rs"),
+        "fn f() {\n    unsafe { g() };\n}\n",
+    )
+    .unwrap();
+    assert!(has_unsafe(&dir));
+}
