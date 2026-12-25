@@ -1,6 +1,6 @@
 # cv has no rule for a compose service that mounts the host's own folders
 
-**Status:** open
+**Status:** claimed by cloud session zen-edison, 25 December 2026
 
 **Found,** 25 December 2026, while building backlog 0920 (a compose service that mounts the Docker socket), which
 named this beside the socket and left it as a decision to record; checked the same day against that build.
