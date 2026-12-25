@@ -114,6 +114,12 @@ fn what_left_the_menu_is_still_reached_from_every_page() {
         ("index.html", ""),
         ("agentvet.html", ""),
         ("reports/notes-with-users/compliance.html", "../../"),
+        // The pages under What it checks have a foot of their own, drawn by `tools/framework_pages.py`: the live
+        // site showed it had neither link (25 December 2026).
+        ("standards/index.html", "../"),
+        ("standards/asvs.html", "../"),
+        ("standards/aisvs.html", "../"),
+        ("standards/secure-by-design.html", "../"),
     ] {
         let text = read(&dir, page);
         let foot = &text[text.find("<footer>").expect("a page has a foot")..];
