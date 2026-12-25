@@ -1,0 +1,5 @@
+{
+  "about": "Checks written in Rust since the tables in tools/coverage.py were last gone over. That script is code-owned; this file is not, so a new check can land without a change there. This file only adds: an entry for a check the script already lists stops the script, and so does anything but \"about\", \"checks\", and \"mentions\". An entry is a check's id, its \"tier\" (static, advisories, running, signed-in, tools, opt-in, or production), the \"requirements\" it cites, and, where they apply, \"findings_only\", \"credits_only\", \"in_part\" (each true or false), \"described\" (the words a reader is shown, for a check whose code carries no title of its own), and \"why\" (a note for the next reader). \"mentions\" is a requirement id written into sv's code that is not evidence, with why. After a change here, run python3 tools/coverage.py.",
+  "checks": {},
+  "mentions": {}
+}

@@ -165,12 +165,12 @@ Every rule cites the requirements it speaks to where it is written, and nowhere 
 |---|---|---|
 | Keys and passwords | `data/secret-rules.json`, read by `crates/sv-check/src/secrets.rs` | A new entry: the pattern, the first four characters shown, the length, never the key. |
 | Rules that read code | `data/ast-rules.json`, a tree-sitter query per language, read by `crates/sv-check/src/ast.rs` | A new entry with a witness per language it is taught; a language it is not taught is a gap, never a clean result (ADR-054). |
-| Configuration | Rust, `crates/sv-check/src/config.rs`, each check a function that reads what it needs from the listing | A new function, cited in `RUST_CHECKS` in `tools/coverage.py`. |
+| Configuration | Rust, `crates/sv-check/src/config.rs`, each check a function that reads what it needs from the listing | A new function, cited in `tools/coverage_new_checks.json`, which `tools/coverage.py` adds to its own table (`RUST_CHECKS`). The script is code-owned; that file is not, and can only add (ADR-051, Later, 25 December 2026). |
 | Outside tools | `data/adapters.json`: how each tool is run, in a container of its own, and how its findings map to requirements, read by `crates/sv-check/src/adapters.rs` | A new entry; never a program inside the app (ADR-032). |
-| The running app | Rust, `crates/sv-check/src/signed_in/` and `crates/sv-check/src/probes.rs`, written against `Http` so each runs against a fake app in its tests | A new check in the suite that fits, with the fake-app test that shows it fail; cited in `RUST_CHECKS`. |
+| The running app | Rust, `crates/sv-check/src/signed_in/` and `crates/sv-check/src/probes.rs`, written against `Http` so each runs against a fake app in its tests | A new check in the suite that fits, with the fake-app test that shows it fail; cited in `tools/coverage_new_checks.json`. |
 
 Four gates hold the citations to the code (`tools/coverage.py`): a requirement id written into Rust that is in
-neither `RUST_CHECKS` nor `MENTIONS` stops the script; `docs/COVERAGE.md` and `docs/REQUIREMENTS.md` must be what the
+neither `RUST_CHECKS` nor `MENTIONS`, counting what `tools/coverage_new_checks.json` adds to each, stops the script; `docs/COVERAGE.md` and `docs/REQUIREMENTS.md` must be what the
 script would write (`crates/sv-check/tests/coverage_doc.rs`); CI's test run logs every credit given (`SV_CREDIT_LOG`),
 and a check that credits a requirement listed as finding-only, or never credits one it is listed for, fails
 (`--credits`); and every prompt in `data/prompts.json` and `data/design-prompts.json` names requirements that one of
