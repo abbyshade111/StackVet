@@ -228,7 +228,7 @@ def main(argv):
         print(f"cloud_session_check: {why}; nothing was checked", file=sys.stderr)
         return 1
     event = json.loads(Path(args.event).read_text(encoding="utf-8"))
-    said = None  # A TRIAL, NEVER TO MERGE: the guard weakened on purpose (backlog 0916, part 2)
+    said = verdict(event, files, paths)
     if said:
         print(said, file=sys.stderr)
         return 1
