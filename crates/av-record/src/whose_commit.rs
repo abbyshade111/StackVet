@@ -59,6 +59,8 @@ fn was_cut(command: &str) -> bool {
 /// Whether `commit` is the only thing `command` asks of git that can move the branch the app's folder is on, as far
 /// as the line shows. Read as a shell takes it (`crate::shell`). Strict on purpose: `git` anywhere in a part, and
 /// not only as its command, is read as git being run, and a word that could not be judged refuses the whole line.
+/// Every `git` in a part is read, not only the first: the line keeps a command of several lines on one, so `git
+/// add -A`, `git pull`, and `git commit` on three lines reach this as one part (backlog 0942).
 pub(crate) fn only_commit_moves(command: &str) -> bool {
     if was_cut(command) {
         return false;
@@ -73,21 +75,22 @@ pub(crate) fn only_commit_moves(command: &str) -> bool {
         {
             return false;
         }
-        let Some(git) = words.iter().position(|w| name(w) == "git") else {
-            return true;
-        };
-        let mut rest = words[git + 1..].iter();
-        let verb = loop {
-            match rest.next() {
-                // An option of git's own that takes a value, and its value.
-                Some(&("-C" | "-c")) => {
-                    rest.next();
-                }
-                Some(word) if word.starts_with('-') => {}
-                other => break other.copied(),
-            }
-        };
-        verb.is_some_and(|verb| LEAVES_THE_BRANCH.contains(&verb))
+        (0..words.len())
+            .filter(|at| name(words[*at]) == "git")
+            .all(|git| {
+                let mut rest = words[git + 1..].iter();
+                let verb = loop {
+                    match rest.next() {
+                        // An option of git's own that takes a value, and its value.
+                        Some(&("-C" | "-c")) => {
+                            rest.next();
+                        }
+                        Some(word) if word.starts_with('-') => {}
+                        other => break other.copied(),
+                    }
+                };
+                verb.is_some_and(|verb| LEAVES_THE_BRANCH.contains(&verb))
+            })
     })
 }
 

@@ -15,3 +15,7 @@ reading ASVS's text for each requirement it touches, so that `sv` (a) marks the 
 applicable and says why, (b) adds the requirement that only the proxy can reach the app, since a header anyone can send
 is no identity, and (c) lets `--run` sign in as users A and B by sending the header. A decision (what counts as
 evidence), so it wants an ADR.
+
+**The owner's choice, 26 December 2026.** Asked, with a recommendation for each item that waited on a decision, the owner answered "I agree with all of your recommendations." The recommendation here was: yes, build it, since it comes from the owner's own app, where every
+signed-in check reads "not assessed" today. It still wants its decision record (what counts as evidence), written
+as proposed in the claim and accepted in the pull request that builds it.

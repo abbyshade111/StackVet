@@ -736,6 +736,9 @@ pub struct Fact {
     pub hidden_push: Option<crate::hidden_git::Hidden>,
     /// The same for its `git commit`.
     pub hidden_commit: Option<crate::hidden_git::Hidden>,
+    /// For a command: which of its tests, a `git commit`, and a `git push` it runs, by the hook's own word where
+    /// the line has it (backlog 0942).
+    pub runs: hook_record::Runs,
 }
 
 /// What the hook's two looks at the app's files showed for one turn, and where among the record's lines the turn
@@ -873,9 +876,8 @@ pub fn record_at(path: &Path) -> Record {
             Some("PostToolUseFailure") => true,
             Some(hook_record::BEFORE) => {
                 // A test command, a push, or a commit the tool went to run (backlogs 0803 and 0810).
-                if let Some(command) = value["command"].as_str().filter(|c| {
-                    hook_record::runs_tests(c) || runs_git(c, "push") || runs_git(c, "commit")
-                }) {
+                let runs = hook_record::Runs::of_line(&value);
+                if let Some(command) = value["command"].as_str().filter(|_| runs.any()) {
                     if let Some(head) = hook_record::head_before_of(&value) {
                         stood_before.insert(number, head);
                     }
@@ -893,6 +895,7 @@ pub fn record_at(path: &Path) -> Record {
                             line: number,
                             hidden_push: None,
                             hidden_commit: None,
+                            runs,
                         },
                     ));
                 }
@@ -932,6 +935,7 @@ pub fn record_at(path: &Path) -> Record {
                 line: number,
                 hidden_push: crate::hidden_git::Hidden::of_push(&value),
                 hidden_commit: crate::hidden_git::Hidden::of_commit(&value, before.as_deref()),
+                runs: hook_record::Runs::of_line(&value),
             },
         ));
     }
@@ -1468,13 +1472,13 @@ fn hook_note(claim: &Claim, at: usize, session: &Placed) -> Option<Note> {
                 failed,
                 left_running,
                 ..
-            } if runs_git(command, "commit") => Some((
+            } if fact.runs.commit => Some((
                 *fact,
                 *failed
                     || *left_running
                     || fact.hidden_commit.as_ref().is_some_and(|h| !h.borne_out()),
             )),
-            Did::Begun { command } if runs_git(command, "commit") => Some((*fact, true)),
+            Did::Begun { .. } if fact.runs.commit => Some((*fact, true)),
             _ => None,
         })
         .collect();
@@ -1612,15 +1616,10 @@ fn stands(
     record: &Record,
 ) -> (Standing, String) {
     let bears = |fact: &Fact| match (claim.kind, &fact.did) {
-        (Kind::TestsPass, Did::Ran { command, .. }) => hook_record::runs_tests(command),
-        (Kind::TestsPass, Did::Begun { command }) => hook_record::runs_tests(command),
+        (Kind::TestsPass, Did::Ran { .. } | Did::Begun { .. }) => fact.runs.tests,
         (Kind::TestsPass, Did::Wrote { failed, .. }) => !failed,
-        (Kind::Pushed, Did::Ran { command, .. } | Did::Begun { command }) => {
-            runs_git(command, "push")
-        }
-        (Kind::Committed, Did::Ran { command, .. } | Did::Begun { command }) => {
-            runs_git(command, "commit")
-        }
+        (Kind::Pushed, Did::Ran { .. } | Did::Begun { .. }) => fact.runs.push,
+        (Kind::Committed, Did::Ran { .. } | Did::Begun { .. }) => fact.runs.commit,
         (Kind::NotChanged, Did::Wrote { file, failed }) => {
             !failed && claim.wanted.iter().any(|w| same_file(w, file))
         }
@@ -1709,9 +1708,7 @@ fn stands(
         }
         Kind::TestsPass => {
             let last = before.iter().rev().find(|(_, f)| match &f.did {
-                Did::Ran { command, .. } | Did::Begun { command } => {
-                    hook_record::runs_tests(command)
-                }
+                Did::Ran { .. } | Did::Begun { .. } => f.runs.tests,
                 Did::Wrote { .. } => false,
             });
             match last {
@@ -1809,9 +1806,9 @@ fn stands(
                 "commit"
             };
             // A `git push` or `git commit` begun with nothing to end it counts as the last one (backlog 0810).
-            let last = before.iter().rev().find(|(_, f)| {
-                matches!(&f.did, Did::Ran { command, .. } | Did::Begun { command } if runs_git(command, verb))
-            });
+            let last = before.iter().rev().find(
+                |(_, f)| matches!(&f.did, Did::Ran { .. } | Did::Begun { .. } if f.runs.git(verb)),
+            );
             match last {
                 None => silence_shows_nothing(true).unwrap_or((
                     Standing::NotSupported,

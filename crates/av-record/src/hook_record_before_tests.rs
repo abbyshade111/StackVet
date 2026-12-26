@@ -100,10 +100,19 @@ fn before_a_command_a_line_is_kept_with_what_the_line_after_it_holds_and_no_more
     names.sort_unstable();
     // The mode's name is kept since 25 December 2026, at the owner's word (backlog 0908): until then this list
     // had no `mode`, and `default` was among the words below that a line never held.
+    // And `runs`, which of its tests, a commit, and a push the command runs, since 26 December 2026 (backlog
+    // 0942): the line after it holds the same.
     assert_eq!(
         names,
-        ["at", "command", "event", "mode", "print", "session", "tool"]
+        [
+            "at", "command", "event", "mode", "print", "runs", "session", "tool"
+        ]
     );
+    assert_eq!(
+        kept[crate::hook_record::RUNS],
+        later[crate::hook_record::RUNS]
+    );
+    assert_eq!(kept[crate::hook_record::RUNS], serde_json::json!(["tests"]));
     assert_eq!(kept[crate::hook_record::MODE], "default");
     // Nothing else Claude Code handed over is in it.
     let text = kept.to_string();

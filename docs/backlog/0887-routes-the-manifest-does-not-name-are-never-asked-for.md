@@ -11,3 +11,7 @@ that list, so a path it left out is never tried. Next.js, SvelteKit, and Remix h
 
 **What to do.** List the routes found in the code that nothing asked about, in the report, and ask for each without
 signing in. Add readers for the three frameworks. Medium to large.
+
+**The owner's choice, 26 December 2026.** Asked, with a recommendation for each item that waited on a decision, the owner answered "I agree with all of your recommendations." The recommendation here was: yes, starting with the report listing the routes found in the code
+that nothing asked about; asking for each without signing in, and the three frameworks' readers, follow. How the
+new evidence is tiered goes in a decision record written as proposed in the claim.

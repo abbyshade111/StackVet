@@ -251,6 +251,9 @@ pub fn line_of(
                 line[LEFT_RUNNING] = json!(true);
             }
             // The command is read whole here, before it is cut short for the line (23 December 2026).
+            if name == "command" {
+                note_runs(&mut line, input);
+            }
             if name == "command"
                 && let Some(hides) = input["tool_input"]["command"]
                     .as_str()
@@ -279,10 +282,93 @@ pub fn line_of(
             line["print"] = json!(print_of(&input["tool_input"]));
             let (name, given) = given_to(tool, input, app, rules)?;
             line[name] = json!(given);
+            if name == "command" {
+                note_runs(&mut line, input);
+            }
         }
         _ => return None,
     }
     Some(line)
+}
+
+/// The name, on a command's line, for which of three things the command runs, read from the command whole: its
+/// tests, a `git commit`, a `git push` (backlog 0942; ADR-122, Later, 26 December 2026, the second). A list of up to three
+/// words, empty for a command that runs none. The line's own copy of the command is on one line and cut short, so
+/// a push on a later line of a command of several lines, or past the cut, cannot be read from it.
+pub const RUNS: &str = "runs";
+
+/// Which of the three things a report asks about a command runs.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Runs {
+    pub tests: bool,
+    pub commit: bool,
+    pub push: bool,
+}
+
+impl Runs {
+    /// Read from `command` as a shell takes it.
+    pub fn of_command(command: &str) -> Runs {
+        Runs {
+            tests: runs_tests(command),
+            commit: crate::claims::runs_git(command, "commit"),
+            push: crate::claims::runs_git(command, "push"),
+        }
+    }
+
+    /// What `line`, a command's line, says the command runs: the hook's own word when the line has one, taken as
+    /// these three words and nothing else, and for a record from before the hook wrote it, what the line's copy of
+    /// the command shows. A line that is not a command's runs none.
+    pub fn of_line(line: &Value) -> Runs {
+        if !matches!(line["tool"].as_str(), Some("Bash" | "PowerShell")) {
+            return Runs::default();
+        }
+        match line[RUNS].as_array() {
+            Some(words) => {
+                let has = |word: &str| words.iter().any(|w| w.as_str() == Some(word));
+                Runs {
+                    tests: has("tests"),
+                    commit: has("commit"),
+                    push: has("push"),
+                }
+            }
+            None => line["command"]
+                .as_str()
+                .map(Runs::of_command)
+                .unwrap_or_default(),
+        }
+    }
+
+    /// Whether it runs `git <verb>`, for `push` and `commit`.
+    pub fn git(self, verb: &str) -> bool {
+        match verb {
+            "push" => self.push,
+            "commit" => self.commit,
+            _ => false,
+        }
+    }
+
+    /// Whether it runs any of the three.
+    pub fn any(self) -> bool {
+        self.tests || self.commit || self.push
+    }
+
+    fn words(self) -> Vec<&'static str> {
+        [
+            (self.tests, "tests"),
+            (self.commit, "commit"),
+            (self.push, "push"),
+        ]
+        .into_iter()
+        .filter_map(|(runs, word)| runs.then_some(word))
+        .collect()
+    }
+}
+
+/// Puts on a command's line which of the three the command the hook was handed runs, read whole.
+fn note_runs(line: &mut Value, input: &Value) {
+    if let Some(command) = input["tool_input"]["command"].as_str() {
+        line[RUNS] = json!(Runs::of_command(command).words());
+    }
 }
 
 /// What a line keeps of what one of `TOOLS` was given, and under which name: a command, cut short, on one line,
@@ -409,8 +495,8 @@ pub const LEFT_RUNNING: &str = "left_running";
 pub const HEAD: &str = "head";
 
 /// Whether `line` is the line of a command that the claim reader's own rule reads as a `git commit`
-/// (`claims::runs_git`), finished or failed. Read from the command as the line keeps it, cut short and with keys
-/// cut, so the hook notes a commit for exactly the lines a reader takes for one.
+/// (`claims::runs_git`), finished or failed. Taken from what the line says the command runs (`Runs::of_line`), as
+/// a reader takes it, so the hook notes a commit for exactly the lines a reader takes for one.
 pub fn commits(line: &Value) -> bool {
     matches!(
         line["event"].as_str(),
@@ -424,10 +510,7 @@ pub fn goes_to_commit(line: &Value) -> bool {
 }
 
 fn holds_a_commit_command(line: &Value) -> bool {
-    matches!(line["tool"].as_str(), Some("Bash" | "PowerShell"))
-        && line["command"]
-            .as_str()
-            .is_some_and(|command| crate::claims::runs_git(command, "commit"))
+    Runs::of_line(line).commit
 }
 
 /// Gives the line of a command that commits the full name of the commit checked out in the app at `app`, asked of
@@ -1618,7 +1701,7 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
                     helpers.insert(helper.clone());
                 }
                 let command = value["command"].as_str().unwrap_or_default();
-                if runs_tests(command) {
+                if Runs::of_line(&value).tests {
                     seen.tests += 1;
                     let ended = if event == "PostToolUseFailure" {
                         Ended::Failed

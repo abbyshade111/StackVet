@@ -11,3 +11,6 @@ session thinks of. `cargo mutants` does the same for every line, and was not run
 
 **What to do.** A weekly run of `cargo mutants` over `status_of` and `av-record`, which decide what a report
 concludes, with the surviving changes filed as items.
+
+**The owner's choice, 26 December 2026.** Asked, with a recommendation for each item that waited on a decision, the owner answered "I agree with all of your recommendations." The recommendation here was: yes, as a weekly run only, never on every pull request. The run is a
+workflow, a code-owned file, so a session on the owner's Mac opens that pull request.

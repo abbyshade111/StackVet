@@ -11,3 +11,6 @@ needs PostgreSQL or Redis does not start, so none of the running-app checks run,
 
 **What to do.** A short list of official database images as helpers, each fenced as the others are (no network, a
 throwaway volume). Large.
+
+**The owner's choice, 26 December 2026.** Asked, with a recommendation for each item that waited on a decision, the owner answered "I agree with all of your recommendations." The recommendation here was: yes, a short list of official database images as helpers, each fenced
+as the other helpers are. It widens what `sv` runs, so its decision record is written as proposed in the claim.

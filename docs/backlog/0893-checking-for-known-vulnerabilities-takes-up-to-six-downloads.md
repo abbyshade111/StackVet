@@ -11,3 +11,8 @@ reads none, so an AI coding tool that asks `sv` gets no vulnerability comparison
 
 **What to do.** Let the owner set a default folder once, which the MCP server also reads. Separately, decide on an `sv
 advisories update` the owner types, which would be a new exception in the fence.
+
+**The owner's choice, 26 December 2026.** Asked, with a recommendation for each item that waited on a decision, the owner answered "I agree with all of your recommendations." The recommendation here was in two parts. **Yes** to a default folder for the downloaded data, set
+once, which the MCP server also reads. **Not decided:** an `sv advisories update` command, which would be a new
+exception in the network fence; the recommendation was to add it only if the six downloads by hand are a bother,
+and the owner has not said they are. Build the first part; leave the second until the owner asks.
