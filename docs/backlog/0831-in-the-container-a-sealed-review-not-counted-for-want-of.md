@@ -1,6 +1,6 @@
 # In the container, a sealed review not counted for want of trusted keys says to run sv review, not to connect with --keys
 
-**Status:** partly done: whether the setup prompt and `sv connect --docker` offer --keys by default when the key folder exists (the setup prompts are code-owned)
+**Status:** claimed by cloud session funny-thompson, 2026-12-26
 
 Found 19 December 2026, at the owner's word, by the session building Watch Later (`/Users/abigail/watch-later`; see backlogs 0820 to 0829), using Homebrew's `sv` and `av` 0.4.0 (`f5cbf90`) and `sv`'s MCP container. Checked against `main` at `f5fe520bb` before filing.
 
