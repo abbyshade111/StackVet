@@ -1,6 +1,6 @@
 # Nothing checks that the tests would notice a changed line
 
-**Status:** claimed by cloud session optimistic-hawking, 26 December 2026
+**Status:** done, 26 December 2026
 
 **Found,** by reading, in the deep review the owner asked for on 23 December 2026 (pass 2, process 4). The owner's
 word was to fix what the review found in its order; this one is filed, not built, because it needs a new tool in CI
@@ -24,3 +24,17 @@ job's summary and an uploaded file, and nothing written to the repository.
 file, so the pull request waits for the owner's review. What is left: start one run by hand once it is on `main`,
 read it, file the survivors by function or file, and write the done note with how long the run took and how many
 survivors it listed.
+
+**Done, 26 December 2026.** The workflow merged in pull request 2941, opened as the sessions' GitHub App and approved
+by the owner. One run was started by hand on `main` and read:
+https://github.com/abbyshade111/StackVet/actions/runs/52000916887.
+
+- **How long it took:** 1 hour 16 minutes. `status_of` took under 5 minutes; the six parts of `av-record` took 56 to
+  76 minutes each.
+- **What it listed:** 529 survivors out of 3,402 changes tried (2,692 caught, 37 past their time, 144 that do not
+  compile). None is in `status_of`. All 529 are in `av-record`.
+- **Filed:** backlog 0944 to 0962, by file. A session, or the owner, files what later runs list; the workflow files
+  nothing and writes nothing to the repository (ADR-170).
+- **Not verified:** whether the weekly schedule fires (the first Monday is 28 December 2026). The survivors were not
+  read one by one, and the uploaded file `mutants` was not opened: the list was read from the jobs' logs, whose
+  counts agree with each job's total.
