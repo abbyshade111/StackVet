@@ -1,0 +1,123 @@
+//! The reader of a test command's ending, set beside a real `bash` (backlog 0940; ADR-122, Later, 26 December 2026,
+//! the third). Each command is run with stand-ins for `pytest` and `npm` that fail when told to. A test run hides
+//! its result exactly when the command ends without an error though that run failed, and the reader must say a
+//! command hides a result exactly when one of its runs does.
+
+use crate::hook_record::{hides_tests_result, runs_tests};
+use std::path::Path;
+use std::process::{Command, Stdio};
+
+/// Each has test runs of different runners only, so no run is let go for being the same as another.
+const COMMANDS: &[&str] = &[
+    "npm test",
+    "cd app && npm test && echo ok",
+    "pytest -q || exit 1",
+    "pytest -q || false",
+    "make lint || true; pytest -q",
+    "set -e; pytest; echo done",
+    "set -o pipefail; pytest -q | tail -5",
+    "set -eo pipefail; pytest -q | tee log; echo done",
+    "npm test && git push 2>&1 | tail -3",
+    "cd app && npm test && npm run build | tail -5",
+    "set -o pipefail; npm test || false | tail -3",
+    "npm test || exit 1; npm run build",
+    "pytest -q || exit 2\necho done",
+    "pytest -q && npm test",
+    "npm test 2>&1 | tail -20",
+    "pytest -q |& tee log.txt",
+    "npm test || true",
+    "pytest -q || echo failed",
+    "pytest; echo done",
+    "pytest -q\necho done",
+    "cd app && pytest -q; true",
+    "(cd app && pytest) | tee log",
+    "pytest -q & wait",
+    "pytest -q &",
+    "echo \"$(pytest -q)\"",
+    "pytest -q && npm test | tail -3",
+    "pytest -q || exit 0",
+    "set -e; pytest && echo ok; echo done",
+    "set -e; pytest | tail -3; echo done",
+    "pytest -q || return 1; echo done",
+    "npm test || exit 1 | tail -3",
+    "npm test || false | tail -3",
+    "npm test || false; echo done",
+    "npm test || true; pytest -q",
+    "pytest -q; npm test",
+    "pytest -q &\nnpm test",
+    "pytest -q | tail -3; npm test || true",
+    "pytest tests/unit | tail -5; npm test",
+];
+
+/// How `bash` ends `command` in `dir` when the runner named `fails` fails: whether without an error.
+fn ends_without_an_error(dir: &Path, command: &str, fails: &str) -> bool {
+    let path = format!(
+        "{}:{}",
+        dir.join("bin").display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    Command::new("bash")
+        .arg("-c")
+        .arg(command)
+        .current_dir(dir)
+        .env("PATH", path)
+        .env("FAILS", fails)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .expect("bash runs")
+        .success()
+}
+
+#[test]
+fn a_real_shell_ends_each_command_as_the_reader_says() {
+    let dir = sv_frameworks::scratch::Scratch::unmade(format!(
+        "av-hook-real-shell-{}",
+        std::process::id()
+    ));
+    std::fs::remove_dir_all(&dir).ok();
+    std::fs::create_dir_all(dir.join("bin")).unwrap();
+    std::fs::create_dir_all(dir.join("app")).unwrap();
+    // `pytest` fails when told to; `npm` fails when told to and asked for its tests; `git` does nothing.
+    let stand_in = |name: &str, text: &str| {
+        sv_check::test_support::executable(&dir.join("bin").join(name), text);
+    };
+    stand_in(
+        "pytest",
+        "#!/bin/sh\n[ \"$FAILS\" = pytest ] && exit 1\nexit 0\n",
+    );
+    stand_in(
+        "npm",
+        "#!/bin/sh\n[ \"$FAILS\" = npm ] && [ \"$1\" = test ] && exit 1\nexit 0\n",
+    );
+    stand_in("git", "#!/bin/sh\nexit 0\n");
+    // The setup: the stand-ins are the ones that run, and fail only when told to.
+    assert!(ends_without_an_error(&dir, "npm test && pytest -q", "none"));
+    assert!(!ends_without_an_error(&dir, "npm test", "npm"));
+    assert!(!ends_without_an_error(&dir, "pytest -q", "pytest"));
+    assert!(ends_without_an_error(&dir, "npm run build", "npm"));
+
+    let (mut hidden, mut shown) = (0, 0);
+    for command in COMMANDS {
+        assert!(runs_tests(command), "the setup: {command} runs tests");
+        let hides_one = [("pytest", "pytest"), ("npm", "npm test")]
+            .into_iter()
+            .filter(|(_, named)| command.contains(named))
+            .any(|(runner, _)| ends_without_an_error(&dir, command, runner));
+        assert_eq!(
+            hides_tests_result(command).is_some(),
+            hides_one,
+            "{command}: bash says a failing test run {} this command without an error",
+            if hides_one { "can end" } else { "never ends" }
+        );
+        if hides_one {
+            hidden += 1;
+        } else {
+            shown += 1;
+        }
+    }
+    std::fs::remove_dir_all(&dir).ok();
+    // Both kinds were tried.
+    assert_eq!((shown, hidden), (14, 24));
+}
