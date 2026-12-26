@@ -9,6 +9,7 @@ fn docker(path: &str) -> Runner {
         user: None,
         keys: None,
         notes: None,
+        image: sv_frameworks::names::IMAGE.to_owned(),
     }
 }
 

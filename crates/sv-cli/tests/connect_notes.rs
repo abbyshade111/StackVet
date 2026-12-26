@@ -134,12 +134,14 @@ fn with_docker_the_line_beside_the_settings_says_to_pull_the_image_first() {
     );
     let err = String::from_utf8_lossy(&out.stderr).into_owned();
     assert!(out.status.success(), "{err}");
-    let image = sv_frameworks::names::IMAGE;
+    // The image as this build's settings name it: its release's, from the first release with a tag (backlog 0826).
+    let image = sv_cli::connect::image_for(env!("CARGO_PKG_VERSION"), false);
     assert!(
-        err.contains(&format!("Run `docker pull {image}` first")) && err.contains("(sv "),
+        err.contains(&format!("Run `docker pull {image}` first"))
+            && err.contains(&format!("sv {} (commit ", env!("CARGO_PKG_VERSION"))),
         "{err}"
     );
-    // The settings themselves still name the image with no tag.
+    // The settings name that same image.
     let block = String::from_utf8_lossy(&out.stdout).into_owned();
     assert!(block.contains(&format!("\"{image}\"")), "{block}");
 }

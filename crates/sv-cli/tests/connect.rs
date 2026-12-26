@@ -86,7 +86,7 @@ fn the_container_settings_carry_this_folders_real_path_and_say_where_they_go() {
         assert!(args.contains(&format!("SV_HOST_FOLDER={path}")), "{args:?}");
     }
     assert!(
-        args.contains(&sv_frameworks::names::IMAGE.to_owned()),
+        args.iter().any(|a| sv_cli::connect::is_image(a)),
         "{args:?}"
     );
     assert!(
@@ -305,15 +305,13 @@ fn the_setup_prompts_command_prints_stackvets_server_in_no_apps_format() {
     assert_eq!(server["transport"], "stdio", "{server}");
     assert_eq!(server["command"], "/usr/local/bin/docker", "{server}");
     let given = strings(&server["args"]);
-    for part in [
-        "--network",
-        "none",
-        sv_frameworks::names::IMAGE,
-        "mcp",
-        "--root",
-    ] {
+    for part in ["--network", "none", "mcp", "--root"] {
         assert!(given.iter().any(|a| a == part), "{part}: {given:?}");
     }
+    assert!(
+        given.iter().any(|a| sv_cli::connect::is_image(a)),
+        "{given:?}"
+    );
     assert_eq!(
         given.last(),
         Some(&inside(&dir.display().to_string())),
@@ -328,7 +326,7 @@ fn the_setup_prompts_command_prints_stackvets_server_in_no_apps_format() {
     let user = given.iter().position(|a| a == "--user").expect("--user");
     let image = given
         .iter()
-        .position(|a| a == sv_frameworks::names::IMAGE)
+        .position(|a| sv_cli::connect::is_image(a))
         .unwrap();
     assert!(
         user < image,

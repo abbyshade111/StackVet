@@ -37,6 +37,18 @@
 //! note is named by the person's own path of it, which the container is told in `SV_HOST_FOLDER`, and `av report` on
 //! the computer finds it.
 //!
+//! Since backlog 0831 (the owner's choice of 26 December 2026), on the person's own computer `--docker` gives the
+//! container that list without `--keys` being typed, when the list is in their key folder; `--no-keys` leaves it out.
+//! In the container, `sv` cannot see their folders, so there `--keys` is still how it is given, and the line beside
+//! the settings says so.
+//!
+//! With `--docker`, the settings name the image of the release this `sv` is a version of
+//! (`ghcr.io/abbyshade111/stackvet-sv:v0.5.0`), from the first release whose image has a tag of its own, so they
+//! start the same `sv` until the person connects again (backlog 0826, the owner's choice of 26 December 2026).
+//! `--newest` names the image with no tag, as every version before did: the newest copy on the computer, which
+//! follows StackVet's newest code. `sv` opens no connection, so it cannot look whether a tag is there: the line
+//! beside the settings says what to do when Docker cannot find it.
+//!
 //! # What it is worth
 //!
 //! Nothing, as evidence: it reads no file of the app's and credits nothing. A block that is right is
@@ -91,6 +103,8 @@ pub enum Runner {
         /// The person's records folder for `sv` on their computer, whose folder of notes the container writes
         /// (backlog 0716, part 4).
         notes: Option<String>,
+        /// The image the container is started from, as `image_for` names it (backlog 0826).
+        image: String,
     },
     /// This copy of `sv`, by the path `lasting::this_program` chose.
     Installed(PathBuf),
@@ -146,6 +160,7 @@ fn command_and_args_on(runner: &Runner, folder: &Path, windows: bool) -> (String
             user,
             keys,
             notes,
+            image,
         } => {
             let mut args = vec![
                 "run".to_owned(),
@@ -191,7 +206,7 @@ fn command_and_args_on(runner: &Runner, folder: &Path, windows: bool) -> (String
                 args.push("--user".to_owned());
                 args.push(user.clone());
             }
-            args.push(sv_frameworks::names::IMAGE.to_owned());
+            args.push(image.clone());
             (docker.clone(), args)
         }
         Runner::Installed(program) => (program.display().to_string(), Vec::new()),
@@ -203,6 +218,146 @@ fn command_and_args_on(runner: &Runner, folder: &Path, windows: bool) -> (String
         inside.unwrap_or(folder),
     ]);
     (command, args)
+}
+
+/// The first release whose image has a tag of its own (ADR-081, Later, 25 December 2026; backlog 0917): no earlier
+/// release's image was given one, and none will be, so a tag for an earlier version names nothing Docker can fetch.
+const FIRST_TAGGED_RELEASE: (u64, u64, u64) = (0, 5, 0);
+
+/// The tag of the release's image a version names (`v0.5.0` for `0.5.0`): only for three plain numbers, the one
+/// form a release's image is tagged by, and only from the first release that was. `None` for anything else.
+pub fn release_tag(version: &str) -> Option<String> {
+    let mut parts = version.split('.');
+    let mut number = || {
+        let part = parts.next()?;
+        // A plain number as a version writes one: digits, and no zero in front of another digit.
+        let plain =
+            part.bytes().all(|b| b.is_ascii_digit()) && (part == "0" || !part.starts_with('0'));
+        (plain && !part.is_empty() && part.len() <= 9)
+            .then(|| part.parse::<u64>().ok())
+            .flatten()
+    };
+    let numbers = (number()?, number()?, number()?);
+    (parts.next().is_none() && numbers >= FIRST_TAGGED_RELEASE).then(|| format!("v{version}"))
+}
+
+/// The image the settings name, printed by an `sv` of `version` (backlog 0826): its release's image, by the release's
+/// tag, when that release has one; and the image with no tag when it has none, or when `newest` is asked for.
+pub fn image_for(version: &str, newest: bool) -> String {
+    match release_tag(version) {
+        Some(tag) if !newest => format!("{}:{tag}", sv_frameworks::names::IMAGE),
+        _ => sv_frameworks::names::IMAGE.to_owned(),
+    }
+}
+
+/// Whether a word of the settings is StackVet's image: with no tag, or with a tag or a digest of its own.
+pub fn is_image(word: &str) -> bool {
+    word.strip_prefix(sv_frameworks::names::IMAGE)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '@']))
+}
+
+/// This `sv`'s own version, as its releases are numbered.
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// What the line beside the settings says of the image they start (backlog 0826), for an `sv` of `version` whose
+/// `--version` line is `built`.
+fn image_said(version: &str, newest: bool, built: &str) -> String {
+    let image = sv_frameworks::names::IMAGE;
+    match release_tag(version) {
+        Some(tag) if !newest => format!(
+            " These settings start {image}:{tag}, the image of StackVet's release {version}, and go on starting that \
+             one until you run `sv connect` again and put the new settings in their place: a `docker pull` of the \
+             image with no tag changes nothing for them. Run `docker pull {image}:{tag}` first, or the first start \
+             waits while Docker fetches it. The sv that printed this is {built}; if it was built from code newer \
+             than that release, the image is the release's and not that build's. If Docker cannot find \
+             {image}:{tag}, the release's image has no tag yet (it gets one a little after the release is made): \
+             try again later, or run `sv connect` with --newest for settings that start the newest image, which \
+             follows StackVet's newest code. After you update sv to a later release, run `sv connect` again to move \
+             to that release's image."
+        ),
+        // The image with no tag (the owner's choice of 22 November 2026; backlog 0721, part 5): Docker then starts
+        // the newest one already on the computer, which can be older than the one that printed them.
+        _ => format!(
+            " These settings start {image} with no tag: the newest copy already on your computer, which Docker \
+             does not refresh by itself. Run `docker pull {image}` first, and again whenever you update. The \
+             image is built from StackVet's newest code, not from the release that printed this ({built}), so after a \
+             pull it can be a later build with the same version number: `sv --version` in it names its commit."
+        ),
+    }
+}
+
+/// The person's key folder on this computer, when its list of trusted keys is there to give the container without
+/// `--keys` being typed (backlog 0831). In the container their folders cannot be seen, so nothing is found there.
+fn keys_here() -> KeysHere {
+    if in_a_container() {
+        return KeysHere::CannotSee;
+    }
+    let Some(folder) =
+        sv_frameworks::home::config().map(|c| c.join(sv_frameworks::names::CONFIG_DIR))
+    else {
+        return KeysHere::NoList(None);
+    };
+    let shown = folder.display().to_string();
+    if !folder.join(sv_check::signed::TRUSTED_FILE).is_file() {
+        return KeysHere::NoList(Some(shown));
+    }
+    match check_keys(&shown) {
+        Ok(keys) => KeysHere::Given(keys),
+        Err(why) => KeysHere::NotGiven(shown, why.to_string()),
+    }
+}
+
+/// What `keys_here` found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum KeysHere {
+    /// The list is there, in this folder, and Docker can be given it.
+    Given(String),
+    /// There is no list yet, in the folder named when one could be told.
+    NoList(Option<String>),
+    /// The list is there, in this folder, and Docker cannot be given it, for this reason.
+    NotGiven(String, String),
+    /// This `sv` is in its container, and cannot see the person's folders.
+    CannotSee,
+}
+
+/// Whether an option is among the arguments.
+fn asked(args: &[String], option: &str) -> bool {
+    args.iter().any(|a| a == option)
+}
+
+/// What the line beside the settings says of the list of trusted keys, when `--docker` was given without `--keys`
+/// (backlog 0831).
+fn keys_said(args: &[String]) -> String {
+    if !asked(args, "--docker") || asked(args, "--keys") {
+        return String::new();
+    }
+    let list = sv_check::signed::TRUSTED_FILE;
+    if asked(args, "--no-keys") {
+        return " With --no-keys, the container is not given your list of trusted keys, so it cannot count what you \
+                recorded with `sv review`."
+            .to_owned();
+    }
+    match keys_here() {
+        KeysHere::Given(keys) => format!(
+            " These settings also give the container your list of trusted keys, {list} in {keys}: that one file, \
+             read-only, and nothing else of the folder. With it the container can count what you recorded with \
+             `sv review`. To leave it out, run `sv connect` with --no-keys."
+        ),
+        KeysHere::NoList(folder) => format!(
+            " You have no list of trusted keys yet{}, so the container is given none. After your first `sv review`, \
+             run `sv connect` again: until then the container cannot count what you record with it.",
+            folder.map(|f| format!(" ({list} in {f})")).unwrap_or_default()
+        ),
+        KeysHere::NotGiven(folder, why) => format!(
+            " Your list of trusted keys, {list} in {folder}, was not given to the container, so it cannot count \
+             what you recorded with `sv review`: {why}"
+        ),
+        KeysHere::CannotSee => " These settings do not give the container your list of trusted keys: sv in its \
+             container cannot see whether you have one, so it is given only when you name your key folder. Without \
+             it the container cannot count what you recorded with `sv review`. To give it, run this again with \
+             --keys and your key folder's full path, such as \"$HOME/.config/stackvet\"."
+            .to_owned(),
+    }
 }
 
 /// Where the container's settings folder is, when it is given the list of trusted keys.
@@ -254,7 +409,8 @@ fn shell_word(word: &str) -> String {
     format!("'{}'", word.replace('\'', r"'\''"))
 }
 
-/// `sv connect [TOOL] [--docker PATH] [--user UID:GID] [--keys DIR] [--notes DIR] [--folder DIR] [--hook]`.
+/// `sv connect [TOOL] [--docker PATH] [--user UID:GID] [--keys DIR | --no-keys] [--notes DIR] [--newest]
+/// [--folder DIR] [--hook]`.
 pub fn command(args: &[String]) -> Result<String> {
     let mut tool = None;
     let mut hook = false;
@@ -263,6 +419,7 @@ pub fn command(args: &[String]) -> Result<String> {
     let mut keys = None;
     let mut notes = None;
     let mut folder = None;
+    let (mut no_keys, mut newest) = (false, false);
     let mut words = args.iter();
     while let Some(arg) = words.next() {
         match arg.as_str() {
@@ -283,6 +440,8 @@ pub fn command(args: &[String]) -> Result<String> {
                 ))
             }
             "--hook" => hook = true,
+            "--no-keys" => no_keys = true,
+            "--newest" => newest = true,
             other if other.starts_with("--") => bail!("unknown option: {other}"),
             other => {
                 tool = Some(Tool::named(other).with_context(|| {
@@ -310,7 +469,18 @@ pub fn command(args: &[String]) -> Result<String> {
             if let Some(user) = user {
                 check_user(user)?;
             }
-            let keys = keys.map(|k| check_keys(k)).transpose()?;
+            let keys = match keys {
+                Some(_) if no_keys => bail!(
+                    "--keys gives the container your list of trusted keys and --no-keys leaves it out: give one of them"
+                ),
+                Some(keys) => Some(check_keys(keys)?),
+                None if no_keys => None,
+                // The list in the person's own key folder, when it is there (backlog 0831).
+                None => match keys_here() {
+                    KeysHere::Given(keys) => Some(keys),
+                    _ => None,
+                },
+            };
             let notes = notes
                 .map(|n| check_notes_on(n, cfg!(windows)))
                 .transpose()?;
@@ -319,9 +489,18 @@ pub fn command(args: &[String]) -> Result<String> {
                 user: user.cloned(),
                 keys,
                 notes,
+                image: image_for(VERSION, newest),
             }
         }
         None => {
+            if no_keys {
+                bail!("--no-keys is for the container: give it with --docker");
+            }
+            if newest {
+                bail!(
+                    "--newest is for the container: give it with --docker. It chooses which image the settings start"
+                );
+            }
             if user.is_some() {
                 bail!("--user is for the container: give it with --docker");
             }
@@ -581,27 +760,23 @@ fn where_it_goes_alone(args: &[String]) -> String {
             )
         })
         .unwrap_or_default();
-    // The settings name the image with no tag (the owner's choice, 22 November 2026; backlog 0721, part 5): Docker
-    // then starts the newest one already on the computer, which can be older than the one that printed them.
-    let image = if args.iter().any(|a| a == "--docker") {
-        format!(
-            " These settings start {image} with no tag: the newest copy already on your computer, which Docker \
-             does not refresh by itself. Run `docker pull {image}` first, and again whenever you update. The \
-             image is built from StackVet's newest code, not from the release that printed this ({}), so after a \
-             pull it can be a later build with the same version number: `sv --version` in it names its commit.",
-            crate::doctor::version_line(),
-            image = sv_frameworks::names::IMAGE,
+    let image = if asked(args, "--docker") {
+        image_said(
+            VERSION,
+            asked(args, "--newest"),
+            &crate::doctor::version_line(),
         )
     } else {
         String::new()
     };
+    let keys = keys_said(args);
     let said = where_the_block_goes(args);
     let not_kept = if args.iter().any(|a| a == "--docker") {
         format!(" {NOT_KEPT_IN_A_CONTAINER} {WRITES_IN_THE_FOLDER}")
     } else {
         String::new()
     };
-    said + &image + &not_kept + &notes
+    said + &image + &keys + &not_kept + &notes
 }
 
 /// What `sv` in its container does not carry from one session to the next, said beside the settings that start it
@@ -826,3 +1001,6 @@ mod windows_keys_tests;
 
 #[cfg(test)]
 mod notes_tests;
+
+#[cfg(test)]
+mod release_image_tests;

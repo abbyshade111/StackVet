@@ -589,6 +589,13 @@ when it starts the StackVet server, and keeps the one it started until the serve
 Claude desktop app, quit it and open it again; in Claude Code, end the session and start a new one. In VS Code, open the Command Palette (Cmd+Shift+P on a
 Mac, Ctrl+Shift+P elsewhere), choose "MCP: List Servers", pick `stackvet`, and choose Restart.
 
+**If your settings name a release's image.** From release 0.5.0 on, `sv connect --docker` prints settings that
+name the image of its own release, such as `ghcr.io/abbyshade111/stackvet-sv:v0.5.0`, in place of the image with
+no tag. Those settings start that release every time, so your AI tool's StackVet changes only when you choose: a
+`docker pull` of the image with no tag does nothing for them. To move to a later release, update StackVet, run
+`sv connect` again, and put the new settings in place of the old ones; it says which image they start, and to fetch
+that one first. To follow the newest code instead, as settings with no tag do, run `sv connect` with `--newest`.
+
 **To see which version you have**, ask the copy itself:
 
 ```bash

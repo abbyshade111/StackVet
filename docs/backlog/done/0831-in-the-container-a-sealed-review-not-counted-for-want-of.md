@@ -1,6 +1,6 @@
 # In the container, a sealed review not counted for want of trusted keys says to run sv review, not to connect with --keys
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-26
+**Status:** done, 2026-12-26
 
 Found 19 December 2026, at the owner's word, by the session building Watch Later (`/Users/abigail/watch-later`; see backlogs 0820 to 0829), using Homebrew's `sv` and `av` 0.4.0 (`f5cbf90`) and `sv`'s MCP container. Checked against `main` at `f5fe520bb` before filing.
 
@@ -47,3 +47,10 @@ whether the setup prompt and `sv connect --docker` should offer `--keys` by defa
 **The owner's choice, 26 December 2026.** Asked, with a recommendation for each item that waited on a decision, the owner answered "I agree with all of your recommendations." The recommendation here was: yes, offer the trusted keys to the container by default when the key
 folder exists. `sv connect --docker` can be built by any session; the setup prompts are code-owned, so a session on
 the owner's Mac changes those.
+
+**Done, 26 December 2026.** On the person's own computer, `sv connect --docker` gives the container the list of
+trusted keys in their key folder without `--keys` being typed, when the list is there; `--no-keys` leaves it out,
+and the line beside the settings says which happened. In the container `sv` cannot see their folders, so nothing is
+given by default there and the line says to name the folder with `--keys`. The setup prompt already makes the list
+and passes `--keys` itself, so nothing in it wanted changing. A list in the app's folder is never the one given
+(ADR-101, Later, 26 December 2026; ADR-169). Tests: `crates/sv-cli/tests/connect_keys_by_default.rs`.
