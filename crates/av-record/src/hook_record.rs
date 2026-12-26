@@ -258,6 +258,16 @@ pub fn line_of(
             {
                 line[HIDES_RESULT] = json!(hides.word());
             }
+            // The same for a `git push` and a `git commit`, each in a field of its own (backlog 0861).
+            if name == "command"
+                && let Some(command) = input["tool_input"]["command"].as_str()
+            {
+                for (verb, field) in [("push", HIDES_PUSH), ("commit", HIDES_COMMIT)] {
+                    if let Some(hides) = hides_git_result(command, verb) {
+                        line[field] = json!(hides.word());
+                    }
+                }
+            }
         }
         STARTS => {
             // The tool went to run a command or write a file (backlog 0799). The line holds what the line after
@@ -440,6 +450,44 @@ pub fn note_head(line: &mut Value, app: &Path) {
     }
 }
 
+/// The name, on the line after a `git push` whose ending the command hides, for whether a note of a remote's branch
+/// in the app's folder held the commit the folder stood at when the hook looked (backlog 0861; ADR-122, Later, 26
+/// December 2026). The commit is beside it, in `head`.
+pub const REMOTE_HOLDS: &str = "remote_holds_head";
+
+/// Gives the line after a `git push` that hides its result the commit the app at `app` stands at, and whether one
+/// of the folder's notes of a remote's branch holds it: what a push that landed leaves, and one that was refused
+/// does not. Asked of git through the one place `sv` runs it (`sv_check::git::named_commit`, ADR-032): nothing is
+/// fetched and no remote is asked, so the note is the folder's own, as its last push or fetch left it. Any other
+/// line is left alone, and git is not run for it: not a push whose ending is its own, not one that failed, and not
+/// one left running, which may not have pushed yet. When git cannot say, the line is left as it was.
+pub fn note_remote(line: &mut Value, app: &Path) {
+    let after = line["event"].as_str() == Some("PostToolUse")
+        && matches!(line["tool"].as_str(), Some("Bash" | "PowerShell"))
+        && line[HIDES_PUSH].is_string()
+        && !left_running_of(line);
+    if !after {
+        return;
+    }
+    let Some(head) = sv_check::git::head_commit(app).filter(|head| is_full_name(head)) else {
+        return;
+    };
+    let Some(held) = sv_check::git::named_commit(app, &head) else {
+        return;
+    };
+    line[HEAD] = json!(head);
+    line[REMOTE_HOLDS] = json!(matches!(
+        held,
+        sv_check::git::NamedCommit::Held { ref remote_notes, .. } if !remote_notes.is_empty()
+    ));
+}
+
+/// What the line after a push noted (`note_remote`): the commit the folder stood at, and whether a note of a
+/// remote's branch held it. Only a commit's full name and a yes or a no are taken from the line.
+pub fn remote_note_of(line: &Value) -> Option<(String, bool)> {
+    Some((full_name_noted(line)?, line[REMOTE_HOLDS].as_bool()?))
+}
+
 /// The commit a line notes, for a reader: only from the line of a command that commits, and only a commit's full
 /// name. A record is a file on the person's computer; what is in it is still read as text that could be anything.
 pub fn head_of(line: &Value) -> Option<String> {
@@ -506,6 +554,8 @@ pub fn command(args: &[String]) -> Result<()> {
     // Before and after a command that commits, where the app's folder stands (backlogs 0777 and 0906). One
     // question to git each time, for those commands only.
     note_head(&mut line, &app);
+    // After a push whose ending the command hides, whether a remote's note holds that commit (backlog 0861).
+    note_remote(&mut line, &app);
     let path = record_of(&app).context(
         "this computer has no folder for sv's records (none of HOME, USERPROFILE, and XDG_STATE_HOME is set)",
     )?;
@@ -1132,6 +1182,11 @@ pub enum Hides {
 /// operator may be gone, so a reader takes the hook's word first.
 pub const HIDES_RESULT: &str = "hides_result";
 
+/// The same for a `git push` and for a `git commit` (backlog 0861; ADR-122, Later, 26 December 2026): each has a
+/// field of its own, since one command may run tests, commit, and push, and hide one and not another.
+pub const HIDES_PUSH: &str = "hides_push";
+pub const HIDES_COMMIT: &str = "hides_commit";
+
 impl Hides {
     const ALL: [Hides; 6] = [
         Hides::Piped,
@@ -1159,6 +1214,30 @@ impl Hides {
     pub fn of_line(line: &Value) -> Option<Hides> {
         let word = line[HIDES_RESULT].as_str()?;
         Hides::ALL.into_iter().find(|hides| hides.word() == word)
+    }
+
+    /// Which one a line names for its `git <verb>`, or else which one the command the line keeps shows: a record from
+    /// before the hook wrote the field is read by its command (backlog 0861).
+    pub fn of_git(line: &Value, verb: &str) -> Option<Hides> {
+        let field = match verb {
+            "push" => HIDES_PUSH,
+            "commit" => HIDES_COMMIT,
+            _ => return None,
+        };
+        let noted = line[field]
+            .as_str()
+            .and_then(|word| Hides::ALL.into_iter().find(|hides| hides.word() == word));
+        noted.or_else(|| hides_git_result(line["command"].as_str()?, verb))
+    }
+
+    /// The reason for a `git push` or a `git commit`, in `sv`'s words.
+    pub fn why_git(self) -> &'static str {
+        match self {
+            Hides::OrElse => {
+                "it is followed by `||`, so the command can end without an error when it fails"
+            }
+            other => other.why(),
+        }
     }
 
     /// The reason, in `sv`'s words.
@@ -1199,6 +1278,27 @@ impl Hides {
 /// What the shell was told first is kept to: after `set -e`, a failing test run followed by `;` stops the command,
 /// and after `set -o pipefail` a pipe ends as its failing part does. `|| exit 1` and `|| false` still fail.
 pub fn hides_tests_result(command: &str) -> Option<Hides> {
+    hides_result_of(command, &runner_is_the_command, true)
+}
+
+/// The same for `git <verb>` (backlog 0861): `git push 2>&1 | tail -3`, `git push || true`, and `git push; echo
+/// done` end without an error whatever the push did. `None` for a command that does not run it, or whose ending is
+/// its own.
+pub fn hides_git_result(command: &str, verb: &str) -> Option<Hides> {
+    hides_result_of(
+        command,
+        &|words| crate::claims::git_is_the_command(words, verb),
+        false,
+    )
+}
+
+/// Why the ending of `command` does not show how the part of it `is_one` picks out went. `runs_tests` is whether
+/// that part is a test run, which has one way of its own to hide a result.
+fn hides_result_of(
+    command: &str,
+    is_one: &dyn Fn(&[&str]) -> bool,
+    runs_tests: bool,
+) -> Option<Hides> {
     let parts = crate::shell::parts(command);
     let mut why = None;
     let (mut errexit, mut pipefail) = (false, false);
@@ -1213,21 +1313,25 @@ pub fn hides_tests_result(command: &str) -> Option<Hides> {
             errexit |= letter('e') || words.contains(&"errexit");
             pipefail |= words.contains(&"pipefail");
         }
-        if !runner_is_the_command(&words) {
+        if !is_one(&words) {
             continue;
         }
         let hidden = if part.substituted {
             Some(Hides::Substituted)
-        } else if words
-            .iter()
-            .any(|w| w.eq_ignore_ascii_case("--passWithNoTests"))
+        } else if runs_tests
+            && words
+                .iter()
+                .any(|w| w.eq_ignore_ascii_case("--passWithNoTests"))
         {
             Some(Hides::PassWithNoTests)
         } else {
             // What joins it, and each command after it at its own level, to the next.
             let later: Vec<&crate::shell::Part> =
                 parts[at..].iter().filter(|p| !p.substituted).collect();
-            hidden_by_what_follows(&later, errexit, pipefail)
+            // A `git push` or a `git commit` is read to the letter: in `git commit && git push | tail`, the `|`
+            // is the push's, and a commit that fails still fails the command. A test run keeps the more careful
+            // reading it has had since 23 December 2026.
+            hidden_by_what_follows(&later, errexit, pipefail, !runs_tests)
         };
         // One test run whose ending is the command's is enough: the command then hides nothing.
         why = Some(hidden?);
@@ -1241,6 +1345,7 @@ fn hidden_by_what_follows(
     later: &[&crate::shell::Part],
     errexit: bool,
     pipefail: bool,
+    own_pipe_only: bool,
 ) -> Option<Hides> {
     use crate::shell::Then;
     // `set -e` stops the command at a failure only while no `&&` or `||` has been passed.
@@ -1250,6 +1355,8 @@ fn hidden_by_what_follows(
             Then::End => return None,
             Then::And => plain = false,
             Then::Pipe if pipefail => {}
+            // Past an `&&`, the `|` sends on a later command's output, not this one's.
+            Then::Pipe if own_pipe_only && !plain => {}
             Then::Pipe => return Some(Hides::Piped),
             Then::Or => {
                 // `|| exit 1`, `|| false`: the command still fails when the tests do.

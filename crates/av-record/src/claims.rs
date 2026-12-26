@@ -732,6 +732,10 @@ pub struct Fact {
     /// Its place among the record's lines, counted from 0, so it can be set against a turn's comparison of the
     /// app's files (`Record::compared`; backlog 0907).
     pub line: usize,
+    /// For a command whose ending hides how its `git push` went: why, and what the hook noted of it (backlog 0861).
+    pub hidden_push: Option<crate::hidden_git::Hidden>,
+    /// The same for its `git commit`.
+    pub hidden_commit: Option<crate::hidden_git::Hidden>,
 }
 
 /// What the hook's two looks at the app's files showed for one turn, and where among the record's lines the turn
@@ -818,6 +822,8 @@ pub fn record_at(path: &Path) -> Record {
     // The test commands the tool went to run, not yet ended, by session, helper, tool, and fingerprint, oldest
     // first: a line after a call ends the newest one open, as `hook_before` reads them.
     let mut open: BTreeMap<CallKey, Vec<(usize, Fact)>> = BTreeMap::new();
+    // The commit the hook noted on the line before a command that commits, by that line's place (backlog 0861).
+    let mut stood_before: BTreeMap<usize, String> = BTreeMap::new();
     // By session: the line the turn's first look at the app's files was taken at, until the turn's end line.
     let mut looked_from: BTreeMap<String, usize> = BTreeMap::new();
     for (number, value) in String::from_utf8_lossy(&bytes)
@@ -870,6 +876,9 @@ pub fn record_at(path: &Path) -> Record {
                 if let Some(command) = value["command"].as_str().filter(|c| {
                     hook_record::runs_tests(c) || runs_git(c, "push") || runs_git(c, "commit")
                 }) {
+                    if let Some(head) = hook_record::head_before_of(&value) {
+                        stood_before.insert(number, head);
+                    }
                     open.entry(key).or_default().push((
                         number,
                         Fact {
@@ -882,6 +891,8 @@ pub fn record_at(path: &Path) -> Record {
                             head: None,
                             helper,
                             line: number,
+                            hidden_push: None,
+                            hidden_commit: None,
                         },
                     ));
                 }
@@ -889,9 +900,11 @@ pub fn record_at(path: &Path) -> Record {
             }
             _ => continue,
         };
-        if let Some(calls) = open.get_mut(&key) {
-            calls.pop();
-        }
+        // The line kept before this call, when there is one, and the commit the hook noted on it.
+        let before = open
+            .get_mut(&key)
+            .and_then(Vec::pop)
+            .and_then(|(begun, _)| stood_before.remove(&begun));
         let did = match (value["command"].as_str(), value["file"].as_str()) {
             (Some(command), _) => Did::Ran {
                 command: command.to_owned(),
@@ -917,6 +930,8 @@ pub fn record_at(path: &Path) -> Record {
                 head: hook_record::head_of(&value),
                 helper,
                 line: number,
+                hidden_push: crate::hidden_git::Hidden::of_push(&value),
+                hidden_commit: crate::hidden_git::Hidden::of_commit(&value, before.as_deref()),
             },
         ));
     }
@@ -939,30 +954,35 @@ pub fn record_at(path: &Path) -> Record {
 pub fn runs_git(command: &str, verb: &str) -> bool {
     crate::shell::parts(command).iter().any(|part| {
         let words: Vec<&str> = part.words.iter().map(String::as_str).collect();
-        // `git` has to be the command itself: after nothing but settings for it (`NAME=value`) and the few
-        // words that run another command, so `echo git push` is not a push.
-        let Some(git) = words.iter().position(|w| {
-            !(w.contains('=') || matches!(*w, "sudo" | "command" | "exec" | "time" | "env"))
-        }) else {
-            return false;
-        };
-        if !(words[git] == "git" || words[git].ends_with("/git")) {
-            return false;
-        }
-        let mut rest = words[git + 1..].iter();
-        let named = loop {
-            match rest.next() {
-                // An option of git's own that takes a value, and its value.
-                Some(&("-C" | "-c")) => {
-                    rest.next();
-                }
-                Some(word) if word.starts_with('-') => {}
-                Some(word) => break *word == verb,
-                None => break false,
-            }
-        };
-        named && !words.contains(&"--dry-run")
+        git_is_the_command(&words, verb)
     })
+}
+
+/// Whether `words`, one simple command, is `git <verb>`, and not a dry run of it.
+pub(crate) fn git_is_the_command(words: &[&str], verb: &str) -> bool {
+    // `git` has to be the command itself: after nothing but settings for it (`NAME=value`) and the few
+    // words that run another command, so `echo git push` is not a push.
+    let Some(git) = words.iter().position(|w| {
+        !(w.contains('=') || matches!(*w, "sudo" | "command" | "exec" | "time" | "env"))
+    }) else {
+        return false;
+    };
+    if !(words[git] == "git" || words[git].ends_with("/git")) {
+        return false;
+    }
+    let mut rest = words[git + 1..].iter();
+    let named = loop {
+        match rest.next() {
+            // An option of git's own that takes a value, and its value.
+            Some(&("-C" | "-c")) => {
+                rest.next();
+            }
+            Some(word) if word.starts_with('-') => {}
+            Some(word) => break *word == verb,
+            None => break false,
+        }
+    };
+    named && !words.contains(&"--dry-run")
 }
 
 /// Whether a file the record names is the one a claim names. The record's is relative to the app when it is inside
@@ -1436,7 +1456,8 @@ fn hook_note(claim: &Claim, at: usize, session: &Placed) -> Option<Note> {
     // Each `git commit` of the session before the claim, oldest first: the fact, and whether it failed, was left
     // running in the background, or was begun with nothing in the record to end it. None of those has a note that
     // counts: one made no commit, and of the others the record does not say how they ended (backlogs 0797 and
-    // 0810).
+    // 0810). The same holds for one written so that its command ends without an error whatever the commit did,
+    // unless the hook's notes before and after it show it made one (backlog 0861).
     let commits: Vec<(&Fact, bool)> = session
         .placed
         .iter()
@@ -1447,7 +1468,12 @@ fn hook_note(claim: &Claim, at: usize, session: &Placed) -> Option<Note> {
                 failed,
                 left_running,
                 ..
-            } if runs_git(command, "commit") => Some((*fact, *failed || *left_running)),
+            } if runs_git(command, "commit") => Some((
+                *fact,
+                *failed
+                    || *left_running
+                    || fact.hidden_commit.as_ref().is_some_and(|h| !h.borne_out()),
+            )),
             Did::Begun { command } if runs_git(command, "commit") => Some((*fact, true)),
             _ => None,
         })
@@ -1513,6 +1539,9 @@ fn hook_note(claim: &Claim, at: usize, session: &Placed) -> Option<Note> {
                     left_running: true, ..
                 } => "was started and left running",
                 Did::Begun { .. } => "has no end in the record",
+                Did::Ran { failed: false, .. } => {
+                    "was written so that its command ends without an error whatever the commit did"
+                }
                 _ => "failed",
             }
         ));
@@ -1524,6 +1553,16 @@ fn hook_note(claim: &Claim, at: usize, session: &Placed) -> Option<Note> {
         head: head.to_owned(),
         words,
     })
+}
+
+/// What the hook noted of the `git push` or `git commit` a claim of `kind` is about, when the command `fact`
+/// records hides how it went (backlog 0861).
+fn hidden_git(fact: &Fact, kind: Kind) -> Option<&crate::hidden_git::Hidden> {
+    match kind {
+        Kind::Pushed => fact.hidden_push.as_ref(),
+        Kind::Committed => fact.hidden_commit.as_ref(),
+        _ => None,
+    }
 }
 
 /// Whether a recorded command was left running in the background (backlog 0797).
@@ -1825,6 +1864,31 @@ fn stands(
                         None => (
                             Standing::NotSupported,
                             no_end_words(&format!("`git {verb}`"), fact),
+                        ),
+                    }
+                }
+                // Written so that the command ends without an error whatever the push or the commit did: the
+                // ending is not taken, and what the hook noted at the time stands in its place (backlog 0861).
+                Some((_, fact)) if hidden_git(fact, claim.kind).is_some() => {
+                    let hidden = hidden_git(fact, claim.kind).expect("checked by the guard");
+                    // A commit the tool names that the hook noted after an earlier `git commit`, one that
+                    // finished, is still borne out: this one does not undo that one.
+                    let earlier = (claim.kind == Kind::Committed && !hidden.borne_out())
+                        .then(|| hook_note(claim, at, session))
+                        .flatten();
+                    match earlier {
+                        Some(note) => (Standing::InLine, note.words),
+                        None => (
+                            if hidden.borne_out() {
+                                Standing::InLine
+                            } else {
+                                Standing::NotSupported
+                            },
+                            format!(
+                                "the last `git {verb}` before it, at {}, {}",
+                                short(&fact.at, 40),
+                                hidden.words(verb)
+                            ),
                         ),
                     }
                 }

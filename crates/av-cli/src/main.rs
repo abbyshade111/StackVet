@@ -1001,6 +1001,16 @@ fn kept_against_lines(seen: &av_record::kept_against::Seen) -> Vec<String> {
                  nothing follows)",
             ),
             (seen.none, "none is recorded"),
+            (
+                seen.hidden_borne_out,
+                "the last one was written so that its command ends without an error whatever it did, and what \
+                 the hook noted at the time bears it out",
+            ),
+            (
+                seen.hidden,
+                "the last one was written so that its command ends without an error whatever it did, and nothing \
+                 the hook noted bears it out",
+            ),
         ] {
             if n > 0 {
                 parts.push(format!("for {n}, {what}"));
@@ -1049,6 +1059,11 @@ fn kept_against_lines(seen: &av_record::kept_against::Seen) -> Vec<String> {
                         Last::NoEnd { ran_at } => format!(
                             "the last `git {verb}` before it, at {}{by}, has no end in the record{other}",
                             sv_report::one_line(ran_at)
+                        ),
+                        Last::Hidden { ran_at, shown, .. } => format!(
+                            "the last `git {verb}` before it, at {}{by}, {}{other}",
+                            sv_report::one_line(ran_at),
+                            sv_report::one_line(shown)
                         ),
                         Last::None => format!("no `git {verb}` is recorded in that session before it"),
                     }

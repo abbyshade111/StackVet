@@ -56,6 +56,7 @@ pub mod claims;
 pub mod envelope;
 pub mod groups;
 pub mod held;
+pub mod hidden_git;
 pub mod hook_before;
 pub mod hook_record;
 pub mod kept_against;

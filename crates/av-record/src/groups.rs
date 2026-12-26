@@ -134,7 +134,13 @@ pub fn with_kept(mut gathered: Vec<Gathered>, kept: &crate::kept_against::Seen) 
             let verb = crate::kept_against::verb(beside.kind)?;
             let by = crate::kept_against::run_by(beside.by.as_deref());
             let mut holds = match &beside.last {
-                Last::Finished { .. } => return None,
+                Last::Finished { .. }
+                | Last::Hidden {
+                    borne_out: true, ..
+                } => return None,
+                Last::Hidden { ran_at, shown, .. } => {
+                    format!("the last `git {verb}` before it, at {ran_at}{by}, {shown}")
+                }
                 Last::Failed { ran_at } => format!("the last `git {verb}` before it, at {ran_at}{by}, failed"),
                 Last::NoEnd { ran_at } => format!(
                     "the last `git {verb}` before it, at {ran_at}{by}, has no end in the record: it was left \
