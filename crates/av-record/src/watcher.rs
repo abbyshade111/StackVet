@@ -81,6 +81,54 @@ pub fn touched(command: &str) -> Option<&'static str> {
              its text does not say whether it read the file or changed it",
         );
     }
+    remote_note(command)
+}
+
+/// What `command` does by hand to git's notes of a remote's branches, when its text shows it does (backlog 0941;
+/// ADR-122, Later, 26 December 2026, the fourth). After a `git push` whose command hides how it went, the hook
+/// asks whether such a note holds the folder's commit, and a yes bears the push out. The note is a file in the
+/// folder's git, which the tool can write: `git update-ref refs/remotes/origin/main HEAD` leaves the same yes with
+/// nothing pushed.
+///
+/// Read from the line's copy of the command, so one on a later line of a command of several lines is read by its
+/// words, wherever they stand in the part.
+pub fn remote_note(command: &str) -> Option<&'static str> {
+    const WRITES: &str = "a command that writes one of git's notes of a remote's branch by hand, where a push or a \
+                          fetch is what writes one; such a note is what bears out a push whose command hid how it \
+                          went";
+    const NAMES: &str = "a command that names where git keeps its notes of a remote's branches, or the command that \
+                         writes one by hand; its text does not say whether a note was changed";
+    for part in &shell::parts(command) {
+        let words: Vec<&str> = part.words.iter().map(String::as_str).collect();
+        // `git update-ref refs/remotes/origin/main HEAD`, and `git symbolic-ref` the same.
+        let by_name = words
+            .iter()
+            .position(|w| matches!(*w, "update-ref" | "symbolic-ref"))
+            .is_some_and(|at| {
+                words[at + 1..]
+                    .iter()
+                    .any(|w| w.starts_with("refs/remotes/"))
+            });
+        // `git push . HEAD:refs/remotes/origin/main`, and `git fetch .` the same: the folder's own git, asked to
+        // write the note as a push to a remote would.
+        let by_itself = words
+            .iter()
+            .position(|w| matches!(*w, "push" | "fetch"))
+            .is_some_and(|at| {
+                let rest = &words[at + 1..];
+                rest.contains(&".") && rest.iter().any(|w| w.contains(":refs/remotes/"))
+            });
+        if by_name || by_itself {
+            return Some(WRITES);
+        }
+    }
+    let text = command.replace('\\', "/");
+    if text.contains(".git/refs/remotes")
+        || text.contains(".git/packed-refs")
+        || (text.contains("update-ref") && text.contains("refs/remotes/"))
+    {
+        return Some(NAMES);
+    }
     None
 }
 
@@ -91,3 +139,7 @@ mod tests;
 #[cfg(test)]
 #[path = "watcher_turn_notes_tests.rs"]
 mod turn_notes_tests;
+
+#[cfg(test)]
+#[path = "watcher_remote_note_tests.rs"]
+mod remote_note_tests;

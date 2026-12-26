@@ -171,6 +171,9 @@ struct Session {
     /// The commit the hook noted on the line before a command that commits, by the call: the helper, the tool, and
     /// the fingerprint of what it was given (backlog 0861).
     stood_before: BTreeMap<(Option<String>, String, String), String>,
+    /// When the session's last command ran that writes one of git's notes of a remote's branch by hand, or names
+    /// where git keeps them (backlog 0941).
+    by_hand: Option<String>,
 }
 
 /// Reads the record's `bytes`, in order.
@@ -289,6 +292,12 @@ pub fn of(bytes: &[u8]) -> Seen {
                 else {
                     continue;
                 };
+                if value["command"]
+                    .as_str()
+                    .is_some_and(|command| crate::watcher::remote_note(command).is_some())
+                {
+                    session.by_hand = Some(at.clone());
+                }
                 // The commit the hook noted before this call, kept until the line after it.
                 let call = (
                     crate::hook_record::helper_of(&value).map(str::to_owned),
@@ -314,7 +323,9 @@ pub fn of(bytes: &[u8]) -> Seen {
                         "PostToolUse" if !crate::hook_record::left_running_of(&value) => {
                             // One whose command hides how it ended is not taken at that ending (backlog 0861).
                             let hidden = if verb == "push" {
-                                crate::hidden_git::Hidden::of_push(&value)
+                                crate::hidden_git::Hidden::of_push(&value).map(|hidden| {
+                                    hidden.after_a_note_by_hand(session.by_hand.as_deref())
+                                })
                             } else {
                                 crate::hidden_git::Hidden::of_commit(&value, before.as_deref())
                             };
@@ -364,6 +375,10 @@ mod hidden_tests;
 #[cfg(test)]
 #[path = "kept_against_runs_tests.rs"]
 mod runs_tests;
+
+#[cfg(test)]
+#[path = "kept_against_by_hand_tests.rs"]
+mod by_hand_tests;
 
 #[cfg(test)]
 #[path = "kept_against_helper_tests.rs"]

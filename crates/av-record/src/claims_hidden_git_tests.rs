@@ -296,3 +296,6 @@ fn a_commit_whose_ending_is_its_own_is_read_as_before() {
         "{why}"
     );
 }
+
+#[path = "claims_note_by_hand_tests.rs"]
+mod by_hand;

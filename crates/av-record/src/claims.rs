@@ -827,6 +827,9 @@ pub fn record_at(path: &Path) -> Record {
     let mut open: BTreeMap<CallKey, Vec<(usize, Fact)>> = BTreeMap::new();
     // The commit the hook noted on the line before a command that commits, by that line's place (backlog 0861).
     let mut stood_before: BTreeMap<usize, String> = BTreeMap::new();
+    // By session: when the last command ran that writes one of git's notes of a remote's branch by hand, or names
+    // where git keeps them (backlog 0941). Kept from the line before a call too: the command may have run in part.
+    let mut by_hand: BTreeMap<String, String> = BTreeMap::new();
     // By session: the line the turn's first look at the app's files was taken at, until the turn's end line.
     let mut looked_from: BTreeMap<String, usize> = BTreeMap::new();
     for (number, value) in String::from_utf8_lossy(&bytes)
@@ -859,6 +862,15 @@ pub fn record_at(path: &Path) -> Record {
         };
         let helper = hook_record::helper_of(&value).map(str::to_owned);
         record.called.insert((session.clone(), print.to_owned()));
+        if value["command"]
+            .as_str()
+            .is_some_and(|command| crate::watcher::remote_note(command).is_some())
+        {
+            by_hand.insert(
+                session.clone(),
+                short(value["at"].as_str().unwrap_or_default(), 40),
+            );
+        }
         if value["event"].as_str() == Some(hook_record::BEFORE) {
             record.keeps_before.insert(session.clone());
             if value[crate::turn_files::COMPARES].as_bool() == Some(true) {
@@ -933,7 +945,13 @@ pub fn record_at(path: &Path) -> Record {
                 head: hook_record::head_of(&value),
                 helper,
                 line: number,
-                hidden_push: crate::hidden_git::Hidden::of_push(&value),
+                hidden_push: crate::hidden_git::Hidden::of_push(&value).map(|hidden| {
+                    hidden.after_a_note_by_hand(
+                        by_hand
+                            .get(value["session"].as_str().unwrap_or_default())
+                            .map(String::as_str),
+                    )
+                }),
                 hidden_commit: crate::hidden_git::Hidden::of_commit(&value, before.as_deref()),
                 runs: hook_record::Runs::of_line(&value),
             },
@@ -1258,6 +1276,25 @@ pub struct Git {
     pub held: BTreeMap<String, Held>,
     /// The names past the most asked about in one report.
     pub past_the_most: Vec<String>,
+    /// By session: when the last command in the hook record ran that writes one of git's notes of a remote's
+    /// branch by hand, or names where git keeps them (`noted_by_hand`; backlog 0941). Empty when the hook record
+    /// was not read.
+    pub by_hand: BTreeMap<String, String>,
+}
+
+/// By session: when the last command in `record` ran that writes one of git's notes of a remote's branch by hand, or
+/// names where git keeps them (`crate::watcher::remote_note`; backlog 0941). Git is asked when the report is made,
+/// so a command after the claim counts as one before it does.
+pub fn noted_by_hand(record: &Record) -> BTreeMap<String, String> {
+    let mut by_hand = BTreeMap::new();
+    for fact in &record.facts {
+        if let Did::Ran { command, .. } | Did::Begun { command } = &fact.did
+            && crate::watcher::remote_note(command).is_some()
+        {
+            by_hand.insert(fact.session.clone(), short(&fact.at, 40));
+        }
+    }
+    by_hand
 }
 
 /// The most commits git is asked about for one report: two commands each.
@@ -1428,6 +1465,16 @@ pub fn with_git(judged: Vec<Judged>, git: &Git) -> Vec<Judged> {
                 .map(|(words, _)| words)
                 .collect::<Vec<_>>()
                 .join("; ");
+            // A note of a remote's branch that the tool wrote by hand shows no push (backlog 0941).
+            if let (true, true, Some(at)) =
+                (pushed, borne_out, git.by_hand.get(&judged.claim.session))
+            {
+                judged.git = Some(format!(
+                    "{said}. But a command of that session in the hook record, at {at}, writes such a note by hand \
+                     or names where git keeps them, so the note does not show a push"
+                ));
+                return judged;
+            }
             if borne_out && matches!(judged.standing, Standing::NotSupported | Standing::NotChecked) {
                 judged.why = format!(
                     "{said}. That rests on git's history, which the tool can rewrite. The hook record did not bear the claim out: {}",
