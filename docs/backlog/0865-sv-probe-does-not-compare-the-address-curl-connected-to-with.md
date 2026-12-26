@@ -1,6 +1,6 @@
 # sv probe does not compare the address curl connected to with the ones it checked
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-26
 
 **Found,** in the deep review of 23 December 2026 (its item S17), by reading; the nearer fix is backlog 0863.
 
