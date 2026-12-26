@@ -1,6 +1,6 @@
 # A test run before an and, with a later command piped, is read as piped itself
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-26
 
 **Found,** 26 December 2026, while building backlog 0861, by a test of the hook's own line.
 
