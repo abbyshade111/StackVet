@@ -122,6 +122,8 @@ mod hook_record_claims_tests;
 #[cfg(test)]
 mod hook_record_disagree_tests;
 #[cfg(test)]
+mod hook_record_each_run_tests;
+#[cfg(test)]
 mod hook_record_head_tests;
 #[cfg(test)]
 mod hook_record_helper_tests;
@@ -137,6 +139,8 @@ mod hook_record_misread_tests;
 mod hook_record_no_end_tests;
 #[cfg(test)]
 mod hook_record_quoted_tests;
+#[cfg(all(test, unix))]
+mod hook_record_real_shell_tests;
 #[cfg(test)]
 mod hook_record_runs_tests;
 #[cfg(test)]

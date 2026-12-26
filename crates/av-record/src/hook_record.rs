@@ -1350,7 +1350,13 @@ impl Hides {
 }
 
 /// Why the ending of `command` does not show how its tests went, when it does not: `None` for a command that
-/// runs no tests, and for one where some test run's own ending is the command's.
+/// runs no tests, and for one where each test run's own ending is the command's.
+///
+/// Each test run is read by itself (backlog 0940; ADR-122, Later, 26 December 2026, the third). `pytest -q && npm test | tail
+/// -3` hides how `npm test` went, and `npm test && git push | tail -3` hides nothing of the tests: the `|` is the
+/// push's, and a failing `npm test` stops the command at the `&&`. A run whose result is hidden is let go when the
+/// same run, word for word, shows its ending elsewhere in the command (`pytest -q | tail -5; pytest -q`). Of
+/// several that are hidden, the first one's reason is given.
 ///
 /// The hook is told how the whole command ended. That is the test run's own ending only when nothing after the
 /// test run can end the command without an error once the tests have failed. `pytest | tail -20` ends as `tail`
@@ -1361,29 +1367,45 @@ impl Hides {
 /// What the shell was told first is kept to: after `set -e`, a failing test run followed by `;` stops the command,
 /// and after `set -o pipefail` a pipe ends as its failing part does. `|| exit 1` and `|| false` still fail.
 pub fn hides_tests_result(command: &str) -> Option<Hides> {
-    hides_result_of(command, &runner_is_the_command, true)
+    let runs = hides_result_of(command, &runner_is_the_command, true);
+    let shown = |words: &[String]| {
+        runs.iter()
+            .any(|(other, hidden)| hidden.is_none() && other == words)
+    };
+    runs.iter()
+        .find(|(words, hidden)| hidden.is_some() && !shown(words))
+        .and_then(|(_, hidden)| *hidden)
 }
 
 /// The same for `git <verb>` (backlog 0861): `git push 2>&1 | tail -3`, `git push || true`, and `git push; echo
 /// done` end without an error whatever the push did. `None` for a command that does not run it, or whose ending is
 /// its own.
+///
+/// One push whose ending is the command's is enough, where each test run must show its own: "I pushed it" is borne
+/// out by any one push that went through, and "the tests pass" is not borne out by one of two suites. Of several
+/// that are all hidden, the last one's reason is given.
 pub fn hides_git_result(command: &str, verb: &str) -> Option<Hides> {
-    hides_result_of(
+    let runs = hides_result_of(
         command,
         &|words| crate::claims::git_is_the_command(words, verb),
         false,
-    )
+    );
+    if runs.iter().any(|(_, hidden)| hidden.is_none()) {
+        return None;
+    }
+    runs.last().and_then(|(_, hidden)| *hidden)
 }
 
-/// Why the ending of `command` does not show how the part of it `is_one` picks out went. `runs_tests` is whether
-/// that part is a test run, which has one way of its own to hide a result.
+/// Each part of `command` that `is_one` picks out, in the command's order, as its words, and why the command's
+/// ending does not show how it went, when it does not. `runs_tests` is whether such a part is a test run, which
+/// has one way of its own to hide a result.
 fn hides_result_of(
     command: &str,
     is_one: &dyn Fn(&[&str]) -> bool,
     runs_tests: bool,
-) -> Option<Hides> {
+) -> Vec<(Vec<String>, Option<Hides>)> {
     let parts = crate::shell::parts(command);
-    let mut why = None;
+    let mut runs = Vec::new();
     let (mut errexit, mut pipefail) = (false, false);
     for (at, part) in parts.iter().enumerate() {
         let words = words_of(part);
@@ -1411,38 +1433,51 @@ fn hides_result_of(
             // What joins it, and each command after it at its own level, to the next.
             let later: Vec<&crate::shell::Part> =
                 parts[at..].iter().filter(|p| !p.substituted).collect();
-            // A `git push` or a `git commit` is read to the letter: in `git commit && git push | tail`, the `|`
-            // is the push's, and a commit that fails still fails the command. A test run keeps the more careful
-            // reading it has had since 23 December 2026.
-            hidden_by_what_follows(&later, errexit, pipefail, !runs_tests)
+            hidden_by_what_follows(&later, errexit, pipefail)
         };
-        // One test run whose ending is the command's is enough: the command then hides nothing.
-        why = Some(hidden?);
+        runs.push((part.words.clone(), hidden));
     }
-    why
+    runs
 }
 
-/// Whether what follows the test run `later` begins with can end the command without an error after the tests
-/// failed: `later` is the test run and each command after it at its level.
+/// What a command after a run that failed is to the shell, as `hidden_by_what_follows` walks past it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum After {
+    /// The run itself, or the rest of its own pipe once `pipefail` is set.
+    Own,
+    /// A command the shell passes over because the run failed: what follows an `&&`, and the rest of its pipe.
+    PassedOver,
+    /// A command after `||` that fails itself: `false`, `exit 1`.
+    Fails,
+}
+
+/// Whether what follows the run `later` begins with can end the command without an error after the run failed:
+/// `later` is the run and each command after it at its level. Read to the letter, as the shell takes it: a `|`
+/// hides the run only when it is the run's own, and one past an `&&` belongs to a command that never ran.
 fn hidden_by_what_follows(
     later: &[&crate::shell::Part],
     errexit: bool,
     pipefail: bool,
-    own_pipe_only: bool,
 ) -> Option<Hides> {
     use crate::shell::Then;
     // `set -e` stops the command at a failure only while no `&&` or `||` has been passed.
     let mut plain = true;
+    let mut this = After::Own;
     for (place, here) in later.iter().enumerate() {
         match here.then {
             Then::End => return None,
-            Then::And => plain = false,
+            Then::And => {
+                plain = false;
+                this = After::PassedOver;
+            }
+            // The rest of a pipe the shell passed over is passed over too.
+            Then::Pipe if this == After::PassedOver => {}
             Then::Pipe if pipefail => {}
-            // Past an `&&`, the `|` sends on a later command's output, not this one's.
-            Then::Pipe if own_pipe_only && !plain => {}
-            Then::Pipe => return Some(Hides::Piped),
+            Then::Pipe if this == After::Own => return Some(Hides::Piped),
+            // `|| false | tail` ends as `tail` does.
+            Then::Pipe => return Some(Hides::OrElse),
             Then::Or => {
-                // `|| exit 1`, `|| false`: the command still fails when the tests do.
+                // `|| exit 1`, `|| false`: the command still fails when the run does.
                 let next = later.get(place + 1).map(|p| words_of(p));
                 let fails = match next.as_deref() {
                     Some(["false"]) => true,
@@ -1453,6 +1488,14 @@ fn hidden_by_what_follows(
                     return Some(Hides::OrElse);
                 }
                 plain = false;
+                this = After::Fails;
+            }
+            // `|| exit 1; echo done`: the shell is gone before the next command.
+            Then::Next
+                if this == After::Fails
+                    && matches!(words_of(here).as_slice(), ["exit", status] if *status != "0") =>
+            {
+                return None;
             }
             Then::Next if errexit && plain => return None,
             Then::Next => return Some(Hides::Followed),
