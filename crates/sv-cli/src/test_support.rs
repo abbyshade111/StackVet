@@ -12,7 +12,7 @@
 //! report key.
 
 use std::ffi::OsStr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// The settings `sv` reads that a computer may hold for its own use, each of which changes what a run does or
@@ -50,4 +50,60 @@ pub fn own_environment(command: &mut Command) -> &mut Command {
         command.env_remove(name);
     }
     sv_frameworks::test_home::give(command)
+}
+
+/// A stand-in for `curl`, as a Rust program a test compiles and names in `SV_CURL_FOR_TEST`, so `sv probe` is run
+/// whole on every platform and no real site is asked. It answers `--version`; then, with `PROBE_EXIT_ANSWERS=1`, like
+/// a site serving a page, and otherwise like an address nothing answers at (curl's exit 7).
+///
+/// Last it prints what real curl prints last, its `--write-out` text: with the address it connected to, which is
+/// `PROBE_CONNECTED` when that is set and otherwise the address the tests have the name look up to, and with no
+/// address when nothing answered. `sv probe` throws away an answer from an address it did not check (backlog 0865).
+pub const CURL_STAND_IN: &str = r#"
+fn main() -> std::process::ExitCode {
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("--version") {
+        println!("curl 8.0.0 (x86_64-pc-linux-gnu) libcurl/8.0.0");
+        return std::process::ExitCode::SUCCESS;
+    }
+    let answers = std::env::var("PROBE_EXIT_ANSWERS").as_deref() == Ok("1");
+    if answers {
+        print!("HTTP/1.1 200 OK\r\ncontent-type: text/html\r\n\r\n");
+    }
+    let connected = if answers {
+        std::env::var("PROBE_CONNECTED").unwrap_or_else(|_| "93.184.215.14".to_owned())
+    } else {
+        String::new()
+    };
+    let format = args.iter().position(|a| a == "--write-out").and_then(|at| args.get(at + 1));
+    if let Some(format) = format {
+        print!("{}", format.replace("%{certs}", "").replace("%{remote_ip}", &connected));
+    }
+    if answers {
+        std::process::ExitCode::SUCCESS
+    } else {
+        std::process::ExitCode::from(7)
+    }
+}
+"#;
+
+/// Compiles `CURL_STAND_IN` as `curl` in a `bin` folder under `dir`, and gives the program's path.
+pub fn curl_stand_in(dir: &Path) -> PathBuf {
+    let bin = dir.join("bin");
+    std::fs::create_dir_all(&bin).expect("the stand-in's folder is made");
+    let source = dir.join("stand_in.rs");
+    std::fs::write(&source, CURL_STAND_IN).expect("the stand-in's source is written");
+    let curl = bin.join(format!("curl{}", std::env::consts::EXE_SUFFIX));
+    let built = Command::new("rustc")
+        .args(["--edition", "2021", "-o"])
+        .arg(&curl)
+        .arg(&source)
+        .output()
+        .expect("rustc runs");
+    assert!(
+        built.status.success(),
+        "the stand-in did not compile: {}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    curl
 }

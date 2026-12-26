@@ -16,9 +16,11 @@ fn the_api_question_asks_as_a_program_and_the_cap_holds_at_five() {
         &curl,
         &format!(
             "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> '{}'; done\necho '--' >> '{}'\n\
-             printf 'HTTP/1.1 301 Moved\\r\\nlocation: https://example.test/api/health\\r\\n\\r\\n'\n",
+             printf 'HTTP/1.1 301 Moved\\r\\nlocation: https://example.test/api/health\\r\\n\\r\\n'\n{}",
             log.display(),
-            log.display()
+            log.display(),
+            // And, last, the address it connected to: the one the fetcher below is held to.
+            sv_check::test_support::stand_in_curl_says_it_connected_to("203.0.113.7")
         ),
     );
     let path = format!(

@@ -810,7 +810,22 @@ fn say_probe_result(out: &sv_check::production::Outcome, reached: bool) {
         // Nothing was reached, so nothing about the site itself was asked. Saying "nothing came
         // back wrong" here reads as a pass, and a clean-looking answer from a site this never
         // touched is the worst thing this command could print.
-        println!("It could not reach that address, so it has nothing to say about it either way.");
+        if out
+            .not_assessed
+            .iter()
+            .any(|(_, why)| why.contains(sv_check::production::NOT_HELD))
+        {
+            // Something answered, and not at an address this command had checked (backlog 0865). "Could not reach"
+            // would be untrue, and would hide the one thing worth knowing here.
+            println!(
+                "Its request went to an address it had not checked, so it threw the answer away and has nothing \
+                 to say about the site either way."
+            );
+        } else {
+            println!(
+                "It could not reach that address, so it has nothing to say about it either way."
+            );
+        }
         if !out.findings.is_empty() {
             println!("Its DNS and the preload list were still asked about:\n");
         }

@@ -797,6 +797,23 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
     // 1. HTTPS, with verification on. The handshake is the check.
     out.requested.push(target.https.clone());
     let secure = http.get(&target.https, true);
+    if let Some(why) = secure
+        .failure
+        .as_deref()
+        .filter(|why| why.starts_with(NOT_HELD))
+    {
+        // Curl went somewhere `sv` had not checked. Nothing it brought back is the site's, and asking again
+        // would go to the same place, so nothing more is asked.
+        out.not_assessed.push((
+            "V12.2.1, V12.2.2, V12.1.1, V12.1.4, V3.4.1, V3.3.3".to_owned(),
+            format!(
+                "{} was asked, and {why}. Nothing was read from it and nothing more was asked. This should not \
+                 happen: please report it, with the address as you typed it.",
+                target.https
+            ),
+        ));
+        return out;
+    }
     if let Some(why) = &secure.failure {
         // Was it the certificate, or is the host simply not there? Asked without verification only
         // to tell those apart, and the answer is a finding either way — never a pass.
@@ -1372,6 +1389,9 @@ pub struct Curl {
     most: usize,
     /// What holds every request to the addresses that were checked (`resolve_args`).
     held: Vec<String>,
+    /// The addresses that were checked. Curl is asked which address it connected to, and an answer from any other
+    /// is thrown away (`held`, backlog 0865).
+    checked: Vec<std::net::IpAddr>,
 }
 
 impl Curl {
@@ -1385,6 +1405,7 @@ impl Curl {
                 MOST_REQUESTS
             },
             held: resolve_args(target, addresses),
+            checked: addresses.to_vec(),
         }
     }
 
@@ -1446,19 +1467,24 @@ impl Curl {
             "--no-alpn",
         ];
         let mark = certs_mark();
-        let write_out = format!("{mark}%{{certs}}");
-        if verify {
-            // The certificate's details, after the headers and marked off from them, so whether it
-            // names an OCSP responder is read from this same handshake rather than asked again.
-            args.push("--write-out");
-            args.push(&write_out);
+        let connected = connected_mark();
+        // The certificate's details, after the headers and marked off from them, so whether it
+        // names an OCSP responder is read from this same handshake rather than asked again. Then, always, the
+        // address curl connected to.
+        let write_out = if verify {
+            format!("{mark}%{{certs}}{connected}%{{remote_ip}}")
         } else {
+            format!("{connected}%{{remote_ip}}")
+        };
+        args.push("--write-out");
+        args.push(&write_out);
+        if !verify {
             args.push("--insecure");
         }
         args.extend(extra.iter().copied());
         args.push(url);
 
-        let out = match run_capped(
+        let mut out = match run_capped(
             std::process::Command::new(curl_program()).args(self.args(&args)),
             CURL_OUTPUT_LIMIT,
         ) {
@@ -1472,7 +1498,35 @@ impl Curl {
                 };
             }
         };
+        // Where curl connected, before anything it brought back is read. An answer cut short is not read at all.
+        if !out.cut {
+            let printed = String::from_utf8_lossy(&out.stdout).into_owned();
+            match held(&printed, &connected, out.status.success(), &self.checked) {
+                Ok(rest) => out.stdout = rest.as_bytes().to_vec(),
+                Err(why) => {
+                    return Answer {
+                        revocation: None,
+                        status: 0,
+                        headers: Vec::new(),
+                        failure: Some(why),
+                    };
+                }
+            }
+        }
         answer_from(&out, &mark)
+    }
+
+    /// For a request whose answer is thrown away and only curl's exit and its own words are read (the stapling
+    /// question and the old TLS one): why what it printed cannot be used, when it connected somewhere `sv` did not
+    /// check.
+    fn not_held(&self, out: &Printed, connected: &str) -> Option<String> {
+        held(
+            &String::from_utf8_lossy(&out.stdout),
+            connected,
+            out.status.success(),
+            &self.checked,
+        )
+        .err()
     }
 
     /// Whether `curl` is on this machine at all.
@@ -1505,6 +1559,8 @@ impl Fetch for Curl {
             ));
         }
         self.made += 1;
+        let connected = connected_mark();
+        let write_out = format!("{connected}%{{remote_ip}}");
         let out = match run_capped(
             std::process::Command::new(curl_program()).args(self.args(&[
                 // curl refuses the handshake when no stapled status comes back, with its own exit
@@ -1522,6 +1578,8 @@ impl Fetch for Curl {
                 "--no-alpn",
                 "--output",
                 "/dev/null",
+                "--write-out",
+                &write_out,
                 url,
             ])),
             CURL_OUTPUT_LIMIT,
@@ -1530,6 +1588,9 @@ impl Fetch for Curl {
             Ok(out) => out,
             Err(e) => return Stapling::CannotAsk(format!("curl could not be run: {e}")),
         };
+        if let Some(why) = self.not_held(&out, &connected) {
+            return Stapling::CannotAsk(why);
+        }
         stapling_from(out.status.code(), &String::from_utf8_lossy(&out.stderr))
     }
 
@@ -1565,6 +1626,10 @@ impl Fetch for Curl {
             "--output",
             "/dev/null",
         ];
+        let connected = connected_mark();
+        let write_out = format!("{connected}%{{remote_ip}}");
+        args.push("--write-out");
+        args.push(&write_out);
         args.extend(old_tls_library_args(&library));
         args.push(url);
         match run_capped(
@@ -1572,7 +1637,10 @@ impl Fetch for Curl {
             CURL_OUTPUT_LIMIT,
         ) {
             Ok(out) if out.cut => OldTls::CannotTell(too_long()),
-            Ok(out) => old_tls_from(out.status.code(), &String::from_utf8_lossy(&out.stderr)),
+            Ok(out) => match self.not_held(&out, &connected) {
+                Some(why) => OldTls::CannotTell(why),
+                None => old_tls_from(out.status.code(), &String::from_utf8_lossy(&out.stderr)),
+            },
             Err(e) => OldTls::CannotTell(format!("curl could not be run: {e}")),
         }
     }
@@ -1638,12 +1706,81 @@ const CERTS_MARK: &str = "@@sv-probe-certs-";
 
 /// A marker for one request, as `CERTS_MARK` describes.
 fn certs_mark() -> String {
+    mark_for_one_request(CERTS_MARK)
+}
+
+/// `start`, a part made fresh for this request, and `@@`, on a line of its own.
+fn mark_for_one_request(start: &str) -> String {
     use std::hash::{BuildHasher, Hasher};
     // The standard library keys each of these at random, from the system, per process and per use.
     let random = std::collections::hash_map::RandomState::new()
         .build_hasher()
         .finish();
-    format!("\n{CERTS_MARK}{random:016x}@@\n")
+    format!("\n{start}{random:016x}@@\n")
+}
+
+/// How every request marks where curl's own word on the address it connected to begins (`%{remote_ip}`), at the
+/// very end of what it prints. Made fresh for each request for the reason `CERTS_MARK` is: a site cannot write a
+/// marker it has not seen into a header or a certificate.
+const CONNECTED_MARK: &str = "@@sv-probe-connected-";
+
+/// A marker for one request, as `CONNECTED_MARK` describes.
+fn connected_mark() -> String {
+    mark_for_one_request(CONNECTED_MARK)
+}
+
+/// How a failure begins when an answer was thrown away because curl connected to an address `sv` did not check, or
+/// answered without saying where it connected. `run` reads it to say so in its own line.
+pub const NOT_HELD: &str = "the probe could not be held to the address it checked: ";
+
+/// What curl printed with its word on the connection taken off the end, when that connection was to one of the
+/// `checked` addresses. An error, beginning with `NOT_HELD`, when it was to any other, or when curl brought an
+/// answer back (`succeeded`) and named no address.
+///
+/// `--resolve` holds curl to the checked addresses only while curl asks for the name as `sv` wrote it (backlog
+/// 0863 refuses the names known to be read another way). This is the check afterwards, which needs nobody to have
+/// thought of the way first: wherever curl went, it says, and an answer from anywhere else is not the site's
+/// (backlog 0865, the deep review of 23 December 2026, item S17).
+///
+/// A request that failed and names no address connected nowhere, as curl tells it, and stays the failure it was.
+fn held<'a>(
+    printed: &'a str,
+    mark: &str,
+    succeeded: bool,
+    checked: &[std::net::IpAddr],
+) -> Result<&'a str, String> {
+    let (rest, said) = match printed.rsplit_once(mark) {
+        Some((rest, said)) => (rest, said.trim()),
+        None => (printed, ""),
+    };
+    if said.is_empty() {
+        return if succeeded {
+            Err(format!(
+                "{NOT_HELD}curl brought back an answer without saying which address it connected to, so the \
+                 answer was thrown away"
+            ))
+        } else {
+            Ok(rest)
+        };
+    }
+    let same = |one: &std::net::IpAddr, other: &std::net::IpAddr| {
+        one.to_canonical() == other.to_canonical()
+    };
+    match said.parse::<std::net::IpAddr>() {
+        Ok(ip) if checked.iter().any(|c| same(c, &ip)) => Ok(rest),
+        _ => {
+            let list: Vec<String> = checked.iter().map(|ip| ip.to_string()).collect();
+            Err(format!(
+                "{NOT_HELD}curl connected to `{}`, and `sv` had checked {}, so the answer was thrown away",
+                crate::finding::quoted(said),
+                if list.is_empty() {
+                    "no address".to_owned()
+                } else {
+                    list.join(", ")
+                }
+            ))
+        }
+    }
 }
 
 /// Reads curl's `%{certs}`: the certificate chain, the site's own first, each with its extensions
@@ -1721,3 +1858,6 @@ mod host_name_tests;
 
 #[cfg(test)]
 mod refused_port_tests;
+
+#[cfg(test)]
+mod connected_tests;

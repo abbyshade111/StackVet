@@ -4,50 +4,14 @@
 //! `say_probe_result`. The same stand-in `curl` answers, so no real site is asked; the address is resolved first, as
 //! `sv` always does.
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::Path;
 
 use sv_check::test_support::scratch;
 
-/// The stand-in `curl`, as `probe_exit.rs` has it.
-const STAND_IN: &str = r#"
-fn main() {
-    if std::env::args().nth(1).as_deref() == Some("--version") {
-        println!("curl 8.0.0 (x86_64-pc-linux-gnu) libcurl/8.0.0");
-        return;
-    }
-    if std::env::var("PROBE_EXIT_ANSWERS").as_deref() == Ok("1") {
-        print!("HTTP/1.1 200 OK\r\ncontent-type: text/html\r\n\r\n");
-    } else {
-        std::process::exit(7);
-    }
-}
-"#;
-
-/// Compiles the stand-in as `curl` in a `bin` folder under `dir`, and gives that folder's path.
-fn fake_curl(dir: &Path) -> PathBuf {
-    let bin = dir.join("bin");
-    std::fs::create_dir_all(&bin).unwrap();
-    let source = dir.join("stand_in.rs");
-    std::fs::write(&source, STAND_IN).unwrap();
-    let curl = bin.join(format!("curl{}", std::env::consts::EXE_SUFFIX));
-    let built = Command::new("rustc")
-        .args(["--edition", "2021", "-o"])
-        .arg(&curl)
-        .arg(&source)
-        .output()
-        .expect("rustc runs");
-    assert!(
-        built.status.success(),
-        "the stand-in did not compile: {}",
-        String::from_utf8_lossy(&built.stderr)
-    );
-    bin
-}
-
 fn probe(dir: &Path, answers: bool) -> std::process::Output {
-    let bin = fake_curl(dir);
-    let curl = bin.join(format!("curl{}", std::env::consts::EXE_SUFFIX));
+    // The stand-in `curl` the probe's tests share: it answers with a page when `PROBE_EXIT_ANSWERS` is `1`, and
+    // otherwise cannot connect, exiting with status 7 as `curl` does.
+    let curl = sv_cli::test_support::curl_stand_in(dir);
     // The debug `sv` this test runs asks the stand-in instead of the system's `curl`, on every platform.
     sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .args(["probe", "https://example.com"])
