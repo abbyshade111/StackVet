@@ -1,6 +1,6 @@
 # One of av's tests fails without git, after saying the sessions that need it are left out
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-26
 
 **Found,** 25 December 2026, while building backlog 0886: the tests of `av` were run with git taken off the path.
 
