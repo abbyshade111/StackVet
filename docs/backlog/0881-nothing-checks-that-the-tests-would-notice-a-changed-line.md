@@ -18,3 +18,9 @@ workflow, a code-owned file, so a session on the owner's Mac opens that pull req
 **Claimed, 26 December 2026.** The plan is `docs/adr/ADR-170.md`, proposed with this claim: a workflow of its own,
 weekly and by hand, a pinned `cargo mutants`, limited to `status_of` and `av-record`, with the survivors listed in the
 job's summary and an uploaded file, and nothing written to the repository.
+
+**Built, 26 December 2026, not yet done.** The workflow is `.github/workflows/mutants.yml`, held by
+`crates/sv-cli/tests/mutants_workflow.rs`; ADR-170 is accepted and says what the trial showed. It is a code-owned
+file, so the pull request waits for the owner's review. What is left: start one run by hand once it is on `main`,
+read it, file the survivors by function or file, and write the done note with how long the run took and how many
+survivors it listed.
