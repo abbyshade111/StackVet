@@ -1,6 +1,6 @@
 # Pasting the block sv connect prints drops av proxy and the other parts of a server entry already there
 
-**Status:** partly done: the setup prompts that run `sv connect` saying the same (docs/prompts is code-owned)
+**Status:** claimed by cloud session brave-dijkstra, 26 December 2026
 
 Found 19 December 2026, at the owner's word, by the session building Watch Later (`/Users/abigail/watch-later`; see
 backlogs 0820 to 0832).
