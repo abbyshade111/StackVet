@@ -226,24 +226,29 @@ Open the app's folder in your AI tool and paste this, with your app described at
 >    with a topic before work in that area: adding a package, a CI workflow, anything with keys.
 >    Use StackVet only through the `stackvet_` tools: never run commands inside its container.
 >
+> Step 3. Look for `docs/ai-tools.md` in this folder. StackVet's rules say to use only the AI tools that file
+>    names, and to stop and ask me when it is missing, so it is better asked now than partway through the
+>    build. If it is missing, ask me which AI tools may be used on this app, and what kinds of data each may
+>    be given, and write the file from my answers, not from a guess of yours.
+>
 > Then, as we build:
 >
-> Step 3. After each feature, call `stackvet_check`. Read what it says was not examined first. Fix what
+> Step 4. After each feature, call `stackvet_check`. Read what it says was not examined first. Fix what
 >    it finds that is real. **Never silence a finding or hide it from a scanner** (no `# nosec`, no
 >    `nosemgrep`). Silencing includes rewriting code, a dependency file, or a test so that a check no
 >    longer sees something, even when the app behaves the same. If you think a finding or a
 >    contradiction is wrong, leave the code as it is and tell me; I decide.
 >
-> Step 4. After each change, tell me in plain words what you changed. List every file you changed because
+> Step 5. After each change, tell me in plain words what you changed. List every file you changed because
 >    of a check, with the check's words beside it. Ask me before you delete anything, and before you install anything.
 >    Your tests use a database of their own, never the app's. Before you tell me a page works, open it the way a person
 >    would, over the running server, and tell me what you saw.
 >    Before the first commit, add `stackvet-report/` to `.gitignore`: the report is for me to read, not for the
 >    repository. Keep `.stackvet/` in the repository: it is StackVet's record of the build, which the report reads.
 >
-> Step 5. Never tell me the app is secure. Tell me what was checked and what was not.
+> Step 6. Never tell me the app is secure. Tell me what was checked and what was not.
 >
-> Step 6. When the first version works, call `stackvet_check` with section `questions` and ask me the
+> Step 7. When the first version works, call `stackvet_check` with section `questions` and ask me the
 >    questions one at a time, each as StackVet words it, with no answer of yours marked as recommended: if I
 >    ask what you would choose, tell me then, with the lines it rests on. I may let you answer some yourself: each answer you give counts as
 >    yours, not mine, until I record it with `sv review`, and the report says so. When you answer one,
@@ -259,7 +264,7 @@ Open the app's folder in your AI tool and paste this, with your app described at
 >    lines in `how`; it counts as your word, not mine), or one I made and told you of, with
 >    `by = "owner"` (my words in `how`).
 >
-> *(StackVet setup prompt 5, text of 20 October 2026, fingerprint 0190dea6)*
+> *(StackVet setup prompt 5, text of 26 December 2026, fingerprint af249d4b)*
 
 Why a line left out is better than a guess: [how StackVet decides what applies](ARCHITECTURE.md#how-sv-decides-what-applies).
 
