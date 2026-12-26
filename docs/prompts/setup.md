@@ -152,6 +152,13 @@ Use the version for your computer.
 >    server's name, `stackvet`, that it talks over standard input and output, and its command and arguments.
 >    Read what it prints on standard error too. If it says a `stackvet` entry is already there, and what pasting its
 >    block over that entry would drop, tell me, and keep those.
+>    It also says which image the settings start, and to `docker pull` that one first. The settings may start the
+>    image of one StackVet release, named with `:v` and the release's number at its end, such as
+>    `ghcr.io/abbyshade111/stackvet-sv:v0.5.0`, which is not the image you fetched in step 3. If so, tell me, and run
+>    the `docker pull` it names now, before step 10: otherwise Docker fetches that image when your tools first start,
+>    which can be slow enough to look like a failure. Run it only for an image whose name starts with
+>    `ghcr.io/abbyshade111/stackvet-sv`. If Docker cannot find the image, stop, tell me what `sv connect` said to do
+>    then, and let me choose.
 >
 > Step 7. Find out, from your own app's documentation, how this app is given a local MCP server that talks over standard
 >    input and output: which settings file, where it is, and its format. If you are not sure, say so and stop,
@@ -175,7 +182,7 @@ Use the version for your computer.
 >    so, rather than guessing. Then tell me to paste prompt 4, "Check that it's connected", from the setup page, and
 >    which settings file you wrote, since a new chat may not remember it.
 >
-> *(StackVet setup prompt 3 for a Mac or Linux, text of 26 December 2026, fingerprint a215dd0e)*
+> *(StackVet setup prompt 3 for a Mac or Linux, text of 26 December 2026, fingerprint 942b3dd9)*
 <!-- setup-prompt:end -->
 
 ### On Windows
@@ -388,9 +395,22 @@ computer itself; your AI tool can walk you through it. Paste this into the same 
 >    installing or updating, compare the commit `sv --version` prints with the one the install printed, fetching
 >    nothing to do it: if they differ, stop and tell me.
 >
-> Step 3. On a Mac or Linux, your `stackvet_` tools use a second copy, StackVet's container image. Offer to fetch its latest
->    with `docker pull ghcr.io/abbyshade111/stackvet-sv`. Don't stop or restart any container for it: a new chat with
->    you starts the new one.
+> Step 3. On a Mac or Linux, your `stackvet_` tools use a second copy, StackVet's container image, and your settings say
+>    which one. Read the `stackvet` entry in the settings file prompt 3 wrote, that entry only, and tell me the image
+>    it names: the word that starts with `ghcr.io/abbyshade111/stackvet-sv`. If you don't know which file that is,
+>    or it is one file for my whole account, ask me first. What comes after that name decides how this copy is
+>    updated. If nothing comes after it, the settings start the newest image on this computer: offer to fetch its
+>    latest with `docker pull ghcr.io/abbyshade111/stackvet-sv`. If `:v` and a release's number come after it, such as
+>    `:v0.5.0`, the settings start that one release's image every time, and that pull changes nothing for them: they
+>    move to a later release only when `sv connect` prints new settings. So run
+>    `sv connect --docker "$(command -v docker)"` here (on Linux, add `--user "$(id -u):$(id -g)"` at the end),
+>    which writes nothing, and read on standard error which image its settings start. If that is a later release's image than the entry names, offer to move to it: run the
+>    `docker pull` it names, show me the entry with the new image's name in place of the old one, and write it only
+>    after I say yes. If the printed command and arguments differ from the entry in any other way, tell me what
+>    differs, and change none of it unless I say so. Then tell me how to make you load the new settings, in this
+>    app's own words. If it is not a later release's image, change nothing, and tell me which image each names. If
+>    something else comes after the name, such as a commit, I chose that image on purpose: leave it, and tell me.
+>    Don't stop or restart any container for any of this: a new chat with you starts the image you fetched.
 >
 > Step 4. In this folder, run `sv doctor` (`stackvet doctor` in PowerShell) and tell me in plain words what is ready for the
 >    full report and what is not. If it says Docker is installed but this shell cannot reach it, your commands are
@@ -414,7 +434,7 @@ computer itself; your AI tool can walk you through it. Paste this into the same 
 > Step 7. Last, tell me that until I run `sv review` myself (prompt 7 on the setup page), every answer recorded so far
 >    counts as yours, not mine, and the report says so.
 >
-> *(StackVet setup prompt 6, text of 15 October 2026, fingerprint 0f41884d)*
+> *(StackVet setup prompt 6, text of 26 December 2026, fingerprint 869a1bcc)*
 <!-- setup-step-6:end -->
 
 **If you stop here,** every answer your AI tool recorded still counts as its word, not yours, and the report says so,
