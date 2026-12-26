@@ -33,6 +33,25 @@ static SIGN_IN_PATH: LazyLock<Regex> = LazyLock::new(|| {
     .expect("the sign-in path pattern compiles")
 });
 
+/// A path whose last part says a credential is taken away, not handed out: `/setup/token/revoke`, `/auth/logout`.
+static TAKES_AWAY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)(^|[/_.-])(revoke|revoked|revocation|log[-_]?out|sign[-_]?out|sign[-_]?off|invalidate)/?$",
+    )
+    .expect("the taking-away pattern compiles")
+});
+
+/// Whether a route only takes a credential away, and so is not a way in: its path ends in a word such as `revoke`
+/// or `logout`, or the only thing it answers is `DELETE` (`DELETE /sessions/:id`, `DELETE /api-keys/:id`).
+///
+/// Until 26 December 2026 these were listed, and flagged when the owner's list did not name them, because the path
+/// holds `token` or `sessions`: on the first app built with this rule, the route that revokes a token was a finding
+/// beside the route that makes one (backlog 0824). Nobody gets in through a route that ends a session. A route that
+/// answers `DELETE` and something else is kept, since the something else may hand a credential out.
+fn only_takes_away(method: &str, path: &str) -> bool {
+    TAKES_AWAY.is_match(path) || method.trim().eq_ignore_ascii_case("DELETE")
+}
+
 /// `passport.use(new GoogleStrategy(...))`, with or without a name before the strategy.
 static PASSPORT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"passport\s*\.\s*use\s*\(\s*(?:['"][\w-]+['"]\s*,\s*)?new\s+([A-Za-z_$][\w$.]*Strategy)\b"#)
@@ -105,6 +124,9 @@ pub fn read_all(listing: &sv_scan::files::Listing) -> Vec<Pathway> {
 
 /// A route whose path says sign-in, as a way in.
 pub fn from_route(route: &RouteLine) -> Option<Pathway> {
+    if only_takes_away(&route.method, &route.path) {
+        return None;
+    }
     SIGN_IN_PATH.is_match(&route.path).then(|| Pathway {
         what: format!("a route, {} {}", route.method, route.path),
         key: route.path.clone(),
@@ -130,7 +152,8 @@ pub fn in_text(file: &str, source: &str) -> Vec<Pathway> {
             });
         }
         for m in PATH_COMPARED.captures_iter(line) {
-            if SIGN_IN_PATH.is_match(&m[1]) {
+            // A compared path has no method written beside it, so only its words can say it takes away.
+            if SIGN_IN_PATH.is_match(&m[1]) && !only_takes_away("", &m[1]) {
                 out.push(Pathway {
                     what: format!("a path the code compares a request with, {}", &m[1]),
                     key: m[1].to_owned(),
@@ -197,7 +220,12 @@ pub fn not_listed_findings(listing: &sv_scan::files::Listing, listed: &[String])
                 also_on_this_line: Vec::new(),
                 help_uri: None,
                 rule_id: NOT_LISTED.into(),
-                title: "A way into the app is not in stackvet.toml's list of sign-in pathways".into(),
+                // The way in is in the title, because the title is what tells one finding of this rule from
+                // another in the same file: a rule whose id starts with `config.` is fingerprinted by its rule,
+                // its file, and its title (`crate::review::fingerprint`). With one title for every route, one
+                // `sv review` verdict on one route set aside every route in that file, one added later too
+                // (backlog 0824).
+                title: not_listed_title(way),
                 severity: Severity::Medium,
                 confidence: Confidence::Low,
                 location: Location {
@@ -229,8 +257,20 @@ pub fn not_listed_findings(listing: &sv_scan::files::Listing, listed: &[String])
         .collect()
 }
 
+/// The title of the finding for `way`: the same words for every way in, then the way itself.
+pub fn not_listed_title(way: &Pathway) -> String {
+    format!("{NOT_LISTED_TITLE}: {}", way.what)
+}
+
+/// How every finding of `NOT_LISTED` begins, and all its title was until 26 December 2026.
+pub const NOT_LISTED_TITLE: &str =
+    "A way into the app is not in stackvet.toml's list of sign-in pathways";
+
 #[cfg(test)]
 mod tests;
 
 #[cfg(test)]
 mod not_listed_tests;
+
+#[cfg(test)]
+mod one_each_tests;
