@@ -1,6 +1,6 @@
 # A push, a commit, or a test run on a later line of a command of several lines is not read as one
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-26
 
 **Found,** 23 December 2026 (named in backlog 0861 as a smaller thing), and confirmed on 26 December 2026 by reading
 `given_to` in `crates/av-record/src/hook_record.rs`.
