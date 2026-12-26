@@ -6,7 +6,7 @@
 # Keep each line as `FROM <image> AS <name>`, with the four names below; a missing one stops `sv` compiling.
 
 # The probes, and the health check: tiny.
-FROM docker.io/library/busybox:1.38@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4 AS probe
+FROM docker.io/library/busybox:1.38@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5 AS probe
 # The mail server the app is given when the probes read its email: Mailpit.
 FROM docker.io/axllent/mailpit:v1.35@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721 AS mail
 # The test OpenID Connect provider, the test model, the name server, and the browser driver: a stock Node image.
