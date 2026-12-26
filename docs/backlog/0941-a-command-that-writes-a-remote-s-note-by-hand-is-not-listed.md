@@ -1,6 +1,6 @@
 # A command that writes a remote's note by hand is not listed as worth a look
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-26
 
 **Found,** 26 December 2026, while building backlog 0861, by reading.
 
