@@ -1,6 +1,6 @@
 # Nothing checks that the tests would notice a changed line
 
-**Status:** open
+**Status:** claimed by cloud session optimistic-hawking, 26 December 2026
 
 **Found,** by reading, in the deep review the owner asked for on 23 December 2026 (pass 2, process 4). The owner's
 word was to fix what the review found in its order; this one is filed, not built, because it needs a new tool in CI
@@ -14,3 +14,7 @@ concludes, with the surviving changes filed as items.
 
 **The owner's choice, 26 December 2026.** Asked, with a recommendation for each item that waited on a decision, the owner answered "I agree with all of your recommendations." The recommendation here was: yes, as a weekly run only, never on every pull request. The run is a
 workflow, a code-owned file, so a session on the owner's Mac opens that pull request.
+
+**Claimed, 26 December 2026.** The plan is `docs/adr/ADR-170.md`, proposed with this claim: a workflow of its own,
+weekly and by hand, a pinned `cargo mutants`, limited to `status_of` and `av-record`, with the survivors listed in the
+job's summary and an uploaded file, and nothing written to the repository.
