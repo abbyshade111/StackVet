@@ -8,7 +8,7 @@
 # The probes, and the health check: tiny.
 FROM docker.io/library/busybox:1.38@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4 AS probe
 # The mail server the app is given when the probes read its email: Mailpit.
-FROM docker.io/axllent/mailpit:v1.34@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d AS mail
+FROM docker.io/axllent/mailpit:v1.35@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721 AS mail
 # The test OpenID Connect provider, the test model, the name server, and the browser driver: a stock Node image.
 FROM docker.io/library/node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS provider
 # The headless browser. Its version is read from the tag, so a change of tag is a change of browser.
