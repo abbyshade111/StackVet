@@ -39,6 +39,10 @@ to v1 is made there. **History is never rewritten** (no `filter-repo`, no squash
 - **Break your own rule and watch what catches it.** A check is known to work when the thing it guards is broken and it
   fails. Disable the guard, run the tests, read which go red, put it back; one test failing where you expected several
   means the coverage is accidental. A test whose setup can fail quietly must first assert the setup worked.
+- **A new credit names what could fake it.** A change that adds a way to credit a requirement, or to call a claim
+  borne out, says in its pull request what the credit rests on and what could make that look right when it is not,
+  and ships a test made to fool it (a folder, a record, or a line built to look right) that the change turns away
+  (ADR-169).
 - **Never print, log, echo, or commit a key**, the owner's or anyone's. `sv` shows the first four characters and the
   length (`Secret::redact`), never the key. Test data that must look like a key is built from pieces at run time.
 - **`sv` opens no network connection of its own**, with these exceptions only: `sv probe <address>` (at most four

@@ -3,7 +3,9 @@
 ## How it was verified
 
 <!-- The commands you ran and what they showed: cargo fmt, clippy, and test, and anything else. For a new check,
-     say which guard you broke on purpose and how many tests caught it. -->
+     say which guard you broke on purpose and how many tests caught it.
+     For a change that adds a way to credit a requirement, or to call a claim borne out: say what the credit rests
+     on, what could make that look right when it is not, and which test is made to fool it (ADR-169). -->
 
 ## What was not verified
 
