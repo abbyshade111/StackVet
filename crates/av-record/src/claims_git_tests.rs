@@ -530,3 +530,6 @@ fn git_is_asked_about_at_most_twelve_commits_for_one_report() {
     assert_eq!(asked.past_the_most, made[12..]);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[path = "claims_git_by_hand_tests.rs"]
+mod by_hand;

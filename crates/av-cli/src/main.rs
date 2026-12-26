@@ -733,7 +733,12 @@ fn read(
             let rules = sv_check::secrets::SecretRules::shared().ok();
             let looked_up = |judged: Vec<av_record::claims::Judged>| match rules {
                 Some(rules) => {
-                    let git = av_record::claims::ask_git(&real, &judged, rules);
+                    let mut git = av_record::claims::ask_git(&real, &judged, rules);
+                    // What the hook record holds of a note written by hand, when it was read (backlog 0941).
+                    if let Some(record) = record.as_ref().filter(|record| record.not_read.is_none())
+                    {
+                        git.by_hand = av_record::claims::noted_by_hand(record);
+                    }
                     av_record::claims::with_git(judged, &git)
                 }
                 None => judged,

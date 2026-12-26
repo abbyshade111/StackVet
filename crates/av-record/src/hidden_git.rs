@@ -24,6 +24,9 @@ use serde_json::Value;
 pub enum Shown {
     /// After the push, a note of a remote's branch held the commit the folder stood at.
     RemoteHolds { head: String },
+    /// The same, after a command of the same session, at `at`, that writes such a note by hand or names where git
+    /// keeps them (`crate::watcher::remote_note`; backlog 0941): the note no longer shows a push.
+    RemoteHoldsByHand { head: String, at: String },
     /// After the push, none did.
     RemoteLacks { head: String },
     /// The folder stood at another commit after the command than before it, and the commit is the only thing the
@@ -63,6 +66,19 @@ impl Hidden {
         Some(Hidden { hides, shown })
     }
 
+    /// The same, when a command of the same session, at `by_hand`, wrote one of git's notes of a remote's branch
+    /// by hand, or named where git keeps them, before the push or in the push's own command (backlog 0941). A
+    /// note that holds the commit then bears nothing out. Anything else the notes show is left as it is.
+    pub fn after_a_note_by_hand(mut self, by_hand: Option<&str>) -> Hidden {
+        if let (Shown::RemoteHolds { head }, Some(at)) = (&self.shown, by_hand) {
+            self.shown = Shown::RemoteHoldsByHand {
+                head: head.clone(),
+                at: at.to_owned(),
+            };
+        }
+        self
+    }
+
     /// Of the `git commit` on `line`, with the commit the hook noted on the line written before the same call.
     pub fn of_commit(line: &Value, before: Option<&str>) -> Option<Hidden> {
         let hides = Hides::of_git(line, "commit")?;
@@ -95,6 +111,12 @@ impl Hidden {
             Shown::RemoteHolds { head } => format!(
                 "when the hook looked after it, one of this folder's notes of a remote's branch held the commit the \
                  folder stood at ({}), as the last push or fetch left it. The hook asked no remote",
+                brief(head)
+            ),
+            Shown::RemoteHoldsByHand { head, at } => format!(
+                "when the hook looked after it, one of this folder's notes of a remote's branch held the commit the \
+                 folder stood at ({}). But a command of that session, at {at}, writes such a note by hand or names \
+                 where git keeps them, so the note does not show a push",
                 brief(head)
             ),
             Shown::RemoteLacks { head } => format!(
