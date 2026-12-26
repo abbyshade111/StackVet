@@ -83,12 +83,6 @@ docker run --rm --network none -v "$PWD":"$PWD" -w "$PWD" ghcr.io/abbyshade111/s
 It prints the settings and the name of the file they go in, and writes nothing. On Linux, add
 `--user "$(id -u):$(id -g)"` at the end.
 
-From release 0.5.0 on, the settings name that release's own image (`ghcr.io/abbyshade111/stackvet-sv:v0.5.0`, say),
-so your AI tool starts the same StackVet until you connect again; `docs/INSTALL.md`, "Keeping StackVet up to date",
-says how to move to a later one. And when StackVet is installed on your computer and you run `sv connect --docker`
-there, it gives the container your list of trusted keys without `--keys`, when the list is there; `--no-keys`
-leaves it out.
-
 **On Windows, the Docker settings do not work yet:** `sv connect --docker` takes only a Mac or Linux path for
 Docker. Install StackVet with Scoop instead ("On Windows: Scoop", in section 6), and in the app's folder, in
 PowerShell, run `stackvet connect claude` (or `vscode`, or `cursor`). Its settings start the installed copy, without
