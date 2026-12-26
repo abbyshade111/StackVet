@@ -1,6 +1,6 @@
 # The rules that ask the running app were not surveyed for findings that share one fingerprint
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-26
 
 **Found,** 26 December 2026, while building backlog 0933 (ADR-168).
 
