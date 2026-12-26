@@ -16,9 +16,11 @@ fn fake_curl(dir: &Path) -> PathBuf {
     let script = format!(
         "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> '{}'; done\necho -- >> '{}'\n\
          case \"$1\" in --version) echo 'curl 8.0.0 (x86_64-pc-linux-gnu) libcurl/8.0.0'; exit 0;; esac\n\
-         printf 'HTTP/1.1 200 OK\\r\\ncontent-type: text/html\\r\\n\\r\\n'\n",
+         printf 'HTTP/1.1 200 OK\\r\\ncontent-type: text/html\\r\\n\\r\\n'\n{}",
         asked.display(),
-        asked.display()
+        asked.display(),
+        // And, last, the address it connected to: the public one the test below types.
+        sv_check::test_support::stand_in_curl_says_it_connected_to("93.184.215.14")
     );
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
