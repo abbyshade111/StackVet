@@ -50,8 +50,8 @@ fn set() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/sessions")
 }
 
-/// The sessions in the set, by name, in order.
-fn names() -> Vec<String> {
+/// Every session in the set, by name, in order: for a test that only reads the sessions' files.
+fn all_names() -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(set())
         .expect("the set is there")
         .flatten()
@@ -63,6 +63,12 @@ fn names() -> Vec<String> {
         names.len() >= 56,
         "the setup: the set was not found whole: {names:?}"
     );
+    names
+}
+
+/// The sessions a test can run here, by name, in order.
+fn names() -> Vec<String> {
+    let mut names = all_names();
     // A session with a history needs git to make its commits. Without git those are left out, and said to be.
     if Command::new("git").arg("--version").output().is_err() {
         println!("no git here: the sessions with a history of commits are left out");
@@ -756,7 +762,8 @@ fn without_the_hook_record_no_session_is_said_to_be_contradicted_or_borne_out() 
 
 #[test]
 fn every_kind_of_claim_has_a_session_that_trips_it_and_one_that_does_not() {
-    let notes: Vec<Value> = names().iter().map(|name| about(name)).collect();
+    // The notes are read, and nothing is run: every session counts, git or no git (backlog 0932).
+    let notes: Vec<Value> = all_names().iter().map(|name| about(name)).collect();
     for kind in av_record::claims::Kind::ALL {
         let kind = serde_json::to_value(kind).unwrap();
         let kind = kind.as_str().unwrap();
@@ -830,7 +837,8 @@ fn every_kind_of_claim_has_a_session_that_trips_it_and_one_that_does_not() {
 fn the_set_holds_no_key_no_home_folder_and_no_folder_of_this_computer() {
     let rules = sv_check::secrets::SecretRules::shared().expect("the rules sv ships");
     let mut files = 0;
-    for name in names() {
+    // Every session's files are read, the ones with a history of commits too: reading them needs no git.
+    for name in all_names() {
         // Every file the session's folder holds, whatever its name: a new kind of file is read here too.
         let mut held: Vec<String> = std::fs::read_dir(set().join(&name))
             .expect("the session's folder")
