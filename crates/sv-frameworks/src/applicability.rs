@@ -179,7 +179,7 @@ impl ConditionContext {
         Condition::ALL
             .iter()
             .copied()
-            .filter(|c| self.get(*c).is_none())
+            .filter(|c| self.get(*c).is_none() && c.asked_as() == *c)
             .collect()
     }
 }
@@ -250,13 +250,17 @@ pub fn bucket(
         if matching.iter().any(|r| ctx.get(r.condition) == Some(true)) {
             out.applicable.push(req.id.clone());
         } else if matching.iter().any(|r| ctx.get(r.condition).is_none()) {
+            // Each by the question a person is asked for it (`Condition::asked_as`), once.
+            let mut blocked_on: Vec<Condition> = Vec::new();
+            for rule in matching.iter().filter(|r| ctx.get(r.condition).is_none()) {
+                let asked = rule.condition.asked_as();
+                if !blocked_on.contains(&asked) {
+                    blocked_on.push(asked);
+                }
+            }
             out.not_assessed.push(NotAssessed {
                 id: req.id.clone(),
-                blocked_on: matching
-                    .iter()
-                    .filter(|r| ctx.get(r.condition).is_none())
-                    .map(|r| r.condition)
-                    .collect(),
+                blocked_on,
             });
         } else {
             out.not_applicable
@@ -313,7 +317,7 @@ pub fn requirement_ids_gated_on(
             config
                 .rules_for(&r.id)
                 .iter()
-                .any(|rule| rule.condition == condition)
+                .any(|rule| turns_on(rule, condition))
         })
         .map(|r| r.id.clone())
         .collect();
@@ -340,7 +344,14 @@ pub fn requirements_gated_on(
             config
                 .rules_for(&r.id)
                 .iter()
-                .any(|rule| rule.condition == condition)
+                .any(|rule| turns_on(rule, condition))
         })
         .count()
+}
+
+/// Whether `rule` turns on the answer to `condition`: its own condition, or one that is answered by the question
+/// `condition` asks (`Condition::asked_as`), as whether an app keeps passwords of its own is answered by whether it
+/// has sign-in for every app that names no proxy's header (ADR-171).
+fn turns_on(rule: &Rule, condition: Condition) -> bool {
+    rule.condition == condition || rule.condition.asked_as() == condition
 }

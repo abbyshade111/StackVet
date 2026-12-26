@@ -577,6 +577,18 @@ const WITNESSES: &[(&str, &str, &str)] = &[
         "oidc.py",
         "from authlib.integrations.flask_oauth2 import AuthorizationServer\n\nserver = AuthorizationServer(app, query_client=get_client, save_token=save_token)\n",
     ),
+    (
+        // Read against the two lines that say a proxy signs people in (ADR-171); more forms are in
+        // `proxy_identity_signs.rs`.
+        "passwords",
+        "auth.py",
+        "from werkzeug.security import check_password_hash\n\ndef ok(stored, given):\n    return check_password_hash(stored, given)\n",
+    ),
+    (
+        "sessions",
+        "app.py",
+        "from flask import Flask, session\n\napp = Flask(__name__)\n\n@app.get('/')\ndef index():\n    session['user'] = 'a'\n    return 'ok'\n",
+    ),
 ];
 
 #[test]
