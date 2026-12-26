@@ -63,7 +63,9 @@ const HIDDEN: &[(&str, &str)] = &[
     ("pytest -q & wait", "background"),
     ("pytest -q &", "background"),
     ("echo \"$(pytest -q)\"", "`$( )`"),
-    ("out=`npm test`", "`$( )`"),
+    // Until backlog 0943 (26 December 2026) this was ``out=`npm test` ``, which the shell ends as the tests ended:
+    // an assignment alone shows its ending (`hook_record_assignment_tests.rs`). `export` throws it away.
+    ("export out=`npm test`", "`$( )`"),
     ("npx jest --passWithNoTests", "`--passWithNoTests`"),
     ("pytest -q && npm test | tail -3", "`|`"),
     ("pytest -q || exit 0", "`||`"),

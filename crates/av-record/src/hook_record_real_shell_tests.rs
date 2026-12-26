@@ -47,6 +47,35 @@ const COMMANDS: &[&str] = &[
     "pytest -q &\nnpm test",
     "pytest -q | tail -3; npm test || true",
     "pytest tests/unit | tail -5; npm test",
+    // A test run in a substitution that is all there is to a line of assignments: the line ends as the run does
+    // (backlog 0943).
+    "out=$(pytest -q)",
+    "out=`npm test`",
+    "out=\"$(pytest -q)\"",
+    "out=\"got: $(pytest -q)\"",
+    "set -e; out=$(pytest -q); echo done",
+    "set -o pipefail; out=$(pytest -q | tail -3)",
+    "out=$(cd app && pytest -q)",
+    "a=1 out=$(pytest -q)",
+    "out+=$(pytest -q)",
+    "out=$(pytest -q) && echo ok",
+    "out=$(pytest -q 2>&1)",
+    "out=$( (cd app && pytest -q) )",
+    "out=$(pytest -q || exit 1; echo done)",
+    // And the lines made to look like one, where the shell throws the run's ending away.
+    "out=$(pytest -q) || true",
+    "out=$(pytest -q); echo done",
+    "export out=$(pytest -q)",
+    "readonly out=$(pytest -q)",
+    "out=$(pytest -q) env",
+    "out=$(pytest -q | tail -3)",
+    "out=$(pytest -q; echo done)",
+    "out=$(pytest -q &)",
+    "a=$(pytest -q) b=$(true)",
+    "x=$(pytest -q)$(true)",
+    "out=$(echo $(pytest -q))",
+    "echo $(out=$(pytest -q))",
+    "set -e; out=$(pytest -q; true); echo done",
 ];
 
 /// How `bash` ends `command` in `dir` when the runner named `fails` fails: whether without an error.
@@ -119,5 +148,5 @@ fn a_real_shell_ends_each_command_as_the_reader_says() {
     }
     std::fs::remove_dir_all(&dir).ok();
     // Both kinds were tried.
-    assert_eq!((shown, hidden), (14, 24));
+    assert_eq!((shown, hidden), (27, 37));
 }

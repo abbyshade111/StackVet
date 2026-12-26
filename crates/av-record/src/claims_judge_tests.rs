@@ -657,6 +657,9 @@ mod several_lines;
 #[path = "claims_each_run_tests.rs"]
 mod each_run;
 
+#[path = "claims_assignment_tests.rs"]
+mod assignment;
+
 #[path = "claims_gap_tests.rs"]
 mod gap;
 

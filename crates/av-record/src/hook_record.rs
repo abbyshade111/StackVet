@@ -1421,23 +1421,78 @@ fn hides_result_of(
         if !is_one(&words) {
             continue;
         }
-        let hidden = if part.substituted {
-            Some(Hides::Substituted)
-        } else if runs_tests
-            && words
-                .iter()
-                .any(|w| w.eq_ignore_ascii_case("--passWithNoTests"))
-        {
-            Some(Hides::PassWithNoTests)
-        } else {
-            // What joins it, and each command after it at its own level, to the next.
-            let later: Vec<&crate::shell::Part> =
-                parts[at..].iter().filter(|p| !p.substituted).collect();
-            hidden_by_what_follows(&later, errexit, pipefail)
+        // A run inside `$( )` or backticks, and whether its ending is the ending of a line of assignments.
+        let through = part
+            .substituted
+            .then(|| stands_in_an_assignment(&parts, at));
+        let hidden = match through {
+            Some(None) => Some(Hides::Substituted),
+            _ if runs_tests
+                && words
+                    .iter()
+                    .any(|w| w.eq_ignore_ascii_case("--passWithNoTests")) =>
+            {
+                Some(Hides::PassWithNoTests)
+            }
+            Some(Some((last, stands_in))) => {
+                // First inside the substitution, to its end. A `set -e` written outside it does not hold there:
+                // the shell turns it off inside a substitution. `pipefail` does hold.
+                let inside: Vec<&crate::shell::Part> = parts[at..=last].iter().collect();
+                hidden_by_what_follows(&inside, false, pipefail).or_else(|| {
+                    // Then the assignment it stands in, and each command after that at its level.
+                    let later: Vec<&crate::shell::Part> = parts[stands_in..]
+                        .iter()
+                        .filter(|p| !p.substituted)
+                        .collect();
+                    hidden_by_what_follows(&later, errexit, pipefail)
+                })
+            }
+            None => {
+                // What joins it, and each command after it at its own level, to the next.
+                let later: Vec<&crate::shell::Part> =
+                    parts[at..].iter().filter(|p| !p.substituted).collect();
+                hidden_by_what_follows(&later, errexit, pipefail)
+            }
         };
         runs.push((part.words.clone(), hidden));
     }
     runs
+}
+
+/// Where the run at `at`, inside `$( )` or backticks, stands when the shell ends its line as the substitution ended
+/// (backlog 0943): the place of the last command of its substitution, and of the command the substitution stands
+/// in, when that command is nothing but assignments with this one substitution among them (`out=$(pytest -q)`,
+/// `out="got: $(pytest -q)"`). `None` for any other: `echo "$(pytest)"` and `export out=$(pytest)` end as `echo` and
+/// `export` do, and of two substitutions in one line of assignments the shell keeps only the last one's ending,
+/// which this does not tell apart.
+fn stands_in_an_assignment(parts: &[crate::shell::Part], at: usize) -> Option<(usize, usize)> {
+    use crate::shell::{SUBSTITUTED, Then};
+    // The substitution's last command is the first from the run on that nothing joins to a next.
+    let last = at + parts[at..].iter().position(|p| p.then == Then::End)?;
+    let stands_in = last + 1;
+    let command = parts.get(stands_in)?;
+    if command.substituted || !parts[at..=last].iter().all(|p| p.substituted) {
+        return None;
+    }
+    let marks: usize = command
+        .words
+        .iter()
+        .map(|w| w.matches(SUBSTITUTED).count())
+        .sum();
+    (marks == 1 && command.words.iter().all(|w| assigns(w))).then_some((last, stands_in))
+}
+
+/// Whether a word is an assignment as the shell reads one: a name, then `=` or `+=`.
+fn assigns(word: &str) -> bool {
+    let Some((name, _)) = word.split_once('=') else {
+        return false;
+    };
+    let name = name.strip_suffix('+').unwrap_or(name);
+    let mut letters = name.chars();
+    letters
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && letters.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 /// What a command after a run that failed is to the shell, as `hidden_by_what_follows` walks past it.
