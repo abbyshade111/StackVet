@@ -217,6 +217,7 @@ source files, and in two tests:
 | [ADR-166](ADR-166.md) | `cv mcp`, one tool that reads files, so an AI coding tool can ask ConfigVet what is wrong with a deployment file (accepted, 25 December 2026) |
 | [ADR-167](ADR-167.md) | A file a check meant to read and could not is said, and the check does not pass (accepted, 25 December 2026) |
 | [ADR-168](ADR-168.md) | A finding that is not on a line of code says what it is about in its title, so one review verdict sets aside one thing (accepted, 26 December 2026) |
+| [ADR-170](ADR-170.md) | Each week, the code that decides what a report concludes has its lines changed one at a time, to see whether a test notices (proposed, 26 December 2026) |
 
 ## Names in the records
 
