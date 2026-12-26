@@ -23,4 +23,5 @@ word) has a new step 3, before any code is written: look for `docs/ai-tools.md`;
 tool use only the AI tools that file names, and stop and ask when it is missing; and, when it is missing, ask the
 owner which AI tools may be used on the app and what kinds of data each may be given, and write the file from those
 answers. The words are `sv doctor`'s. The steps after it move down by one, and the page's "What happens next" list
-says the tool will ask. **Not verified:** no build was started from the changed prompt, in any AI tool.
+says the tool will ask. Held by `crates/sv-cli/tests/setup_prompt_asks_first.rs`.
+**Not verified:** no build was started from the changed prompt, in any AI tool.

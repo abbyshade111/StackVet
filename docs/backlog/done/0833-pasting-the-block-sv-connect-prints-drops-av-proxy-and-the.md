@@ -36,5 +36,6 @@ the entry there has that the printed one does not (AgentVet's `av proxy` in fron
 environment variable), keeps those, and changes only what needs changing. **What the prompt cannot lean on:** the
 prompts run `sv connect` with no tool named, since they name no app (backlog 0396), and `sv connect` reads a settings
 file only for a tool it is named (`what_pasting_drops`), so from these prompts it says nothing of an entry already
-there. That is why the prompt has the tool compare the two entries itself. **Not verified:** no setup was run from
+there. That is why the prompt has the tool compare the two entries itself. Held by `crates/sv-cli/tests/setup_prompt_asks_first.rs`.
+**Not verified:** no setup was run from
 the changed prompts, in any AI tool.
