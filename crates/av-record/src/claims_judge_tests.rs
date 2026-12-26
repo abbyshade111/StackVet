@@ -651,6 +651,9 @@ mod hidden_result;
 #[path = "claims_hidden_git_tests.rs"]
 mod hidden_git;
 
+#[path = "claims_several_lines_tests.rs"]
+mod several_lines;
+
 #[path = "claims_gap_tests.rs"]
 mod gap;
 

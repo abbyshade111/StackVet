@@ -11,3 +11,6 @@ committed, and taken out in the next commit is still in the repository and is no
 
 **What to do.** Run the existing secret rules over the lines each commit added, within a bound on commits and bytes,
 and report a key with the commit it arrived in. Small to medium.
+
+**The owner's choice, 26 December 2026.** Asked, with a recommendation for each item that waited on a decision, the owner answered "I agree with all of your recommendations." The recommendation here was: yes, within a cap on commits and bytes, reading only the local
+repository. It changes what `sv` reads and how long a run takes, so it gets a decision record with the build.

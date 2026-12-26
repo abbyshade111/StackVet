@@ -20,7 +20,7 @@
 //!
 //! Nothing here prints, writes, or opens a network connection.
 
-use crate::claims::{Kind, runs_git};
+use crate::claims::Kind;
 use crate::hook_record::{BEFORE, COMMITTED, MAX_BYTES, NOT_CHANGED, PUSHED, SAID};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -284,7 +284,7 @@ pub fn of(bytes: &[u8]) -> Seen {
                 if event != BEFORE {
                     session.fresh.clear();
                 }
-                let (Some("Bash" | "PowerShell"), Some(command)) =
+                let (Some("Bash" | "PowerShell"), Some(_)) =
                     (value["tool"].as_str(), value["command"].as_str())
                 else {
                     continue;
@@ -304,8 +304,9 @@ pub fn of(bytes: &[u8]) -> Seen {
                 } else {
                     session.stood_before.remove(&call)
                 };
+                let runs = crate::hook_record::Runs::of_line(&value);
                 for verb in ["push", "commit"] {
-                    if !runs_git(command, verb) {
+                    if !runs.git(verb) {
                         continue;
                     }
                     let last = match event {
@@ -359,6 +360,10 @@ mod tests;
 #[cfg(test)]
 #[path = "kept_against_hidden_tests.rs"]
 mod hidden_tests;
+
+#[cfg(test)]
+#[path = "kept_against_runs_tests.rs"]
+mod runs_tests;
 
 #[cfg(test)]
 #[path = "kept_against_helper_tests.rs"]

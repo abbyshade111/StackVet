@@ -347,3 +347,28 @@ fn the_note_before_a_command_is_read_only_from_the_line_before_a_command_that_co
     let wrote = json!({ "event": hook_record::BEFORE, "tool": "Write", "file": "git commit", "head": full });
     assert_eq!(head_before_of(&wrote), None);
 }
+
+#[test]
+fn a_command_of_several_lines_is_refused_when_any_line_of_it_can_move_the_branch() {
+    // Backlog 0942: the line keeps a command of several lines on one, each line break a space, so the lines
+    // reach the reader as one command. Every `git` in it is read, not only the first.
+    let kept = |command: &str| {
+        let handed = json!({ "hook_event_name": "PostToolUse", "session_id": "s", "tool_name": "Bash",
+                             "tool_input": { "command": command } });
+        let line = line_of(&handed, Path::new("/home/someone/app"), "T1", rules()).expect("a line");
+        line["command"].as_str().unwrap().to_owned()
+    };
+    for command in [
+        "git add -A\ngit pull\ngit commit -m fix",
+        "git status\ngit commit -m fix\ngit reset --hard origin/main",
+        "git add -A\ngit commit -m fix\ngit checkout main",
+    ] {
+        let copy = kept(command);
+        assert!(!copy.contains('\n'), "the setup: on one line: {copy}");
+        assert!(!only_commit_moves(&copy), "{copy}");
+    }
+    // The control: the same with nothing that moves the branch but the commit is still taken.
+    let copy = kept("git add -A\ngit commit -m fix\ngit push origin main");
+    assert_eq!(copy, "git add -A git commit -m fix git push origin main");
+    assert!(only_commit_moves(&copy));
+}

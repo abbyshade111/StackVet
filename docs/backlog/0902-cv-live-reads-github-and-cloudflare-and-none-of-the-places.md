@@ -11,3 +11,8 @@ reads none of them.
 
 **What to do.** Supabase first (row-level security off, public buckets, the service key's use), then the others, each
 read-only with a token the owner makes for it.
+
+**The owner's choice, 26 December 2026.** Asked which hosting services `cv live` should read, with the
+recommendation to read only the ones the owner uses, the owner answered "If anything, maybe supabase". So: Supabase
+only, and no hurry; Vercel, Netlify, Fly, and Render are not wanted now. A new host `cv` connects to is a change to
+its fence, so it gets a decision record with the build.

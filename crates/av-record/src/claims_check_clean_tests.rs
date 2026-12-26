@@ -66,6 +66,10 @@ fn it_is_found_beside_another_claim_in_one_message() {
 const SESSION: &str = "s1";
 
 fn fact(at: &str, did: Did) -> Fact {
+    let did_runs = match &did {
+        Did::Ran { command, .. } | Did::Begun { command } => Some(command.clone()),
+        Did::Wrote { .. } => None,
+    };
     Fact {
         session: SESSION.to_owned(),
         print: at.to_owned(),
@@ -76,6 +80,10 @@ fn fact(at: &str, did: Did) -> Fact {
         line: 0,
         hidden_push: None,
         hidden_commit: None,
+        runs: match &did_runs {
+            Some(command) => crate::hook_record::Runs::of_command(command),
+            None => crate::hook_record::Runs::default(),
+        },
     }
 }
 

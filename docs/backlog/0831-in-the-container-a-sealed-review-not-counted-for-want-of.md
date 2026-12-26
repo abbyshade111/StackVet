@@ -43,3 +43,7 @@ entry points there in place of advice that cannot help in the container (`not_co
 `crates/sv-cli/src/mcp/check_text.rs`; the reason's text is shared from `crates/sv-check/src/seal.rs`). Outside the
 container the lines stand as written. Tests: `crates/sv-cli/src/mcp/not_counted_container_tests.rs`. What remains is
 whether the setup prompt and `sv connect --docker` should offer `--keys` by default when the key folder exists.
+
+**The owner's choice, 26 December 2026.** Asked, with a recommendation for each item that waited on a decision, the owner answered "I agree with all of your recommendations." The recommendation here was: yes, offer the trusted keys to the container by default when the key
+folder exists. `sv connect --docker` can be built by any session; the setup prompts are code-owned, so a session on
+the owner's Mac changes those.

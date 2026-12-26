@@ -11,3 +11,7 @@ tried to fool. The pull request template asks what was verified, and does not as
 
 **What to do.** One line in the pull request template and in CLAUDE.md: a change that adds a way to credit a
 requirement, or to call a claim borne out, names what witnesses it and ships a test folder made to fool it.
+
+**The owner's choice, 26 December 2026.** Asked, with a recommendation for each item that waited on a decision, the owner answered "I agree with all of your recommendations." The recommendation here was: yes, one line in the pull request template and in CLAUDE.md, so a change
+that adds a way to credit a requirement, or to call a claim borne out, names what witnesses it and ships a test
+folder made to fool it.

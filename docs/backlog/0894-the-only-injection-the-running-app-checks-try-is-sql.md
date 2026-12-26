@@ -10,3 +10,6 @@ and needs a decision record and care that it cannot harm the app's data.
 on a read, and no test of a signed token whose key type was swapped.
 
 **What to do.** One probe for each, read-only, against the app `sv` itself started and never a public address.
+
+**The owner's choice, 26 December 2026.** Asked, with a recommendation for each item that waited on a decision, the owner answered "I agree with all of your recommendations." The recommendation here was: yes, one read-only probe for each, only against the app `sv` itself
+started and never a public address. Each probe is new evidence and gets its decision record with the build.

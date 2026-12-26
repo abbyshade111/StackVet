@@ -35,3 +35,7 @@ a later build with the same version number, and that `sv --version` in it names 
 release's number without being that release (`CONTAINER_BUILD`, `crates/sv-cli/src/doctor.rs`). Tests:
 `crates/sv-cli/src/doctor/container_build_tests.rs`, `crates/sv-cli/tests/connect_image_build.rs`. What remains is the
 owner's: whether to pin the image, and whether a build from `main` names itself apart from a release.
+
+**The owner's choice, 26 December 2026.** Asked, with a recommendation for each item that waited on a decision, the owner answered "I agree with all of your recommendations." The recommendation here was: `sv connect` pins the container image to the release's tag. The other
+half of what remains, whether a build from main carries the commit or a -dev mark in its version, was not asked and
+is still open.
