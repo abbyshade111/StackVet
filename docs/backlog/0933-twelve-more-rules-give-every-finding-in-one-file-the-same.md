@@ -1,6 +1,6 @@
 # Twelve more rules give every finding in one file the same fingerprint, so one review verdict sets them all aside
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-26
 
 **Found,** 26 December 2026, while building backlog 0824, by reading the code (a survey of every rule whose id
 starts with `config.`, `sbom.`, `tests.`, or `advisory.`). Two of the twelve were then checked by hand in the code
