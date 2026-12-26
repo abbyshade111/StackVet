@@ -329,6 +329,10 @@ fn catalog() -> &'static std::collections::BTreeMap<String, RuleText> {
 /// findings disagree on (a probe's title names the page it asked) is not taken from any one of
 /// them; it says that each result says it. The weaknesses and requirements are every one the
 /// rule's findings name.
+///
+/// A rule whose titles each end by naming what the finding is about (`A table has no row-level security: notes`,
+/// as the settings checks write them since backlog 0933) is described by what they say before that name, when every
+/// one of them says the same there.
 fn rule_entry(id: &str, findings: &[&sv_check::Finding]) -> Value {
     fn alike<'a>(
         findings: &[&'a sv_check::Finding],
@@ -350,6 +354,7 @@ fn rule_entry(id: &str, findings: &[&sv_check::Finding]) -> Value {
         ),
         None => (
             alike(findings, |f| &f.title)
+                .or_else(|| said_before_the_subject(findings))
                 .map(str::to_owned)
                 .unwrap_or_else(|| format!("Rule {id}: each result says what it found.")),
             alike(findings, |f| &f.impact)
@@ -394,6 +399,17 @@ fn rule_entry(id: &str, findings: &[&sv_check::Finding]) -> Value {
     }
     entry
 }
+
+/// What every one of a rule's titles says before the `: ` that begins its subject, when each has one and all say the
+/// same before it. `None` when any title has no subject, or two begin differently.
+fn said_before_the_subject<'a>(findings: &[&'a sv_check::Finding]) -> Option<&'a str> {
+    let before = |f: &'a sv_check::Finding| f.title.split_once(": ").map(|(before, _)| before);
+    let first = before(findings.first()?)?;
+    (!first.is_empty() && findings.iter().all(|f| before(f) == Some(first))).then_some(first)
+}
+
+#[cfg(test)]
+mod named_tests;
 
 #[cfg(test)]
 mod tests {

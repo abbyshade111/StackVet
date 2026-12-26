@@ -310,7 +310,10 @@ pub fn longer_than_policy(settings: &[Setting], lifetime_minutes: u32) -> Vec<Fi
                 also_on_this_line: Vec::new(),
                 help_uri: None,
                 rule_id: DIFFERS.into(),
-                title: "The code keeps a session longer than the documented lifetime".into(),
+                title: crate::finding::naming(
+                    "The code keeps a session longer than the documented lifetime",
+                    &format!("`{}`", s.name),
+                ),
                 severity: Severity::Medium,
                 confidence: Confidence::Medium,
                 location: Location {

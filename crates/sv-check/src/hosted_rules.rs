@@ -155,7 +155,12 @@ fn firebase_open(file: &str, text: &str) -> Vec<Finding> {
                 Some(_) => return None,
             };
             let at = c.get(0).map_or(0, |m| m.start());
-            Some(open_rule(file, line_of(&code, at), &format!("`allow {what}` {how}")))
+            Some(open_rule(
+                file,
+                line_of(&code, at),
+                &format!("`allow {what}` {how}"),
+                &format!("`allow {what}` at {}", firestore_path(&code, at)),
+            ))
         })
         .collect()
 }
@@ -170,7 +175,12 @@ fn realtime_open(file: &str, text: &str) -> Vec<Finding> {
     open.captures_iter(&code)
         .map(|c| {
             let at = c.get(0).map_or(0, |m| m.start());
-            open_rule(file, line_of(&code, at), &format!("`\".{}\": true`", &c[1]))
+            open_rule(
+                file,
+                line_of(&code, at),
+                &format!("`\".{}\": true`", &c[1]),
+                &format!("`.{}` at {}", &c[1], realtime_path(&code, at)),
+            )
         })
         .collect()
 }
@@ -265,6 +275,7 @@ fn policies_allowing_all(file: &str, sql: &str) -> Vec<Finding> {
                 line_of(sql, m.start()),
                 who,
                 &command,
+                &policy_named(text),
             ))
         })
         .collect()
@@ -301,10 +312,66 @@ fn base(rule_id: &str, title: &str, file: &str, line: usize, description: String
 }
 
 #[track_caller]
-fn open_rule(file: &str, line: usize, what: &str) -> Finding {
+/// The labels of the blocks that enclose `at` in `code`, outermost first. `opener` matches a block's opening with
+/// its label as the first group, or a lone `{` or `}`; a `{` it gives no label for encloses without a name.
+fn enclosing(code: &str, at: usize, opener: &Regex) -> Vec<String> {
+    let mut open: Vec<Option<String>> = Vec::new();
+    for found in opener.captures_iter(code) {
+        let whole = found.get(0).expect("the whole match");
+        if whole.start() >= at {
+            break;
+        }
+        match (found.get(1), whole.as_str()) {
+            (Some(label), _) => open.push(Some(label.as_str().to_owned())),
+            (None, "}") => {
+                open.pop();
+            }
+            (None, _) => open.push(None),
+        }
+    }
+    open.into_iter().flatten().collect()
+}
+
+/// Where in a Firestore or Storage rules file the statement at `at` sits, for a title: the paths of the `match`
+/// blocks around it, joined, without the `/databases/{database}/documents` every Firestore file begins with.
+fn firestore_path(code: &str, at: usize) -> String {
+    static OPENER: OnceLock<Regex> = OnceLock::new();
+    static ROOT: OnceLock<Regex> = OnceLock::new();
+    // A path's own `{name}` parts are inside the path, which has no space in it, so they are not taken for blocks.
+    let opener =
+        OPENER.get_or_init(|| Regex::new(r"\bmatch\s+(/\S*)\s*\{|[{}]").expect("a fixed pattern"));
+    let root = ROOT
+        .get_or_init(|| Regex::new(r"^/databases/\{[^}]*\}/documents").expect("a fixed pattern"));
+    let path = enclosing(code, at, opener).concat();
+    let path = root.replace(&path, "");
+    if path.is_empty() {
+        "the top of the rules".to_owned()
+    } else {
+        format!("`{path}`")
+    }
+}
+
+/// Where in a Realtime Database rules file the key at `at` sits, for a title: the keys around it, below `rules`.
+fn realtime_path(code: &str, at: usize) -> String {
+    static OPENER: OnceLock<Regex> = OnceLock::new();
+    let opener =
+        OPENER.get_or_init(|| Regex::new(r#""([^"]+)"\s*:\s*\{|[{}]"#).expect("a fixed pattern"));
+    let keys = enclosing(code, at, opener);
+    let below: &[String] = match keys.split_first() {
+        Some((first, rest)) if first == "rules" => rest,
+        _ => &keys,
+    };
+    if below.is_empty() {
+        "the top of the database".to_owned()
+    } else {
+        format!("`/{}`", below.join("/"))
+    }
+}
+
+fn open_rule(file: &str, line: usize, what: &str, named: &str) -> Finding {
     let mut f = base(
         FIREBASE_OPEN,
-        "The Firebase rules let anybody in",
+        &crate::finding::naming("The Firebase rules let anybody in", named),
         file,
         line,
         format!(
@@ -327,7 +394,10 @@ fn open_rule(file: &str, line: usize, what: &str) -> Finding {
 fn table_without_rls(file: &str, line: usize, table: &str) -> Finding {
     let mut f = base(
         TABLE_WITHOUT_RLS,
-        "A Supabase table has no row-level security",
+        &crate::finding::naming(
+            "A Supabase table has no row-level security",
+            &format!("`{table}`"),
+        ),
         file,
         line,
         format!(
@@ -348,10 +418,28 @@ fn table_without_rls(file: &str, line: usize, table: &str) -> Finding {
 }
 
 #[track_caller]
-fn policy_allows_all(file: &str, line: usize, who: &str, command: &str) -> Finding {
+/// A policy as a title names it: its name and its table, as `create policy "name" on table` writes them, or what of
+/// the two is written.
+fn policy_named(statement: &str) -> String {
+    static NAMED: OnceLock<Regex> = OnceLock::new();
+    let named = NAMED.get_or_init(|| {
+        Regex::new(r#"(?is)\bcreate\s+policy\s+(?:"([^"]*)"|(\w+))\s+on\s+([\w."]+)"#)
+            .expect("a fixed pattern")
+    });
+    match named.captures(statement) {
+        Some(c) => format!(
+            "`{}` on `{}`",
+            c.get(1).or(c.get(2)).map_or("", |m| m.as_str()),
+            c[3].replace('"', "")
+        ),
+        None => "one with no name `sv` could read".to_owned(),
+    }
+}
+
+fn policy_allows_all(file: &str, line: usize, who: &str, command: &str, named: &str) -> Finding {
     let mut f = base(
         POLICY_ALLOWS_ALL,
-        "A Supabase policy lets anybody change rows",
+        &crate::finding::naming("A Supabase policy lets anybody change rows", named),
         file,
         line,
         format!(
