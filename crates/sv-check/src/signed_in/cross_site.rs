@@ -37,6 +37,9 @@ pub(super) fn private_pages(
         }
     }
     if let Some(mut found) = worst {
+        // The same rule may already have a finding from the question asked without signing in, under the same
+        // words: this one says whose pages it is about, so each has a review verdict of its own (backlog 0935).
+        found.title = crate::finding::naming(&found.title, "on a signed-in user's pages");
         found.description = format!(
             "On {}, as a signed-in user: {}",
             echoed.join(", "),
@@ -45,6 +48,9 @@ pub(super) fn private_pages(
         out.findings.push(found);
     }
 }
+
+#[cfg(test)]
+mod named_tests;
 
 #[cfg(test)]
 mod tests {

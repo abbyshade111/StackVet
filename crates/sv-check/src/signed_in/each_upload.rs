@@ -6,6 +6,17 @@
 use super::*;
 use sv_manifest::UploadSection;
 
+/// `title` with the upload route at `path` named at its end: as the title's subject, or after the subject it
+/// already names (a kind of file, say).
+fn at_route(title: &str, path: &str) -> String {
+    let route = format!("at the upload route `{}`", crate::finding::place(path));
+    if title.contains(": ") {
+        format!("{title}, {route}")
+    } else {
+        crate::finding::naming(title, &route)
+    }
+}
+
 /// Runs `check` on each of `routes`, into `out`, and then keeps each credit the routes gave only when every route it
 /// `applies` to gave it. A route it does not apply to (one that says it unpacks no archives, for the archive check) is
 /// still run, so what it says is shown, and holds no credit back.
@@ -28,7 +39,13 @@ pub(super) fn on_each_upload(
         out.steps
             .push(format!("the upload route `{}`:", route.path));
         let before = out.verified.len();
+        let found_before = out.findings.len();
         check(route, out);
+        // Each route's findings say which route, or two routes with the same fault would have one title, and so
+        // one review verdict for both (backlog 0935, ADR-168). With one route the titles are as they always were.
+        for finding in &mut out.findings[found_before..] {
+            finding.title = at_route(&finding.title, &route.path);
+        }
         let gave: Vec<crate::Verified> = out.verified.drain(before..).collect();
         if applies(route) {
             earned.push(gave);

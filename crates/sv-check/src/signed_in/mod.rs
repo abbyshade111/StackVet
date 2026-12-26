@@ -346,7 +346,14 @@ pub(crate) fn provider_session_checks(
     // Which cookie carries the session, shown as the form's run shows it: the private page asked without the cookies
     // the sign-in set.
     let carried = sign_in_cookies_carry_session(http, &a, works.then_some(private));
+    let found_before = out.findings.len();
     session_checks(&a, works, carried, evidence, out);
+    // The same checks ran for the form's sign-in, under the same titles: these say which sign-in they are about,
+    // so each has a review verdict of its own (backlog 0935, ADR-168). The form's keep their titles.
+    for finding in &mut out.findings[found_before..] {
+        finding.title =
+            crate::finding::naming(&finding.title, "after a sign-in through the test provider");
+    }
 }
 
 pub(crate) fn sign_in(

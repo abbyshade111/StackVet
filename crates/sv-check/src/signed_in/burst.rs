@@ -266,7 +266,15 @@ fn burst_one(
         out.findings.push(finding_on(
             (1..=n + 1).map(|i| format!("burst-{i}")).collect(),
             &CREATE_UNLIMITED,
-            "One user can create records without limit",
+            // One for each request that creates a record, so each is named (backlog 0935).
+            &crate::finding::naming(
+                "One user can create records without limit",
+                &format!(
+                    "`{} {}`",
+                    create.method,
+                    crate::finding::place(&create.path)
+                ),
+            ),
             Severity::Medium,
             format!(
                 "stackvet.toml says one user should be able to create at most {n} records a \
@@ -583,6 +591,12 @@ mod tests {
             o.steps
         );
         assert!(!verified_ids(&o).contains(&CREATE_UNLIMITED.rule_id));
+        // One for each request that creates a record, so the title says which (backlog 0935).
+        assert!(
+            o.findings[0].title.ends_with(": `POST /notes`"),
+            "{}",
+            o.findings[0].title
+        );
         assert!(
             o.findings[0].description.contains("All 11 sent"),
             "{}",

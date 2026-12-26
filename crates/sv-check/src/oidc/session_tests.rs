@@ -165,6 +165,12 @@ fn the_session_from_before_sign_in_kept_is_a_finding_on_the_provider_flow() {
         ..Default::default()
     });
     let f = finding(&out, "probe.session-not-renewed").expect("a finding");
+    // The form's sign-in is asked the same, and its finding has the words before the colon as its whole title:
+    // the two have a review verdict each (backlog 0935).
+    assert_eq!(
+        f.title,
+        "Signing in does not issue a new session: after a sign-in through the test provider"
+    );
     assert_eq!(f.evidence, ["oidc-start-session", "oidc-back-session"]);
     assert!(!credited(&out, "probe.session-not-renewed"));
 }
@@ -176,6 +182,12 @@ fn a_session_cookie_without_its_attributes_is_a_finding_on_the_provider_s_return
         ..Default::default()
     });
     let f = finding(&out, "probe.session-cookie-attributes").expect("a finding");
+    assert!(
+        f.title
+            .ends_with(": after a sign-in through the test provider"),
+        "{}",
+        f.title
+    );
     assert_eq!(f.evidence, ["oidc-back-session"]);
     assert!(
         f.description.contains("no HttpOnly") && f.description.contains("no SameSite"),

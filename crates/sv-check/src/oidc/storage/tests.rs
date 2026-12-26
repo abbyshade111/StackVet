@@ -196,6 +196,13 @@ fn storage_kept_after_signing_out_of_the_providers_sign_in_is_found_and_named() 
         .iter()
         .find(|f| f.rule_id == KEPT_AFTER_SIGN_OUT.rule_id)
         .unwrap_or_else(|| panic!("{:?}", o.not_assessed));
+    // The password sign-out's finding has the words before the colon as its whole title, so the two have a
+    // review verdict each (backlog 0935).
+    assert_eq!(
+        f.title,
+        "Signing out leaves the signed-in person's data in the browser: after a sign-in through the test \
+         provider"
+    );
     assert!(
         f.description
             .contains("after a sign-in through the test provider, the app kept"),

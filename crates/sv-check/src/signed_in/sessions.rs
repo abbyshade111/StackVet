@@ -649,7 +649,11 @@ pub(super) fn websocket_session_checks(
                     format!("websocket-invented-session{sfx}"),
                 ],
                 &WS_WITHOUT_SESSION,
-                "A private WebSocket opens without a real session",
+                // One for each private WebSocket path, here and in the two below, so each is named (backlog 0935).
+                &crate::finding::naming(
+                    "A private WebSocket opens without a real session",
+                    &format!("`{}`", crate::finding::place(path)),
+                ),
                 Severity::High,
                 format!(
                     "stackvet.toml names {path} as a WebSocket for signed-in users. A handshake {} \
@@ -700,7 +704,10 @@ pub(super) fn websocket_session_checks(
                 out.findings.push(finding_on(
                     vec![format!("websocket-foreign-origin{sfx}")],
                     &WS_FOREIGN_ORIGIN,
-                    "A private WebSocket is accepted from any website",
+                    &crate::finding::naming(
+                        "A private WebSocket is accepted from any website",
+                        &format!("`{}`", crate::finding::place(path)),
+                    ),
                     Severity::Medium,
                     format!(
                         "A handshake to {path} carrying the signed-in session and `Origin: \
@@ -858,7 +865,10 @@ pub(super) fn websocket_session_checks(
             out.findings.push(finding_on(
                 vec![format!("websocket-after-sign-out{sfx}")],
                 &WS_AFTER_SIGN_OUT,
-                "A private WebSocket still opens after signing out",
+                &crate::finding::naming(
+                    "A private WebSocket still opens after signing out",
+                    &format!("`{}`", crate::finding::place(path)),
+                ),
                 Severity::Medium,
                 format!(
                     "After the session was signed out, a handshake to {path} carrying its old \

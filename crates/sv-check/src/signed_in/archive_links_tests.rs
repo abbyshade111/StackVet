@@ -118,6 +118,13 @@ fn at_level_3_an_app_that_takes_a_link_has_a_finding_for_each_format() {
     );
     let f = found(&o);
     assert_eq!(f.len(), 2, "{f:?}");
+    // Each has a title, and so a review verdict, of its own (backlog 0935).
+    let each: Vec<&Finding> = o
+        .findings
+        .iter()
+        .filter(|f| f.rule_id == ARCHIVE_LINK.rule_id)
+        .collect();
+    crate::test_support::one_verdict_each(&each, 2);
     assert!(credits(&o).is_empty(), "{:?}", credits(&o));
     assert!(
         f.iter().all(|d| d.contains("unless the app needs links")),

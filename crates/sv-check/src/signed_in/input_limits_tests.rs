@@ -33,6 +33,39 @@ fn app() -> FakeApp {
     FakeApp::new(Flaws::default())
 }
 
+/// Backlog 0935: until 26 December 2026 both fields' findings had one title, and so one review fingerprint.
+#[test]
+fn two_fields_saved_outside_their_ranges_are_two_findings_with_a_title_each() {
+    let mut u = with_priority(one_to_five());
+    let owned = u.owned.as_mut().expect("users() has an owned record");
+    owned
+        .create
+        .form
+        .insert("weight".to_owned(), "3".to_owned());
+    owned.limits.push(sv_manifest::FieldLimit {
+        field: "weight".to_owned(),
+        min: 1,
+        max: 5,
+    });
+    let (o, _) = run_seeded(app(), &u);
+    let found: Vec<&Finding> = o
+        .findings
+        .iter()
+        .filter(|f| f.rule_id == INPUT_RANGE.rule_id)
+        .collect();
+    crate::test_support::one_verdict_each(&found, 2);
+    let titles: Vec<&str> = found.iter().map(|f| f.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        [
+            "A value outside its declared range is saved: `priority`",
+            "A value outside its declared range is saved: `weight`",
+        ],
+        "{:?}",
+        o.steps
+    );
+}
+
 #[test]
 fn a_long_text_kept_whole_is_found_and_one_refused_is_credited_in_part() {
     let mut any_length = app();

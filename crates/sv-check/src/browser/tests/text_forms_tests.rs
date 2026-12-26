@@ -132,3 +132,31 @@ fn no_forms_token_is_the_start_of_anothers() {
         }
     }
 }
+
+/// Backlog 0935: until 26 December 2026 both forms' findings had one title, and so one review fingerprint.
+#[test]
+fn two_forms_whose_text_runs_are_two_findings_with_a_title_each() {
+    let app = App {
+        text: "raw",
+        ..App::default()
+    };
+    let (o, _) = run_on(
+        app,
+        &with_forms(&[("/notes/new?from=menu", Some("/notes")), ("/profile", None)]),
+    );
+    let found: Vec<&crate::Finding> = o
+        .findings
+        .iter()
+        .filter(|f| f.rule_id == TEXT_AS_MARKUP.rule_id)
+        .collect();
+    crate::test_support::one_verdict_each(&found, 2);
+    let titles: Vec<&str> = found.iter().map(|f| f.title.as_str()).collect();
+    // The form's address without what follows a `?`, which an app's settings may hold a key in.
+    assert_eq!(
+        titles,
+        [
+            "Text typed into a form runs as script on the page that shows it: `/notes/new`",
+            "Text typed into a form runs as script on the page that shows it: `/profile`",
+        ]
+    );
+}

@@ -1243,7 +1243,11 @@ pub fn evaluate_api(
             findings.push(finding_on(
                 vec![plain_id, foreign_id],
                 &WS_ORIGIN,
-                "A WebSocket connection is accepted from any website",
+                // One for each WebSocket path, so each is named (backlog 0935).
+                &crate::finding::naming(
+                    "A WebSocket connection is accepted from any website",
+                    &format!("`{}`", crate::finding::place(path)),
+                ),
                 Severity::Medium,
                 format!(
                     "A handshake{at} carrying `Origin: {STRANGER}` was accepted (101). A page on any \

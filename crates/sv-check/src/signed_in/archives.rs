@@ -522,6 +522,9 @@ fn file_name(format: &str, what: &str) -> String {
 /// One archive just over one stated limit: what it is, and the bytes that are sent.
 struct OverLimit {
     what: String,
+    /// Which limit it is over, in a few words that do not change when the limit's number does: what the finding's
+    /// title names it by (backlog 0935).
+    over: &'static str,
     id: String,
     bytes: Vec<u8>,
 }
@@ -552,6 +555,7 @@ fn over_limits(format: ArchiveFormat, upload: &UploadSection) -> (Vec<OverLimit>
         } else {
             sent.push(OverLimit {
                 what: format!("A {f} that unpacks to {n} bytes (the stated most is {most})"),
+                over: "unpacking to more than the stated most",
                 id: format!("upload-archive-{f}-unpacked"),
                 bytes: unpacks_to(f, n),
             });
@@ -564,6 +568,7 @@ fn over_limits(format: ArchiveFormat, upload: &UploadSection) -> (Vec<OverLimit>
                         "A zip that says it unpacks to {stated} bytes and really unpacks to {n} \
                          (the stated most is {most})"
                     ),
+                    over: "saying it unpacks to less than it does",
                     id: "upload-archive-zip-stating-less".to_owned(),
                     bytes: stating_less(n, stated as u32),
                 });
@@ -587,6 +592,7 @@ fn over_limits(format: ArchiveFormat, upload: &UploadSection) -> (Vec<OverLimit>
         } else {
             sent.push(OverLimit {
                 what: format!("A zip holding {n} files (the stated most is {most})"),
+                over: "holding more files than the stated most",
                 id: "upload-archive-zip-files".to_owned(),
                 bytes: holding_files(n),
             });
@@ -778,7 +784,11 @@ pub(super) fn archive_checks(
                 out.findings.push(finding_on(
                     vec![archive.id.clone()],
                     &ARCHIVE_UNCHECKED,
-                    "A compressed file past the stated limits was accepted",
+                    &crate::finding::naming(
+                        "A compressed file past the stated limits was accepted",
+                        // `on_each_upload` adds the route when there are several.
+                        &format!("a {f} {}", archive.over),
+                    ),
                     Severity::Medium,
                     format!(
                         "stackvet.toml says the app unpacks {f} files. {} was accepted at {} \
@@ -1546,3 +1556,6 @@ mod tests {
 mod beside_ordinary_tests;
 #[cfg(test)]
 mod first_archive_tests;
+
+#[cfg(test)]
+mod named_tests;

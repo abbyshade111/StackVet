@@ -242,7 +242,11 @@ fn declared_limits(
             out.findings.push(finding_on(
                 stored.iter().flat_map(|(_, id)| [id.clone(), format!("{id}-read")]).collect(),
                 &INPUT_RANGE,
-                "A value outside its declared range is saved",
+                // One for each field with a declared range, so each is named (backlog 0935).
+                &crate::finding::naming(
+                    "A value outside its declared range is saved",
+                    &format!("`{field}`"),
+                ),
                 Severity::Medium,
                 format!(
                     "stackvet.toml says `{field}` is held to {} to {}. The first test user saved a record with `{field}` \

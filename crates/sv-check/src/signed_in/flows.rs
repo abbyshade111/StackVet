@@ -81,7 +81,18 @@ pub(super) fn flow_checks(
         } else {
             "the `flow`".to_owned()
         };
-        match try_flow(http, users, accounts, a, (flow, k, &name), out) {
+        let found_before = out.findings.len();
+        let tried = try_flow(http, users, accounts, a, (flow, k, &name), out);
+        // With several flows, each one's finding says which flow, by where it ends, or two would have one title
+        // and so one review verdict for both (backlog 0935, ADR-168). With one flow the title is as it always was.
+        if several {
+            let ends = crate::finding::place(flow.steps.last().map_or("?", |s| s.path.as_str()));
+            for finding in &mut out.findings[found_before..] {
+                finding.title =
+                    crate::finding::naming(&finding.title, &format!("the one ending at `{ends}`"));
+            }
+        }
+        match tried {
             Tried::Held { steps, tries } => held.push((name, steps, tries)),
             Tried::Skipped => skipped_any = true,
             Tried::NotJudged(why) => {

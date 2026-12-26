@@ -1614,7 +1614,11 @@ fn served_upload_checks(
                     out.findings.push(finding_on(
                         vec![format!("{}-fetch", file.id)],
                         &UPLOAD_EXECUTED,
-                        "An uploaded file is executed as server-side code",
+                        // One for each kind of file tried, so each is named (backlog 0935).
+                        &crate::finding::naming(
+                            "An uploaded file is executed as server-side code",
+                            &format!("a `.{extension}` file"),
+                        ),
                         Severity::High,
                         format!(
                             "A `.{extension}` file this check uploaded came back from {path} with \
@@ -1667,7 +1671,10 @@ fn served_upload_checks(
                     out.findings.push(finding_on(
                         vec![format!("{}-fetch", file.id)],
                         &UPLOAD_RENDERED,
-                        "An uploaded page is served for the browser to render",
+                        &crate::finding::naming(
+                            "An uploaded page is served for the browser to render",
+                            &format!("a `.{extension}` file"),
+                        ),
                         Severity::High,
                         format!(
                             "A `.{extension}` file this check uploaded came back from {path} {} \

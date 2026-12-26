@@ -195,3 +195,53 @@ fn both_flow_and_flows_is_a_problem_in_the_settings() {
         two_flows().problems()
     );
 }
+
+/// Backlog 0935: until 26 December 2026 both flows' findings had one title, and so one review fingerprint.
+#[test]
+fn two_flows_that_can_be_skipped_are_two_findings_with_a_title_each() {
+    let o = run_against(
+        Flaws {
+            flow_unguarded: true,
+            apply_unguarded: true,
+            ..Default::default()
+        },
+        &two_flows(),
+    );
+    assert_both_finished_in_order(&o);
+    let found: Vec<&Finding> = o
+        .findings
+        .iter()
+        .filter(|f| f.rule_id == STEP_SKIPPED.rule_id)
+        .collect();
+    crate::test_support::one_verdict_each(&found, 2);
+    let titles: Vec<&str> = found.iter().map(|f| f.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        [
+            "The flow can be finished without its steps in order: the one ending at `/checkout/3`",
+            "The flow can be finished without its steps in order: the one ending at `/apply/2`",
+        ]
+    );
+}
+
+/// With one flow nothing is named: a verdict given on an app with one flow still matches.
+#[test]
+fn one_flow_that_can_be_skipped_keeps_the_title_it_had() {
+    let o = run_against(
+        Flaws {
+            flow_unguarded: true,
+            ..Default::default()
+        },
+        &users(),
+    );
+    let found: Vec<&Finding> = o
+        .findings
+        .iter()
+        .filter(|f| f.rule_id == STEP_SKIPPED.rule_id)
+        .collect();
+    crate::test_support::one_verdict_each(&found, 1);
+    assert_eq!(
+        found[0].title,
+        "The flow can be finished without its steps in order"
+    );
+}

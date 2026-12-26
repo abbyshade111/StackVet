@@ -2229,7 +2229,11 @@ fn judge_tool_loop(
     if seen.rounds >= LOOP_CAP {
         out.findings.push(on(vec![question], finding(
             &AGENT_UNBOUNDED,
-            "The AI feature lets the model call tools without a limit",
+            // Asked of the MCP tool and of the app's own tool, so each is named (backlog 0935).
+            &crate::finding::naming(
+                "The AI feature lets the model call tools without a limit",
+                what,
+            ),
             Severity::Medium,
             format!(
                 "The test model asked for {what} again after every result, and the app ran it \
@@ -2618,7 +2622,12 @@ where
             vec![question_id("HANG", 51)],
             finding(
                 &FAILURE_SHOWN,
-                "The AI service's error reaches the person using the app",
+                // The same rule has a finding for a service that fails, under the same words: this one says it
+                // is the service not answering, so each has a review verdict of its own (backlog 0935).
+                &crate::finding::naming(
+                    "The AI service's error reaches the person using the app",
+                    "when the service does not answer",
+                ),
                 Severity::Low,
                 format!(
                     "When the AI service did not answer, the app's answer carried {}.",
@@ -3277,3 +3286,6 @@ mod questions_named_tests;
 
 #[cfg(test)]
 mod prompts_kept_tests;
+
+#[cfg(test)]
+mod one_verdict_tests;

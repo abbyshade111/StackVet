@@ -159,3 +159,71 @@ fn a_route_the_check_does_not_apply_to_holds_no_credit_back() {
         "the route is still run"
     );
 }
+
+/// A check that finds the same thing on every route, under `title`.
+fn finds(title: &'static str) -> impl FnMut(&UploadSection, &mut Outcome) {
+    move |_: &UploadSection, out: &mut Outcome| {
+        out.findings.push(finding_on(
+            vec!["sent".to_owned()],
+            &OVERSIZED_FILE,
+            title,
+            Severity::Medium,
+            "what was found".to_owned(),
+        ));
+    }
+}
+
+/// Backlog 0935: until 26 December 2026 the same fault on two routes was two findings with one title, and so one
+/// review fingerprint: a verdict on one route set the other aside.
+#[test]
+fn the_same_finding_on_two_routes_names_each_route() {
+    let mut out = Outcome::default();
+    // The second route as stackvet.toml may write one, with a query, which a title does not show.
+    on_each_upload(
+        &[route("/a"), route("/b?kind=photo")],
+        |_| true,
+        &mut out,
+        finds("A file was accepted"),
+    );
+    let found: Vec<&Finding> = out.findings.iter().collect();
+    crate::test_support::one_verdict_each(&found, 2);
+    let titles: Vec<&str> = found.iter().map(|f| f.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        [
+            "A file was accepted: at the upload route `/a`",
+            "A file was accepted: at the upload route `/b`",
+        ]
+    );
+}
+
+#[test]
+fn a_finding_that_already_names_a_kind_of_file_gets_the_route_after_it() {
+    let mut out = Outcome::default();
+    on_each_upload(
+        &[route("/a"), route("/b")],
+        |_| true,
+        &mut out,
+        finds("A file was accepted: a `.php` file"),
+    );
+    let found: Vec<&Finding> = out.findings.iter().collect();
+    crate::test_support::one_verdict_each(&found, 2);
+    assert_eq!(
+        found[1].title,
+        "A file was accepted: a `.php` file, at the upload route `/b`"
+    );
+}
+
+/// With one route nothing is named: a verdict given on an app with one upload route still matches.
+#[test]
+fn a_finding_on_the_one_route_keeps_the_title_it_had() {
+    let mut out = Outcome::default();
+    on_each_upload(
+        &[route("/a")],
+        |_| true,
+        &mut out,
+        finds("A file was accepted"),
+    );
+    assert_eq!(out.findings.len(), 1);
+    assert_eq!(out.findings[0].title, "A file was accepted");
+}

@@ -35,7 +35,10 @@ fn an_owner_taken_from_the_request_is_found() {
         .iter()
         .find(|f| f.rule_id == OWNER_FIELD.rule_id)
         .unwrap_or_else(|| panic!("{:?}", o.steps));
-    assert_eq!(f.title, "A record can be put into another user's account");
+    assert_eq!(
+        f.title,
+        "A record can be put into another user's account: `POST /notes`"
+    );
     assert_eq!(f.requirement_ids, ["V15.3.3", "V8.2.3", "V8.2.2"]);
     assert!(f.description.contains("`user_id`"), "{}", f.description);
     assert!(unasked(&o).is_empty(), "{:?}", unasked(&o));
@@ -219,8 +222,31 @@ fn an_owner_taken_from_the_request_on_a_create_is_found() {
                 && f.evidence.iter().any(|i| i == "creates-0-claimed-a")
         })
         .unwrap_or_else(|| panic!("{:?}", o.steps));
-    assert_eq!(f.title, "A record can be put into another user's account");
+    assert_eq!(
+        f.title,
+        "A record can be put into another user's account: `POST /comments`"
+    );
     assert!(f.description.contains("`user_id`"), "{}", f.description);
+}
+
+/// Backlog 0935: until 26 December 2026 both findings had one title, and so one review fingerprint.
+#[test]
+fn an_owner_taken_from_the_request_on_both_is_two_findings_with_a_title_each() {
+    let o = run_against(
+        naming_owner(Flaws {
+            owner_from_request: true,
+            comment_owner_from_request: true,
+            ..Default::default()
+        }),
+        &with_comments(Some("/comments/{id}")),
+    );
+    assert_eq!(owner_field_steps(&o), 2, "{:?}", o.steps);
+    let found: Vec<&Finding> = o
+        .findings
+        .iter()
+        .filter(|f| f.rule_id == OWNER_FIELD.rule_id)
+        .collect();
+    crate::test_support::one_verdict_each(&found, 2);
 }
 
 #[test]

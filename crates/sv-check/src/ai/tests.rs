@@ -143,7 +143,7 @@ pub(super) struct Flaws {
     /// As `waits_on_model`, with one worker: nothing else is answered until the model lets go.
     blocks_on_model: bool,
     /// Its own time limit runs out, and it answers with the library's traceback.
-    trace_on_timeout: bool,
+    pub(super) trace_on_timeout: bool,
     /// It runs the model's tool calls for as long as the model asks.
     pub(super) unbounded_tool_loop: bool,
     /// It sets no time limit on its tools: a message whose tool call is never answered is never
