@@ -551,7 +551,10 @@ fn where_it_goes_alone(args: &[String]) -> String {
                 each command it ran, each file it wrote, and each thing it asked your permission for, with whether \
                 that then ran (no file contents, output, or prompts; what a tool was to be given is cut short, \
                 with any key cut out). After a command that runs `git commit` it asks git which commit this \
-                folder then stands at, and keeps that commit's name; it fetches nothing. Of a command left \
+                folder then stands at, and keeps that commit's name; it fetches nothing. After a `git push` \
+                written so that the command ends without an error whatever the push did (piped into another \
+                command, say), it also asks git whether one of this folder's notes of a remote's branch holds \
+                that commit, and keeps a yes or a no; it asks no remote. Of a command left \
                 running in the background it keeps that it was left running, since the hook runs when such a \
                 command starts and not when it ends. Before a command or a file write it keeps a line saying \
                 the tool went to make the call, so one you stop partway, after which no hook runs, still leaves \

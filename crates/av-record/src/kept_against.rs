@@ -41,6 +41,13 @@ pub enum Last {
     Failed { ran_at: String },
     /// The last one has no end in the record: it was left running, or the tool went to run it and nothing follows.
     NoEnd { ran_at: String },
+    /// The last one was written so that its command ends without an error whatever it did (backlog 0861): whether
+    /// what the hook noted at the time bears it out all the same, and what that is, in words.
+    Hidden {
+        ran_at: String,
+        borne_out: bool,
+        shown: String,
+    },
     /// None is recorded.
     None,
 }
@@ -94,6 +101,16 @@ pub fn other_words(verb: &str, other: &Other) -> String {
         Last::Finished { ran_at } => (ran_at, "finished without an error"),
         Last::Failed { ran_at } => (ran_at, "failed"),
         Last::NoEnd { ran_at } => (ran_at, "has no end in the record"),
+        Last::Hidden {
+            ran_at, borne_out, ..
+        } => (
+            ran_at,
+            if *borne_out {
+                "hid how it ended, and what the hook noted bears it out"
+            } else {
+                "hid how it ended, and nothing the hook noted bears it out"
+            },
+        ),
         Last::None => return String::new(),
     };
     format!("; the last `git {verb}` of {whose}, at {at}, {ended}")
@@ -102,7 +119,10 @@ pub fn other_words(verb: &str, other: &Other) -> String {
 /// The time a `Last` names, for ordering: empty for none.
 fn ran_at(last: &Last) -> &str {
     match last {
-        Last::Finished { ran_at } | Last::Failed { ran_at } | Last::NoEnd { ran_at } => ran_at,
+        Last::Finished { ran_at }
+        | Last::Failed { ran_at }
+        | Last::NoEnd { ran_at }
+        | Last::Hidden { ran_at, .. } => ran_at,
         Last::None => "",
     }
 }
@@ -117,6 +137,10 @@ pub struct Seen {
     pub failed: usize,
     pub no_end: usize,
     pub none: usize,
+    /// The last one hid how it ended, and what the hook noted at the time bears it out (backlog 0861).
+    pub hidden_borne_out: usize,
+    /// The last one hid how it ended, and nothing the hook noted bears it out.
+    pub hidden: usize,
     /// The ones that did not finish without an error, in the record's order, at most `MOST_LINES`.
     pub to_read: Vec<Beside>,
     pub more: usize,
@@ -144,6 +168,9 @@ struct Session {
     /// its message. A turn's last message is handed to the hook twice, once as a message and once at the turn's
     /// end, and the pieces of one message carry one id: neither is a second claim.
     fresh: Vec<(&'static str, String)>,
+    /// The commit the hook noted on the line before a command that commits, by the call: the helper, the tool, and
+    /// the fingerprint of what it was given (backlog 0861).
+    stood_before: BTreeMap<(Option<String>, String, String), String>,
 }
 
 /// Reads the record's `bytes`, in order.
@@ -211,6 +238,13 @@ pub fn of(bytes: &[u8]) -> Seen {
                             seen.finished += 1;
                             continue;
                         }
+                        Last::Hidden {
+                            borne_out: true, ..
+                        } => {
+                            seen.hidden_borne_out += 1;
+                            continue;
+                        }
+                        Last::Hidden { .. } => seen.hidden += 1,
                         Last::Failed { .. } => seen.failed += 1,
                         Last::NoEnd { .. } => seen.no_end += 1,
                         Last::None => seen.none += 1,
@@ -255,6 +289,21 @@ pub fn of(bytes: &[u8]) -> Seen {
                 else {
                     continue;
                 };
+                // The commit the hook noted before this call, kept until the line after it.
+                let call = (
+                    crate::hook_record::helper_of(&value).map(str::to_owned),
+                    value["tool"].as_str().unwrap_or_default().to_owned(),
+                    value["print"].as_str().unwrap_or_default().to_owned(),
+                );
+                let before = if event == BEFORE {
+                    match crate::hook_record::head_before_of(&value) {
+                        Some(head) => session.stood_before.insert(call, head),
+                        None => session.stood_before.remove(&call),
+                    };
+                    None
+                } else {
+                    session.stood_before.remove(&call)
+                };
                 for verb in ["push", "commit"] {
                     if !runs_git(command, verb) {
                         continue;
@@ -262,7 +311,20 @@ pub fn of(bytes: &[u8]) -> Seen {
                     let last = match event {
                         "PostToolUseFailure" => Last::Failed { ran_at: at.clone() },
                         "PostToolUse" if !crate::hook_record::left_running_of(&value) => {
-                            Last::Finished { ran_at: at.clone() }
+                            // One whose command hides how it ended is not taken at that ending (backlog 0861).
+                            let hidden = if verb == "push" {
+                                crate::hidden_git::Hidden::of_push(&value)
+                            } else {
+                                crate::hidden_git::Hidden::of_commit(&value, before.as_deref())
+                            };
+                            match hidden {
+                                Some(hidden) => Last::Hidden {
+                                    ran_at: at.clone(),
+                                    borne_out: hidden.borne_out(),
+                                    shown: hidden.words(verb),
+                                },
+                                None => Last::Finished { ran_at: at.clone() },
+                            }
                         }
                         _ => Last::NoEnd { ran_at: at.clone() },
                     };
@@ -293,6 +355,10 @@ pub fn read_for(app_dir: &Path) -> Option<Seen> {
 #[cfg(test)]
 #[path = "kept_against_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "kept_against_hidden_tests.rs"]
+mod hidden_tests;
 
 #[cfg(test)]
 #[path = "kept_against_helper_tests.rs"]

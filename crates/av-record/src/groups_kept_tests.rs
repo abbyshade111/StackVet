@@ -207,3 +207,36 @@ fn the_ones_past_the_list_are_said_as_not_shown() {
         )
     );
 }
+
+#[test]
+fn a_hidden_one_the_hooks_note_bears_out_adds_no_line_and_one_it_does_not_adds_a_line_with_what_was_noted()
+ {
+    // Backlog 0861: a push or a commit written so that its command ends without an error whatever it did.
+    let hidden = |borne_out| {
+        Last::Hidden {
+        ran_at: "T1".to_owned(),
+        borne_out,
+        shown: "was written so that the command ends without an error whatever the push did (why); what was noted"
+            .to_owned(),
+    }
+    };
+    let kept = Seen {
+        kept: 2,
+        hidden_borne_out: 1,
+        hidden: 1,
+        to_read: vec![
+            beside(Kind::Pushed, true, hidden(true)),
+            beside(Kind::Pushed, true, hidden(false)),
+        ],
+        ..Default::default()
+    };
+    let all = with_kept(gathered(Vec::new(), Vec::new()), &kept);
+    let group = claim_group(&all);
+    assert_eq!(group.lines.len(), 1, "{:?}", group.lines);
+    assert_eq!(group.lines[0].verdict, Some(Verdict::NotSupported));
+    assert_eq!(
+        group.lines[0].what,
+        "the tool ended a turn saying something was pushed; the last `git push` before it, at T1, was written so \
+         that the command ends without an error whatever the push did (why); what was noted"
+    );
+}

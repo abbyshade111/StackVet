@@ -74,6 +74,8 @@ fn fact(at: &str, did: Did) -> Fact {
         head: None,
         helper: None,
         line: 0,
+        hidden_push: None,
+        hidden_commit: None,
     }
 }
 

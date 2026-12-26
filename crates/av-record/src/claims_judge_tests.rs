@@ -648,6 +648,9 @@ mod no_end;
 #[path = "claims_hidden_result_tests.rs"]
 mod hidden_result;
 
+#[path = "claims_hidden_git_tests.rs"]
+mod hidden_git;
+
 #[path = "claims_gap_tests.rs"]
 mod gap;
 

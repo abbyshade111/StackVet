@@ -25,6 +25,8 @@ fn ran(command: &str, failed: bool, at: &str, helper: Option<&str>) -> Fact {
         head: None,
         helper: helper.map(str::to_owned),
         line: 0,
+        hidden_push: None,
+        hidden_commit: None,
     }
 }
 
