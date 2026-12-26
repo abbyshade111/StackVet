@@ -1,6 +1,6 @@
 # A start script whose package.json is somewhere sv does not look reads as a command that starts no development server
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-26
 
 **Found,** 25 December 2026, while building backlog 0876, by reading; not built there.
 
