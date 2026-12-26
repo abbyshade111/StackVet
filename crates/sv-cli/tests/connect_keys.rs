@@ -54,7 +54,7 @@ fn the_container_reads_the_list_of_trusted_keys_alone_read_only() {
     let given = args(&sv(&dir, &with, true));
     let image = given
         .iter()
-        .position(|a| a == sv_frameworks::names::IMAGE)
+        .position(|a| sv_cli::connect::is_image(a))
         .unwrap();
     let mount = given
         .iter()

@@ -1,6 +1,6 @@
 # stackvet_status does not say when the MCP server is a different build from the sv on the computer
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-26
+**Status:** partly done: whether a build from main carries the commit or a -dev mark in its version (the owner's to choose), and the setup and update prompts, which still fetch and name the image with no tag (code-owned: for a session on the owner's Mac)
 
 Found 18 December 2026, at the owner's word, by the session building Watch Later (`/Users/abigail/watch-later`, a Flask and SQLite app behind Tailscale Serve; identity comes from the `Tailscale-User-Login` header, with no passwords or sessions, and an iOS Shortcut posts with a bearer token), the first real build with ConfigVet and AgentVet (backlogs 0818 and 0819), using Homebrew's `sv`, `av` and `cv` 0.4.0 (`f5cbf90`) and `sv`'s MCP container. Its evidence is in that app's folder (`stackvet.toml`, `cv-report/`, `.stackvet/build-loop.jsonl`). Checked against `main` at `80ec188b8` before filing; the line numbers are from that commit.
 
@@ -39,3 +39,13 @@ owner's: whether to pin the image, and whether a build from `main` names itself 
 **The owner's choice, 26 December 2026.** Asked, with a recommendation for each item that waited on a decision, the owner answered "I agree with all of your recommendations." The recommendation here was: `sv connect` pins the container image to the release's tag. The other
 half of what remains, whether a build from main carries the commit or a -dev mark in its version, was not asked and
 is still open.
+
+**Built in part, 26 December 2026.** The pin. With `--docker`, `sv connect` names the image of the release this `sv`
+is a version of (`ghcr.io/abbyshade111/stackvet-sv:v0.5.0` for 0.5.0), from the first release whose image has a tag
+of its own; `--newest` prints the image with no tag, as before. Version 0.4.0 prints what it did, because no image
+was ever tagged for it (the registry was asked: there is none). `sv` cannot look whether a tag is there, so the line
+beside the settings says which release's image they start, which build printed them, and what to do when Docker
+cannot find it (ADR-101, Later, 26 December 2026). Tests: `crates/sv-cli/src/connect/release_image_tests.rs`,
+`crates/sv-cli/tests/connect_release_image.rs`. What remains: whether a build from `main` names itself apart from a
+release, which is the owner's; and the setup and update prompts, which still fetch and name the image with no tag
+(code-owned). Not tried with a real Docker: no release has an image under its own tag yet.

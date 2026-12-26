@@ -10,6 +10,7 @@ fn docker(notes: Option<&str>) -> Runner {
         user: None,
         keys: None,
         notes: notes.map(str::to_owned),
+        image: sv_frameworks::names::IMAGE.to_owned(),
     }
 }
 
@@ -66,10 +67,7 @@ fn only_the_folder_of_notes_is_given_and_only_when_asked() {
     );
     // The container still has no network, and the image still comes after every option of Docker's.
     assert!(with.windows(2).any(|w| w == ["--network", "none"]));
-    let image = with
-        .iter()
-        .position(|a| a == sv_frameworks::names::IMAGE)
-        .expect("the image");
+    let image = with.iter().position(|a| is_image(a)).expect("the image");
     let state = with
         .iter()
         .position(|a| a == "XDG_STATE_HOME=/sv-state")

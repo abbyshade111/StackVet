@@ -6,6 +6,7 @@ fn docker(user: Option<&str>) -> Runner {
         user: user.map(str::to_owned),
         keys: None,
         notes: None,
+        image: sv_frameworks::names::IMAGE.to_owned(),
     }
 }
 
@@ -54,10 +55,7 @@ fn the_user_goes_before_the_image_so_docker_reads_it_as_its_own() {
     );
     let args = args_of(&block, "mcpServers");
     let user = args.iter().position(|a| a == "--user").expect("--user");
-    let image = args
-        .iter()
-        .position(|a| a == sv_frameworks::names::IMAGE)
-        .expect("image");
+    let image = args.iter().position(|a| is_image(a)).expect("image");
     assert_eq!(args[user + 1], "1000:1000");
     assert!(user < image, "{args:?}");
 }

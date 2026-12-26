@@ -1,6 +1,8 @@
 //! `sv connect --docker` advises pulling the image without implying the pull gives the build that printed the advice:
 //! the untagged image follows StackVet's newest code, so a later build can carry the same version number (backlog
-//! 0826).
+//! 0826). Asked for with `--newest` since the owner's choice of 26 December 2026: from the first release whose image
+//! has a tag of its own, the settings name that release's image unless the newest is asked for
+//! (`connect_release_image.rs`).
 
 #[test]
 fn the_pull_advice_says_the_image_can_be_a_later_build_of_the_same_number() {
@@ -10,7 +12,13 @@ fn the_pull_advice_says_the_image_can_be_a_later_build_of_the_same_number() {
     ));
     let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .current_dir(&*dir)
-        .args(["connect", "claude", "--docker", "/usr/local/bin/docker"])
+        .args([
+            "connect",
+            "claude",
+            "--docker",
+            "/usr/local/bin/docker",
+            "--newest",
+        ])
         .env("SV_CONNECT_IN_CONTAINER", "1")
         .output()
         .expect("sv runs");
