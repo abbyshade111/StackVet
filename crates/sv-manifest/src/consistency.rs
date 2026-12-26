@@ -86,6 +86,15 @@ pub fn check(manifest: &Manifest, resolved: &[ResolvedClaim]) -> Vec<Inconsisten
             .find(|r| r.condition == *condition)
             .and_then(|r| r.effective)
             .unwrap_or(false);
+        // An app whose proxy signs people in, and which keeps no passwords and no sessions of its own, holds no
+        // password or token for anyone signing in: the sentence about credentials would not be true of it (ADR-171).
+        let keeps_neither = |r: &&ResolvedClaim| {
+            matches!(r.condition, Condition::Passwords | Condition::Sessions)
+                && r.effective == Some(false)
+        };
+        if *condition == Condition::Auth && resolved.iter().filter(keeps_neither).count() == 2 {
+            continue;
+        }
         if !holds || categories.iter().any(|c| c == category) {
             continue;
         }

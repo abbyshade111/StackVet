@@ -72,7 +72,19 @@ macro_rules! conditions {
                     | Condition::MultiAgent
                     | Condition::MultimodalAi
                     | Condition::SelfHostedModel => Some(Condition::Ai),
+                    // An app with no sign-in keeps neither, and the reason is that it has no sign-in (ADR-171).
+                    Condition::Passwords | Condition::Sessions => Some(Condition::Auth),
                     _ => None,
+                }
+            }
+
+            /// The question a person is asked for this condition. Whether an app keeps passwords or sessions of
+            /// its own is never asked by itself: it follows the answer about sign-in unless stackvet.toml names a
+            /// proxy's header (ADR-171), so what is open, when it is open, is the question about sign-in.
+            pub fn asked_as(self) -> Condition {
+                match self {
+                    Condition::Passwords | Condition::Sessions => Condition::Auth,
+                    other => other,
                 }
             }
         }
@@ -187,6 +199,15 @@ conditions! {
     // with Google" runs none of it, and was being asked about a server it does not have.
     AuthorizationServer => "authorization-server", Claim, "This app does not run an OAuth authorization server or OpenID provider of its own; these rules are for whoever runs one.",
         "Does the app run an OAuth authorization server or OpenID provider of its own?";
+
+    // An app that takes who is signed in from a header a trusted proxy sets keeps no passwords and no sign-in
+    // sessions of its own, and was asked about both (backlog 0823, ADR-171). For every other app these two follow
+    // the answer about sign-in (`sv_manifest::resolve`), so nobody is asked them: `asked_as` gives the question
+    // that is.
+    Passwords => "passwords", Claim, "This app keeps no passwords of its own: a proxy in front of it signs people in and tells the app who is asking in a header on every request. Whatever that proxy asks of a password is the proxy's, and `sv` did not check the proxy. The arrangement rests on only the proxy being able to reach the app, because anyone else who can reach it can send the header and be anyone; `sv` did not check that either.",
+        "Does the app keep passwords of its own, rather than leave sign-in to a proxy in front of it?";
+    Sessions => "sessions", Claim, "This app keeps no sign-in sessions of its own: a proxy in front of it signs people in and tells the app who is asking in a header on every request. Whatever session there is belongs to that proxy, and `sv` did not check the proxy. The arrangement rests on only the proxy being able to reach the app, because anyone else who can reach it can send the header and be anyone; `sv` did not check that either.",
+        "Does the app keep sign-in sessions of its own, rather than leave them to a proxy in front of it?";
 
     // Technology questions the dependency manifests answer, so nobody has to be believed.
     Websockets => "websockets", Derived, "No WebSocket library is used; every request is a normal web request.",

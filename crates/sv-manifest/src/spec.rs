@@ -343,6 +343,15 @@ health = "/"              # a path that returns 200 once the app is up
 # beside the question about them, and reports any this list does not name. Leave it out to compare
 # nothing; a path names the paths below it too ("/auth/google" covers "/auth/google/callback").
 # pathways = ["/login", "/auth/google", "x-api-key"]
+#
+# If a proxy in front of the app signs people in and tells the app who is asking in a header on every
+# request (Tailscale Serve, oauth2-proxy, Cloudflare Access, Google's Identity-Aware Proxy), say so
+# with the two lines below, and keep `auth = true`. The app is then not asked about passwords or
+# sign-in sessions, which it does not keep. Write them only if the app keeps neither: `sv` reads the
+# code for a password check, a password field, or a session, and asks about both again where it finds
+# one. Everything then rests on only the proxy being able to reach the app, which `sv` cannot check.
+# via = "proxy-header"
+# header = "Tailscale-User-Login"
 
 [data]
 # What kinds of information the app holds about people. Starts commented out, like the capabilities:

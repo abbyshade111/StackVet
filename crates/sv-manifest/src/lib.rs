@@ -29,6 +29,7 @@ use sv_frameworks::Condition;
 use sv_frameworks::applicability::ConditionContext;
 
 pub mod consistency;
+pub mod proxy_identity;
 pub mod schema;
 pub mod spec;
 
@@ -1556,6 +1557,14 @@ pub struct AuthSection {
     /// code shows that this does not name is reported against V6.3.4. Left out, nothing is compared.
     #[serde(default)]
     pub pathways: Option<Vec<String>>,
+    /// `proxy-header` when a proxy in front of the app signs people in and names who is asking in a header on every
+    /// request, so the app keeps no passwords and no sign-in sessions of its own (backlog 0823, ADR-171). Needs
+    /// `header`. Left out, the app signs people in itself.
+    #[serde(default)]
+    pub via: Option<proxy_identity::AuthVia>,
+    /// The header the proxy names the signed-in person in, such as `Tailscale-User-Login`. Only with `via`.
+    #[serde(default)]
+    pub header: Option<String>,
 }
 
 /// Outside tools that run only when the owner turns them on (ADR-115). Today that is CodeQL, whose
@@ -2282,6 +2291,11 @@ impl Manifest {
              `websockets`, and leave out `websocket`",
             path.display(),
         );
+        // The two lines about a proxy's header take requirements away, so a pair that cannot be used is refused
+        // with what to write, never read as half of what was meant (ADR-171).
+        if let Some(why) = manifest.identity_header_refused() {
+            anyhow::bail!("{} {why}", path.display());
+        }
         if let Some(asked) = manifest.app.level {
             anyhow::ensure!(
                 (1..=3).contains(&asked),
@@ -2499,7 +2513,11 @@ impl Manifest {
         } else {
             c.out_of_band_auth
         };
-        vec![
+        // An app that takes who is signed in from a proxy's header keeps no passwords and no sign-in sessions of its
+        // own: the owner's two lines say so, and they are claims like any other, which the code can contradict. For
+        // every other app the two follow the resolved answer about sign-in (`resolve`), and are no claim (ADR-171).
+        let by_proxy = self.identity_header().is_some();
+        let mut claims = vec![
             (Condition::Auth, c.auth),
             (Condition::Oauth, c.oauth),
             (Condition::AuthorizationServer, authorization_server),
@@ -2548,7 +2566,12 @@ impl Manifest {
                 self.repository.outside_contributors,
             ),
             (Condition::Iac, self.repository.iac),
-        ]
+        ];
+        if by_proxy {
+            claims.push((Condition::Passwords, Some(false)));
+            claims.push((Condition::Sessions, Some(false)));
+        }
+        claims
     }
 }
 
@@ -2645,7 +2668,9 @@ pub fn resolve(
     // finds things, and nothing downstream ever hears about it.
     let claimed: Vec<Condition> = resolved.iter().map(|r| r.condition).collect();
     for condition in Condition::ALL.iter().copied() {
-        if claimed.contains(&condition) {
+        // Whether an app keeps passwords or sessions of its own is answered below, from its answer about sign-in:
+        // the code's signs for the two are read only against the lines about a proxy's header (ADR-171).
+        if claimed.contains(&condition) || condition.asked_as() != condition {
             continue;
         }
         if let Some(value) = corroboration(condition) {
@@ -2665,6 +2690,16 @@ pub fn resolve(
     // unknown too, rather than quietly asserting the app has no sign-in.
     if let Some(auth) = ctx.get(Condition::Auth) {
         ctx.set(Condition::NoAuth, !auth);
+    }
+    // An app keeps passwords and sign-in sessions of its own exactly when it has sign-in, unless stackvet.toml names
+    // a proxy's header, in which case the two were claimed above and are left as resolved there (ADR-171). Unknown
+    // sign-in leaves both unknown.
+    for condition in [Condition::Passwords, Condition::Sessions] {
+        if !claimed.contains(&condition)
+            && let Some(auth) = ctx.get(Condition::Auth)
+        {
+            ctx.set(condition, auth);
+        }
     }
     (ctx, resolved)
 }
@@ -3668,6 +3703,8 @@ mod account_changes_tests;
 mod auth_pathways_tests;
 #[cfg(test)]
 mod email_code_condition_tests;
+#[cfg(test)]
+mod proxy_identity_tests;
 #[cfg(test)]
 mod rich_text_condition_tests;
 

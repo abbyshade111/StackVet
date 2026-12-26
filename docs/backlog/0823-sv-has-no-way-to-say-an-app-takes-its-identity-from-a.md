@@ -1,6 +1,6 @@
 # sv has no way to say an app takes its identity from a trusted proxy's header
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-26
+**Status:** partly done: the run: sv report --run signing in as each test user by sending the header, with the checks about passwords and sessions left out and a cookie that works without the header reported (ADR-171, point 6)
 
 Found 18 December 2026, at the owner's word, by the session building Watch Later (`/Users/abigail/watch-later`, a Flask and SQLite app behind Tailscale Serve; identity comes from the `Tailscale-User-Login` header, with no passwords or sessions, and an iOS Shortcut posts with a bearer token), the first real build with ConfigVet and AgentVet (backlogs 0818 and 0819), using Homebrew's `sv`, `av` and `cv` 0.4.0 (`f5cbf90`) and `sv`'s MCP container. Its evidence is in that app's folder (`stackvet.toml`, `cv-report/`, `.stackvet/build-loop.jsonl`). Checked against `main` at `80ec188b8` before filing; the line numbers are from that commit.
 
@@ -23,3 +23,10 @@ as proposed in the claim and accepted in the pull request that builds it.
 **The plan, 26 December 2026.** ADR-171, proposed with this claim, holds it. Two pull requests: the first adds the
 two lines of stackvet.toml, the two questions asked apart from sign-in, which requirements stop applying and the
 reason each prints, and what the code can say against them; the second has a run sign in by sending the header.
+
+**The first half, done 26 December 2026.** `[stack.auth] via = "proxy-header"` and `header = "..."` are read, and
+refused with what to write when they cannot be used. An app that writes them is not asked the fifteen requirements
+wholly about passwords or the fourteen wholly about sign-in sessions, each listed with a reason that says a proxy
+signs people in, that `sv` did not check the proxy, and that everything rests on only the proxy being able to reach
+the app. Code that checks a password, a password field in a page, or code that keeps a session makes them apply
+again and is listed as a contradiction. Every other app is asked what it always was (ADR-171).
