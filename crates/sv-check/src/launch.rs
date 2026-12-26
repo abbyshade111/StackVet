@@ -113,9 +113,19 @@ static DEV_SETTINGS: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// `npm start`, `yarn start`, `npm run web`: a command that hands over to a package.json script.
+///
+/// The groups: the program; the folder a flag names (`npm --prefix web start`, `yarn --cwd web start`,
+/// `pnpm -C web start`), when one does; `run`, when it is written; and the script's name.
 static RUNS_SCRIPT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\b(npm|yarn|pnpm|bun)\s+(run\s+)?([\w:.-]+)").expect("a fixed pattern")
+    Regex::new(
+        r"\b(npm|yarn|pnpm|bun)\s+(?:(?:--prefix|--cwd|--dir|-C)[=\s]\s*(\S+)\s+)?(run(?:-script)?\s+)?([\w:.-]+)",
+    )
+    .expect("a fixed pattern")
 });
+
+/// `cd web &&` or `cd web;`: the folder a shell command changes into before what follows.
+static CHANGES_FOLDER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\bcd\s+([^\s;&|]+)\s*(?:&&|;)").expect("a fixed pattern"));
 
 /// A command that runs one of the app's own files: whether that starts a development server, or turns
 /// a framework's debug mode on, is in the file, not the command.
@@ -162,6 +172,9 @@ struct Start {
     command: String,
     /// A development setting in the same stage, as written.
     setting: Option<(usize, String)>,
+    /// The folder inside the image the command runs in, as the stage's `WORKDIR` lines say; `None` for a Procfile,
+    /// and for a Dockerfile whose last stage sets none.
+    workdir: Option<String>,
 }
 
 /// The command a Dockerfile's last stage runs, and any development setting in that stage.
@@ -169,6 +182,7 @@ fn dockerfile_start(relative: &str, text: &str) -> Option<Start> {
     let mut entrypoint: Option<(usize, String)> = None;
     let mut cmd: Option<(usize, String)> = None;
     let mut setting = None;
+    let mut workdir: Option<String> = None;
     let mut logical = String::new();
     let mut first_line = 0;
     let lines: Vec<&str> = text.lines().collect();
@@ -196,7 +210,9 @@ fn dockerfile_start(relative: &str, text: &str) -> Option<Start> {
                 entrypoint = None;
                 cmd = None;
                 setting = None;
+                workdir = None;
             }
+            "WORKDIR" => workdir = Some(joined(workdir.as_deref(), rest.trim())),
             "ENTRYPOINT" => entrypoint = Some((first_line, exec_form(rest))),
             "CMD" => cmd = Some((first_line, exec_form(rest))),
             "ENV" | "ARG" if DEV_SETTINGS.is_match(rest) => {
@@ -217,7 +233,18 @@ fn dockerfile_start(relative: &str, text: &str) -> Option<Start> {
         line,
         command,
         setting,
+        workdir,
     })
+}
+
+/// `to` as a folder reached from `from`: itself when it starts at the top (`/app/web`), and otherwise below
+/// `from`, as `WORKDIR web` after `WORKDIR /app` is `/app/web`.
+fn joined(from: Option<&str>, to: &str) -> String {
+    let to = to.trim_matches(['"', '\'']);
+    match from {
+        Some(from) if !to.starts_with('/') => format!("{}/{to}", from.trim_end_matches('/')),
+        _ => to.to_owned(),
+    }
 }
 
 /// `["npm", "run", "dev"]` as `npm run dev`; the shell form unchanged.
@@ -237,29 +264,69 @@ fn procfile_start(relative: &str, text: &str) -> Option<Start> {
             line: index + 1,
             command: command.trim().to_owned(),
             setting: None,
+            workdir: None,
         })
     })
 }
 
-/// The package.json scripts in the same folder as `relative`, or at the top of the app; `None` when neither holds
-/// any. A package.json that is there and cannot be read, or is not JSON, is an error that names it with why: its
-/// scripts are not known, which is not the same as its having none (backlog 0876).
-fn scripts_beside(
-    listing: &Listing,
-    relative: &str,
-) -> Result<Option<serde_json::Map<String, serde_json::Value>>, String> {
-    let dir = relative.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
-    let beside = if dir.is_empty() {
-        "package.json".to_owned()
-    } else {
-        format!("{dir}/package.json")
-    };
-    let mut seen: Vec<&str> = Vec::new();
-    for path in [beside.as_str(), "package.json"] {
-        if seen.contains(&path) {
-            continue;
+/// The folders of the app, most likely first, where the package.json of a script run in `folder` may be.
+///
+/// `folder` is a folder inside the image, or one a command changes into (`/app/web`, `web`, `./web`), and where the
+/// image's folders are in the app is not written anywhere `sv` reads: `/app/web` is usually the app's `web`, copied
+/// in. So each ending of the path is tried, longest first, below the folder the start file is in and then from the
+/// top: `/app/web` beside a Dockerfile at the top gives `app/web`, `web`, and the top itself. With no `folder`, the
+/// start file's own folder and the top, as before backlog 0931.
+fn script_folders(file: &str, folder: Option<&str>) -> Vec<String> {
+    let beside = file.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
+    let mut parts: Vec<&str> = Vec::new();
+    for part in folder.unwrap_or("").split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            part => parts.push(part),
         }
-        seen.push(path);
+    }
+    let mut folders: Vec<String> = Vec::new();
+    for from in 0..=parts.len() {
+        let ending = parts[from..].join("/");
+        for under in [beside, ""] {
+            let folder = [under, ending.as_str()]
+                .into_iter()
+                .filter(|p| !p.is_empty())
+                .collect::<Vec<_>>()
+                .join("/");
+            if !folders.contains(&folder) {
+                folders.push(folder);
+            }
+        }
+    }
+    folders
+}
+
+/// The scripts of the first package.json in `folders` that has any, with its name, and every package.json name that
+/// was looked for. A package.json that is there and cannot be read, or is not JSON, is an error that names it with
+/// why: its scripts are not known, which is not the same as its having none (backlog 0876).
+#[allow(clippy::type_complexity)]
+fn scripts_in(
+    listing: &Listing,
+    folders: &[String],
+) -> Result<
+    (
+        Option<(String, serde_json::Map<String, serde_json::Value>)>,
+        Vec<String>,
+    ),
+    String,
+> {
+    let mut looked = Vec::new();
+    for folder in folders {
+        let path = if folder.is_empty() {
+            "package.json".to_owned()
+        } else {
+            format!("{folder}/package.json")
+        };
+        looked.push(path.clone());
         let Some(entry) = listing.app_files().find(|f| f.relative == path) else {
             continue;
         };
@@ -269,14 +336,15 @@ fn scripts_beside(
         let json: serde_json::Value = serde_json::from_str(&text)
             .map_err(|_| format!("`{path}` (it is not written as JSON)"))?;
         if let Some(scripts) = json.get("scripts").and_then(|s| s.as_object()) {
-            return Ok(Some(scripts.clone()));
+            return Ok((Some((path, scripts.clone())), looked));
         }
     }
-    Ok(None)
+    Ok((None, looked))
 }
 
 /// What in `start`'s command starts a development server, when something does. An error when the command hands
-/// over to a package.json script and that file could not be read: the sentence that says so.
+/// over to a package.json script and that file could not be read, or no such script was found: the sentence that
+/// says so.
 fn development_part(listing: &Listing, start: &Start) -> Result<Option<String>, String> {
     let direct = |command: &str| {
         DEV_COMMANDS
@@ -287,33 +355,62 @@ fn development_part(listing: &Listing, start: &Start) -> Result<Option<String>, 
     if let Some(what) = direct(&start.command) {
         return Ok(Some(what));
     }
-    let Some(name) = RUNS_SCRIPT
-        .captures(&start.command)
-        .and_then(|script| script.get(3))
-        .map(|name| name.as_str())
-    else {
+    let Some(script) = RUNS_SCRIPT.captures(&start.command) else {
         return Ok(None);
     };
+    let name = script.get(4).map_or("", |name| name.as_str());
     // `npm install` and `npm ci` are not scripts.
     if matches!(name, "install" | "ci" | "i" | "add" | "exec" | "x") {
         return Ok(None);
     }
-    let scripts = scripts_beside(listing, &start.file).map_err(|unread| {
+    // Where the command runs: the image's working folder, then a `cd` before the command, then a folder its own
+    // flag names. Until 26 December 2026 only the start file's folder and the top were looked in, so an app whose
+    // package.json is in a folder the Dockerfile changes into read as starting no development server (backlog 0931).
+    let before = &start.command[..script.get(0).map_or(0, |all| all.start())];
+    let mut folder = start.workdir.clone();
+    for to in CHANGES_FOLDER
+        .captures_iter(before)
+        .filter_map(|cd| cd.get(1))
+        .chain(script.get(2))
+    {
+        folder = Some(joined(folder.as_deref(), to.as_str()));
+    }
+    let folders = script_folders(&start.file, folder.as_deref());
+    let (found, looked) = scripts_in(listing, &folders).map_err(|unread| {
         format!(
             "`{}` starts the app with `{}`, and `sv` could not read {unread}, where the `{name}` script would be \
              written",
             start.file, start.command
         )
     })?;
-    let Some(body) = scripts
+    if let Some(body) = found
         .as_ref()
-        .and_then(|scripts| scripts.get(name))
+        .and_then(|(_, scripts)| scripts.get(name))
         .and_then(|body| body.as_str())
-    else {
+    {
+        return Ok(direct(body).map(|what| {
+            format!("{what}, through the `{name}` script in package.json (`{body}`)")
+        }));
+    }
+    // No such script was found. Whether that leaves something unknown turns on whether `name` is surely a script:
+    // `yarn node server.js` and `bun server.js` run a program or a file, and those read as they did.
+    let a_file = name.contains('/')
+        || [".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx"]
+            .iter()
+            .any(|ending| name.ends_with(ending));
+    let surely = !name.starts_with('-') && (name == "start" || script.get(3).is_some() && !a_file);
+    // `npm start` with a package.json that has scripts and no `start` runs `node server.js`, npm's own default.
+    let default_start = name == "start" && script.get(3).is_none() && found.is_some();
+    if !surely || default_start {
         return Ok(None);
-    };
-    Ok(direct(body)
-        .map(|what| format!("{what}, through the `{name}` script in package.json (`{body}`)")))
+    }
+    let looked: Vec<String> = looked.iter().map(|path| format!("`{path}`")).collect();
+    Err(format!(
+        "`{}` starts the app with `{}`, and `sv` found no `{name}` script where it looked ({})",
+        start.file,
+        start.command,
+        looked.join(", ")
+    ))
 }
 
 fn development_server(listing: &Listing, report: &mut ConfigReport) {
@@ -339,8 +436,8 @@ fn development_server(listing: &Listing, report: &mut ConfigReport) {
         }
     }
     let mut found = false;
-    // Start commands whose script could not be read. Until 25 December 2026 each read as a command that starts no
-    // development server, and the check passed (backlog 0876).
+    // Start commands whose script could not be read (backlog 0876) or could not be found (backlog 0931). Until
+    // 25 December 2026 each read as a command that starts no development server, and the check passed.
     let mut unknown = Vec::new();
     for start in &starts {
         let part = development_part(listing, start).unwrap_or_else(|why| {
@@ -1449,3 +1546,7 @@ mod tests {
 #[cfg(test)]
 #[path = "launch_script_unread_tests.rs"]
 mod script_unread_tests;
+
+#[cfg(test)]
+#[path = "launch_script_elsewhere_tests.rs"]
+mod script_elsewhere_tests;
