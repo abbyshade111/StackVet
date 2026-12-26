@@ -60,11 +60,11 @@ pub fn own_environment(command: &mut Command) -> &mut Command {
 /// `PROBE_CONNECTED` when that is set and otherwise the address the tests have the name look up to, and with no
 /// address when nothing answered. `sv probe` throws away an answer from an address it did not check (backlog 0865).
 pub const CURL_STAND_IN: &str = r#"
-fn main() {
+fn main() -> std::process::ExitCode {
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("--version") {
         println!("curl 8.0.0 (x86_64-pc-linux-gnu) libcurl/8.0.0");
-        return;
+        return std::process::ExitCode::SUCCESS;
     }
     let answers = std::env::var("PROBE_EXIT_ANSWERS").as_deref() == Ok("1");
     if answers {
@@ -79,8 +79,10 @@ fn main() {
     if let Some(format) = format {
         print!("{}", format.replace("%{certs}", "").replace("%{remote_ip}", &connected));
     }
-    if !answers {
-        std::process::exit(7);
+    if answers {
+        std::process::ExitCode::SUCCESS
+    } else {
+        std::process::ExitCode::from(7)
     }
 }
 "#;

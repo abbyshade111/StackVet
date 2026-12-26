@@ -18,14 +18,19 @@ addresses, throw the answer away and say the probe could not be held to the addr
 - Every request asks curl for the address it connected to, and an answer from an address that was not checked is
   thrown away before it is read (`held`, `crates/sv-check/src/production.rs`). So is an answer that names no address.
   A failure that names none stays the failure it was: curl connected nowhere.
-- The stapling question and the old TLS one are held the same way. A handshake that fails after connecting names the
-  address, and curl's words about it would otherwise be read as the site's.
+- The stapling question and the old TLS one are held the same way, where curl names the address after a handshake
+  fails: its words about it would otherwise be read as the site's.
 - The first answer from elsewhere ends the probe with one not-assessed line, and the command says its request went
   to an address it had not checked in place of "could not reach that address". Exit 2.
 - **Measured on the real curl (8.5.0), against a listener on this machine:** an answer names the address; a refused
-  connection names none; a handshake that fails after connecting names it.
+  connection names none; a handshake that fails after connecting names it. **On the checks' machines the curl named
+  none after a failed handshake,** which the first run of this pull request's checks showed: a test of the real curl
+  there failed, and was replaced by one with a stand-in (`crates/sv-check/tests/probe_connected_curl.rs`). On such a
+  curl a failed handshake is held by `--resolve` alone, as before.
+- **A guard caught the shared stand-in on the same run:** its source, inside `sv`'s own, ended with the call
+  `crates/sv-cli/tests/one_way_out.rs` forbids there. It now ends by returning its exit code.
 - **The stand-ins say where they connected,** as curl does: the compiled one is now shared
   (`sv_cli::test_support::curl_stand_in`, in place of two copies), and the two shell ones end with
   `sv_check::test_support::stand_in_curl_says_it_connected_to`.
 - **Not verified:** that any name gets past the hold today (none is known); IPv6 against a real listener; the two
-  handshake tests on Windows.
+  handshake questions against a real curl, and on Windows.

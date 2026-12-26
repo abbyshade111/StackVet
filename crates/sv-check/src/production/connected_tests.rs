@@ -1,6 +1,6 @@
 //! Backlog 0865: curl is asked which address it connected to, and an answer from an address `sv` did not check is
 //! thrown away. `held` is tested on what curl prints, written out here; then the real `curl` is run against a
-//! listener on this computer, so what it prints is curl's own and not this file's idea of it.
+//! listener on this computer for a plain request, so what it prints is curl's own and not this file's idea of it.
 
 use std::io::{Read, Write};
 use std::net::{IpAddr, TcpListener};
@@ -155,42 +155,7 @@ fn the_real_curl_says_where_it_connected_and_an_address_not_checked_loses_its_an
     }
 }
 
-/// The two questions whose answer is curl's exit and its own words. Asked over HTTPS of a listener that speaks none,
-/// the handshake fails after curl has connected, so curl names the address. Not on Windows, where these two write
-/// what they fetch to a file name Windows does not have.
-#[cfg(unix)]
-#[test]
-fn a_handshake_that_failed_at_an_address_not_checked_is_not_read_as_the_sites_answer() {
-    let port = listener();
-    let Some(mut curl) = real_curl(port) else {
-        return;
-    };
-    let url = format!("https://probe.test:{port}/");
-    // The control: checked against this computer, each fails in curl's own words about the handshake.
-    match curl.stapled(&url) {
-        Stapling::CannotAsk(why) => assert!(!why.starts_with(NOT_HELD), "{why}"),
-        other => panic!("{other:?}"),
-    }
-    match curl.old_tls(&url) {
-        OldTls::CannotTell(why) | OldTls::Refused(why) => {
-            assert!(!why.starts_with(NOT_HELD), "{why}")
-        }
-        other => panic!("{other:?}"),
-    }
-    curl.made = 0;
-    curl.checked = ips(&["203.0.113.7"]);
-    match curl.stapled(&url) {
-        Stapling::CannotAsk(why) => assert!(
-            why.starts_with(NOT_HELD) && why.contains("`127.0.0.1`"),
-            "{why}"
-        ),
-        other => panic!("{other:?}"),
-    }
-    match curl.old_tls(&url) {
-        OldTls::CannotTell(why) => assert!(
-            why.starts_with(NOT_HELD) && why.contains("`127.0.0.1`"),
-            "{why}"
-        ),
-        other => panic!("{other:?}"),
-    }
-}
+// The two questions whose answer is curl's exit and its own words (the stapling one and the old TLS one) are tested
+// with a stand-in, in `crates/sv-check/tests/probe_connected_curl.rs`. Run against the real curl, whether a handshake
+// that fails after connecting names the address turned on curl's version: 8.5.0 named it, and the curl on the
+// checks' machines named none (26 December 2026), so a test of the real one could only pass on some machines.
