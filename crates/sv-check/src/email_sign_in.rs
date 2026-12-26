@@ -175,7 +175,10 @@ pub fn check(listing: &Listing, sbom: &Sbom, report: &mut ConfigReport) {
         report.findings.push(finding(
             crate::rich_text::where_named(listing, name),
             EMAIL_SIGN_IN_PACKAGE,
-            "The app depends on a package for signing in by email",
+            &crate::finding::naming(
+                "The app depends on a package for signing in by email",
+                &format!("`{name}`"),
+            ),
             format!(
                 "The app depends on `{name}` {version} ({ecosystem}), which {does}. V6.3.6 asks that email not be \
                  used as a way of signing in, alone or as a second step, so check whether the app uses it to sign \

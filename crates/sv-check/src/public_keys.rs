@@ -222,7 +222,10 @@ fn finding(file: &str, line: usize, name: &str, held: Option<&str>) -> Finding {
         also_on_this_line: Vec::new(),
         help_uri: None,
         rule_id: SECRET_UNDER_PUBLIC_NAME.to_owned(),
-        title: "A server's key is under a name the browser is given".to_owned(),
+        title: crate::finding::naming(
+            "A server's key is under a name the browser is given",
+            &format!("`{name}`"),
+        ),
         severity: Severity::High,
         confidence: if held.is_some() {
             Confidence::High

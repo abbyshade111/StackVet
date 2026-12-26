@@ -48,6 +48,8 @@ const RESERVED: &[(&str, &str, &str)] = &[
 #[derive(Debug, Default)]
 struct Settings {
     file: String,
+    /// The compose service the relay is, by its name; `None` for a `turnserver.conf`, which is one relay a file.
+    service: Option<String>,
     first_line: usize,
     options: Vec<(String, Option<String>, usize)>,
 }
@@ -120,7 +122,7 @@ fn from_compose(file: &str, text: &str) -> Vec<Settings> {
         return Vec::new();
     };
     let mut out = Vec::new();
-    for (_, service) in services {
+    for (name, service) in services {
         let image = service.get("image").and_then(|v| v.text()).unwrap_or("");
         if !image.to_lowercase().contains("coturn") {
             continue;
@@ -136,6 +138,7 @@ fn from_compose(file: &str, text: &str) -> Vec<Settings> {
         }
         let mut settings = Settings {
             file: file.to_owned(),
+            service: Some(name.to_string()),
             first_line: command.line().unwrap_or(1),
             ..Settings::default()
         };
@@ -266,7 +269,11 @@ fn finding(
         also_on_this_line: Vec::new(),
         help_uri: None,
         rule_id: id.into(),
-        title: title.into(),
+        // A compose file may hold two relays, so each is named; a `turnserver.conf` holds one, and keeps its title.
+        title: match &settings.service {
+            Some(service) => crate::finding::naming(title, &format!("the `{service}` service")),
+            None => title.into(),
+        },
         severity: if requirement == "V17.1.1" {
             Severity::High
         } else {

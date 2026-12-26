@@ -295,7 +295,10 @@ fn finding(file: &str, line: usize, what: &str, does: &str) -> Finding {
         also_on_this_line: Vec::new(),
         help_uri: None,
         rule_id: CHECKS_OFF.into(),
-        title: "Certificate checking is switched off for every connection the app makes".into(),
+        title: crate::finding::naming(
+            "Certificate checking is switched off for every connection the app makes",
+            what,
+        ),
         severity: Severity::High,
         confidence: Confidence::High,
         location: Location {

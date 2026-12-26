@@ -628,9 +628,19 @@ fn plain_mcp_links_in(text: &str) -> Vec<(usize, String)> {
     out
 }
 
+/// The server an address names, as a finding shows it: `http://host:port`, without the path, the query, or a name
+/// and password written before the host, any of which may hold a credential (backlog 0934). The finding's line says
+/// where the whole address is.
+fn server_of(address: &str) -> String {
+    let rest = address.split_once("://").map_or(address, |(_, rest)| rest);
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
+    format!("http://{host}")
+}
+
 #[track_caller]
 fn plain_http_finding(file: &str, line: usize, address: &str) -> Finding {
-    crate::finding::found(Finding {
+    let finding = crate::finding::found(Finding {
         evidence: Vec::new(),
         also_reported_by: Vec::new(),
         fingerprint: String::new(),
@@ -652,8 +662,9 @@ fn plain_http_finding(file: &str, line: usize, address: &str) -> Finding {
         requirement_ids: vec!["C10.3.1".into()],
         cwe: vec!["CWE-319".into()],
         description: format!(
-            "The app connects to an MCP server at `{address}`, which is plain HTTP to another \
-             computer: nothing on the link is encrypted."
+            "The app connects to an MCP server at `{}`, which is plain HTTP to another \
+             computer: nothing on the link is encrypted.",
+            server_of(address)
         ),
         impact: "Every tool call, every result, and the token the link is opened with can be read \
                  and changed by anybody on the network between the app and the server."
@@ -663,7 +674,8 @@ fn plain_http_finding(file: &str, line: usize, address: &str) -> Finding {
               describes); if the server is yours and runs beside the app, keep it on the app's own \
               network instead."
             .into(),
-    })
+    });
+    crate::finding::about(finding, &format!("`{}`", server_of(address)))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -791,7 +803,9 @@ fn launch_of(launcher: &str, args: &[String]) -> Option<Launch> {
     };
     Some(Launch {
         launcher: launcher.to_owned(),
-        package: package.to_owned(),
+        // As it is shown everywhere: a package named by an address may have a name and password written before
+        // the host, which no finding, title, or credit may show (backlog 0934).
+        package: crate::finding::without_sign_in(package),
         pinned,
     })
 }
@@ -995,7 +1009,7 @@ fn mcp_finding(file: &str, line: usize, launch: &Launch) -> Finding {
              are recorded and checked on install.",
         )
     };
-    crate::finding::found(Finding {
+    let finding = crate::finding::found(Finding {
         evidence: Vec::new(),
         also_reported_by: Vec::new(),
         fingerprint: String::new(),
@@ -1027,7 +1041,8 @@ fn mcp_finding(file: &str, line: usize, launch: &Launch) -> Finding {
                  with the app's access to its tools and data, and nothing records that it changed."
                 .into(),
         fix: fix.into(),
-    })
+    });
+    crate::finding::about(finding, &format!("`{}`", launch.package))
 }
 
 #[cfg(test)]

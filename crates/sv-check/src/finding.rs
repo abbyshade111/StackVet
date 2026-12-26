@@ -322,6 +322,32 @@ pub fn is_svs_own(rule_id: &str) -> bool {
     OWN.iter().any(|p| rule_id.starts_with(p))
 }
 
+/// A title that says what the finding is about, after the rule's own words: `<title>: <subject>`.
+///
+/// For a rule whose findings are not on a line of code (`reads_code`) and that can report more than one thing in one
+/// file. Such a finding's fingerprint is made from its rule, its file, and its title (`crate::review::fingerprint`),
+/// so with one title for all of them, one `sv review` verdict on one set aside every other in that file, and any the
+/// rule reported there later (backlog 0824, backlog 0933; ADR-168). The subject is a name: a package, a table, a
+/// variable, a host. Never a value that may hold a credential, since a title is shown and published as written.
+pub(crate) fn naming(title: &str, subject: &str) -> String {
+    format!("{title}: {subject}")
+}
+
+/// `finding` with `subject` named at the end of its title, as `naming` writes it. For a finding built with its
+/// title written out, which `tools/coverage.py` reads from the code to say what the check looks for.
+pub(crate) fn about(mut finding: Finding, subject: &str) -> Finding {
+    finding.title = naming(&finding.title, subject);
+    finding
+}
+
+/// An address, or a package named by one, without the name and password written before its host
+/// (`https://name:password@host/…`), which a title must not show.
+pub(crate) fn without_sign_in(address: &str) -> String {
+    static SIGN_IN: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"://[^/@\s]*@").expect("a fixed pattern"));
+    SIGN_IN.replace_all(address, "://").into_owned()
+}
+
 /// Whether a finding points at a line of the app's code. The running-app probes, the settings and
 /// dependency checks, and the owner's own answers all give a place that is not a line of code ("the
 /// running app", line 1), and two of them on "the same line" are two different things.

@@ -1,6 +1,6 @@
 # Twelve more rules give every finding in one file the same fingerprint, so one review verdict sets them all aside
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-26
+**Status:** done, 2026-12-26
 
 **Found,** 26 December 2026, while building backlog 0824, by reading the code (a survey of every rule whose id
 starts with `config.`, `sbom.`, `tests.`, or `advisory.`). Two of the twelve were then checked by hand in the code
@@ -42,3 +42,22 @@ so in the release notes. Then a test that would have caught all thirteen: for ea
 give two fingerprints.
 
 **What must not change.** A finding that is about one thing keeps its fingerprint when its line moves.
+
+**Built,** 26 December 2026 (ADR-168), at the owner's word that day ("Build 0933").
+
+- **Each of the twelve rules names what a finding is about at the end of its title,** so each has a fingerprint of
+  its own, which still does not move when the line does. ADR-168 lists what each one names. A relay set in a
+  `turnserver.conf` keeps its old title, since that file holds one relay.
+- **The test that would have caught all thirteen is `crates/sv-check/tests/one_fingerprint_each.rs`:** an app with
+  two things for each rule in one file gives two titles and two fingerprints, and each keeps its fingerprint a line
+  lower. With the subject taken back out of the titles, it names all twelve rules at once.
+- **The SARIF file still names each rule in the rule's own words,** where it would have said "each result says what
+  it found" once titles differed (`crates/sv-report/src/sarif/named_tests.rs`). That had already happened to
+  `config.sign-in-pathway-not-listed` with backlog 0824, and is put right with it.
+- **A verdict already given on one of these rules stops matching,** and the finding comes back for review once
+  under its new title. For the next release's notes; this repository has no file of them.
+- **Found on the way and fixed here:** a password written in an MCP server's address was shown in the finding
+  (backlog 0934).
+- **Filed, not built:** the rules that ask the running app were not surveyed (backlog 0935).
+- **Not verified:** no real app with a stored verdict was run before and after. The two rules the survey had not
+  checked by hand before are now each tried by the test, as all twelve are.

@@ -216,6 +216,7 @@ source files, and in two tests:
 | [ADR-165](ADR-165.md) | No outside tool is started inside the app's folder, and a tool handed its files reads a private copy of them (accepted, 23 December 2026) |
 | [ADR-166](ADR-166.md) | `cv mcp`, one tool that reads files, so an AI coding tool can ask ConfigVet what is wrong with a deployment file (accepted, 25 December 2026) |
 | [ADR-167](ADR-167.md) | A file a check meant to read and could not is said, and the check does not pass (accepted, 25 December 2026) |
+| [ADR-168](ADR-168.md) | A finding that is not on a line of code says what it is about in its title, so one review verdict sets aside one thing (accepted, 26 December 2026) |
 
 ## Names in the records
 

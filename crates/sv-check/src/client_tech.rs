@@ -253,7 +253,7 @@ fn library_finding(
     (_, _, name, when): &(&str, u64, &str, &str),
     what: &str,
 ) -> Finding {
-    crate::finding::found(Finding {
+    let finding = crate::finding::found(Finding {
         evidence: Vec::new(),
         also_reported_by: Vec::new(),
         fingerprint: String::new(),
@@ -284,12 +284,13 @@ fn library_finding(
               Angular or another current framework in place of AngularJS, Vue 3, Bootstrap 5, \
               jQuery 3 or 4 (or none: most of what it did, browsers now do themselves)."
             .into(),
-    })
+    });
+    crate::finding::about(finding, name)
 }
 
 #[track_caller]
 fn plug_in_finding(location: Location, what: &str) -> Finding {
-    crate::finding::found(Finding {
+    let finding = crate::finding::found(Finding {
         evidence: Vec::new(),
         also_reported_by: Vec::new(),
         fingerprint: String::new(),
@@ -318,7 +319,8 @@ fn plug_in_finding(location: Location, what: &str) -> Finding {
               WebAssembly) in place of Flash, Silverlight, Java applets and ActiveX, and JavaScript \
               in place of VBScript."
             .into(),
-    })
+    });
+    crate::finding::about(finding, what)
 }
 
 #[cfg(test)]
