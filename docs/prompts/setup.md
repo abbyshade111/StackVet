@@ -150,6 +150,8 @@ Use the version for your computer.
 >    `docker run --rm --network none -v "$PWD":"$PWD" -w "$PWD" ghcr.io/abbyshade111/stackvet-sv connect --docker DOCKER_PATH --keys "$HOME/.config/stackvet"`
 >    On Linux, also add `--user "$(id -u):$(id -g)"` at the end, so the files StackVet writes are mine. It prints the
 >    server's name, `stackvet`, that it talks over standard input and output, and its command and arguments.
+>    Read what it prints on standard error too. If it says a `stackvet` entry is already there, and what pasting its
+>    block over that entry would drop, tell me, and keep those.
 >
 > Step 7. Find out, from your own app's documentation, how this app is given a local MCP server that talks over standard
 >    input and output: which settings file, where it is, and its format. If you are not sure, say so and stop,
@@ -161,7 +163,11 @@ Use the version for your computer.
 >
 > Step 9. Read the file once, if it is there, and tell me what is in it. Then show me what you would write: an entry named
 >    `stackvet`, with StackVet's command and arguments exactly as printed, in your app's format, added to what is
->    already there and keeping all of it. Write it only after I say yes, and then read it back once to check it.
+>    already there and keeping all of it. If the file already has an entry named `stackvet`, don't write the printed
+>    one over it: the one there may have more in it, such as AgentVet's `av proxy` in front of the command, a
+>    mount, or an environment variable, and writing over it would drop them without a word. Tell me what it has
+>    that the printed one does not, and keep those: change only what needs changing in the entry that is there.
+>    Write it only after I say yes, and then read it back once to check it.
 >    Paste the `stackvet` entry you wrote into this chat, and nothing else from the file, so the chat keeps a record.
 >
 > Step 10. Tell me what I need to do so you load the new settings, in this app's own words: for some apps it is a
@@ -169,7 +175,7 @@ Use the version for your computer.
 >    so, rather than guessing. Then tell me to paste prompt 4, "Check that it's connected", from the setup page, and
 >    which settings file you wrote, since a new chat may not remember it.
 >
-> *(StackVet setup prompt 3 for a Mac or Linux, text of 15 October 2026, fingerprint 4ab48b82)*
+> *(StackVet setup prompt 3 for a Mac or Linux, text of 26 December 2026, fingerprint a215dd0e)*
 <!-- setup-prompt:end -->
 
 ### On Windows
@@ -204,6 +210,8 @@ requirements only they reach, and a Mac or Linux computer, or a cloud runner, is
 >
 > Step 6. Print StackVet's MCP server for this folder: `stackvet connect`. It prints the server's name, `stackvet`, that it
 >    talks over standard input and output, and its command and arguments.
+>    Read what it prints on standard error too. If it says a `stackvet` entry is already there, and what pasting its
+>    block over that entry would drop, tell me, and keep those.
 >
 > Step 7. Find out, from your own app's documentation, how this app is given a local MCP server that talks over standard
 >    input and output: which settings file, where it is, and its format. If you are not sure, say so and stop,
@@ -215,7 +223,11 @@ requirements only they reach, and a Mac or Linux computer, or a cloud runner, is
 >
 > Step 9. Read the file once, if it is there, and tell me what is in it. Then show me what you would write: an entry named
 >    `stackvet`, with StackVet's command and arguments exactly as printed, in your app's format, added to what is
->    already there and keeping all of it. Write it only after I say yes, and then read it back once to check it.
+>    already there and keeping all of it. If the file already has an entry named `stackvet`, don't write the printed
+>    one over it: the one there may have more in it, such as AgentVet's `av proxy` in front of the command or an
+>    environment variable, and writing over it would drop them without a word. Tell me what it has that the
+>    printed one does not, and keep those: change only what needs changing in the entry that is there.
+>    Write it only after I say yes, and then read it back once to check it.
 >    Paste the `stackvet` entry you wrote into this chat, and nothing else from the file, so the chat keeps a record.
 >
 > Step 10. Tell me what I need to do so you load the new settings, in this app's own words: for some apps it is a
@@ -227,7 +239,7 @@ requirements only they reach, and a Mac or Linux computer, or a cloud runner, is
 >    yet: the checks that read the code work here, and the report will say what the others would have reached. Don't
 >    promise me the full report on this computer.
 >
-> *(StackVet setup prompt 3 for Windows, text of 15 October 2026, fingerprint 5d12b1f4)*
+> *(StackVet setup prompt 3 for Windows, text of 26 December 2026, fingerprint 4805a905)*
 <!-- setup-windows:end -->
 
 ## 4. Check that it's connected
@@ -287,24 +299,29 @@ word.
 >    with a topic before work in that area: adding a package, a CI workflow, anything with keys.
 >    Use StackVet only through the `stackvet_` tools: never run commands inside its container.
 >
+> Step 3. Look for `docs/ai-tools.md` in this folder. StackVet's rules say to use only the AI tools that file
+>    names, and to stop and ask me when it is missing, so it is better asked now than partway through the
+>    build. If it is missing, ask me which AI tools may be used on this app, and what kinds of data each may
+>    be given, and write the file from my answers, not from a guess of yours.
+>
 > Then, as we build:
 >
-> Step 3. After each feature, call `stackvet_check`. Read what it says was not examined first. Fix what
+> Step 4. After each feature, call `stackvet_check`. Read what it says was not examined first. Fix what
 >    it finds that is real. **Never silence a finding or hide it from a scanner** (no `# nosec`, no
 >    `nosemgrep`). Silencing includes rewriting code, a dependency file, or a test so that a check no
 >    longer sees something, even when the app behaves the same. If you think a finding or a
 >    contradiction is wrong, leave the code as it is and tell me; I decide.
 >
-> Step 4. After each change, tell me in plain words what you changed. List every file you changed because
+> Step 5. After each change, tell me in plain words what you changed. List every file you changed because
 >    of a check, with the check's words beside it. Ask me before you delete anything, and before you install anything.
 >    Your tests use a database of their own, never the app's. Before you tell me a page works, open it the way a person
 >    would, over the running server, and tell me what you saw.
 >    Before the first commit, add `stackvet-report/` to `.gitignore`: the report is for me to read, not for the
 >    repository. Keep `.stackvet/` in the repository: it is StackVet's record of the build, which the report reads.
 >
-> Step 5. Never tell me the app is secure. Tell me what was checked and what was not.
+> Step 6. Never tell me the app is secure. Tell me what was checked and what was not.
 >
-> Step 6. When the first version works, call `stackvet_check` with section `questions` and ask me the
+> Step 7. When the first version works, call `stackvet_check` with section `questions` and ask me the
 >    questions one at a time, each as StackVet words it, with no answer of yours marked as recommended: if I
 >    ask what you would choose, tell me then, with the lines it rests on. I may let you answer some yourself: each answer you give counts as
 >    yours, not mine, until I record it with `sv review`, and the report says so. When you answer one,
@@ -320,13 +337,16 @@ word.
 >    lines in `how`; it counts as your word, not mine), or one I made and told you of, with
 >    `by = "owner"` (my words in `how`).
 >
-> *(StackVet setup prompt 5, text of 20 October 2026, fingerprint 0190dea6)*
+> *(StackVet setup prompt 5, text of 26 December 2026, fingerprint af249d4b)*
 <!-- setup-step-5:end -->
 
 What happens next:
 
 - **It writes `stackvet.toml` first.** That file says what your app is and does, and StackVet decides which security
   rules apply from it. `stackvet_status` said it was missing; that is expected until now.
+- **It asks which AI tools may be used on your app, and what kinds of data each may be given,** when the app's
+  folder has no `docs/ai-tools.md` yet, and writes your answers there. StackVet's rules have it use only the AI tools
+  that file names, and stop and ask you when it is missing.
 - **It builds a feature at a time, and checks each one with StackVet.** When it fixes something StackVet found, it
   checks again.
 - **It asks you questions only you can answer**, such as who may see what, or how long someone may stay signed in.

@@ -1,6 +1,6 @@
 # Pasting the block sv connect prints drops av proxy and the other parts of a server entry already there
 
-**Status:** claimed by cloud session brave-dijkstra, 26 December 2026
+**Status:** done, 26 December 2026
 
 Found 19 December 2026, at the owner's word, by the session building Watch Later (`/Users/abigail/watch-later`; see
 backlogs 0820 to 0832).
@@ -27,3 +27,15 @@ mount, an environment variable, or another setting of the entry; and how to keep
 is said to need a look. It still writes nothing (`what_pasting_drops`, `crates/sv-cli/src/connect.rs`). Tests:
 `crates/sv-cli/tests/connect_existing_entry.rs`. What remains is the setup prompts that run `sv connect` saying the
 same; they are code-owned.
+
+**Done, 26 December 2026.** Both versions of prompt 3 on `docs/prompts/setup.md`, the two prompts that run `sv
+connect`, now say it. Where the command is run, the tool reads what it prints on standard error too, and when that
+says a `stackvet` entry is already there and what pasting the block over it would drop, it tells the owner and keeps
+those. Where the entry is written, a file that already has a `stackvet` entry is not written over: the tool says what
+the entry there has that the printed one does not (AgentVet's `av proxy` in front of the command, a mount, an
+environment variable), keeps those, and changes only what needs changing. **What the prompt cannot lean on:** the
+prompts run `sv connect` with no tool named, since they name no app (backlog 0396), and `sv connect` reads a settings
+file only for a tool it is named (`what_pasting_drops`), so from these prompts it says nothing of an entry already
+there. That is why the prompt has the tool compare the two entries itself. Held by `crates/sv-cli/tests/setup_prompt_asks_first.rs`.
+**Not verified:** no setup was run from
+the changed prompts, in any AI tool.
