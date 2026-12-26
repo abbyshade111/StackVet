@@ -1,0 +1,211 @@
+# The code that decides what a report concludes, with its lines changed one at a time to see whether a test notices
+# (backlog 0881; ADR-170).
+#
+# The rule here is to break a guard and watch which test goes red. That is done by hand, for the lines a session
+# thinks of. `cargo mutants` does it for every line: it makes one small change (a function that returns a fixed
+# answer, a `<` turned into `<=`, a `&&` into `||`), runs the tests of the crate it changed, and puts the change back.
+# A change the tests fail on is caught. A change every test still passes with is a survivor: a line that could be
+# wrong without anything going red.
+#
+# What is changed: the function `status_of` in crates/sv-report/src/lib.rs, which turns a requirement's findings and
+# credits into its status, and the whole `av-record` crate, which reads what an AI coding tool did and judges what it
+# claimed. On 26 December 2026 that was 24 changes and 3,378 changes. One change took about three and a half seconds
+# on four cores, so `av-record` is dealt between six jobs side by side (round-robin, so each gets a like share of
+# every file), about 563 changes each.
+#
+# Weekly and by hand, never on a pull request or a push: the owner's choice, 26 December 2026. It tests `main`, and it
+# is not a required check.
+#
+# It only reports. The survivors go to this run's summary and to one uploaded file, `mutants`. It writes nothing to the
+# repository (read-only permissions, no secret, no issue, no commit) and files no backlog item: a session, or the
+# owner, reads the list and files each survivor worth a test. A survivor is evidence that a test is missing, not that
+# the code is wrong, and some changes make no difference to what the code does.
+#
+# Green means every part ran, whether or not it found survivors. Red means a part could not do its work: the tests
+# failed before any line was changed, the tool failed, a part changed fewer lines than its floor (so a renamed
+# function or an emptied filter is not read as "nothing survived"), or a part's result is missing from the list.
+#
+# Mondays at 10:30 UTC, after the site's weekly check at 10:00. Every step is pinned to an exact commit fingerprint,
+# as in rust.yml, and the tool to an exact version, as fuzz.yml pins cargo-fuzz.
+
+name: Mutants
+
+on:
+  schedule:
+    - cron: '30 10 * * 1' # Mondays, 10:30 UTC, after the site's weekly check at 10:00.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Debug information is left out of every build: nothing here reads it, and each changed line is a build.
+env:
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+
+jobs:
+  change:
+    name: Change ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    # A part of `av-record` took 37 minutes on the four cores it was first tried on; a runner is slower.
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        # The `list` job below names the same seven parts, and fails when one is missing.
+        part: [status-of, av-record-1, av-record-2, av-record-3, av-record-4, av-record-5, av-record-6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Use the toolchain this workspace needs
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - name: Install cargo-mutants
+        run: cargo install cargo-mutants --locked --version 27.1.0
+
+      - name: Change each line of ${{ matrix.part }} and run the tests
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          # What this part changes, and the fewest changes it must find to count as having run. The tool numbers its
+          # shards from 0, so part 1 of 6 is shard 0/6; shard 6/6 is empty, and the floor is what would say so.
+          case "$PART" in
+            status-of)
+              set -- --package sv-report --file crates/sv-report/src/lib.rs --re 'status_of'
+              floor=10 ;;
+            av-record-[1-6])
+              set -- --package av-record --shard "$(( ${PART#av-record-} - 1 ))/6" --sharding round-robin
+              floor=300 ;;
+            *)
+              echo "::error::No such part: $PART"; exit 1 ;;
+          esac
+
+          # The tool's status: 0 when every change was caught, 2 when some survived, 3 when some made the tests run
+          # past their time. Those three are a finished run. Anything else is not: 4 is the tests failing before any
+          # line was changed, 1 a mistake in the command.
+          status=0
+          cargo mutants "$@" --cargo-arg=--locked --colors never --output "$RUNNER_TEMP" || status=$?
+          out="$RUNNER_TEMP/mutants.out"
+          case "$status" in
+            0|2|3) ;;
+            4) echo "::error::The tests of $PART failed before any line was changed, so nothing was learned."; exit 1 ;;
+            *) echo "::error::cargo mutants ended with status $status for $PART."; exit 1 ;;
+          esac
+
+          # The setup: the changes were really made. Every change the tool tried is a line in one of its four lists.
+          # A filter that matches nothing ends with status 0 too, with the lists empty or not written.
+          mkdir "$RUNNER_TEMP/part"
+          tried=0
+          for kind in missed caught timeout unviable; do
+            touch "$out/$kind.txt"
+            cp "$out/$kind.txt" "$RUNNER_TEMP/part/"
+            tried=$(( tried + $(wc -l < "$out/$kind.txt") ))
+          done
+          if [ "$tried" -lt "$floor" ]; then
+            echo "::error::$PART changed $tried lines, fewer than its floor of $floor: its filter no longer finds the code."
+            exit 1
+          fi
+          echo "$tried" > "$RUNNER_TEMP/part/tried.txt"
+          echo "$PART: $tried changed, $(( $(wc -l < "$out/missed.txt") )) survived." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep this part's result for the list
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutants-part-${{ matrix.part }}
+          path: ${{ runner.temp }}/part/
+          if-no-files-found: error
+          retention-days: 7
+
+  # One list from the seven parts. It runs when a part failed too, and says which results it does not have: a list
+  # with a part missing is not the whole list, and the job is red.
+  list:
+    name: The changes no test noticed
+    needs: change
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fetch each part's result
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mutants-part-*
+          path: ${{ runner.temp }}/parts
+
+      - name: List the survivors
+        # The parts' files are text this step joins and counts; none of it is run.
+        run: |
+          parts="$RUNNER_TEMP/parts"
+          all="$RUNNER_TEMP/mutants"
+          mkdir -p "$parts" "$all"
+          missing=""
+          tried=0
+          for part in status-of av-record-1 av-record-2 av-record-3 av-record-4 av-record-5 av-record-6; do
+            from="$parts/mutants-part-$part"
+            if [ ! -s "$from/tried.txt" ]; then
+              missing="$missing $part"
+              continue
+            fi
+            tried=$(( tried + $(cat "$from/tried.txt") ))
+            for kind in missed caught timeout unviable; do
+              cat "$from/$kind.txt" >> "$all/$kind.txt"
+            done
+          done
+          for kind in missed caught timeout unviable; do
+            touch "$all/$kind.txt"
+            sort -o "$all/$kind.txt" "$all/$kind.txt"
+          done
+          count() { wc -l < "$all/$1.txt" | tr -d ' '; }
+
+          {
+            echo "## Changed lines no test noticed: $(count missed)"
+            echo
+            if [ -n "$missing" ]; then
+              echo "**This list is not whole.** No result came from:$missing. See those jobs for why."
+              echo
+            fi
+            echo "Each week one small change at a time is made to \`status_of\` and to the \`av-record\` crate, and the"
+            echo "crate's tests are run. $tried changes were tried: $(count caught) were caught by a test,"
+            echo "$(count missed) survived (every test still passed), $(count timeout) made the tests run past their"
+            echo "time, and $(count unviable) did not compile and say nothing either way."
+            echo
+            echo "A survivor is a line that could be wrong without a test going red. It is evidence that a test is"
+            echo "missing, not that the code is wrong. Nothing is filed from here: read the list, and file each one"
+            echo "worth a test as a backlog item."
+            if [ "$(count missed)" != 0 ]; then
+              echo
+              echo "### Survived"
+              echo
+              echo '```'
+              cat "$all/missed.txt"
+              echo '```'
+            fi
+            if [ "$(count timeout)" != 0 ]; then
+              echo
+              echo "### Made the tests run past their time"
+              echo
+              echo '```'
+              cat "$all/timeout.txt"
+              echo '```'
+            fi
+          } > "$all/summary.md"
+          # A run's summary holds 1 MB; the whole list is in the uploaded file whatever its length.
+          head -c 900000 "$all/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "$missing" > "$RUNNER_TEMP/missing.txt"
+
+      - name: Keep the list
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutants
+          path: ${{ runner.temp }}/mutants/
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Red when a part's result is missing
+        run: |
+          missing=$(cat "$RUNNER_TEMP/missing.txt")
+          if [ -n "$missing" ]; then
+            echo "::error::The list is not whole: no result from$missing."
+            exit 1
+          fi
