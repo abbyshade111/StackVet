@@ -1,6 +1,6 @@
 # A test run in an assignment alone on its line is read as hiding its result
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-26
 
 **Found,** 26 December 2026, while building backlog 0940, by setting the reader beside a real `bash`.
 
