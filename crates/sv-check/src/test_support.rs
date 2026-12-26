@@ -154,3 +154,27 @@ pub fn stand_in_curl_says_it_connected_to(address: &str) -> String {
          printf '%s' \"$w\" | sed -e 's/%{{certs}}//' -e 's/%{{remote_ip}}/{address}/'\n"
     )
 }
+
+/// Asserts that `found` holds `n` findings, and that each has a title and a review fingerprint of its own, so one
+/// `sv review` verdict sets aside one of them (backlog 0935, ADR-168). The count comes first: one finding, or none,
+/// would pass the comparison without a word.
+#[track_caller]
+pub fn one_verdict_each(found: &[&crate::finding::Finding], n: usize) {
+    let titles: Vec<&str> = found.iter().map(|f| f.title.as_str()).collect();
+    assert_eq!(
+        found.len(),
+        n,
+        "the setup should give {n} findings: {titles:#?}"
+    );
+    let mut prints: Vec<String> = found
+        .iter()
+        .map(|f| crate::review::fingerprint(Path::new("."), f))
+        .collect();
+    prints.sort();
+    prints.dedup();
+    assert_eq!(
+        prints.len(),
+        n,
+        "one verdict would set two of these aside: {titles:#?}"
+    );
+}

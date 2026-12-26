@@ -134,3 +134,59 @@ fn both_private_websocket_and_private_websockets_is_a_problem_in_the_settings() 
         u.problems()
     );
 }
+
+/// Backlog 0935: until 26 December 2026 both paths' findings had one title, and so one review fingerprint.
+#[test]
+fn two_paths_left_open_are_two_findings_with_a_title_each() {
+    let o = run_against(
+        Flaws {
+            ws_open: true,
+            chat_ws_open: true,
+            ws_any_origin: true,
+            ..Default::default()
+        },
+        &two_paths(),
+    );
+    assert_both_opened(&o);
+    for rule in [&WS_WITHOUT_SESSION, &WS_FOREIGN_ORIGIN] {
+        let found: Vec<&Finding> = o
+            .findings
+            .iter()
+            .filter(|f| f.rule_id == rule.rule_id)
+            .collect();
+        crate::test_support::one_verdict_each(&found, 2);
+        for path in ["/ws", "/chat"] {
+            assert!(
+                found
+                    .iter()
+                    .any(|f| f.title.ends_with(&format!(": `{path}`"))),
+                "{}: {:?}",
+                rule.rule_id,
+                found.iter().map(|f| &f.title).collect::<Vec<_>>()
+            );
+        }
+    }
+}
+
+#[test]
+fn two_paths_that_outlive_a_sign_out_are_two_findings_with_a_title_each() {
+    let o = run_against(
+        Flaws {
+            ws_survives_sign_out: true,
+            ..Default::default()
+        },
+        &two_paths(),
+    );
+    assert_both_opened(&o);
+    let found: Vec<&Finding> = o
+        .findings
+        .iter()
+        .filter(|f| f.rule_id == WS_AFTER_SIGN_OUT.rule_id)
+        .collect();
+    crate::test_support::one_verdict_each(&found, 2);
+    assert!(
+        found.iter().any(|f| f.title.ends_with(": `/chat`")),
+        "{:?}",
+        found.iter().map(|f| &f.title).collect::<Vec<_>>()
+    );
+}

@@ -158,7 +158,7 @@ pub(super) fn once_check(
             format!(
                 "Sent {AT_ONCE} times at the same instant, {each} copies as each of two test users, \
                  {} {} went through for both of them: {by_a} of the first user's copies and {by_b} \
-                 of the second's (the answer said \"{}\"). Securevibe.toml names it as an action \
+                 of the second's (the answer said \"{}\"). stackvet.toml names it as an action \
                  that should go through only once.",
                 once.method, once.path, once.completed
             ),

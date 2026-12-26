@@ -109,3 +109,33 @@ fn a_file_of_the_set_refused_leaves_the_credit_in_part() {
         o.not_assessed
     );
 }
+
+/// Backlog 0935: one finding for each file of a set that was served badly, and until 26 December 2026 all of them had
+/// one title, and so one review fingerprint.
+#[test]
+fn every_file_of_a_set_found_has_a_title_of_its_own() {
+    let o = run(Flaws {
+        runs_uploaded_code: true,
+        runs_uploaded_php5: true,
+        renders_uploaded_pages: true,
+        renders_uploaded_xhtml: true,
+        ..Default::default()
+    });
+    // The stand-in app serves two files of each set badly, never `.phtml` or `.htm`.
+    for (rule, n, last) in [
+        (&UPLOAD_EXECUTED, 2, "a `.php5` file"),
+        (&UPLOAD_RENDERED, 2, "a `.xhtml` file"),
+    ] {
+        let found: Vec<&Finding> = o
+            .findings
+            .iter()
+            .filter(|f| f.rule_id == rule.rule_id)
+            .collect();
+        crate::test_support::one_verdict_each(&found, n);
+        assert!(
+            found[n - 1].title.ends_with(&format!(": {last}")),
+            "{}",
+            found[n - 1].title
+        );
+    }
+}

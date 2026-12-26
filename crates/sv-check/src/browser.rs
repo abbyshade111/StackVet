@@ -1017,7 +1017,11 @@ fn text_shown_as_text(
     match (ran, element, as_text, present) {
         (true, ..) => out.findings.push(finding(
             &TEXT_AS_MARKUP,
-            "Text typed into a form runs as script on the page that shows it",
+            // One for each form tried, so each is named (backlog 0935).
+            &crate::finding::naming(
+                "Text typed into a form runs as script on the page that shows it",
+                &format!("`{}`", crate::finding::place(form)),
+            ),
             Severity::High,
             format!(
                 "In a real browser, {what}, typed into {form}, ran when {place} showed it: the \
@@ -1026,7 +1030,10 @@ fn text_shown_as_text(
         )),
         (_, true, ..) => out.findings.push(finding(
             &TEXT_AS_MARKUP,
-            "Text typed into a form becomes part of the page that shows it",
+            &crate::finding::naming(
+                "Text typed into a form becomes part of the page that shows it",
+                &format!("`{}`", crate::finding::place(form)),
+            ),
             Severity::Medium,
             format!(
                 "In a real browser, {what}, typed into {form}, became elements of {place}. The \
@@ -1226,9 +1233,17 @@ pub(crate) fn storage_after_sign_out(
         kept.len()
     ));
     if !kept.is_empty() {
+        // Asked once for the password sign-in and once more for a sign-in made another way: the second says which,
+        // so each has a review verdict of its own (backlog 0935). The first keeps its title.
+        let title = "Signing out leaves the signed-in person's data in the browser";
+        let named = through.trim().trim_end_matches(',');
         out.findings.push(finding(
             &KEPT_AFTER_SIGN_OUT,
-            "Signing out leaves the signed-in person's data in the browser",
+            &if named.is_empty() {
+                title.to_owned()
+            } else {
+                crate::finding::naming(title, named)
+            },
             Severity::Medium,
             format!(
                 "In a real browser, {through}the app kept {} while signed in on {private}, and after \
@@ -1596,6 +1611,11 @@ mod tests {
         assert_eq!(
             found(&o),
             vec![(KEPT_AFTER_SIGN_OUT.rule_id, Severity::Medium)]
+        );
+        // The title a verdict given before 26 December 2026 was given on: only the provider's says more (0935).
+        assert_eq!(
+            o.findings[0].title,
+            "Signing out leaves the signed-in person's data in the browser"
         );
         let text = &o.findings[0].description;
         assert!(text.contains("local: token"), "{text}");

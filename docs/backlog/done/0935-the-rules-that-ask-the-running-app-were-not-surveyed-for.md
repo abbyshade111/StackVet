@@ -1,6 +1,6 @@
 # The rules that ask the running app were not surveyed for findings that share one fingerprint
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-26
+**Status:** done, 2026-12-26
 
 **Found,** 26 December 2026, while building backlog 0933 (ADR-168).
 
@@ -21,3 +21,12 @@ found, name the thing in the title with `naming` (`crates/sv-check/src/finding.r
 (ADR-168 says why that is right).
 
 **What must not change.** A title names a thing, never a value that may hold a key.
+
+**Done, 26 December 2026 (ADR-168, Later).** Three readers read all 237 places that build a finding whose id starts
+`probe.`, `design.`, `hand.`, or `decisions.`. Thirty rules could report two things under one title; each now names
+the thing, or names it only when there is more than one (the upload route, the flow) or only for the second way a
+rule is asked, so that most earlier verdicts keep matching. The record lists them. Each fix was broken on purpose
+and a test failed.
+
+Still open: `live.` rules, whose findings are made from files in `data/` no reader opened, and `advisory.`
+findings, as before. Filed on the way: backlogs 0936, 0937, 0938, and 0939.

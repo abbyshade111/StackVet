@@ -378,7 +378,8 @@ fn stale_pointer(question: &Question, path: &str, who: &Who) -> Finding {
         also_on_this_line: Vec::new(),
         help_uri: None,
         rule_id: "design.where-is-not-there".to_owned(),
-        title: format!("`{path}` is not in this app"),
+        // Two questions may point at the same missing file, so the question is named too (backlog 0935).
+        title: format!("`{path}` is not in this app: named for {}", question.id),
         severity: Severity::Low,
         confidence: Confidence::High,
         location: Location {
@@ -454,6 +455,10 @@ fn never_built(question: &Question, path: &str, who: &Who) -> Finding {
 #[cfg(test)]
 #[path = "design_owner_written_tests.rs"]
 mod owner_written_tests;
+
+#[cfg(test)]
+#[path = "design_where_named_tests.rs"]
+mod where_named_tests;
 
 #[cfg(test)]
 mod tests {

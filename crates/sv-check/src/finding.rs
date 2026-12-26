@@ -340,6 +340,12 @@ pub(crate) fn about(mut finding: Finding, subject: &str) -> Finding {
     finding
 }
 
+/// A request's path as a title names it: without the query or the fragment an app's settings may write after it,
+/// either of which may hold a key.
+pub(crate) fn place(path: &str) -> &str {
+    path.split(['?', '#']).next().unwrap_or(path)
+}
+
 /// An address, or a package named by one, without the name and password written before its host
 /// (`https://name:password@host/…`), which a title must not show.
 pub(crate) fn without_sign_in(address: &str) -> String {

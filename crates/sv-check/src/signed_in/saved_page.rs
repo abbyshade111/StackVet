@@ -153,7 +153,11 @@ pub(super) fn saved_page_checks(
             None if script_kept => out.findings.push(finding_on(
                 vec![format!("page-{n}-save"), fetch_id],
                 &PAGE_RENDERED,
-                "A member's saved page is served for the browser to run as part of this app",
+                // One for each request that saves a page, so each is named (backlog 0935).
+                &crate::finding::naming(
+                    "A member's saved page is served for the browser to run as part of this app",
+                    &format!("saved through `{}`", crate::finding::place(&create.path)),
+                ),
                 Severity::High,
                 format!(
                     "A page saved through {} came back from {path} {} with its script as it was saved, with no \

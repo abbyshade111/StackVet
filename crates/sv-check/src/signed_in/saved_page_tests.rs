@@ -57,6 +57,17 @@ fn a_page_served_as_part_of_the_app_is_found_and_not_credited() {
     );
     assert!(fetched(&o), "the setup: the saved page was fetched back");
     assert!(rule_ids(&o).contains(&PAGE_RENDERED.rule_id));
+    // One for each request that saves a page, so the title says which (backlog 0935).
+    let found = o
+        .findings
+        .iter()
+        .find(|f| f.rule_id == PAGE_RENDERED.rule_id)
+        .expect("found, as asserted above");
+    assert!(
+        found.title.ends_with(": saved through `/pages`"),
+        "{}",
+        found.title
+    );
     assert!(credited(&o).is_none());
 }
 

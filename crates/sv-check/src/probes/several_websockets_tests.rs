@@ -146,3 +146,31 @@ fn both_websocket_and_websockets_are_refused_when_the_file_is_read() {
         .expect("the list alone is read");
     assert_eq!(read.stack.run.websocket_paths(), two());
 }
+
+/// Backlog 0935: until 26 December 2026 both paths' findings had one title, and so one review fingerprint.
+#[test]
+fn two_paths_open_to_any_site_are_two_findings_with_a_title_each() {
+    let (f, _, _) = evaluate_api(
+        &[
+            answer("ws-no-origin", 101),
+            answer("ws-foreign-origin", 101),
+            answer("ws-no-origin-1", 101),
+            answer("ws-foreign-origin-1", 101),
+        ],
+        None,
+        &two(),
+    );
+    let found: Vec<&Finding> = f
+        .iter()
+        .filter(|x| x.rule_id == WS_ORIGIN.rule_id)
+        .collect();
+    crate::test_support::one_verdict_each(&found, 2);
+    let titles: Vec<&str> = found.iter().map(|x| x.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        [
+            "A WebSocket connection is accepted from any website: `/ws`",
+            "A WebSocket connection is accepted from any website: `/chat`",
+        ]
+    );
+}

@@ -342,7 +342,15 @@ fn owner_field_probe(
         out.findings.push(finding_on(
             vec![format!("{tag}-claimed-a")],
             &OWNER_FIELD,
-            "A record can be put into another user's account",
+            // One for each request that creates a record, so each is named (backlog 0935).
+            &crate::finding::naming(
+                "A record can be put into another user's account",
+                &format!(
+                    "`{} {}`",
+                    create.method,
+                    crate::finding::place(&create.path)
+                ),
+            ),
             Severity::High,
             format!(
                 "The second test user created a record with `{field}` added to the request, set to \

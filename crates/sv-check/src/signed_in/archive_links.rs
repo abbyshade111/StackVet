@@ -154,7 +154,12 @@ pub(super) fn archive_link_checks(
                 out.findings.push(finding_on(
                     vec![id.clone()],
                     &ARCHIVE_LINK,
-                    "A compressed file holding a symbolic link was accepted",
+                    // One for each kind of file, so each is named (backlog 0935); `on_each_upload` adds the route
+                    // when there are several.
+                    &crate::finding::naming(
+                        "A compressed file holding a symbolic link was accepted",
+                        &format!("a {f}"),
+                    ),
                     Severity::Medium,
                     format!(
                         "stackvet.toml says the app unpacks {f} files. {what} was accepted at {} ({}). ASVS asks \

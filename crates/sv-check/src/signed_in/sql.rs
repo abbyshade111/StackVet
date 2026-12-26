@@ -32,6 +32,9 @@ struct Spot {
     template: String,
     value: String,
     place: String,
+    /// The place as a finding's title names it: the same from run to run, so without a record's own number, which
+    /// `place` holds (backlog 0935).
+    named: String,
 }
 
 /// The last part of a record's address (`/notes/12`: the `12`), when it has one.
@@ -51,6 +54,7 @@ fn record_spot(path: &str) -> Option<Spot> {
         ),
         value: decode_value(last),
         place: format!("the last part of {path}"),
+        named: format!("the last part of an address under `{before}/`"),
     })
 }
 
@@ -72,6 +76,7 @@ fn query_spots(path: &str) -> Vec<Spot> {
                 template: format!("{base}?{}", changed.join("&")),
                 value: decode_value(value),
                 place: format!("`{name}` in {base}"),
+                named: format!("`{name}` in `{base}`"),
             })
         })
         .collect()
@@ -271,7 +276,11 @@ pub(super) fn sql_injection_check(
             out.findings.push(finding_on(
                 evidence,
                 &SQL_INJECTION,
-                "A value in a web address is read into a database query",
+                // One for each place a value was changed, so each is named (backlog 0935).
+                &crate::finding::naming(
+                    "A value in a web address is read into a database query",
+                    &spot.named,
+                ),
                 Severity::Critical,
                 format!(
                     "Read as {words}, {} with `{true_end}` added was answered {ts} with \
@@ -603,3 +612,6 @@ mod tests {
 
 #[cfg(test)]
 mod baseline_tests;
+
+#[cfg(test)]
+mod named_tests;
