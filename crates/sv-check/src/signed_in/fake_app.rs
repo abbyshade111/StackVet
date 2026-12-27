@@ -4028,6 +4028,8 @@ pub(super) fn users() -> UsersSection {
         json: BTreeMap::new(),
     };
     UsersSection {
+        // This app signs people in itself: no proxy's header (`proxy_header_tests` has an app that takes one).
+        identity_header: None,
         // Not in the shared fixture: the session-ending checks end A's sessions, so their own tests add them.
         end_other_sessions: None,
         admin_end_sessions: None,

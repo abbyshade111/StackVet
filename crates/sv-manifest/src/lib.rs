@@ -950,6 +950,11 @@ pub struct UsersSection {
     /// `private-websocket`, not beside it.
     #[serde(default)]
     pub private_websockets: Vec<String>,
+    /// The header a proxy in front of the app names who is asking in, from `[stack.auth]` (`via = "proxy-header"`,
+    /// ADR-171): never written under `[stack.run.users]`, and filled in by `Manifest::parse` so that everything
+    /// handed this table knows a run signs in by sending the header, with no sign-in form (`proxy_identity`).
+    #[serde(skip)]
+    pub identity_header: Option<String>,
 }
 
 /// `[stack.run.users.browser]`: what a real browser is asked to do as the first user.
@@ -1273,11 +1278,20 @@ impl UsersSection {
     /// What is missing for the signed-in probes to run at all, in the words the report will use.
     pub fn problems(&self) -> Vec<String> {
         let mut out = Vec::new();
-        if self.login.is_none() {
-            out.push("`login` is not set, so there is no way to sign in".to_owned());
-        }
-        if self.seed.is_none() && self.signup.is_none() {
-            out.push("neither `seed` nor `signup` is set, so no accounts can be made".to_owned());
+        // With a proxy's header named, the run signs in by sending it (ADR-171, point 6): no form is needed, and an
+        // account is whoever the header names, so `seed` is asked for only by what needs it below. A sign-in or
+        // sign-up form beside the header is two ways to sign in, and which was meant is not for `sv` to guess.
+        if self.identity_header.is_some() {
+            out.extend(self.set_beside_a_header());
+        } else {
+            if self.login.is_none() {
+                out.push("`login` is not set, so there is no way to sign in".to_owned());
+            }
+            if self.seed.is_none() && self.signup.is_none() {
+                out.push(
+                    "neither `seed` nor `signup` is set, so no accounts can be made".to_owned(),
+                );
+            }
         }
         // A value only the seed prints (backlog 0536, ADR-124): with no seed, nothing would put it in place.
         if self.seed.is_none()
@@ -2279,7 +2293,7 @@ impl Manifest {
         }
         // A field in the wrong section is named with the section it was read in, and with where a
         // field of that name belongs (`schema::explain`).
-        let manifest: Self = toml::from_str(text)
+        let mut manifest: Self = toml::from_str(text)
             .map_err(|e| anyhow::anyhow!(schema::explain(text, &e)))
             .with_context(|| format!("parsing {}", path.display()))?;
         // One path, or a list of them, but not both: which would be meant is not for `sv` to guess
@@ -2295,6 +2309,12 @@ impl Manifest {
         // with what to write, never read as half of what was meant (ADR-171).
         if let Some(why) = manifest.identity_header_refused() {
             anyhow::bail!("{} {why}", path.display());
+        }
+        // A run signs in by sending that header (ADR-171, point 6): the users table is told here, once, so nothing
+        // that is handed the table alone can sign in through a form the app does not have.
+        let header = manifest.identity_header().map(str::to_owned);
+        if let Some(users) = manifest.stack.run.users.as_mut() {
+            users.identity_header = header;
         }
         if let Some(asked) = manifest.app.level {
             anyhow::ensure!(

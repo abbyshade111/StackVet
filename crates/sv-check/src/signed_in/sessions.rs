@@ -1031,7 +1031,14 @@ pub(super) fn private_page_checks(
         ));
         return;
     }
-    let logout_path = users.logout.as_ref().map(|l| l.path.as_str());
+    // An app a proxy signs people in for has no sign-out of its own to show (ADR-171, point 6): a `logout` set
+    // beside the proxy's header is not used, and the run says so by name (`proxy_header::left_out`).
+    let by_header = signed_in.session.is_named_by_proxy();
+    let logout_path = users
+        .logout
+        .as_ref()
+        .filter(|_| !by_header)
+        .map(|l| l.path.as_str());
 
     let mut opened = Vec::new();
     // Listed pages that did not open for the test user (not 2xx, or no answer): not judged, and said so.
@@ -1288,12 +1295,16 @@ pub(super) fn private_page_checks(
     // Only asked when stackvet.toml says where signing out happens. Without that there is no
     // address to look for, and "no sign-out link" would be a statement about the manifest.
     let Some(logout) = logout_path else {
-        out.not_assessed.push((
-            "V7.4.4".to_owned(),
-            "[stack.run.users] has no `logout`, so there is no sign-out address to look for on the \
-             private pages."
-                .to_owned(),
-        ));
+        // Signing out of such an app is the proxy's, and the requirement is set aside with its reason: telling
+        // its owner to name a `logout` would be telling them to describe something the app does not have.
+        if !by_header {
+            out.not_assessed.push((
+                "V7.4.4".to_owned(),
+                "[stack.run.users] has no `logout`, so there is no sign-out address to look for on the \
+                 private pages."
+                    .to_owned(),
+            ));
+        }
         return;
     };
     out.steps.push(format!(
@@ -1774,6 +1785,11 @@ pub(super) fn identity_header_check(
             .send(&get(&format!("identity-header-{p}-own"), path, own))
             .filter(|r| (200..300).contains(&r.status));
         for (n, header) in IDENTITY_HEADERS.iter().enumerate() {
+            // The header stackvet.toml says the proxy sets is the one the app is meant to take (ADR-171): only
+            // the others are a header nobody said to trust.
+            if own.is_named_by(header) {
+                continue;
+            }
             let value = if *header == "X-User-ID" { "1" } else { user };
             let id = format!("identity-header-{p}-{n}");
             let mut request = get(&id, path, &Session::default());

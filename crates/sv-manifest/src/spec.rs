@@ -350,6 +350,9 @@ health = "/"              # a path that returns 200 once the app is up
 # sign-in sessions, which it does not keep. Write them only if the app keeps neither: `sv` reads the
 # code for a password check, a password field, or a session, and asks about both again where it finds
 # one. Everything then rests on only the proxy being able to reach the app, which `sv` cannot check.
+# `sv run` then sends that header itself, naming each of its two test users in turn, where it would
+# fill in a sign-in form: under [stack.run.users] leave out `login` and `signup`, keep `private`,
+# `owned`, and the rest, and give a `seed` only if the app lets in only the people it already knows.
 # via = "proxy-header"
 # header = "Tailscale-User-Login"
 

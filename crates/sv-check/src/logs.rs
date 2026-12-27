@@ -62,6 +62,9 @@ use std::sync::LazyLock;
 /// The strings the probes planted, and what each one would prove.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Markers {
+    /// The run signed nobody in through the app: a proxy does that, by stackvet.toml, and the run sent the proxy's
+    /// header (ADR-171, point 6). No sign-in was planted, and the reason given says why.
+    pub signed_in_by_a_proxy: bool,
     /// The name of an account that does not exist, used once in a sign-in the app refused.
     pub failed_sign_in: Option<String>,
     /// The name of an account used for exactly one successful sign-in and nothing else.
@@ -516,6 +519,16 @@ pub fn evaluate(markers: &Markers, log: &str) -> LogOutcome {
             }
         }
         crate::verified::unless_credited("probe.authentication-logged", &out.verified);
+    } else if markers.signed_in_by_a_proxy {
+        // No sign-in was sent to such an app (ADR-171, point 6), so there is none for it to have written down,
+        // and telling its owner to describe a sign-up would be telling them to describe what it does not have.
+        out.not_assessed.push((
+            "V16.3.1".to_owned(),
+            "stackvet.toml says a proxy in front of the app signs people in, so no sign-in was sent to the app \
+             and there is none for its output to have recorded. Whether the proxy records who signed in, and who \
+             was refused, was not checked: `sv` did not check the proxy."
+                .to_owned(),
+        ));
     } else {
         out.not_assessed.push((
             "V16.3.1".to_owned(),
