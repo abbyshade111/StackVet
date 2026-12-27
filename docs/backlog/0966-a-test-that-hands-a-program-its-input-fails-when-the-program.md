@@ -1,6 +1,6 @@
 # A test that hands a program its input fails when the program ends before reading it
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-27
 
 **Found,** 27 December 2026, in a full `cargo test --workspace` in a cloud session, while building backlog 0944. One
 test failed once, with every processor busy:
