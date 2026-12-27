@@ -192,28 +192,35 @@ pub mod quiet {
     pub const CAN_HIDE: bool = true;
     pub const CANNOT_HIDE: &str = "";
 
-    /// What the terminal shows is put back however this returns.
-    pub struct Shown(Option<libc::termios>);
+    /// What the terminal shows is put back however this returns: the terminal's descriptor, and its settings as they
+    /// were.
+    pub struct Shown(Option<(libc::c_int, libc::termios)>);
     impl Drop for Shown {
         fn drop(&mut self) {
-            if let Some(was) = self.0 {
+            if let Some((terminal, was)) = self.0 {
                 // SAFETY: `was` is the terminal's own settings, read below from the same descriptor.
-                unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &was) };
+                unsafe { libc::tcsetattr(terminal, libc::TCSANOW, &was) };
             }
         }
     }
 
     pub fn hide_typing() -> Shown {
+        hide_typing_on(libc::STDIN_FILENO)
+    }
+
+    /// `hide_typing`, for the terminal open at `terminal`. Standard input is the only one `sv` and `av` hide; the
+    /// tests hand in a terminal of their own making, since a test run has none (backlog 0944).
+    pub(crate) fn hide_typing_on(terminal: libc::c_int) -> Shown {
         let mut shown = Shown(None);
         // SAFETY: a zeroed termios is only written into by `tcgetattr`, and used only if that succeeds.
         let mut was: libc::termios = unsafe { std::mem::zeroed() };
-        // SAFETY: standard input's descriptor and a `termios` of this process's own for the call to fill in.
-        if unsafe { libc::tcgetattr(libc::STDIN_FILENO, &mut was) } == 0 {
+        // SAFETY: a descriptor the caller holds open and a `termios` of this process's own for the call to fill in.
+        if unsafe { libc::tcgetattr(terminal, &mut was) } == 0 {
             let mut quiet = was;
             quiet.c_lflag &= !libc::ECHO;
             // SAFETY: as above; `quiet` is the terminal's settings with echo turned off.
-            if unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &quiet) } == 0 {
-                shown.0 = Some(was);
+            if unsafe { libc::tcsetattr(terminal, libc::TCSANOW, &quiet) } == 0 {
+                shown.0 = Some((terminal, was));
             }
         }
         shown

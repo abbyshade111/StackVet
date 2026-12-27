@@ -128,8 +128,9 @@ fn below(path: &str) -> Option<String> {
 /// The parts of a command line, as a shell runs them one after another: split at `&&`, `||`, `;`, `|`, `|&`, `&`,
 /// and the end of a line, but never inside single or double quotes, never at a redirection (`2>&1`, `>&2`, `&>`,
 /// `<&`), and never inside a heredoc's body (from `<<WORD` or `<<-WORD` to the line that is `WORD`), which is left out
-/// whole (backlog 0834). A backslash outside single quotes keeps the next character as it is. What a quoted script or
-/// a heredoc holds is text handed to a program, not a program started, so its lines are never parts of their own.
+/// whole (backlog 0834). A here-string (`<<<word`) has no body, so the lines after it are read. A backslash outside
+/// single quotes keeps the next character as it is. What a quoted script or a heredoc holds is text handed to a
+/// program, not a program started, so its lines are never parts of their own.
 pub fn parts(command: &str) -> Vec<String> {
     let chars: Vec<char> = command.chars().collect();
     let mut out: Vec<String> = Vec::new();
@@ -164,8 +165,11 @@ pub fn parts(command: &str) -> Vec<String> {
         match c {
             '\'' => single = true,
             '"' => double = true,
-            '<' if next == Some('<') && chars.get(i + 2) != Some(&'<') => {
-                // A heredoc: its end word, past `-` and any quotes around it.
+            '<' if next == Some('<') => {
+                // A heredoc: its end word, past `-` and any quotes around it. A here-string (`<<<word`) is taken
+                // here at its first `<` and opens nothing: its third `<` is no part of a word, so the end word read
+                // is empty, and the lines after it are read. Until backlog 0956 it was passed over at its first `<`
+                // and taken at its second, as a heredoc ending at `word`, and every line after it went unread.
                 let mut j = i + 2;
                 let indented = chars.get(j) == Some(&'-');
                 if indented {

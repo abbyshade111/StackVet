@@ -62,11 +62,17 @@ pub mod hook_record;
 pub mod kept_against;
 pub mod kept_claims;
 pub mod marks;
+#[cfg(test)]
+mod marks_counts_tests;
 pub mod modes;
 pub mod outside_note;
 pub mod owner_sealed;
 pub mod passthrough;
 pub mod plain;
+#[cfg(all(test, unix))]
+mod plain_quiet_tests;
+#[cfg(test)]
+mod plain_tests;
 pub mod prose;
 pub mod proxy_seen;
 pub mod shell;
@@ -107,6 +113,8 @@ mod hook_record_runner_tests;
 mod ask_first_tests;
 #[cfg(test)]
 mod held_ask_first_tests;
+#[cfg(test)]
+mod held_parts_more_tests;
 #[cfg(test)]
 mod held_parts_tests;
 #[cfg(test)]
