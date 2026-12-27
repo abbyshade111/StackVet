@@ -1,6 +1,6 @@
 # Changed lines in av-record's held.rs that no test noticed, from the first weekly run
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-27
 
 **Found,** 26 December 2026, by the first run of the weekly Mutants workflow (backlog 0881; ADR-170), started by hand
 on `main` at commit `5d52ec71d`: https://github.com/abbyshade111/StackVet/actions/runs/52000916887. The list was read
