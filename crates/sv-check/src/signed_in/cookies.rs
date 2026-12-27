@@ -60,6 +60,9 @@ pub(crate) struct Session {
     /// Each cookie's attributes as the app set them, by name, for handing them to a real browser:
     /// a browser keeps a `__Host-` cookie only when it is `Secure` (family-hub, 3 October 2026).
     pub(super) attributes: Vec<crate::browser::BrowserCookie>,
+    /// The header a proxy in front of the app names who is asking in, and the name it gives (ADR-171, point 6): sent
+    /// with every request of this session, as that proxy would. `None` for an app that signs people in itself.
+    pub(super) named_by_proxy: Option<(String, String)>,
 }
 
 impl Session {
@@ -114,6 +117,30 @@ impl Session {
         if let Some(token) = &self.bearer {
             out.push(("Authorization".to_owned(), format!("Bearer {token}")));
         }
+        if let Some((header, name)) = &self.named_by_proxy {
+            out.push((header.clone(), name.clone()));
+        }
         out
+    }
+
+    /// The session of somebody a proxy in front of the app has signed in as `name`: nothing but the proxy's
+    /// `header`, which the proxy adds to every request it passes on.
+    pub(crate) fn named_by_proxy(header: &str, name: &str) -> Self {
+        Self {
+            named_by_proxy: Some((header.to_owned(), name.to_owned())),
+            ..Self::default()
+        }
+    }
+
+    /// Whether a proxy's header says who this session is (ADR-171).
+    pub(crate) fn is_named_by_proxy(&self) -> bool {
+        self.named_by_proxy.is_some()
+    }
+
+    /// Whether `header` is the one the proxy names this session in. A header's name is the same in any case.
+    pub(crate) fn is_named_by(&self, header: &str) -> bool {
+        self.named_by_proxy
+            .as_ref()
+            .is_some_and(|(named, _)| named.eq_ignore_ascii_case(header))
     }
 }

@@ -81,6 +81,7 @@ mod once;
 mod owner_field;
 mod passwords;
 mod pixel_flood;
+mod proxy_header;
 pub mod recording;
 mod redirects;
 mod refused;
@@ -363,6 +364,11 @@ pub(crate) fn sign_in(
     account: &Account,
     steps: &mut Vec<String>,
 ) -> Option<SignedIn> {
+    // An app a proxy signs people in for has no form to fill in: the run is the proxy, and says who is asking as
+    // the proxy would (ADR-171, point 6).
+    if let Some(header) = users.identity_header.as_deref() {
+        return Some(proxy_header::signed_in(header, who, account, steps));
+    }
     let login = users.login.as_ref()?;
     let mut session = Session::default();
     // The sign-in page first, as a browser would: this is where a token and a pre-login session
@@ -706,6 +712,19 @@ impl Said {
 /// (`Said::held`): the architecture assessment of 8 October 2026, item 8, which found four checks
 /// that returned without a word. `speaks_to` is every requirement the check names.
 macro_rules! asked {
+    // A check that tries a password, a sign-in form, or a session of the app's own, which an app a proxy signs
+    // people in for is said to have none of (ADR-171, point 6): on such a run it is left out, and what it speaks to
+    // is kept in `$unless` for the one line that says so (`proxy_header::left_out`). `None` then, `Some` of the
+    // check's answer otherwise.
+    ($unless:ident, $out:ident, $http:ident, $check:literal, $speaks_to:expr, $call:expr) => {
+        match $unless.as_mut() {
+            Some(left_out) => {
+                left_out.extend($speaks_to.iter().copied());
+                None
+            }
+            None => Some(asked!($out, $http, $check, $speaks_to, $call)),
+        }
+    };
     ($out:ident, $http:ident, $check:literal, $speaks_to:expr, $call:expr) => {{
         let said = Said::mark(&$out, $http.asked);
         // Timed, so the report can say which check a slow suite spent its time in (backlog 0526).
@@ -725,6 +744,21 @@ macro_rules! asked {
 /// nothing means nothing was found and nothing shown. Marked, so every check in the suite is one
 /// kind or the other (`check_guard_tests`).
 macro_rules! quiet {
+    // Left out of a run by a proxy's header, as `asked!` leaves its own out; `$speaks_to` is what the check would
+    // have named as not asked, when it names anything.
+    ($unless:ident, $speaks_to:expr, $call:expr) => {
+        match $unless.as_mut() {
+            Some(left_out) => left_out.extend($speaks_to.iter().copied()),
+            None => {
+                $call;
+            }
+        }
+    };
+    ($unless:ident, $call:expr) => {
+        if $unless.is_none() {
+            $call;
+        }
+    };
     ($call:expr) => {
         $call
     };
@@ -1229,6 +1263,18 @@ fn run_checks(
         ));
         return out;
     }
+    // A run of an app a proxy signs people in for (ADR-171, point 6): the run is the proxy. `Some` holds what the
+    // checks left out would have spoken to, for the one line at the end; `None` is every other run.
+    let mut unless_by_header: Option<Vec<&'static str>> =
+        users.identity_header.as_ref().map(|_| Vec::new());
+    if let Some(header) = &users.identity_header {
+        out.log_markers.signed_in_by_a_proxy = true;
+        out.steps.push(format!(
+            "stackvet.toml says a proxy signs people in and names who is asking in `{header}`: inside the fence \
+             nothing is in front of the app, so each request made as a test user carried that header. Whether \
+             only the proxy can reach the app was not checked"
+        ));
+    }
     // The Secure attribute cannot be judged here at all, and saying so beats a finding every app
     // would get: inside the fence the app is reached over plain HTTP.
     out.not_assessed.push((
@@ -1490,12 +1536,18 @@ fn run_checks(
             &a.session,
             &mut out
         ));
+        // 2a'. On a run by a proxy's header: the same pages with the cookies they set and no header. One that
+        //      opens is the app keeping a session of its own, which stackvet.toml says it does not.
+        quiet!(proxy_header::kept_session_check(
+            http, &a, &refused, &mut out
+        ));
     }
 
     // 2b. The session timeouts, which mean waiting. Here, while A's password is still the one it
     //     was made with — later checks change it when there is no sign-up — and with sessions of
     //     its own, so nothing below is using them.
     let waited = asked!(
+        unless_by_header,
         out,
         http,
         "session_timeout_checks",
@@ -1509,7 +1561,8 @@ fn run_checks(
             slow,
             &mut out
         )
-    );
+    )
+    .unwrap_or(false);
     // 2c. A's session sat unused through that wait, and an app with an idle timeout has ended it:
     //     every check below would be asking with a session the app no longer knows, and reading
     //     its refusals as answers. So A signs in afresh, and is shown working again as in step 2.
@@ -1595,6 +1648,7 @@ fn run_checks(
         confirm_path.as_deref().filter(|_| signed_in_works),
     );
     asked!(
+        unless_by_header,
         out,
         http,
         "session_checks",
@@ -1665,6 +1719,7 @@ fn run_checks(
     //     a session value this check invented, the rules the sign-up form states, and whether the
     //     record read back above carried fields that should not leave the server.
     asked!(
+        unless_by_header,
         out,
         http,
         "invented_session_check",
@@ -1679,12 +1734,15 @@ fn run_checks(
             &mut out
         )
     );
-    quiet!(client_side_validation_check(
-        http, users, accounts, &mut out
-    ));
+    quiet!(
+        unless_by_header,
+        &["V2.2.2"],
+        client_side_validation_check(http, users, accounts, &mut out)
+    );
     // 6a'. The app's own sign-in token, when it is a JWT, changed two ways and sent alone. With
     //      A's token, which nothing here changes.
     asked!(
+        unless_by_header,
         out,
         http,
         "app_token_checks",
@@ -1752,6 +1810,7 @@ fn run_checks(
     //    other accounts, so A's session is untouched for the sign-out below.
     let confirm = confirm_path.clone().filter(|_| signed_in_works);
     asked!(
+        unless_by_header,
         out,
         http,
         "password_checks",
@@ -1760,23 +1819,20 @@ fn run_checks(
         ],
         password_checks(http, users, accounts, confirm.as_deref(), policy, &mut out)
     );
-    quiet!(signup_reveals_account_check(
-        http, users, accounts, &mut out
-    ));
-    quiet!(signup_replaces_account_check(
-        http,
-        users,
-        accounts,
-        confirm.as_deref(),
-        &mut out
-    ));
-    quiet!(default_account_check(
-        http,
-        users,
-        confirm.as_deref(),
-        &mut out
-    ));
+    quiet!(
+        unless_by_header,
+        signup_reveals_account_check(http, users, accounts, &mut out)
+    );
+    quiet!(
+        unless_by_header,
+        signup_replaces_account_check(http, users, accounts, confirm.as_deref(), &mut out)
+    );
+    quiet!(
+        unless_by_header,
+        default_account_check(http, users, confirm.as_deref(), &mut out)
+    );
     asked!(
+        unless_by_header,
         out,
         http,
         "password_field_checks",
@@ -1786,6 +1842,7 @@ fn run_checks(
 
     // 8. Logging out, which ends A's session.
     asked!(
+        unless_by_header,
         out,
         http,
         "logout_check",
@@ -1804,14 +1861,12 @@ fn run_checks(
 
     // 9. Last, because each signs A in again, and an app that allows one session per user would
     //    end the one the checks above were using.
-    quiet!(password_in_url_check(
-        http,
-        users,
-        &accounts.a,
-        confirm.as_deref(),
-        &mut out
-    ));
+    quiet!(
+        unless_by_header,
+        password_in_url_check(http, users, &accounts.a, confirm.as_deref(), &mut out)
+    );
     asked!(
+        unless_by_header,
         out,
         http,
         "session_id_check",
@@ -1826,16 +1881,13 @@ fn run_checks(
             &mut out
         )
     );
-    quiet!(sign_out_on_get_check(
-        http,
-        users,
-        &accounts.a,
-        confirm.as_deref(),
-        &mut out
-    ));
+    quiet!(
+        unless_by_header,
+        sign_out_on_get_check(http, users, &accounts.a, confirm.as_deref(), &mut out)
+    );
     // And signing out in a real browser, with a sign-in of its own: clicking the app's sign-out
     // ends that session, so it goes here, after the checks that needed A's.
-    if users.browser.is_some() {
+    if users.browser.is_some() && unless_by_header.is_none() {
         let fresh = confirm
             .as_ref()
             .and_then(|_| sign_in(http, users, "a-browser", &accounts.a, &mut out.steps))
@@ -1851,6 +1903,7 @@ fn run_checks(
     // And what the app keeps in the browser after a sign-in through its own form: another sign-in,
     // so it goes here too.
     asked!(
+        unless_by_header,
         out,
         http,
         "storage_check",
@@ -1879,6 +1932,7 @@ fn run_checks(
             signed_in_works,
             admins_pages,
             oauth_client,
+            unless_by_header: &mut unless_by_header,
         },
         out,
     );
@@ -1888,6 +1942,7 @@ fn run_checks(
     //     the last point where A's password is still the one the run knows.
     if level >= 3 {
         asked!(
+            unless_by_header,
             out,
             http,
             "sensitive_checks",
@@ -1899,6 +1954,7 @@ fn run_checks(
     // 10. Last of all, because it changes a password: with an account made for it when there is a
     //    sign-up, and with A's own when there is not.
     asked!(
+        unless_by_header,
         out,
         http,
         "change_password_checks",
@@ -1906,6 +1962,7 @@ fn run_checks(
         change_password_checks(http, users, accounts, confirm.as_deref(), &mut out)
     );
     asked!(
+        unless_by_header,
         out,
         http,
         "change_email_check",
@@ -1913,6 +1970,7 @@ fn run_checks(
         change_email_check(http, users, accounts, confirm.as_deref(), &mut out)
     );
     asked!(
+        unless_by_header,
         out,
         http,
         "account_change_checks",
@@ -1920,6 +1978,7 @@ fn run_checks(
         account_changes::account_change_checks(http, users, accounts, confirm.as_deref(), &mut out)
     );
     asked!(
+        unless_by_header,
         out,
         http,
         "delete_account_check",
@@ -1927,6 +1986,7 @@ fn run_checks(
         delete_account_check(http, users, accounts, confirm.as_deref(), &mut out)
     );
     asked!(
+        unless_by_header,
         out,
         http,
         "reset_checks",
@@ -1934,6 +1994,7 @@ fn run_checks(
         reset_checks(http, users, accounts, confirm.as_deref(), &mut out)
     );
     asked!(
+        unless_by_header,
         out,
         http,
         "activation_checks",
@@ -1941,6 +2002,7 @@ fn run_checks(
         activation_checks(http, users, accounts, confirm.as_deref(), &mut out)
     );
     asked!(
+        unless_by_header,
         out,
         http,
         "email_code_checks",
@@ -1948,6 +2010,7 @@ fn run_checks(
         email_code_checks(http, users, accounts, confirm.as_deref(), &mut out)
     );
     asked!(
+        unless_by_header,
         out,
         http,
         "email_code_lifetime",
@@ -1955,6 +2018,7 @@ fn run_checks(
         email_code_lifetime(http, users, accounts, confirm.as_deref(), slow, &mut out)
     );
     asked!(
+        unless_by_header,
         out,
         http,
         "totp_checks",
@@ -1966,6 +2030,7 @@ fn run_checks(
     //     refusing requests, and a limiter that counts by address rather than by account would then
     //     be refusing every check above too. Running it last means the worst it can cost is itself.
     asked!(
+        unless_by_header,
         out,
         http,
         "brute_force_check",
@@ -1974,6 +2039,7 @@ fn run_checks(
     );
     // And codes after passwords: both set out to be refused, and this one is the newer.
     asked!(
+        unless_by_header,
         out,
         http,
         "email_code_guessing",
@@ -1983,10 +2049,17 @@ fn run_checks(
     // The only sign-ins after the guesses: three wrong passwords would use up part of a limit that
     // counts by address before the guessing check, and here a limit still refusing leaves them
     // uncompared rather than misread.
-    quiet!(signin_reveals_account_check(
-        http, users, accounts, &mut out
-    ));
+    quiet!(
+        unless_by_header,
+        signin_reveals_account_check(http, users, accounts, &mut out)
+    );
 
+    // What a run by a proxy's header left out, said once and by name.
+    if let Some(ids) = &unless_by_header {
+        let (step, line) = proxy_header::left_out(ids, &users.unused_with_a_header());
+        out.steps.extend(step);
+        out.not_assessed.extend(line);
+    }
     out
 }
 
@@ -2003,6 +2076,9 @@ struct Late<'a> {
     signed_in_works: bool,
     admins_pages: Vec<Option<ProbeResponse>>,
     oauth_client: Option<&'a sv_manifest::OauthClientSection>,
+    /// On a run by a proxy's header, what the checks left out would have spoken to (`asked!`); `None` on every
+    /// other run.
+    unless_by_header: &'a mut Option<Vec<&'static str>>,
 }
 
 /// Checks 9b to 9h of `run_checks`, in its order, each through `asked!` or `quiet!` as there (`check_guard_tests` reads
@@ -2021,11 +2097,13 @@ fn late_checks(http: &mut Counted<'_>, late: Late<'_>, mut out: Outcome) -> Outc
         signed_in_works,
         admins_pages,
         oauth_client,
+        unless_by_header,
     } = late;
 
     // 9b. A private WebSocket, with a sign-in of its own that it signs out at the end: after
     //     everything that needed A's first session.
     asked!(
+        unless_by_header,
         out,
         http,
         "websocket_session_checks",
@@ -2034,27 +2112,26 @@ fn late_checks(http: &mut Counted<'_>, late: Late<'_>, mut out: Outcome) -> Outc
     );
     // 9b'. Where the sign-in and sign-out send the browser when given an address outside the app:
     //     sessions of their own, and nothing changed.
-    quiet!(open_redirect_check(http, users, &accounts.a, &mut out));
-    quiet!(page_redirect_check(http, users, &accounts.a, &mut out));
+    quiet!(
+        unless_by_header,
+        open_redirect_check(http, users, &accounts.a, &mut out)
+    );
+    quiet!(
+        unless_by_header,
+        page_redirect_check(http, users, &accounts.a, &mut out)
+    );
     // 9b'''. The app's own authorization server, asked through the test client stackvet.toml declares (ADR-151): a
     //       sign-in of its own, nothing the other checks rely on changed, and before the password changes below.
-    quiet!(oauth_client::authorization_server_checks(
-        http,
-        users,
-        accounts,
-        oauth_client,
-        &mut out
-    ));
+    quiet!(
+        unless_by_header,
+        oauth_client::authorization_server_checks(http, users, accounts, oauth_client, &mut out)
+    );
     // 9b''. The app's own sign-in token, waited out until it expires: a sign-in of its own, and
     //      before the password changes below, which can change A's.
-    quiet!(app_token_expiry_check(
-        http,
-        users,
-        &accounts.a,
-        confirm.as_deref(),
-        slow,
-        &mut out
-    ));
+    quiet!(
+        unless_by_header,
+        app_token_expiry_check(http, users, &accounts.a, confirm.as_deref(), slow, &mut out)
+    );
 
     // 9c. Admin actions, sent by A and then by the admin. Late, because an action changes what the
     //     app holds and the checks above have had what they needed; before the password changes
@@ -2069,21 +2146,27 @@ fn late_checks(http: &mut Counted<'_>, late: Late<'_>, mut out: Outcome) -> Outc
     );
     // 9d. A role written into the sign-up form, with two accounts made for it. Before the password
     //     changes for the same reason as the admin actions.
-    quiet!(role_field_check(
-        http,
-        users,
-        accounts,
-        (confirm.as_deref(), &admins_pages),
-        &mut out
-    ));
+    quiet!(
+        unless_by_header,
+        role_field_check(
+            http,
+            users,
+            accounts,
+            (confirm.as_deref(), &admins_pages),
+            &mut out
+        )
+    );
     //     The same fields sent with an email change, by an account made for it (finding 13(a)).
-    quiet!(email_role_check(
-        http,
-        users,
-        accounts,
-        (confirm.as_deref(), &admins_pages),
-        &mut out
-    ));
+    quiet!(
+        unless_by_header,
+        email_role_check(
+            http,
+            users,
+            accounts,
+            (confirm.as_deref(), &admins_pages),
+            &mut out
+        )
+    );
     // 9e. The action that should go through once, sent many times at the same instant by A.
     asked!(
         out,
@@ -2228,12 +2311,14 @@ fn late_checks(http: &mut Counted<'_>, late: Late<'_>, mut out: Outcome) -> Outc
     // 9h. Ending sessions (backlog 0492, ADR-125): each ends the first user's sessions, so after every check that uses
     //     A's session; and before the password change below, which may change A's own password.
     if signed_in_works && let Some(confirm) = &confirm_path {
-        quiet!(end_other_sessions_check(
-            http, users, accounts, confirm, &mut out
-        ));
-        quiet!(admin_end_sessions_check(
-            http, users, accounts, confirm, &mut out
-        ));
+        quiet!(
+            unless_by_header,
+            end_other_sessions_check(http, users, accounts, confirm, &mut out)
+        );
+        quiet!(
+            unless_by_header,
+            admin_end_sessions_check(http, users, accounts, confirm, &mut out)
+        );
     }
     out
 }
@@ -2359,6 +2444,8 @@ mod owner_field_tests;
 mod page_cookie_tests;
 #[cfg(test)]
 mod private_pages_opened_tests;
+#[cfg(test)]
+mod proxy_header_tests;
 #[cfg(test)]
 mod resignup_tests;
 #[cfg(test)]

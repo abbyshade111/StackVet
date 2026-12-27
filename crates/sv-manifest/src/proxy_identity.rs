@@ -13,7 +13,7 @@
 //! The lines are the owner's word, and are held to the rule every answer is held to: code that checks a password or
 //! keeps a session makes the requirements about it apply again (`resolve`).
 
-use crate::Manifest;
+use crate::{Manifest, UsersSection};
 use serde::Deserialize;
 
 /// How people are signed in, when it is not the app that does it.
@@ -117,5 +117,66 @@ impl Manifest {
                 }
             }
         }
+    }
+}
+
+impl UsersSection {
+    /// The settings under `[stack.run.users]` that say how the app itself signs people in or makes accounts, by the
+    /// names stackvet.toml gives them, when they are set: with a proxy's header named, each is a second way to sign
+    /// in.
+    fn sign_in_of_its_own(&self) -> Vec<&'static str> {
+        [
+            (self.login.is_some(), "login"),
+            (self.signup.is_some(), "signup"),
+        ]
+        .into_iter()
+        .filter_map(|(set, name)| set.then_some(name))
+        .collect()
+    }
+
+    /// What stops a run that signs in by a proxy's header, in the words the report uses: a sign-in or sign-up form
+    /// set beside the header. An app with a form of its own keeps passwords, which is not what the two lines under
+    /// `[stack.auth]` say, so the run does not pick one of the two for its owner.
+    pub(crate) fn set_beside_a_header(&self) -> Vec<String> {
+        self.sign_in_of_its_own()
+            .into_iter()
+            .map(|name| {
+                format!(
+                    "`{name}` is set, and `[stack.auth]` says a proxy's header signs people in: a run signs in one \
+                     way, so take `{name}` out, or take `via` and `header` out if the app signs people in itself"
+                )
+            })
+            .collect()
+    }
+
+    /// The settings a run by a proxy's header leaves unused, by name, when they are set: each tries a password or
+    /// a session of the app's own, and such an app is said to keep neither (ADR-171). The run names them, so a
+    /// setting that did nothing is never silently skipped.
+    pub fn unused_with_a_header(&self) -> Vec<&'static str> {
+        [
+            (self.logout.is_some(), "logout"),
+            (self.token_field.is_some(), "token-field"),
+            (self.change_password.is_some(), "change-password"),
+            (self.change_email.is_some(), "change-email"),
+            (self.end_other_sessions.is_some(), "end-other-sessions"),
+            (self.admin_end_sessions.is_some(), "admin-end-sessions"),
+            (!self.sensitive.is_empty(), "sensitive"),
+            (self.change_phone.is_some(), "change-phone"),
+            (self.change_two_factor.is_some(), "change-two-factor"),
+            (self.change_recovery.is_some(), "change-recovery"),
+            (self.delete_account.is_some(), "delete-account"),
+            (self.reset.is_some(), "reset"),
+            (self.email_code.is_some(), "email-code"),
+            (self.activation.is_some(), "activation"),
+            (self.totp.is_some(), "totp"),
+            (!self.redirects.is_empty(), "redirects"),
+            (
+                self.private_websocket.is_some() || !self.private_websockets.is_empty(),
+                "private-websocket",
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(set, name)| set.then_some(name))
+        .collect()
     }
 }

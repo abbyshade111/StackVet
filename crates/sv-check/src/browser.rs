@@ -498,6 +498,15 @@ pub(crate) fn checks(
         );
         return;
     }
+    if session.is_named_by_proxy() {
+        // A browser cannot be made to add the proxy's header to what its pages ask for (ADR-171, point 6).
+        not_made(
+            out,
+            "nothing was asked. stackvet.toml says a proxy signs people in and names them in a header, and \
+             nothing was in front of the app inside the fence to add that header to what a browser asks for.",
+        );
+        return;
+    }
     if session.cookies().is_empty() {
         not_made(
             out,

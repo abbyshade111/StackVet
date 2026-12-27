@@ -120,7 +120,11 @@ pub fn run_needs(manifest: &Manifest) -> Vec<RunNeed> {
          as *checked*, the highest tier `sv` gives",
         run.test.is_some(),
     );
-    if maybe(caps.auth) {
+    // An app a proxy signs people in for has no sign-in form to describe (ADR-171, point 6): the run sends the
+    // proxy's header itself, so it is not asked for `seed`, `login`, or `logout`, and a `login` beside the header
+    // would stop the run. `seed` is still read when it is there, for an app that lets in only people it knows.
+    let by_header = manifest.identity_header().is_some();
+    if maybe(caps.auth) && !by_header {
         need(
             "[stack.run.users]",
             "seed",
@@ -141,6 +145,8 @@ pub fn run_needs(manifest: &Manifest) -> Vec<RunNeed> {
             "the sign-out form, so `sv` can check that signing out really ends the session",
             users.is_some_and(|u| u.logout.is_some()),
         );
+    }
+    if maybe(caps.auth) {
         need(
             "[stack.run.users]",
             "private",
@@ -183,7 +189,8 @@ pub fn run_needs(manifest: &Manifest) -> Vec<RunNeed> {
             users.is_some_and(|u| !u.upload.is_empty()),
         );
     }
-    if maybe(caps.email) {
+    // The forgotten-password reset is a password's, which such an app does not keep.
+    if maybe(caps.email) && !by_header {
         need(
             "[stack.run.users]",
             "reset",
@@ -651,3 +658,7 @@ mod tests {
         assert!(!text.lines().any(|l| l.starts_with("# Ignore")), "{text}");
     }
 }
+
+#[cfg(test)]
+#[path = "plan_by_header_tests.rs"]
+mod by_header_tests;

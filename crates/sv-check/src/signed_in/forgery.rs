@@ -3,11 +3,24 @@ use super::*;
 /// What a browser carries on a request another site makes: the session's cookies, never the
 /// `Authorization` header the app's own page adds, which no other site can make a browser send.
 /// `None` when there is no cookie: such a request signs nobody in, so it can show nothing either way.
+///
+/// A proxy in front of the app that names who is asking adds its header to every request it passes on, one another
+/// site made the browser send included (ADR-171, point 6): such a request arrives signed in, so the header stays.
 fn as_another_site_sends(session: &Session) -> Option<Session> {
-    (!session.cookies.is_empty()).then(|| Session {
+    (!session.cookies.is_empty() || session.is_named_by_proxy()).then(|| Session {
         bearer: None,
         ..session.clone()
     })
+}
+
+/// What signs a request from another site in, in the report's words: the user's cookies, which the browser sends,
+/// or the proxy's header, which the proxy adds whichever site the request came from.
+fn carried_across(session: &Session) -> &'static str {
+    if session.is_named_by_proxy() {
+        "the header the proxy adds for the signed-in user"
+    } else {
+        "the signed-in user's cookies"
+    }
 }
 
 /// Why neither request is judged for an app whose session is a token and no cookie.
@@ -569,7 +582,7 @@ pub(super) fn forgery_check(
                 Severity::High
             },
             format!(
-                "Creating a record was accepted at {} when sent with the signed-in user's cookies \
+                "Creating a record was accepted at {} when sent with {} \
                  from another site (an Origin of {STRANGER}, or `null` where it says so) and no \
                  anti-forgery token, or one from another session where it says so.{}",
                 accepted_at
@@ -577,6 +590,7 @@ pub(super) fn forgery_check(
                     .map(|(_, path, how)| format!("{path} (it {how})"))
                     .collect::<Vec<_>>()
                     .join(", "),
+                carried_across(session),
                 if protected_by_same_site {
                     " The session cookie's SameSite would stop a browser sending it from another \
                      site, which is why this is not rated higher."
@@ -599,12 +613,17 @@ pub(super) fn forgery_check(
                 FORGERY.rule_id,
                 FORGERY.requirement_ids,
                 format!(
-                    "{} sent with a signed-in user's cookies from another origin and without a \
+                    "{} sent with {} from another origin and without a \
                      token, and refused at {}{}{}{}{}",
                     if refused_at.len() == 1 {
                         "a request that creates a record,".to_owned()
                     } else {
                         format!("{} requests that create records, each", refused_at.len())
+                    },
+                    if session.is_named_by_proxy() {
+                        "the header the proxy adds for a signed-in user"
+                    } else {
+                        "a signed-in user's cookies"
                     },
                     refused_at.join(", "),
                     if null_refused == Some(true) {
@@ -969,7 +988,7 @@ pub(super) fn simple_request_check(
                 Severity::High
             },
             format!(
-                "The create request at {} was taken, with the signed-in user's cookies, an Origin \
+                "The create request at {} was taken, with {}, an Origin \
                  of {STRANGER}, and no token. A browser sends those from any site without a \
                  preflight.{}",
                 by_path
@@ -980,6 +999,7 @@ pub(super) fn simple_request_check(
                     ))
                     .collect::<Vec<_>>()
                     .join(", and at "),
+                carried_across(session),
                 if protected_by_same_site {
                     " The session cookie's SameSite would stop a browser sending it from another \
                      site, which is why this is not rated higher."

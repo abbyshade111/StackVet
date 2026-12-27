@@ -184,3 +184,92 @@ fn credentials_are_not_asked_for_of_an_app_that_keeps_neither() {
             .any(|i| i.condition == Condition::Auth)
     );
 }
+
+/// The users table of an app a proxy signs people in for, with `extra` among its lines.
+fn users_by_proxy(extra: &str) -> crate::UsersSection {
+    let text = format!("{BY_PROXY}\n[stack.run.users]\nprivate = [\"/notes\"]\n{extra}\n");
+    parse(&text)
+        .expect(&text)
+        .stack
+        .run
+        .users
+        .expect("its users table")
+}
+
+const A_FORM: &str = "{ method = \"POST\", path = \"/x\", form = { email = \"{user}\", password = \"{password}\" } }";
+
+#[test]
+fn the_users_table_is_told_the_header_a_run_signs_in_with() {
+    assert_eq!(
+        users_by_proxy("").identity_header.as_deref(),
+        Some("Tailscale-User-Login")
+    );
+    // And only then: an app that signs people in itself is told of none.
+    let own = parse("[capabilities]\nauth = true\n\n[stack.run.users]\nprivate = [\"/notes\"]\n")
+        .unwrap();
+    assert_eq!(own.stack.run.users.unwrap().identity_header, None);
+}
+
+#[test]
+fn the_header_cannot_be_written_under_the_users_table() {
+    // It is the two lines under `[stack.auth]` that take requirements away, with the checks made of them there.
+    let text = "[capabilities]\nauth = true\n\n[stack.run.users]\nprivate = [\"/notes\"]\nidentity-header = \"X-User\"\n";
+    assert!(parse(text).is_err());
+}
+
+#[test]
+fn a_run_by_the_header_needs_no_sign_in_form_and_no_way_to_make_accounts() {
+    assert_eq!(users_by_proxy("").problems(), Vec::<String>::new());
+    // Setup: the same table with no header named is told it has no way to sign in.
+    let own = parse("[capabilities]\nauth = true\n\n[stack.run.users]\nprivate = [\"/notes\"]\n")
+        .unwrap();
+    let problems = own.stack.run.users.unwrap().problems();
+    assert!(
+        problems.iter().any(|p| p.contains("`login` is not set")),
+        "{problems:?}"
+    );
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.contains("neither `seed` nor `signup`")),
+        "{problems:?}"
+    );
+}
+
+#[test]
+fn a_form_beside_the_header_is_two_ways_to_sign_in_and_stops_the_run() {
+    for name in ["login", "signup"] {
+        let problems = users_by_proxy(&format!("{name} = {A_FORM}")).problems();
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(
+            problems[0].starts_with(&format!(
+                "`{name}` is set, and `[stack.auth]` says a proxy's header signs people in"
+            )),
+            "{problems:?}"
+        );
+        assert!(
+            problems[0].contains("take `via` and `header` out"),
+            "{problems:?}"
+        );
+    }
+}
+
+#[test]
+fn what_else_still_stops_a_run_stops_one_by_the_header_too() {
+    // Nothing to ask as a signed-in user is a problem whoever signs people in.
+    let text = format!("{BY_PROXY}\n[stack.run.users]\nseed = \"python seed.py\"\n");
+    let problems = parse(&text).unwrap().stack.run.users.unwrap().problems();
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.contains("none of `private`, `admin` or `owned`")),
+        "{problems:?}"
+    );
+}
+
+#[test]
+fn the_settings_a_run_by_the_header_leaves_unused_are_named() {
+    assert!(users_by_proxy("").unused_with_a_header().is_empty());
+    let users = users_by_proxy(&format!("logout = {A_FORM}\nchange-password = {A_FORM}"));
+    assert_eq!(users.unused_with_a_header(), ["logout", "change-password"]);
+}
