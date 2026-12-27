@@ -1065,7 +1065,8 @@ pub(super) fn private_page_checks(
     let mut set_again_bare = Vec::new();
     let mut set_again_kept = Vec::new();
     let mut set_again_ids: Vec<String> = Vec::new();
-    let mut with_link_ids: Vec<String> = Vec::new();
+    // The requests for the pages that carried no way to sign out: what the finding is about (backlog 0936).
+    let mut without_link_ids: Vec<String> = Vec::new();
     let mut stored_ids: Vec<String> = Vec::new();
     let mut without_headers_ids: Vec<String> = Vec::new();
     // The requirements the missing headers fail, so the finding names only those (backlog 0432).
@@ -1145,9 +1146,9 @@ pub(super) fn private_page_checks(
         }
 
         if logout_path.is_some_and(|logout| points_at(&response.body, logout)) {
-            with_link_ids.push(page_id.clone());
             with_link.push(path.clone());
         } else {
+            without_link_ids.push(page_id.clone());
             without_link.push(path.clone());
         }
     }
@@ -1329,7 +1330,7 @@ pub(super) fn private_page_checks(
         );
     } else {
         out.findings.push(finding_on(
-            with_link_ids.clone(),
+            without_link_ids,
             &SIGN_OUT_LINK,
             "A private page offers no visible way to sign out",
             Severity::Low,

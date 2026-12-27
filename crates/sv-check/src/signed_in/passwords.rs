@@ -1420,6 +1420,9 @@ pub(super) struct AskedAbout<'a> {
     pub(super) rule: &'a Rule,
     pub(super) title: &'a str,
     pub(super) what: &'a str,
+    /// The requests this question sent, which are what its finding points at (backlog 0937): the two for the
+    /// address with an account and the one for the address without, after whatever made the account.
+    pub(super) sent: &'a [&'a str],
 }
 
 /// The reset request, as `reveals_account_check` names it.
@@ -1427,6 +1430,7 @@ pub(super) const RESET_REQUEST: AskedAbout<'static> = AskedAbout {
     rule: &RESET_REVEALS_ACCOUNT,
     title: "Password reset tells anyone whether an address has an account",
     what: "A reset request",
+    sent: &["reset-request-1", "reset-request-2", "reset-request-nobody"],
 };
 
 /// Whether a second sign-up with an address that has an account takes that account (V6.2.3).
@@ -1517,6 +1521,12 @@ const SIGN_UP_WITH_A_TAKEN_ADDRESS: AskedAbout<'static> = AskedAbout {
     rule: &SIGNUP_REVEALS_ACCOUNT,
     title: "Sign-up tells anyone whether an address has an account",
     what: "A sign-up",
+    sent: &[
+        "signup-reveal-made",
+        "signup-reveal-1",
+        "signup-reveal-2",
+        "signup-reveal-nobody",
+    ],
 };
 
 /// Whether a sign-up tells an address that has an account from one that has none (V6.3.8).
@@ -1602,12 +1612,7 @@ pub(super) fn reveals_account_check(
     let what = asked.what;
     if first.status == second.status && stranger.status != first.status {
         out.findings.push(finding_on(
-            vec![
-                "signup-reveal-made".to_owned(),
-                "signup-reveal-1".to_owned(),
-                "signup-reveal-2".to_owned(),
-                "signup-reveal-nobody".to_owned(),
-            ],
+            asked.sent.iter().map(|id| (*id).to_owned()).collect(),
             asked.rule,
             asked.title,
             Severity::Medium,
@@ -1634,12 +1639,7 @@ pub(super) fn reveals_account_check(
     );
     if a == b && c != a && first.status == stranger.status {
         out.findings.push(finding_on(
-            vec![
-                "signup-reveal-made".to_owned(),
-                "signup-reveal-1".to_owned(),
-                "signup-reveal-2".to_owned(),
-                "signup-reveal-nobody".to_owned(),
-            ],
+            asked.sent.iter().map(|id| (*id).to_owned()).collect(),
             asked.rule,
             asked.title,
             Severity::Medium,
