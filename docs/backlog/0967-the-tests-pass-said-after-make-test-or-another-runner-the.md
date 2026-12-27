@@ -1,6 +1,6 @@
 # The tests pass, said after make test or another runner the hook does not know, is called contradicted
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-27
 
 **Found,** 27 December 2026, while holding the hook file's lines for backlog 0945.
 
@@ -49,3 +49,7 @@ nothing would bear the claim out. The build should ship a test for each.
 **Not looked at.** Whether the hook's own word on a command's line (`runs`, backlog 0942) should say "cannot tell"
 as a fourth thing, so that the report and the hook agree; and what `sv report`'s own section on the last test
 command says for these commands (`crates/sv-report/src/hook.rs`).
+
+**The owner's word,** 27 December 2026: "Build 0967 both ways". More runners are taught, and a claim that the tests
+pass is not checked, where it was contradicted, when the session ran a command before it that the reader cannot tell
+is a test run or is not.
