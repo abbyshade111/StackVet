@@ -1,6 +1,6 @@
 # Whether a finding on a second upload route points at the first route's requests has not been checked
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-27
 
 **Found,** 26 December 2026, by a reader surveying for backlog 0935. Not confirmed: this item is the question.
 
