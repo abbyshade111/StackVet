@@ -1,6 +1,6 @@
 # A run that contradicts an answer in stackvet.toml does not make its requirements apply again
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-27
 
 Found 27 December 2026 by cloud session funny-thompson, building the second half of backlog 0823 (ADR-171, point 6).
 
