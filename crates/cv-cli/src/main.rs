@@ -31,7 +31,7 @@ mod since;
 mod tools;
 
 use cv_rules::outcome::Outcome;
-use cv_rules::{Checked, check, defaults::Table};
+use cv_rules::{Checked, check_declared, defaults::Table};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use sv_core::Finding;
@@ -251,8 +251,8 @@ fn run(options: &Options) -> u8 {
             return FAILED;
         }
     };
-    let mut checked = check(&options.folder, &table);
-    let not_the_app = NotTheApp::read(&options.folder);
+    let (not_the_app, declared) = NotTheApp::with_declared(&options.folder);
+    let mut checked = check_declared(&options.folder, &table, declared);
     let mut tools = if options.tools {
         match (tools::load(), sv_check::secrets::SecretRules::shared()) {
             (Ok(adapters), Ok(rules)) => Some(tools::run(
@@ -498,8 +498,17 @@ struct NotTheApp {
 }
 
 impl NotTheApp {
+    #[cfg(test)]
     fn read(folder: &Path) -> NotTheApp {
-        match sv_manifest::locate(folder) {
+        Self::with_declared(folder).0
+    }
+
+    /// The one read of `stackvet.toml`, for both things `cv` takes from it: the folders that are not the app, and
+    /// the header a proxy names who is signed in with, which a rule joins to the compose file (backlog 0821). A file
+    /// that could not be read declares nothing, and the listing says it was not read.
+    fn with_declared(folder: &Path) -> (NotTheApp, cv_rules::Declared) {
+        let mut declared = cv_rules::Declared::default();
+        let read = match sv_manifest::locate(folder) {
             Ok(None) => NotTheApp::default(),
             Ok(Some(located)) => {
                 let from = located
@@ -509,6 +518,15 @@ impl NotTheApp {
                 match sv_manifest::Manifest::load(&located.path) {
                     Ok(manifest) => {
                         let (folders, refused) = manifest.not_the_app();
+                        declared.identity_header =
+                            manifest
+                                .identity_header()
+                                .map(|header| cv_rules::IdentityHeader {
+                                    file: from.clone().unwrap_or_else(|| {
+                                        sv_frameworks::names::MANIFEST.to_owned()
+                                    }),
+                                    header: header.to_owned(),
+                                });
                         NotTheApp {
                             from,
                             folders,
@@ -527,7 +545,8 @@ impl NotTheApp {
                 unread: Some(format!("{why:#}")),
                 ..NotTheApp::default()
             },
-        }
+        };
+        (read, declared)
     }
 
     /// What the terminal says of it: nothing when there is no `stackvet.toml` and nothing to say.
@@ -535,7 +554,8 @@ impl NotTheApp {
         let mut out = String::new();
         if let Some(why) = &self.unread {
             out.push_str(&format!(
-                "\nstackvet.toml could not be read ({why}), so no finding is listed apart as not the app.\n"
+                "\nstackvet.toml could not be read ({why}), so no finding is listed apart as not the app, and what \
+                 it says of how people sign in was not used.\n"
             ));
         }
         if !self.folders.is_empty() {

@@ -28,7 +28,7 @@
 //! `tools/call` are answered; a notification gets no reply; anything else is "method not found". The versions that
 //! open with `initialize` are spoken. The one with no `initialize` (2026-07-28), which `sv mcp` also speaks, is not.
 
-use cv_rules::{Checked, check, defaults::Table};
+use cv_rules::{Checked, check_declared, defaults::Table};
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -354,8 +354,8 @@ impl Server {
 
     /// `cv check`'s own rules over `folder`, as a tool's result. No outside tool is run and nothing is written.
     fn check(&self, folder: &Path) -> Value {
-        let mut checked = check(folder, &self.table);
-        let not_the_app = super::NotTheApp::read(folder);
+        let (not_the_app, declared) = super::NotTheApp::with_declared(folder);
+        let mut checked = check_declared(folder, &self.table, declared);
         sv_check::finding::mark_not_the_app(&not_the_app.folders, &mut checked.evidence.findings);
         let name = folder
             .strip_prefix(&self.root)
@@ -502,7 +502,8 @@ fn said(fence: &Fence, name: &str, checked: &Checked, not_the_app: &super::NotTh
     }
     if let Some(why) = &not_the_app.unread {
         out.push_str(&format!(
-            "- stackvet.toml could not be read ({}), so no finding is listed apart as not the app.\n",
+            "- stackvet.toml could not be read ({}), so no finding is listed apart as not the app, and what it \
+             says of how people sign in was not used.\n",
             fence.wrap(why)
         ));
     }

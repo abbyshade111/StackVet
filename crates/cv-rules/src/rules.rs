@@ -306,6 +306,10 @@ pub fn run(folder: &Folder, table: &Table) -> Vec<(&'static Rule, Vec<Assessed>)
             crate::joins::secret_key_fallback(folder),
         ),
         (
+            &crate::joins::IDENTITY_HEADER_OPEN_PORT,
+            crate::joins::identity_header_open_port(folder),
+        ),
+        (
             &crate::proxies::NGINX_SERVER_TOKENS,
             crate::proxies::nginx_server_tokens(folder, table),
         ),

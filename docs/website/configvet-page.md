@@ -68,10 +68,14 @@ Eight more are for web servers and hosting platforms: nginx sending its version,
 than 1.2, Fly.io not sending plain HTTP on to HTTPS or allowing old TLS, a Render database open to the whole
 internet, Vercel's image optimizer serving SVG, and an HSTS header that lasts less than a year.
 
-**Three rules read two layers together,** because some weaknesses are in neither file alone:
+**Four rules read two layers together,** because some weaknesses are in neither file alone:
 
 - **A header anyone can fake.** Django trusts the proxy's `X-Forwarded-Proto` header, but the service publishes the
   app's port to the network, so a visitor can go around the proxy and send the header themselves.
+- **A sign-in anyone can fake.** `stackvet.toml` says a proxy in front of the app signs people in and names them in a
+  header, but the service publishes the app's port to the network, so a visitor can go around the proxy and write
+  anyone's name in the header. The proxy's own setup is always listed as not examined: no rule reads it yet, and for
+  some proxies (Tailscale Serve, for one) it is in no file at all.
 - **A secret key from the code.** Django's `SECRET_KEY` falls back to a value written in the settings, and nothing
   that runs the app sets the variable, so anyone with the code knows the key. The report names the variable, never
   the value.
@@ -94,9 +98,10 @@ as the requirement being met.
   `crates/cv-rules/src/proxies.rs` (`cv.nginx-server-tokens`, `cv.nginx-tls-protocols`, `cv.caddy-tls-protocols`) and
   five in `crates/cv-rules/src/platforms.rs` (`cv.fly-https-not-forced`, `cv.fly-old-tls`,
   `cv.render-datastore-open`, `cv.vercel-svg-images`, `cv.platform-hsts-weak`).
-- The three that read two layers are `crates/cv-rules/src/joins.rs`: `cv.django-proxy-header-open-port`,
-  `cv.django-secret-key-fallback`, and `cv.cloudflare-flexible-under-django-hsts`, which runs only in
-  `cv live cloudflare --app` (ADR-157, Later, 9 December 2026, and backlog 0739's record).
+- The four that read two layers are `crates/cv-rules/src/joins.rs`: `cv.django-proxy-header-open-port`,
+  `cv.django-secret-key-fallback`, `cv.identity-header-open-port` (ADR-157, Later, 27 December 2026; backlog 0821),
+  and `cv.cloudflare-flexible-under-django-hsts`, which runs only in `cv live cloudflare --app` (ADR-157, Later,
+  9 December 2026, and backlog 0739's record).
 
 ## The five outcomes
 

@@ -20,6 +20,8 @@ pub enum Layer {
     Platform,
     /// A Cloudflare zone, as `cv live cloudflare` read it (a join's other side, backlog 0733).
     CloudflareZone,
+    /// `stackvet.toml`, for the one answer in it a join reads: that a proxy names who is signed in (backlog 0821).
+    Manifest,
 }
 
 impl Layer {
@@ -34,6 +36,7 @@ impl Layer {
             Layer::Caddyfile => "Caddyfile",
             Layer::Platform => "hosting platform file",
             Layer::CloudflareZone => "Cloudflare zone",
+            Layer::Manifest => "stackvet.toml",
         }
     }
 }
