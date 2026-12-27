@@ -1,6 +1,6 @@
 # Changed lines in av-record's plain.rs that no test noticed, from the first weekly run
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-27
+**Status:** done, 2026-12-27
 
 **Found,** 26 December 2026, by the first run of the weekly Mutants workflow (backlog 0881; ADR-170), started by hand
 on `main` at commit `5d52ec71d`: https://github.com/abbyshade111/StackVet/actions/runs/52000916887. The list was read
@@ -93,3 +93,34 @@ what the code does. A survivor is evidence that a test is missing, not that the 
 crates/av-record/src/plain.rs`, and see that no test goes red. Then either write the test that does, in a sibling test
 file, or say here why the change makes no difference. Start with the lines that decide what a record says of a claim.
 The next weekly run shows what is left.
+
+**Done,** 27 December 2026. Each of the 66 lines was tried again with `cargo mutants` (27.1.0), against this crate's
+own tests and nothing else, after the tests below were written. 63 are now noticed. Three make no difference to what
+the code does, and are said here:
+
+- `55:30`, `^` to `|` in `(e & f) ^ (!e & g)`: where a bit of `e` is 1 the second half is 0, and where it is 0 the
+  first half is 0, so the two halves never hold a 1 in the same place, and joining them with `^` or with `|` gives the
+  same number.
+- `62:31` and `62:41`, `^` to `|` in `(a & b) ^ (a & c) ^ (b & c)`: this is 1 where at least two of the three bits are
+  1. With two of them 1, one half is 1 and the others are 0. With all three 1, every half is 1, and each of the two
+  changed forms still gives 1. All eight cases of three bits were tried by a short script for both changes, and for
+  the one above, and each agrees with the line as written.
+
+The next weekly run will list those three again. They want no test: none can tell them apart.
+
+What holds the rest, all in `crates/av-record/src/`:
+
+- **The SHA-256.** The test of the published digests moved from `sv-cli`'s `bundle.rs` to `plain_tests.rs`, beside
+  the function, as this item proposed. It holds 42 of the 45 lines.
+- **The time.** `plain_tests.rs` sets eighteen counts of seconds against dates worked out apart from this code (with
+  Python's `calendar.timegm`), chosen at the days the arithmetic turns on, and then walks every day from 1970 past
+  2400 against a calendar written the long way.
+- **A link refused, and folders made one level at a time.** A link to a file, to a folder, and to nothing is each
+  refused by name with the next step said; a level that is a link is refused as a link, with nothing written through
+  it; and folders made before a stop are taken away again.
+- **Hiding a passphrase.** Nothing ran this before, since a test has no terminal on standard input. `hide_typing` now
+  hands standard input to `hide_typing_on`, which takes the terminal as a value, and `plain_quiet_tests.rs` makes a
+  terminal of its own (`openpty`), asserts first that it shows what is typed, and then watches it stop and start
+  again. The four `unsafe` blocks outside tests are the same four.
+
+**Not done.** The lines were tried on Linux only. The passphrase tests run on Unix; Windows has no hiding to test.
