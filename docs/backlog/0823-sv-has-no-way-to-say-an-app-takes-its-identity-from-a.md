@@ -1,6 +1,6 @@
 # sv has no way to say an app takes its identity from a trusted proxy's header
 
-**Status:** partly done: the run: sv report --run signing in as each test user by sending the header, with the checks about passwords and sessions left out and a cookie that works without the header reported (ADR-171, point 6)
+**Status:** claimed by cloud session funny-thompson, 2026-12-27
 
 Found 18 December 2026, at the owner's word, by the session building Watch Later (`/Users/abigail/watch-later`, a Flask and SQLite app behind Tailscale Serve; identity comes from the `Tailscale-User-Login` header, with no passwords or sessions, and an iOS Shortcut posts with a bearer token), the first real build with ConfigVet and AgentVet (backlogs 0818 and 0819), using Homebrew's `sv`, `av` and `cv` 0.4.0 (`f5cbf90`) and `sv`'s MCP container. Its evidence is in that app's folder (`stackvet.toml`, `cv-report/`, `.stackvet/build-loop.jsonl`). Checked against `main` at `80ec188b8` before filing; the line numbers are from that commit.
 
@@ -30,3 +30,6 @@ wholly about passwords or the fourteen wholly about sign-in sessions, each liste
 signs people in, that `sv` did not check the proxy, and that everything rests on only the proxy being able to reach
 the app. Code that checks a password, a password field in a page, or code that keeps a session makes them apply
 again and is listed as a contradiction. Every other app is asked what it always was (ADR-171).
+
+**The second half, claimed 27 December 2026.** At the owner's word ("Build second half"): `sv report --run` signs in
+as each test user by sending the header (ADR-171, point 6).
