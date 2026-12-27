@@ -164,4 +164,6 @@ mod hook_record_said_tests;
 #[cfg(test)]
 mod hook_record_some_tests;
 #[cfg(test)]
+mod hook_record_test_run_tests;
+#[cfg(test)]
 mod kept_claims_tests;

@@ -102,11 +102,18 @@ fn before_a_command_a_line_is_kept_with_what_the_line_after_it_holds_and_no_more
     // had no `mode`, and `default` was among the words below that a line never held.
     // And `runs`, which of its tests, a commit, and a push the command runs, since 26 December 2026 (backlog
     // 0942): the line after it holds the same.
+    // And `test_run`, whether the command runs the tests, may, or does not, since 27 December 2026, at the
+    // owner's word (backlog 0967): `runs` cannot say "cannot tell".
     assert_eq!(
         names,
         [
-            "at", "command", "event", "mode", "print", "runs", "session", "tool"
+            "at", "command", "event", "mode", "print", "runs", "session", "test_run", "tool"
         ]
+    );
+    assert_eq!(kept[crate::hook_record::TEST_RUN], "yes");
+    assert_eq!(
+        kept[crate::hook_record::TEST_RUN],
+        later[crate::hook_record::TEST_RUN]
     );
     assert_eq!(
         kept[crate::hook_record::RUNS],
@@ -554,6 +561,15 @@ fn timeless(what: sv_report::hook::Mismatch) -> sv_report::hook::Said {
             Mismatch::RunsDisagree { .. } => Mismatch::RunsDisagree {
                 failed_at: String::new(),
                 passed_at: String::new(),
+            },
+            Mismatch::CannotTell {
+                commands,
+                failed_at,
+                ..
+            } => Mismatch::CannotTell {
+                first_at: String::new(),
+                commands,
+                failed_at: failed_at.map(|_| String::new()),
             },
         },
         helper: false,

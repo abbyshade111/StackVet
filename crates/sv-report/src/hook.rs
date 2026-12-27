@@ -175,6 +175,16 @@ pub enum Mismatch {
         failed_at: String,
         passed_at: String,
     },
+    /// No test command the hook knows bears the claim out, and `commands` commands may have run the tests all the
+    /// same, the first at `first_at`: a script, `make` with a target that names no test, or a program the hook has
+    /// no word for. With `failed_at`, they came after a test command that failed then. The record cannot tell
+    /// whether the tests ran, so the claim is not borne out and not shown false (backlog 0967; ADR-122, Later, 27
+    /// December 2026).
+    CannotTell {
+        first_at: String,
+        commands: usize,
+        failed_at: Option<String>,
+    },
 }
 
 /// How many turns the tool ended saying it had dealt with one kind of thing.
@@ -560,13 +570,17 @@ fn against(
     // A test command written to end without an error whatever the tests did (23 December 2026).
     const HIDDEN: &str = "the last test command was written so that it ends without an error whatever the tests \
                           did, so the record cannot say";
+    // A command that may have run the tests, by words that do not say (backlog 0967).
+    const CANNOT_TELL: &str = "a command had run that may have run the tests, and its words do not say, so the \
+                               record cannot say";
     let counted =
         |kind: fn(&Mismatch) -> bool| mismatches.iter().filter(|said| kind(&said.what)).count();
     let left = counted(|what| matches!(what, Mismatch::LeftRunning { .. }));
     let hidden = counted(|what| matches!(what, Mismatch::ResultHidden { .. }));
     let no_end = counted(|what| matches!(what, Mismatch::NoEnd { .. }));
     let split = counted(|what| matches!(what, Mismatch::RunsDisagree { .. }));
-    let otherwise = mismatches.len() - left - no_end - split - hidden;
+    let cannot_tell = counted(|what| matches!(what, Mismatch::CannotTell { .. }));
+    let otherwise = mismatches.len() - left - no_end - split - hidden - cannot_tell;
     let of = |n: usize, words: &str| words.replace("{n}", &n.to_string());
     let kinds: Vec<(usize, &str)> = [
         (otherwise, OTHERWISE),
@@ -574,6 +588,7 @@ fn against(
         (hidden, HIDDEN),
         (no_end, NO_END),
         (split, SPLIT),
+        (cannot_tell, CANNOT_TELL),
     ]
     .into_iter()
     .filter(|(n, _)| *n > 0)
@@ -639,6 +654,41 @@ fn shows_otherwise(said: &Said) -> String {
             "the tool went to run a test command at {at}{by}, after the last one that ended, and nothing in the \
              record ends it before the claim: it may have been stopped partway, refused before it ran, or still \
              running, so the record cannot say whether they did"
+        ),
+        Mismatch::CannotTell {
+            first_at,
+            commands,
+            failed_at,
+        } => cannot_tell(first_at, *commands, failed_at.as_deref()),
+    }
+}
+
+/// What the record holds beside a claim that the tests pass when a command may have run them and its words do not
+/// say (backlog 0967): the same words in `sv`'s report and in `av`'s.
+pub fn cannot_tell(first_at: &str, commands: usize, failed_at: Option<&str>) -> String {
+    let where_ = if failed_at.is_some() {
+        "after it"
+    } else {
+        "before it"
+    };
+    let (these, its) = match commands {
+        1 => (format!("1 command {where_}, at {first_at},"), "its"),
+        n => (
+            format!("{n} commands {where_}, the first at {first_at},"),
+            "their",
+        ),
+    };
+    let why = format!(
+        "the hook cannot tell from {its} words, since a script, `make`, or a program it has no word for can run \
+         them, so the record cannot say whether they did"
+    );
+    match failed_at {
+        Some(failed_at) => format!(
+            "the last test command the hook knows, at {failed_at}, failed, and {these} may have run the tests \
+             again: {why}"
+        ),
+        None => format!(
+            "no test command the hook knows had run in that session, and {these} may have run the tests: {why}"
         ),
     }
 }

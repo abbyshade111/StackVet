@@ -51,7 +51,8 @@ fn a_commit_and_a_push_on_later_lines_are_written_from_the_command_whole() {
             Runs {
                 tests: false,
                 commit: true,
-                push: true
+                push: true,
+                may_test: false,
             }
         );
     }
@@ -128,7 +129,8 @@ fn a_reader_takes_the_three_words_and_nothing_else_and_reads_an_older_line_by_it
             Runs {
                 tests: true,
                 commit: false,
-                push: true
+                push: true,
+                may_test: false,
             }
         );
     }
@@ -140,6 +142,7 @@ fn a_reader_takes_the_three_words_and_nothing_else_and_reads_an_older_line_by_it
         tests: true,
         commit: true,
         push: true,
+        may_test: false,
     };
     assert!(all.git("push") && all.git("commit") && !all.git("tests"));
 }
