@@ -1,6 +1,6 @@
 # The finding that sign-in or a password reset tells whether an account exists points at the sign-up requests
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-27
 
 **Found,** 26 December 2026, by a reader surveying the signed-in checks for backlog 0935, and confirmed by reading
 the code.

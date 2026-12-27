@@ -1,6 +1,6 @@
 # Nothing checks that no two design questions or by-hand checks share a title
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-27
 
 **Found,** 26 December 2026, by a reader surveying for backlog 0935.
 
