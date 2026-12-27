@@ -673,3 +673,6 @@ mod docs_after;
 /// (backlog 0907). In a file of its own, and here so that it writes its sessions as these tests do.
 #[path = "claims_turn_files_tests.rs"]
 mod turn_files;
+
+#[path = "claims_stands_edges_tests.rs"]
+mod stands_edges;

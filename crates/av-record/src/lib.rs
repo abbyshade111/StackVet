@@ -76,6 +76,8 @@ mod plain_tests;
 pub mod prose;
 pub mod proxy_seen;
 pub mod shell;
+#[cfg(test)]
+mod state_home_for_tests;
 pub mod task_word;
 pub mod timeline;
 #[cfg(test)]

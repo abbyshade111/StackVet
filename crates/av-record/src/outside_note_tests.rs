@@ -5,34 +5,20 @@ use super::*;
 use crate::build_loop::{Line, record};
 
 /// An app's folder and a folder this test's notes are kept under. The notes are placed by `XDG_STATE_HOME`, which is
-/// set for the test and put back, one test at a time; nothing else in this crate's tests reads it.
+/// set for the test and put back, one test at a time (`crate::state_home_for_tests`).
 struct Scratch {
     app: PathBuf,
-    /// Held for the folder: dropped, it is removed (backlog 0813).
-    _folder: sv_frameworks::scratch::Scratch,
-    _held: std::sync::MutexGuard<'static, ()>,
-    before: Option<std::ffi::OsString>,
+    /// Held for the folder and the setting: dropped, the folder is removed and the setting put back (backlog 0813).
+    _state: crate::state_home_for_tests::StateHome,
 }
-
-static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 impl Scratch {
     fn new(name: &str) -> Scratch {
-        let held = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        let root = sv_frameworks::scratch::Scratch::new_canonical(format!(
-            "av-note-{name}-{}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(root.join("app")).unwrap();
-        std::fs::create_dir_all(root.join("state")).unwrap();
-        let before = std::env::var_os("XDG_STATE_HOME");
-        // SAFETY: set and put back under a lock every test here takes.
-        unsafe { std::env::set_var("XDG_STATE_HOME", root.join("state")) };
+        let state = crate::state_home_for_tests::StateHome::new(&format!("note-{name}"));
+        std::fs::create_dir_all(state.root.join("app")).unwrap();
         Scratch {
-            app: root.join("app"),
-            _held: held,
-            before,
-            _folder: root,
+            app: state.root.join("app"),
+            _state: state,
         }
     }
 
@@ -44,16 +30,6 @@ impl Scratch {
 
     fn record_file(&self) -> PathBuf {
         crate::checkpoint::record_path(&self.app, crate::checkpoint::Kind::BuildLoop).unwrap()
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        // SAFETY: as in `new`.
-        match self.before.take() {
-            Some(v) => unsafe { std::env::set_var("XDG_STATE_HOME", v) },
-            None => unsafe { std::env::remove_var("XDG_STATE_HOME") },
-        }
     }
 }
 
