@@ -9,6 +9,10 @@
 //!   runs it publishes a port on the host's addresses, where a client goes around any proxy and sets the header itself.
 //! - [`SECRET_KEY_FALLBACK`]: `SECRET_KEY` falls back to a value written in the settings, and no layer that runs the app
 //!   sets the variable it reads.
+//! - [`IDENTITY_HEADER_OPEN_PORT`]: `stackvet.toml` says a proxy names who is signed in, in a header (ADR-171), while
+//!   a compose service built from the folder publishes a port on the host's addresses, where a client goes around
+//!   the proxy and writes the header itself (backlog 0821). Its tie is looser than Django's and it says so: any
+//!   service built from the folder runs the app's code, and with several, none is singled out.
 //!
 //! Read from Django's own documentation source on 9 December 2026 (`docs/ref/settings.txt`): `SECURE_PROXY_SSL_HEADER`
 //! is to be set "only ... if you control your proxy or have some other guarantee that it sets/strips this header", and
@@ -50,6 +54,22 @@ pub const SECRET_KEY_FALLBACK: Rule = Rule {
     fix: "Set the variable where the app runs (the compose service's `environment`, or a secret it reads), and \
           remove the value written in the settings, so the app refuses to start without one.",
     scope: "Where Django's SECRET_KEY comes from, for",
+};
+
+pub const IDENTITY_HEADER_OPEN_PORT: Rule = Rule {
+    id: "cv.identity-header-open-port",
+    setting: "the header that names who is signed in",
+    // V4.1.3: a header the application uses and an intermediary layer sets cannot be overridden by the end user. Its
+    // own examples include X-User-ID.
+    requirement_ids: &["V4.1.3"],
+    cwe: &["CWE-290"],
+    severity: Severity::High,
+    title: "The app takes who is signed in from a header, while its port is open to anyone who can reach the host",
+    impact: "A client that reaches the published port goes around the proxy that signs people in, and can write the \
+             header itself with anyone's name in it. The app then takes the request for that person's.",
+    fix: "Publish the app's port only on the host itself (`127.0.0.1:8000:8000`), or not at all, so that only the \
+          proxy reaches it.",
+    scope: "Whether the header that names who is signed in can come only from the proxy, for",
 };
 
 pub const FLEXIBLE_UNDER_HSTS: Rule = Rule {
@@ -393,6 +413,141 @@ pub fn proxy_header_open_port(folder: &Folder) -> Vec<Assessed> {
             for_service(rule, u, outcome)
         })
         .collect()
+}
+
+/// Join 4 (backlog 0821). Nothing to join where `stackvet.toml` names no header a proxy signs people in with.
+///
+/// Two things are said. The first is each compose service built from the folder, which is what ties a service to
+/// the app here: with one, a port open to more than the host itself is a finding; with several, `cv` cannot tell
+/// which of them reads the header, so an open port is named and not assessed. The second is always not assessed:
+/// the proxy itself, which no rule here reads, and which for some (Tailscale Serve) is in no file at all.
+pub fn identity_header_open_port(folder: &Folder) -> Vec<Assessed> {
+    let rule = &IDENTITY_HEADER_OPEN_PORT;
+    let Some(declared) = &folder.declared.identity_header else {
+        return Vec::new();
+    };
+    let (file, header) = (&declared.file, &declared.header);
+    let manifest = Place {
+        file: file.clone(),
+        line: 1,
+        layer: Layer::Manifest,
+    };
+    let built: Vec<&Unit> = folder
+        .units
+        .iter()
+        .filter(|u| u.layer == Layer::Compose && u.build.is_some())
+        .collect();
+    let mut out: Vec<Assessed> = Vec::new();
+    if built.is_empty() {
+        out.push(Assessed {
+            rule_id: rule.id,
+            setting: rule.setting,
+            unit: format!("the app {file} describes"),
+            unit_at: manifest.clone(),
+            outcome: unknown(
+                "no compose service read here is built from this folder, so which ports the app is published on \
+                 was not read",
+            ),
+            reported_by: None,
+        });
+    }
+    let several = built.len() > 1;
+    for u in &built {
+        let open = u
+            .published
+            .iter()
+            .find(|p| matches!(p.address, HostAddress::All | HostAddress::Named(_)));
+        let outcome = if u.host_network.is_some() {
+            unknown(
+                "it shares the host's network (`network_mode: host`), so whether its port is open to others \
+                 depends on the address the app listens on, which cv does not read",
+            )
+        } else if let Some(p) = open {
+            let on = match &p.address {
+                HostAddress::Named(ip) => format!("the host's address {ip}"),
+                _ => "every address the host has".to_owned(),
+            };
+            if several {
+                unknown(format!(
+                    "{} compose services are built from this folder, and cv cannot tell which of them reads \
+                     `{header}`. This one publishes `ports: {}` on {on}: if it is the one, a client that reaches \
+                     that port goes around the proxy and writes the header itself",
+                    built.len(),
+                    p.written
+                ))
+            } else {
+                Outcome::Joined {
+                    found: format!(
+                        "{file} says a proxy names who is signed in, in `{header}`, and `ports: {}` is published \
+                         on {on}",
+                        p.written
+                    ),
+                    at: compose_place(u, p.line),
+                }
+            }
+        } else if let Some(p) = u
+            .published
+            .iter()
+            .find(|p| matches!(p.address, HostAddress::Unread(_)))
+        {
+            unknown(format!(
+                "its port `{}` is written with a variable, so the address it is published on is decided when \
+                 compose runs",
+                p.written
+            ))
+        } else {
+            Outcome::JoinHolds {
+                said: if u.published.is_empty() {
+                    "no port published on the host".to_owned()
+                } else {
+                    "its ports published only on the host itself".to_owned()
+                },
+                at: compose_place(u, u.line),
+            }
+        };
+        out.push(for_service(rule, u, outcome));
+    }
+    out.push(Assessed {
+        rule_id: rule.id,
+        setting: rule.setting,
+        unit: "the proxy in front of the app".to_owned(),
+        unit_at: manifest,
+        outcome: unknown(proxy_not_read(folder, file, header)),
+        reported_by: None,
+    });
+    out
+}
+
+/// Why the proxy itself is not assessed, naming what `cv` did read of one. A compose file shows one way to the app.
+/// It does not show the others (another program on the host, the host's own network), nor what the proxy does with
+/// a header of that name a client sends, and both decide whether the header can be forged.
+fn proxy_not_read(folder: &Folder, file: &str, header: &str) -> String {
+    let read: Vec<&str> = folder
+        .read
+        .iter()
+        .filter(|(layer, _)| matches!(layer, Layer::Nginx | Layer::Caddyfile))
+        .map(|(_, f)| f.as_str())
+        .collect();
+    let of_the_proxy = if read.is_empty() {
+        "What that proxy is, and how it is set up, is in no file cv read".to_owned()
+    } else {
+        format!(
+            "cv read {} and has no rule for what a proxy does with that header",
+            read.join(", ")
+        )
+    };
+    // Tailscale Serve adds headers of this name, and its setup is the state of a command, which is why this was
+    // asked for (backlog 0821). Only where to look is said: what Serve does with the header is Tailscale's to say.
+    let where_to_look = if header.to_ascii_lowercase().starts_with("tailscale-") {
+        " Tailscale Serve keeps its setup as the state of a command, not in a file: `tailscale serve status` prints it."
+    } else {
+        ""
+    };
+    format!(
+        "{file} says a proxy in front of the app names who is signed in, in `{header}`. {of_the_proxy}, so two \
+         things were not examined: whether anything but that proxy can reach the app by a way the compose file does \
+         not show, and whether the proxy takes out a `{header}` a client sends before it adds its own.{where_to_look}"
+    )
 }
 
 /// `os.environ.get("NAME", "fallback")` or `os.getenv("NAME", "fallback")`, with both written as plain string

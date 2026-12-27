@@ -90,9 +90,27 @@ pub struct Unread {
     pub why: String,
 }
 
+/// What `stackvet.toml` says of the app that a rule here joins to a deployment file. Whoever calls reads the file, as
+/// `sv` reads it (`cv-cli` does, through `sv-manifest`), so this crate holds no second reader of it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Declared {
+    /// `[stack.auth]` says a proxy in front of the app signs people in and names them in a header (ADR-171).
+    pub identity_header: Option<IdentityHeader>,
+}
+
+/// The header a proxy names who is signed in with, and the file that says so.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IdentityHeader {
+    /// The file it was read from, relative to the folder: `stackvet.toml`.
+    pub file: String,
+    pub header: String,
+}
+
 /// What the folder holds that the rules read.
 #[derive(Debug, Default)]
 pub struct Folder {
+    /// What `stackvet.toml` says, when the caller read it (backlog 0821). Empty otherwise.
+    pub declared: Declared,
     pub dockerfiles: Vec<Dockerfile>,
     /// Compose services, Kubernetes containers, and ECS containers.
     pub units: Vec<Unit>,
@@ -335,7 +353,13 @@ pub struct Checked {
 
 /// Reads the folder and runs every rule, with the given table of defaults.
 pub fn check(root: &Path, table: &defaults::Table) -> Checked {
-    let folder = Folder::read(root);
+    check_declared(root, table, Declared::default())
+}
+
+/// The same, with what `stackvet.toml` says of the app, for the rules that join it to a deployment file.
+pub fn check_declared(root: &Path, table: &defaults::Table, declared: Declared) -> Checked {
+    let mut folder = Folder::read(root);
+    folder.declared = declared;
     let mut assessed = Vec::new();
     let mut evidence = outcome::Evidence::default();
     let mut ran = Vec::new();
@@ -372,6 +396,10 @@ mod compose_anchor_tests;
 #[cfg(test)]
 #[path = "joins_tests.rs"]
 mod joins_tests;
+
+#[cfg(test)]
+#[path = "identity_header_tests.rs"]
+mod identity_header_tests;
 
 #[cfg(test)]
 #[path = "proxies_parsers_tests.rs"]
