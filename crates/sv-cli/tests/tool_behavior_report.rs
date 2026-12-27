@@ -4,7 +4,6 @@
 //! commands and writes.
 
 use serde_json::Value;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use sv_frameworks::paths::Canonical;
@@ -79,7 +78,7 @@ impl Place {
     }
 
     fn run(&self, command: &mut Command, stdin: Option<&str>) -> Output {
-        let mut child = command
+        let child = command
             .current_dir(&self.app)
             .env("HOME", &self.home)
             .env("XDG_STATE_HOME", self.home.join("state"))
@@ -90,13 +89,7 @@ impl Place {
             .stderr(Stdio::piped())
             .spawn()
             .expect("it runs");
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(stdin.unwrap_or("").as_bytes())
-            .unwrap();
-        child.wait_with_output().unwrap()
+        sv_frameworks::test_home::hand(child, stdin.unwrap_or("").as_bytes())
     }
 
     fn read(&self, name: &str) -> String {
