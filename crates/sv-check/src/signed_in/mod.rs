@@ -2405,6 +2405,8 @@ mod crash_on_signup_tests;
 #[cfg(test)]
 mod email_role_tests;
 #[cfg(test)]
+mod evidence_points_tests;
+#[cfg(test)]
 mod failing_requirements_tests;
 #[cfg(test)]
 mod fake_app;

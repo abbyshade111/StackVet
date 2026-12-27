@@ -43,6 +43,7 @@ const SIGN_IN_WITH_A_WRONG_PASSWORD: AskedAbout<'static> = AskedAbout {
     rule: &SIGNIN_REVEALS_ACCOUNT,
     title: "Sign-in tells anyone whether an address has an account",
     what: "A sign-in with a wrong password",
+    sent: &["reveal-1", "reveal-2", "reveal-nobody"],
 };
 
 /// Whether a failed sign-in tells an address with an account from one without (V6.3.8).

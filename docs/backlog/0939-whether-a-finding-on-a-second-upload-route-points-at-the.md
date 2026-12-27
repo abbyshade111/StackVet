@@ -16,3 +16,17 @@ it is the first route's answer, give each route's requests ids of their own (a s
 and add a test.
 
 **What must not change.** With one route, the ids as they are: saved reports and tests name them.
+
+**Looked at, 27 December 2026, by cloud session funny-thompson: it is the first route's answer.** Confirmed by
+reading, not by a run. `what_was_seen` in `crates/sv-report/src/lib.rs` takes, for each id a finding gives, the
+first exchange kept under that id. With two upload routes both send under the same ids (`upload-oversized`,
+`upload-code`, and the rest), in the order stackvet.toml lists the routes, so a finding on the second route quotes
+the first route's request and answer. The same holds for a credit's evidence.
+
+**A way to build it,** not started. The five calls of `on_each_upload` in `crates/sv-check/src/signed_in/mod.rs`
+each hand their check the run's own connection. Hand it instead one that, for every route after the first, sends
+each request under its id with a suffix for the route, gives the check its answer back under the id it asked with,
+and notes which ids it sent; then add the suffix to those ids, and only those, in the evidence of what that route
+found and was credited. Three things to hold with tests: one route sends the ids it always did; a crash on a
+second route's request is still read as a crash (the table `RAISED_ON_A_REFUSAL` matches ids by how they start);
+and the wrapper passes on every way the checks have of sending, not only the plain one.

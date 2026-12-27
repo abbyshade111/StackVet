@@ -1,6 +1,6 @@
 # Nothing checks that no two design questions or by-hand checks share a title
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-27
+**Status:** done, 2026-12-27
 
 **Found,** 26 December 2026, by a reader surveying for backlog 0935.
 
@@ -13,3 +13,8 @@ verdict would set both findings aside (ADR-168 says why that matters).
 entries of one file share a title.
 
 **What must not change.** The titles themselves: a verdict already given is matched by them.
+
+**Done, 27 December 2026.** `crates/sv-frameworks/tests/titles_apart.rs` reads both lists as `sv` reads its data
+and fails, naming the pair, when two entries of one list share a title, with letter case and spacing set aside. A
+second test plants a duplicate and holds that it is caught. No title changed. Titles are compared within each
+list, as asked; a design question and a by-hand check with one title are not looked for.
