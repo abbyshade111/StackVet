@@ -1,6 +1,6 @@
 # A run by a proxy's header leaves out three kinds of check that could be made with the header
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-27
 
 Found 27 December 2026 by cloud session funny-thompson, building the second half of backlog 0823 (ADR-171, point 6).
 
