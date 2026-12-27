@@ -136,6 +136,10 @@ mod hook_record_disagree_tests;
 #[cfg(test)]
 mod hook_record_each_run_tests;
 #[cfg(test)]
+mod hook_record_edges_tests;
+#[cfg(test)]
+mod hook_record_file_tests;
+#[cfg(test)]
 mod hook_record_head_tests;
 #[cfg(test)]
 mod hook_record_helper_tests;
