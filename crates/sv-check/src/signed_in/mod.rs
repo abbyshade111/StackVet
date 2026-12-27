@@ -1143,8 +1143,6 @@ const RAISED_ON_A_REFUSAL: &[(&str, &[&str])] = &[
     (NO_BRUTE_FORCE_LIMIT.rule_id, &["guess-"]),
 ];
 
-/// Whether `id` is one of `requests`: equal to one, or the page fetched for its form's token
-/// first (`signup-short-page`), or starting with one that ends in `-`.
 /// Names on each signed-in credit the recorded answers its entry in `RESTS_ON_A_REFUSAL` lists, so a
 /// credit names only answers that were actually sent (ADR-082, backlog 0229, part 1).
 pub(crate) fn name_credits(verified: &mut [crate::Verified], exchanges: &[recording::Recorded]) {
@@ -1163,7 +1161,11 @@ pub(crate) fn name_credits(verified: &mut [crate::Verified], exchanges: &[record
     }
 }
 
+/// Whether `id` is one of `requests`: equal to one, or the page fetched for its form's token
+/// first (`signup-short-page`), or starting with one that ends in `-`. A request sent to an upload route after the
+/// first is read without the end that route added (`upload-oversized-route-2`, backlog 0939).
 fn one_of(id: &str, requests: &[&str]) -> bool {
+    let id = each_upload::without_route(id);
     let id = id.strip_suffix("-page").unwrap_or(id);
     requests
         .iter()
@@ -1767,10 +1769,11 @@ fn run_checks(
             "V5.4.3"
         ],
         each_upload::on_each_upload(
+            &mut *http,
             &users.upload,
             |_| true,
             &mut out,
-            |route, out| upload_checks(http, users, route, &a, out)
+            |http, route, out| upload_checks(http, users, route, &a, out)
         )
     );
 
@@ -2204,13 +2207,14 @@ fn late_checks(http: &mut Counted<'_>, late: Late<'_>, mut out: Outcome) -> Outc
         &["V5.2.3"],
         // A route that says it unpacks none is not one V5.2.3 is asked of.
         each_upload::on_each_upload(
+            &mut *http,
             &users.upload,
             |route| route
                 .unpacks_archives
                 .as_ref()
                 .is_none_or(|f| !f.is_empty()),
             &mut out,
-            |route, out| {
+            |http, route, out| {
                 archives::archive_checks(http, users, route, accounts, confirm.as_deref(), out)
             }
         )
@@ -2224,13 +2228,14 @@ fn late_checks(http: &mut Counted<'_>, late: Late<'_>, mut out: Outcome) -> Outc
             "archive_link_checks",
             &["V5.2.5"],
             each_upload::on_each_upload(
+                &mut *http,
                 &users.upload,
                 |route| route
                     .unpacks_archives
                     .as_ref()
                     .is_none_or(|f| !f.is_empty()),
                 &mut out,
-                |route, out| {
+                |http, route, out| {
                     archive_links::archive_link_checks(
                         http,
                         users,
@@ -2252,10 +2257,11 @@ fn late_checks(http: &mut Counted<'_>, late: Late<'_>, mut out: Outcome) -> Outc
             "image_metadata_checks",
             &["V14.2.8"],
             each_upload::on_each_upload(
+                &mut *http,
                 &users.upload,
                 |_| true,
                 &mut out,
-                |route, out| {
+                |http, route, out| {
                     image_metadata::image_metadata_checks(
                         http,
                         users,
@@ -2278,10 +2284,11 @@ fn late_checks(http: &mut Counted<'_>, late: Late<'_>, mut out: Outcome) -> Outc
             "pixel_flood_checks",
             &["V5.2.6"],
             each_upload::on_each_upload(
+                &mut *http,
                 &users.upload,
                 |_| true,
                 &mut out,
-                |route, out| {
+                |http, route, out| {
                     pixel_flood::pixel_flood_checks(
                         http,
                         users,
