@@ -144,10 +144,11 @@ fn the_requirements_an_answer_set_aside_apply_again_in_the_same_report() {
     // The setup: with no such finding, the questions about sessions and about passwords are set aside.
     let before = report_after("before", Vec::new());
     let sessions = set_aside_for(&before, "sessions");
-    let passwords = set_aside_for(&before, "passwords");
+    // The ids of the requirements the other answer sets aside, which the run showed nothing about.
+    let untouched = set_aside_for(&before, "passwords");
     assert!(sessions.contains(&"V7.2.1".to_owned()), "{sessions:?}");
     assert!(sessions.len() >= 10, "{sessions:?}");
-    assert!(passwords.contains(&"V6.2.1".to_owned()), "{passwords:?}");
+    assert!(untouched.contains(&"V6.2.1".to_owned()), "{untouched:?}");
     assert_eq!(claim(&before, "sessions").state, "unverifiable");
     assert!(came_back(&before).is_none());
 
@@ -204,7 +205,7 @@ fn the_requirements_an_answer_set_aside_apply_again_in_the_same_report() {
     );
 
     // Made to fool it: the run showed a session, and nothing about passwords.
-    assert_eq!(set_aside_for(&after, "passwords"), passwords);
+    assert_eq!(set_aside_for(&after, "passwords"), untouched);
     assert_eq!(claim(&after, "passwords").state, "unverifiable");
     assert_eq!(
         claim(&after, "passwords").note,
