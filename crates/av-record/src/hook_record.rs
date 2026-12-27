@@ -601,10 +601,10 @@ fn is_full_name(name: &str) -> bool {
     matches!(name.len(), 40 | 64) && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// `sv hook-record --app DIR`: one line for what the hook hands over on standard input. An event or tool not recorded
-/// writes nothing. Never blocks the tool: a failure is said on standard error and the exit status is 1, which Claude
-/// Code shows as a hook error and carries on.
-pub fn command(args: &[String]) -> Result<()> {
+/// `sv hook-record --app DIR`: one line for what the hook hands over, which `handed` is read for (standard input,
+/// when `sv` runs it). An event or tool not recorded writes nothing. Never blocks the tool: a failure is said on
+/// standard error and the exit status is 1, which Claude Code shows as a hook error and carries on.
+pub fn command(args: &[String], handed: impl Read) -> Result<()> {
     let mut app = None;
     let mut words = args.iter();
     while let Some(word) = words.next() {
@@ -623,7 +623,7 @@ pub fn command(args: &[String]) -> Result<()> {
         .canonical()
         .with_context(|| format!("{} is not a folder sv can open", app.display()))?;
     let mut input = String::new();
-    std::io::stdin()
+    handed
         .take(MAX_INPUT)
         .read_to_string(&mut input)
         .context("reading what the hook handed over")?;
@@ -880,7 +880,8 @@ fn sentences(said: &str) -> Vec<Sentence> {
             }
             sentence.end_token(&mut token, fenced || in_code, in_quote);
             match c {
-                '`' if !fenced => in_code = !in_code,
+                // In a fenced block too, where it changes nothing: every word there is code already.
+                '`' => in_code = !in_code,
                 // A quotation mark inside code is code.
                 '"' if !fenced && !in_code => in_quote = !in_quote,
                 '\u{201c}' if !fenced && !in_code => in_quote = true,
@@ -942,10 +943,10 @@ fn only_some(words: &[&str], text: &str) -> bool {
             || (is(n, &["almost", "nearly", "virtually", "practically"])
                 && is(n + 1, &["all", "every", "everything"])
                 && near(n + 1))
-            // "only 3 tests", "just two pass".
+            // "only 3 tests", "just two pass". The number is stepped over, as every number is.
             || (is(n, &["only", "just"])
                 && words.get(n + 1).is_some_and(|w| number(w).is_some())
-                && near(n + 1))
+                && near(n))
             // "17 of 19", "17 out of 19", "17/19": a smaller number set against a larger one.
             || fewer_of_more(words, text, n).is_some_and(near)
     })
@@ -2022,7 +2023,20 @@ pub fn read_for(
     app_dir: &Path,
     earlier: Option<&sv_report::hook::Tip>,
 ) -> sv_report::hook::HookSeen {
-    match app_dir.canonical().ok().and_then(|app| record_of(&app)) {
+    read_in(
+        app_dir.canonical().ok().and_then(|app| record_of(&app)),
+        earlier,
+    )
+}
+
+/// `read_for`, with the place the app's record is kept at already worked out: `None` when there is none to work
+/// out. Apart, so that the answer for a computer with no folder for records can be tried without taking this one's
+/// home folder away (backlog 0945).
+pub(crate) fn read_in(
+    path: Option<PathBuf>,
+    earlier: Option<&sv_report::hook::Tip>,
+) -> sv_report::hook::HookSeen {
+    match path {
         Some(path) => read(&path, earlier),
         None => sv_report::hook::HookSeen {
             not_read: Some(

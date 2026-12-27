@@ -256,7 +256,7 @@ fn run() -> Result<i32> {
             }
             Ok(exit::CLEAN)
         }
-        "hook-record" => finished(sv_cli::hook_record::command(rest)),
+        "hook-record" => finished(sv_cli::hook_record::command(rest, std::io::stdin())),
         "doctor" => finished(cmd_doctor(rest)),
         "mcp" => finished(mcp::cmd_mcp(rest)),
         other => unreachable!("{other} is in COMMANDS and has no arm"),

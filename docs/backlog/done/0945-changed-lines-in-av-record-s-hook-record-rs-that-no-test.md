@@ -1,6 +1,6 @@
 # Changed lines in av-record's hook_record.rs that no test noticed, from the first weekly run
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-27
+**Status:** done, 2026-12-27
 
 **Found,** 26 December 2026, by the first run of the weekly Mutants workflow (backlog 0881; ADR-170), started by hand
 on `main` at commit `5d52ec71d`: https://github.com/abbyshade111/StackVet/actions/runs/52000916887. The list was read
@@ -72,3 +72,34 @@ what the code does. A survivor is evidence that a test is missing, not that the 
 crates/av-record/src/hook_record.rs`, and see that no test goes red. Then either write the test that does, in a
 sibling test file, or say here why the change makes no difference. Start with the lines that decide what a record says
 of a claim. The next weekly run shows what is left.
+
+**Done,** 27 December 2026. The whole file was tried again with `cargo mutants` (27.1.0) against this crate's own
+tests, before and after: 51 changes went unnoticed before, and none does now (545 tried: 523 caught, 17 that do not
+build, and 5 that make an endless loop, which the run counts apart and which were there before).
+
+**What holds them,** in `crates/av-record/src/`:
+
+- `hook_record_edges_tests.rs`: an asking summarized by its command only for the tools that run commands; a curly
+  quotation mark inside code opening and closing nothing; a word that limits ("apart from", "other than", "all but",
+  "almost all") needing both its halves and read with the two words after all of it; taking a claim back needing
+  the whole of each phrase; only the shell's own `set` with the letter `e` making a failed test run end the command
+  (`set +e`, `set -x`, and another program's `-e` do not); and a program running the tests only by the words that
+  say so (`bun run build`, `echo -m pytest`, and `python manage.py migrate` do not).
+- `hook_record_file_tests.rs`: where an app's record is kept and what it is named; a command handed to the hook
+  written with the time and read back by every reader; another tool's run written only as the answer to an asking;
+  the hook reading one megabyte of what it is handed and no more; a record written to until it holds sixteen
+  megabytes; a record one byte past that read to its last byte; a full record said to be full; and the tip a report
+  kept.
+
+**The code changed in four places, none of which changes what a report says.** `command` is handed what the hook
+hands over as a value, where it read standard input itself, so a test in this crate can run it (`sv` passes
+standard input, in `crates/sv-cli/src/main.rs`). `read_for` hands the place of the record to `read_in`, so the
+answer for a computer with no folder for records can be tried. Two guards that could be changed with no effect are
+gone: a backtick in a fenced block, where every word is code already, and a `+ 1` that stepped over a number that
+is stepped over anyway.
+
+**Found on the way, and filed:** backlog 0967. "All tests pass", said after `make test`, `mvn test`, `tox`, or
+`coverage run -m pytest`, is called contradicted, because the hook knows only a short list of test runners.
+
+**Not done.** Tried on Linux only; the new tests use a state folder of their own and no shell.
+
