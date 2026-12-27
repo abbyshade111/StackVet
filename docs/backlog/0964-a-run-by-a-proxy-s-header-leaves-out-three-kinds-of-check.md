@@ -1,6 +1,6 @@
 # A run by a proxy's header leaves out three kinds of check that could be made with the header
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-27
+**Status:** partly done: the checks in a real browser on a run by a proxy's header, and the standing advice of probe.cross-site-request-accepted, which names a session cookie such an app does not have
 
 Found 27 December 2026 by cloud session funny-thompson, building the second half of backlog 0823 (ADR-171, point 6).
 
@@ -28,3 +28,23 @@ test against an app that gets it wrong, and the one line of what was left out no
 they speak to. ADR-171 gets a dated entry.
 
 **Size.** Small to medium each; the browser is the largest. No owner's decision needed.
+
+**Built in part, 27 December 2026, by cloud session funny-thompson.** Two of the three kinds are asked with the
+proxy's header:
+
+- The private WebSocket: where a handshake comes from (V4.4.2), by `websocket_origin_check` in
+  `crates/sv-check/src/signed_in/proxy_header.rs`. What is asked of a session of the socket's own (V4.4.3, V4.4.4)
+  stays left out and is still named in the run's one line.
+- The redirects outside sign-in (V3.7.2): `page_redirect_check` asks as the first test user by the header.
+
+Neither `redirects` nor `private-websocket` is named as set and not used any more. Tests:
+`crates/sv-check/src/signed_in/proxy_header_asked_tests.rs` (eight) and one in
+`crates/sv-manifest/src/proxy_identity_tests.rs`. The record is ADR-171, "Later, 27 December 2026: two of the
+questions left out are asked with the header".
+
+**What remains.**
+
+- The checks in a real browser (`crates/sv-check/src/browser.rs`). The browser is handed cookies today; it would
+  have to add the proxy's header to every request its pages make to the app, and to nothing else.
+- The fix text of `probe.cross-site-request-accepted`, which ends "and set SameSite on the session cookie": advice
+  that does not help an app with no cookie.

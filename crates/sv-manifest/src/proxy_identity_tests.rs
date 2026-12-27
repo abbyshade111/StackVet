@@ -273,3 +273,16 @@ fn the_settings_a_run_by_the_header_leaves_unused_are_named() {
     let users = users_by_proxy(&format!("logout = {A_FORM}\nchange-password = {A_FORM}"));
     assert_eq!(users.unused_with_a_header(), ["logout", "change-password"]);
 }
+
+/// Backlog 0964: the pages `redirects` names and the private WebSocket are asked with the proxy's header, so
+/// neither is a setting such a run leaves unused.
+#[test]
+fn the_redirect_pages_and_the_private_websocket_are_not_left_unused() {
+    let users = users_by_proxy(&format!(
+        "redirects = [\"/go\"]\nprivate-websocket = \"/live\"\nlogout = {A_FORM}"
+    ));
+    // The setup: both were read.
+    assert_eq!(users.redirects, ["/go"]);
+    assert_eq!(users.private_websocket_paths(), ["/live"]);
+    assert_eq!(users.unused_with_a_header(), ["logout"]);
+}
