@@ -2352,6 +2352,7 @@ mod same_story {
         }];
         i.claims = CLAIMS.get_or_init(|| {
             vec![sv_manifest::ResolvedClaim {
+                shown_by_run: false,
                 condition: sv_frameworks::Condition::Uploads,
                 claimed: Some(false),
                 found_in_code: Some(true),

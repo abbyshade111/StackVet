@@ -50,8 +50,8 @@ pub(super) const KEEPS_A_SESSION: Rule = Rule {
     cwe: &[],
     impact: "The app goes on knowing somebody by a cookie of its own, apart from what the proxy says on each \
              request. How long that cookie lasts, whether signing out ends it, and whether one can be made up \
-             are the questions about sessions, which this report set aside because stackvet.toml says the app \
-             keeps none.",
+             are the questions about sessions, which this run did not ask because stackvet.toml says the app \
+             keeps none. The report lists them as not assessed.",
     fix: "If the app is meant to keep sessions, take `via` and `header` out of `[stack.auth]` in stackvet.toml \
           and describe its sign-in under `[stack.run.users]`, so the questions about sessions are asked. If it \
           is not, stop setting the cookie, and decide who is asking from the proxy's header on every request.",

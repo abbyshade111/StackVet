@@ -3811,6 +3811,12 @@ impl Ord for Status {
 
 fn claim_line(claim: &ResolvedClaim) -> ClaimLine {
     let note = match claim.state {
+        // Said of the run and never of the code, when the code showed nothing (backlog 0963).
+        ClaimState::Contradicted if claim.shown_by_run && claim.found_in_code != Some(true) => {
+            "The running app did this when `sv` ran it, so the requirements this would have switched off are \
+             switched on. The run asked none of their questions, since stackvet.toml said they did not apply, so \
+             they show as not assessed. The finding from the run says what it saw."
+        }
         ClaimState::Contradicted => {
             "The code names something that usually means the app does this, so the requirements \
              this would have switched off are switched on. If the app does not do this, leave the \
@@ -3889,3 +3895,6 @@ mod could_settle_tests;
 // The plain-language line beside a requirement's own words (backlog 0372).
 #[cfg(test)]
 mod plain_tests;
+
+#[cfg(test)]
+mod claim_line_run_tests;

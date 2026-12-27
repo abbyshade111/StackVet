@@ -2620,6 +2620,9 @@ pub struct ResolvedClaim {
     pub state: ClaimState,
     /// What the pipeline acts on. `None` when nothing answered it.
     pub effective: Option<bool>,
+    /// The running app did this when `sv` ran it (`resolve_after_run`). Apart from `found_in_code`, which stays
+    /// what the code showed: a run's answer is never written down as the code's.
+    pub shown_by_run: bool,
 }
 
 /// Turns claims plus corroboration into the context the applicability engine runs on.
@@ -2640,6 +2643,21 @@ pub fn resolve(
     manifest: &Manifest,
     corroboration: &dyn Fn(Condition) -> Option<bool>,
 ) -> (ConditionContext, Vec<ResolvedClaim>) {
+    resolve_after_run(manifest, corroboration, &|_| false)
+}
+
+/// `resolve`, made again once the app has been run, with what the run showed the app to do (backlog 0963).
+///
+/// `shown_by_run` answers for a condition only when a check of the running app saw the app do the thing, and it
+/// is read as the code's "yes" is: it only ever adds requirements. A "no" in stackvet.toml that the run shows to
+/// be wrong is contradicted, the requirements it set aside apply again, and the claim says the run showed it
+/// (`ResolvedClaim::shown_by_run`). A run that showed nothing changes nothing, so a run that did not happen, or
+/// did not reach the page, takes no requirement away and adds none: with nothing shown this is `resolve`.
+pub fn resolve_after_run(
+    manifest: &Manifest,
+    corroboration: &dyn Fn(Condition) -> Option<bool>,
+    shown_by_run: &dyn Fn(Condition) -> bool,
+) -> (ConditionContext, Vec<ResolvedClaim>) {
     let mut ctx = ConditionContext::default();
     let mut resolved = Vec::new();
 
@@ -2650,7 +2668,10 @@ pub fn resolve(
             Condition::OutOfBandOrEmailCode => Condition::OutOfBandAuth,
             other => other,
         });
+        let in_run = shown_by_run(condition);
         let effective = match (claimed, found_in_code) {
+            // The running app did it, whatever anybody said.
+            _ if in_run => Some(true),
             // Either saying yes is a yes. Corroboration only ever adds requirements.
             (Some(true), _) | (_, Some(true)) => Some(true),
             // Nobody has said anything. Silence is not a no — and a scan that found nothing does
@@ -2664,6 +2685,9 @@ pub fn resolve(
             (Some(false), _) => Some(false),
         };
         let state = match (claimed, found_in_code) {
+            // A run contradicts a "no" and a silence, as the code does. A "yes" it bears out stays as the code
+            // left it: a run's agreeing is no new credit here.
+            (Some(false) | None, _) if in_run => ClaimState::Contradicted,
             (None, None) | (None, Some(false)) => ClaimState::Unanswered,
             (Some(false), Some(true)) => ClaimState::Contradicted,
             (None, Some(true)) => ClaimState::Contradicted,
@@ -2680,6 +2704,7 @@ pub fn resolve(
             found_in_code,
             state,
             effective,
+            shown_by_run: in_run,
         });
     }
 
@@ -2693,14 +2718,25 @@ pub fn resolve(
         if claimed.contains(&condition) || condition.asked_as() != condition {
             continue;
         }
-        if let Some(value) = corroboration(condition) {
+        let found_in_code = corroboration(condition);
+        let in_run = shown_by_run(condition);
+        // The code answers these, and a run that saw the thing done answers "yes" over the code's "no".
+        if let Some(value) = found_in_code
+            .map(|found| found || in_run)
+            .or(in_run.then_some(true))
+        {
             ctx.set(condition, value);
             resolved.push(ResolvedClaim {
                 condition,
                 claimed: None,
-                found_in_code: Some(value),
-                state: ClaimState::Confirmed,
+                found_in_code,
+                state: if in_run && found_in_code != Some(true) {
+                    ClaimState::Contradicted
+                } else {
+                    ClaimState::Confirmed
+                },
                 effective: Some(value),
+                shown_by_run: in_run,
             });
         }
     }
@@ -2715,9 +2751,12 @@ pub fn resolve(
     // a proxy's header, in which case the two were claimed above and are left as resolved there (ADR-171). Unknown
     // sign-in leaves both unknown.
     for condition in [Condition::Passwords, Condition::Sessions] {
-        if !claimed.contains(&condition)
-            && let Some(auth) = ctx.get(Condition::Auth)
-        {
+        if claimed.contains(&condition) {
+            continue;
+        }
+        if shown_by_run(condition) {
+            ctx.set(condition, true);
+        } else if let Some(auth) = ctx.get(Condition::Auth) {
             ctx.set(condition, auth);
         }
     }
@@ -3733,3 +3772,6 @@ mod upload_accepts_tests;
 
 #[cfg(test)]
 mod seed_value_tests;
+
+#[cfg(test)]
+mod resolve_after_run_tests;
