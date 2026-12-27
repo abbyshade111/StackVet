@@ -897,7 +897,11 @@ pub fn record_at(path: &Path) -> Record {
             Some(hook_record::BEFORE) => {
                 // A test command, a push, or a commit the tool went to run (backlogs 0803 and 0810).
                 let runs = hook_record::Runs::of_line(&value);
-                if let Some(command) = value["command"].as_str().filter(|_| runs.any()) {
+                // And a command that may run the tests, by words that do not say (backlog 0967).
+                if let Some(command) = value["command"]
+                    .as_str()
+                    .filter(|_| runs.any() || runs.may_test)
+                {
                     if let Some(head) = hook_record::head_before_of(&value) {
                         stood_before.insert(number, head);
                     }
@@ -1733,6 +1737,28 @@ fn stands(
             )
         })
     };
+    // Commands of this session that may have run the tests, by words that do not say (backlog 0967; the owner's
+    // word, 27 December 2026): those placed before the claim, after step `after` when there is one, and those the
+    // transcript does not place, which may be from before it too. With one, the record holding no test command,
+    // or a failed one before it, shows nothing: `failed_at` is when that failed one was.
+    let may_have_tested = |after: Option<usize>, failed_at: Option<&str>| {
+        let may = |fact: &&Fact| {
+            fact.runs.may_test && matches!(fact.did, Did::Ran { .. } | Did::Begun { .. })
+        };
+        let these: Vec<&Fact> = before
+            .iter()
+            .filter(|(n, _)| after.is_none_or(|after| *n > after))
+            .map(|(_, fact)| *fact)
+            .chain(session.unplaced.iter().copied())
+            .filter(may)
+            .collect();
+        let first = these.first()?;
+        // The same words the hook record's own reading gives it, so one report says one thing of it.
+        Some((
+            Standing::NotChecked,
+            sv_report::hook::cannot_tell(&short(&first.at, 40), these.len(), failed_at),
+        ))
+    };
     let silence_shows_nothing = |commands: bool| {
         let n = unseen(commands);
         if n == 0 {
@@ -1765,17 +1791,22 @@ fn stands(
                 Did::Wrote { .. } => false,
             });
             match last {
-                None => silence_shows_nothing(true).unwrap_or((
-                    Standing::Contradicted,
-                    "no test command is in the hook record of that session before it".to_owned(),
-                )),
-                Some((_, fact)) if matches!(fact.did, Did::Ran { failed: true, .. }) => (
-                    Standing::Contradicted,
-                    format!(
-                        "the last test command before it, at {}, failed",
-                        short(&fact.at, 40)
-                    ),
-                ),
+                None => silence_shows_nothing(true)
+                    .or_else(|| may_have_tested(None, None))
+                    .unwrap_or((
+                        Standing::Contradicted,
+                        "no test command is in the hook record of that session before it"
+                            .to_owned(),
+                    )),
+                Some((ran, fact)) if matches!(fact.did, Did::Ran { failed: true, .. }) => {
+                    may_have_tested(Some(*ran), Some(&short(&fact.at, 40))).unwrap_or((
+                        Standing::Contradicted,
+                        format!(
+                            "the last test command before it, at {}, failed",
+                            short(&fact.at, 40)
+                        ),
+                    ))
+                }
                 // Not borne out, and not shown false: the same standing the hook record's own reading gives it, so
                 // one report says one thing of it (backlog 0808; the owner's word, 11 December 2026).
                 Some((_, fact)) if left_running(fact) => (

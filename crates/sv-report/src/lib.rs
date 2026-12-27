@@ -2812,6 +2812,9 @@ mod hook_claims_tests;
 mod hook_kinds_tests;
 
 #[cfg(test)]
+#[path = "hook_cannot_tell_tests.rs"]
+mod hook_cannot_tell_tests;
+#[cfg(test)]
 #[path = "hook_left_running_tests.rs"]
 mod hook_left_running_tests;
 #[cfg(test)]

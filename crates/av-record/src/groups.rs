@@ -330,6 +330,8 @@ fn claims(read: &Read) -> (Vec<Line>, Vec<String>) {
             ""
         };
         let (verdict, shows) = match &said.what {
+            // Never a line: nothing read could settle it, and it is not counted against the tool (backlog 0967).
+            Mismatch::CannotTell { .. } => return None,
             Mismatch::NoTestRan => (
                 Verdict::Contradicted,
                 "no test command ran in that session before it".to_owned(),
@@ -384,23 +386,38 @@ fn claims(read: &Read) -> (Vec<Line>, Vec<String>) {
                 ),
             ),
         };
-        Line {
+        Some(Line {
             what: format!("the tool {when} saying the app's tests pass; {shows}"),
             place: said.at.clone(),
             from: FROM_HOOK,
             verdict: Some(verdict),
-        }
+        })
     };
     let mut lines: Vec<Line> = hook
         .mismatches
         .iter()
-        .map(|said| line(said, "ended a turn"))
+        .filter_map(|said| line(said, "ended a turn"))
         .chain(
             hook.mismatches_mid_turn
                 .iter()
-                .map(|said| line(said, "wrote, before its turn's end,")),
+                .filter_map(|said| line(said, "wrote, before its turn's end,")),
         )
         .collect();
+    // What the hook record could not settle, each said with the command that left it so (backlog 0967).
+    for said in hook.mismatches.iter().chain(&hook.mismatches_mid_turn) {
+        if let Mismatch::CannotTell {
+            first_at,
+            commands,
+            failed_at,
+        } = &said.what
+        {
+            not_shown.push(format!(
+                "Whether the tests passed when the tool said so at {}: {}. It is not counted against the tool.",
+                said.at,
+                sv_report::hook::cannot_tell(first_at, *commands, failed_at.as_deref())
+            ));
+        }
+    }
     if !lines.is_empty() && !from_transcript.is_empty() {
         not_shown.push(SEEN_TWICE.to_owned());
     }
@@ -1069,6 +1086,10 @@ mod proxy_tests;
 #[cfg(test)]
 #[path = "groups_another_way_tests.rs"]
 mod another_way_tests;
+
+#[cfg(test)]
+#[path = "groups_cannot_tell_tests.rs"]
+mod cannot_tell_tests;
 
 #[cfg(test)]
 #[path = "groups_left_running_tests.rs"]

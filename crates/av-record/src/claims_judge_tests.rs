@@ -676,3 +676,6 @@ mod turn_files;
 
 #[path = "claims_stands_edges_tests.rs"]
 mod stands_edges;
+
+#[path = "claims_cannot_tell_tests.rs"]
+mod cannot_tell;

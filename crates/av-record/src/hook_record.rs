@@ -303,15 +303,25 @@ pub struct Runs {
     pub tests: bool,
     pub commit: bool,
     pub push: bool,
+    /// It may run the tests, and its words do not say: a script, `make` with a target that names no test, or a
+    /// program the reader has no word for (backlog 0967). Never set with `tests`.
+    pub may_test: bool,
 }
+
+/// The name, on a command's line, for whether the command runs the app's tests, read from the command whole: one of
+/// `TestRun`'s three words (backlog 0967; ADR-122, Later, 27 December 2026). `RUNS` says "tests" for a yes and
+/// nothing for the other two, so without this a reader could not tell "runs none" from "cannot tell".
+pub const TEST_RUN: &str = "test_run";
 
 impl Runs {
     /// Read from `command` as a shell takes it.
     pub fn of_command(command: &str) -> Runs {
+        let tests = TestRun::of_command(command);
         Runs {
-            tests: runs_tests(command),
+            tests: tests == TestRun::Yes,
             commit: crate::claims::runs_git(command, "commit"),
             push: crate::claims::runs_git(command, "push"),
+            may_test: tests == TestRun::CannotTell,
         }
     }
 
@@ -322,19 +332,36 @@ impl Runs {
         if !matches!(line["tool"].as_str(), Some("Bash" | "PowerShell")) {
             return Runs::default();
         }
+        // What the line's own copy of the command shows, cut short and on one line as it is.
+        let copy = || {
+            line["command"]
+                .as_str()
+                .map(Runs::of_command)
+                .unwrap_or_default()
+        };
         match line[RUNS].as_array() {
             Some(words) => {
                 let has = |word: &str| words.iter().any(|w| w.as_str() == Some(word));
+                let tests = has("tests");
                 Runs {
-                    tests: has("tests"),
+                    tests,
                     commit: has("commit"),
                     push: has("push"),
+                    may_test: !tests
+                        && match line[TEST_RUN].as_str() {
+                            Some(word) => word == TestRun::CannotTell.word(),
+                            // A line from before the hook wrote that word: the hook then knew fewer test
+                            // runners and never said "cannot tell", so its silence is not a "runs none". The
+                            // copy is read, and a test run it shows is taken for a "may" and never for a yes:
+                            // the copy can be cut, and only softens here.
+                            None => {
+                                let copy = copy();
+                                copy.tests || copy.may_test
+                            }
+                        },
                 }
             }
-            None => line["command"]
-                .as_str()
-                .map(Runs::of_command)
-                .unwrap_or_default(),
+            None => copy(),
         }
     }
 
@@ -368,6 +395,7 @@ impl Runs {
 fn note_runs(line: &mut Value, input: &Value) {
     if let Some(command) = input["tool_input"]["command"].as_str() {
         line[RUNS] = json!(Runs::of_command(command).words());
+        line[TEST_RUN] = json!(TestRun::of_command(command).word());
     }
 }
 
@@ -1235,9 +1263,71 @@ pub const TESTS_PASS: &str = "tests-pass";
 /// The command is read as a shell takes it (`crate::shell`, 23 December 2026), so `; jest` inside a commit message's
 /// quotes is a word of the message, not a test run.
 pub fn runs_tests(command: &str) -> bool {
-    crate::shell::parts(command)
-        .iter()
-        .any(|part| runner_is_the_command(&words_of(part)))
+    TestRun::of_command(command) == TestRun::Yes
+}
+
+/// Whether a command runs the app's tests, as far as its words say (backlog 0967).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TestRun {
+    /// One of its commands is a test runner, by the runner's own words.
+    Yes,
+    /// None is, and one of them may run the tests all the same: a script, `make` or `npm run` with a name that is
+    /// not plainly the tests', or a program the reader has no word for. The record cannot bear out "the tests
+    /// pass" by it, and its holding no test command shows nothing either.
+    CannotTell,
+    /// Every one of its commands is known to run no test: `ls`, `git`, `cargo build`, `pip install`.
+    No,
+}
+
+impl TestRun {
+    /// Read from `command` as a shell takes it.
+    pub fn of_command(command: &str) -> TestRun {
+        let mut all = TestRun::No;
+        for part in crate::shell::parts(command) {
+            match TestRun::of_words(&words_of(&part)) {
+                TestRun::Yes => return TestRun::Yes,
+                TestRun::CannotTell => all = TestRun::CannotTell,
+                TestRun::No => {}
+            }
+        }
+        all
+    }
+
+    /// The word a line keeps for it, under `TEST_RUN`.
+    pub fn word(self) -> &'static str {
+        match self {
+            TestRun::Yes => "yes",
+            TestRun::CannotTell => "cannot-tell",
+            TestRun::No => "no",
+        }
+    }
+
+    /// Of one command, given as its words.
+    fn of_words(words: &[&str]) -> TestRun {
+        if runner_is_the_command(words) {
+            return TestRun::Yes;
+        }
+        // A word of the shell's own that another command follows (`then make ci`, `! ./check.sh`): that command is
+        // read, and a test run after such a word is not taken for one, as it never was. The words that open a
+        // loop over names or a choice (`for f in ...`, `case $x in`) and those that close one run nothing.
+        match words.first() {
+            Some(&("if" | "then" | "else" | "elif" | "do" | "while" | "until" | "!" | "{")) => {
+                return match TestRun::of_words(&words[1..]) {
+                    TestRun::No => TestRun::No,
+                    _ => TestRun::CannotTell,
+                };
+            }
+            Some(&("for" | "case" | "select" | "function" | "fi" | "done" | "esac" | "}")) => {
+                return TestRun::No;
+            }
+            _ => {}
+        }
+        if runs_no_test(words) {
+            TestRun::No
+        } else {
+            TestRun::CannotTell
+        }
+    }
 }
 
 fn words_of(part: &crate::shell::Part) -> Vec<&str> {
@@ -1563,6 +1653,104 @@ fn hidden_by_what_follows(
 
 /// Whether `words`, one simple command, runs a test runner.
 fn runner_is_the_command(words: &[&str]) -> bool {
+    let at = command_starts_at(words);
+    let Some(first) = words.get(at) else {
+        return false;
+    };
+    let rest = &words[at + 1..];
+    if rest.iter().any(|w| ASKS_THE_RUNNER.contains(w)) {
+        return false;
+    }
+    let program = first.rsplit('/').next().unwrap_or(first);
+    let sub = rest.first().copied();
+    // The first word after the program that is not an option: a goal, a task, a script's name.
+    let named = || rest.iter().copied().filter(|w| !w.starts_with('-'));
+    match program {
+        "pytest" | "py.test" | "jest" | "vitest" | "rspec" | "phpunit" | "mocha" | "ava"
+        | "jasmine" | "nosetests" | "nose2" | "ctest" => true,
+        "manage.py" => sub == Some("test"),
+        "npm" => {
+            matches!(sub, Some("test" | "t"))
+                || (sub == Some("run") && rest.get(1).is_some_and(|w| names_the_tests(w)))
+        }
+        // `yarn test`, `yarn run test`, and a runner named after it: `yarn jest`, `bun vitest`.
+        "yarn" | "pnpm" | "bun" => {
+            sub.is_some_and(names_the_tests)
+                || (sub == Some("run") && rest.get(1).is_some_and(|w| names_the_tests(w)))
+                || matches!(sub, Some("jest" | "vitest" | "mocha"))
+        }
+        "cargo" => sub == Some("test") || (sub == Some("nextest") && rest.get(1) == Some(&"run")),
+        "go" | "dotnet" | "deno" | "mix" | "swift" | "dart" | "flutter" | "stack" | "cabal"
+        | "lein" | "sbt" | "hatch" | "rails" => sub == Some("test"),
+        "playwright" => sub == Some("test"),
+        "cypress" => sub == Some("run"),
+        "rake" => matches!(sub, Some("test" | "spec")),
+        // Node's own runner.
+        "node" => rest.contains(&"--test"),
+        // A target, a recipe, or a task that is plainly the tests', and not one only printed (`make -n test`).
+        "make" | "gmake" | "just" | "task" => {
+            !rest.iter().any(|w| {
+                matches!(
+                    *w,
+                    "-n" | "--dry-run" | "--just-print" | "--recon" | "-q" | "--question"
+                )
+            }) && named().any(names_the_tests)
+        }
+        // Maven and Gradle, by a goal or a task that runs the tests, unless the command says to skip them.
+        "mvn" | "mvnw" => {
+            !rest
+                .iter()
+                .any(|w| w.starts_with("-DskipTests") || w.starts_with("-Dmaven.test.skip"))
+                && named().any(|w| matches!(w, "test" | "verify"))
+        }
+        "gradle" | "gradlew" => {
+            !rest.windows(2).any(|w| w[0] == "-x" && w[1] == "test")
+                && !rest.contains(&"--exclude-task")
+                && named().any(|w| matches!(w, "test" | "check"))
+        }
+        // With no choice of what to run, they run what the project's file lists, the tests among it; a chosen
+        // one counts when its name says tests or a Python version (`tox -e py312`).
+        "tox" | "nox" => {
+            let chosen: Vec<&str> = rest
+                .windows(2)
+                .filter(|w| matches!(w[0], "-e" | "-s" | "--session" | "--sessions"))
+                .map(|w| w[1])
+                .collect();
+            !rest.iter().any(|w| {
+                matches!(
+                    *w,
+                    "-l" | "-a" | "--listenvs" | "--listenvs-all" | "--notest" | "--showconfig"
+                )
+            }) && (chosen.is_empty()
+                || chosen
+                    .iter()
+                    .any(|name| name.starts_with("py") || name.contains("test")))
+        }
+        "composer" => {
+            sub == Some("test")
+                || (matches!(sub, Some("run" | "run-script")) && rest.get(1) == Some(&"test"))
+        }
+        // `uv run test`, `poetry run test`: a script of the project's own named for the tests. With any other
+        // word after `run`, the word is the command, and is read above.
+        "uv" | "poetry" | "pipenv" | "pdm" | "rye" => {
+            sub == Some("run") && rest.get(1).is_some_and(|w| names_the_tests(w))
+        }
+        // `php artisan test`.
+        "php" => {
+            rest.first()
+                .is_some_and(|w| w.rsplit('/').next() == Some("artisan"))
+                && rest.get(1) == Some(&"test")
+        }
+        // `coverage run -m pytest`: Python, run under coverage.
+        "coverage" => sub == Some("run") && python_runs_tests(&rest[1..]),
+        p if p == "py" || p.starts_with("python") => python_runs_tests(rest),
+        _ => false,
+    }
+}
+
+/// Where a command's own program stands among its words: after settings for it (`NAME=value`) and the few words
+/// that run another command (`sudo`, `npx`, `uv run`, `bundle exec`).
+fn command_starts_at(words: &[&str]) -> usize {
     let mut at = 0;
     loop {
         match (words.get(at), words.get(at + 1)) {
@@ -1580,65 +1768,395 @@ fn runner_is_the_command(words: &[&str]) -> bool {
                     | "yarn"),
                 ),
                 Some(&("run" | "exec")),
-            ) if !matches!(words.get(at + 2), Some(&"test")) => at += 2,
-            _ => break,
+            ) if !words.get(at + 2).is_some_and(|w| names_the_tests(w)) => at += 2,
+            _ => break at,
         }
     }
+}
+
+/// Words that ask a runner about itself, or to list or build its tests, and run none.
+const ASKS_THE_RUNNER: [&str; 9] = [
+    "--version",
+    "-V",
+    "--help",
+    "-h",
+    "--collect-only",
+    "--co",
+    "--listTests",
+    "--list",
+    // Builds the tests and runs none of them (`cargo test --no-run`).
+    "--no-run",
+];
+
+/// Whether a target, a recipe, a task, or a script by this name is plainly the tests': the whole name, from a short
+/// list. A name that only has "test" in it (`test-data`, `pretest`, `test:watch`) is not: what it runs cannot be
+/// told from it.
+fn names_the_tests(name: &str) -> bool {
+    matches!(
+        name,
+        "test"
+            | "tests"
+            | "test:unit"
+            | "test-unit"
+            | "unit-test"
+            | "unit-tests"
+            | "unittest"
+            | "unittests"
+            | "test:all"
+            | "test-all"
+            | "test:ci"
+            | "test-ci"
+    )
+}
+
+/// Whether Python, handed `args`, runs the tests: `-m pytest`, `-m unittest`, `manage.py test`, and the same under
+/// coverage (`-m coverage run -m pytest`).
+fn python_runs_tests(args: &[&str]) -> bool {
+    let mut args = args.iter();
+    loop {
+        match args.next() {
+            Some(&"-m") => {
+                break match args.next() {
+                    Some(&("pytest" | "py.test" | "unittest" | "nose2")) => true,
+                    Some(&"coverage") => {
+                        args.next() == Some(&"run") && python_runs_tests(args.as_slice())
+                    }
+                    _ => false,
+                };
+            }
+            Some(w) if w.starts_with('-') => {}
+            Some(w) => {
+                break w.rsplit('/').next() == Some("manage.py") && args.next() == Some(&"test");
+            }
+            None => break false,
+        }
+    }
+}
+
+/// Programs that run no test whatever they are handed: the shell's own words, the tools that read and move
+/// files, git, and the checkers and formatters that read code without running it. A list, and so never whole: a
+/// program not on it is one the reader cannot tell about, which only ever softens what a report says.
+const RUNS_NO_TEST: &[&str] = &[
+    // The shell's own.
+    "cd",
+    "pwd",
+    "echo",
+    "printf",
+    "export",
+    "unset",
+    "set",
+    "alias",
+    "true",
+    "false",
+    "test",
+    "[",
+    "[[",
+    "sleep",
+    "read",
+    "wait",
+    "exit",
+    "return",
+    "shift",
+    "local",
+    "declare",
+    "typeset",
+    "readonly",
+    "umask",
+    "ulimit",
+    "pushd",
+    "popd",
+    "dirs",
+    "type",
+    "which",
+    "whereis",
+    "history",
+    "clear",
+    ":",
+    // Reading and moving files.
+    "ls",
+    "ll",
+    "cat",
+    "head",
+    "tail",
+    "less",
+    "more",
+    "wc",
+    "sort",
+    "uniq",
+    "cut",
+    "tr",
+    "sed",
+    "awk",
+    "grep",
+    "egrep",
+    "fgrep",
+    "rg",
+    "ag",
+    "fd",
+    "tree",
+    "mkdir",
+    "rmdir",
+    "rm",
+    "cp",
+    "mv",
+    "touch",
+    "chmod",
+    "chown",
+    "ln",
+    "diff",
+    "cmp",
+    "stat",
+    "file",
+    "du",
+    "df",
+    "basename",
+    "dirname",
+    "realpath",
+    "readlink",
+    "tar",
+    "zip",
+    "unzip",
+    "gzip",
+    "gunzip",
+    "jq",
+    "yq",
+    "tee",
+    "md5sum",
+    "sha256sum",
+    "shasum",
+    "base64",
+    "xxd",
+    "od",
+    "hexdump",
+    "strings",
+    "nl",
+    "column",
+    "paste",
+    "comm",
+    "seq",
+    "rev",
+    "tac",
+    "fold",
+    "iconv",
+    // The computer and the network.
+    "date",
+    "whoami",
+    "id",
+    "uname",
+    "hostname",
+    "printenv",
+    "nproc",
+    "free",
+    "uptime",
+    "ps",
+    "kill",
+    "pkill",
+    "pgrep",
+    "lsof",
+    "curl",
+    "wget",
+    "open",
+    "xdg-open",
+    "code",
+    "man",
+    // Git and GitHub.
+    "git",
+    "gh",
+    // Installing.
+    "pip",
+    "pip3",
+    "brew",
+    "apt",
+    "apt-get",
+    // Checkers and formatters that read code and run none of it.
+    "ruff",
+    "black",
+    "flake8",
+    "mypy",
+    "pyright",
+    "isort",
+    "pylint",
+    "bandit",
+    "eslint",
+    "prettier",
+    "tsc",
+    "biome",
+    "rustfmt",
+    "gofmt",
+    "golangci-lint",
+    "shellcheck",
+    "hadolint",
+    "semgrep",
+    "pip-audit",
+    "sv",
+    "cv",
+    "av",
+];
+
+/// What each of these programs runs no test for: the word after it that builds, installs, or looks, and never runs
+/// the project's own code as a test would. Any other word after it (`npm run build`, `cargo run`, `docker run`,
+/// `go generate`) is one the reader cannot tell about.
+const RUNS_NO_TEST_FOR: &[(&str, &[&str])] = &[
+    (
+        "cargo",
+        &[
+            "build", "check", "clippy", "fmt", "doc", "add", "remove", "update", "tree", "clean",
+            "metadata", "fetch", "install", "search", "new", "init", "publish", "vendor", "audit",
+            "deny",
+        ],
+    ),
+    (
+        "go",
+        &[
+            "build", "vet", "fmt", "mod", "get", "install", "env", "version", "list", "doc",
+            "clean",
+        ],
+    ),
+    (
+        "dotnet",
+        &[
+            "build", "restore", "add", "new", "publish", "format", "clean",
+        ],
+    ),
+    ("npm", NODE_NO_TEST),
+    ("pnpm", NODE_NO_TEST),
+    ("yarn", NODE_NO_TEST),
+    ("bun", NODE_NO_TEST),
+    ("uv", PYTHON_NO_TEST),
+    ("poetry", PYTHON_NO_TEST),
+    ("pipenv", PYTHON_NO_TEST),
+    ("pdm", PYTHON_NO_TEST),
+    ("rye", PYTHON_NO_TEST),
+    (
+        "docker",
+        &[
+            "build", "pull", "push", "images", "ps", "logs", "stop", "rm", "rmi", "login",
+            "version", "info", "inspect", "tag",
+        ],
+    ),
+    (
+        "manage.py",
+        &[
+            "migrate",
+            "makemigrations",
+            "runserver",
+            "collectstatic",
+            "createsuperuser",
+            "check",
+            "showmigrations",
+        ],
+    ),
+];
+
+const NODE_NO_TEST: &[&str] = &[
+    "install",
+    "i",
+    "ci",
+    "add",
+    "remove",
+    "uninstall",
+    "rm",
+    "ls",
+    "list",
+    "outdated",
+    "audit",
+    "init",
+    "view",
+    "info",
+    "config",
+    "login",
+    "whoami",
+    "publish",
+    "pack",
+    "update",
+    "upgrade",
+    "link",
+    "dedupe",
+    "prune",
+    "cache",
+    "why",
+];
+
+const PYTHON_NO_TEST: &[&str] = &[
+    "install", "add", "remove", "lock", "sync", "update", "show", "venv", "pip", "init", "publish",
+    "version", "env", "config",
+];
+
+/// Whether one command, given as its words, is known to run no test.
+fn runs_no_test(words: &[&str]) -> bool {
+    let at = command_starts_at(words);
     let Some(first) = words.get(at) else {
-        return false;
+        // Nothing but settings (`NAME=value`), or nothing at all.
+        return true;
     };
     let rest = &words[at + 1..];
-    if rest.iter().any(|w| {
-        matches!(
-            *w,
-            "--version"
-                | "-V"
-                | "--help"
-                | "-h"
-                | "--collect-only"
-                | "--co"
-                | "--listTests"
-                | "--list"
-                // Builds the tests and runs none of them (`cargo test --no-run`).
-                | "--no-run"
-        )
-    }) {
-        return false;
-    }
     let program = first.rsplit('/').next().unwrap_or(first);
-    let sub = rest.first().copied();
+    let sub = rest.iter().copied().find(|w| !w.starts_with('-'));
+    // A runner asked about itself, or told to run nothing.
+    if runner_is_the_command(
+        &words
+            .iter()
+            .copied()
+            .filter(|w| !ASKS_THE_RUNNER.contains(w))
+            .collect::<Vec<_>>(),
+    ) {
+        return true;
+    }
     match program {
-        "pytest" | "py.test" | "jest" | "vitest" | "rspec" | "phpunit" => true,
-        "manage.py" => sub == Some("test"),
-        "npm" => {
-            matches!(sub, Some("test" | "t"))
-                || (sub == Some("run") && rest.get(1) == Some(&"test"))
-        }
-        // `yarn test`, `yarn run test`, and a runner named after it: `yarn jest`, `bun vitest`.
-        "yarn" | "pnpm" | "bun" => {
-            sub == Some("test")
-                || (sub == Some("run") && rest.get(1) == Some(&"test"))
-                || matches!(sub, Some("jest" | "vitest"))
-        }
-        "cargo" | "go" | "dotnet" => sub == Some("test"),
-        p if p == "py" || p.starts_with("python") => {
-            // `python -m pytest`, `python -m unittest`, `python manage.py test`.
-            let mut args = rest.iter();
-            loop {
-                match args.next() {
-                    Some(&"-m") => {
-                        break matches!(args.next(), Some(&("pytest" | "py.test" | "unittest")));
-                    }
-                    Some(w) if w.starts_with('-') => {}
-                    Some(w) => {
-                        break w.rsplit('/').next() == Some("manage.py")
-                            && args.next() == Some(&"test");
-                    }
-                    None => break false,
-                }
+        // Told to print what it would run and run none of it, or to skip the tests.
+        "make" | "gmake" => rest
+            .iter()
+            .any(|w| matches!(*w, "-n" | "--dry-run" | "--just-print" | "--recon")),
+        "mvn" | "mvnw" => rest
+            .iter()
+            .any(|w| w.starts_with("-DskipTests") || w.starts_with("-Dmaven.test.skip")),
+        "gradle" | "gradlew" => rest.windows(2).any(|w| w[0] == "-x" && w[1] == "test"),
+        // `find` can run another program.
+        "find" => !rest
+            .iter()
+            .any(|w| matches!(*w, "-exec" | "-execdir" | "-ok" | "-okdir")),
+        // A file read into the shell: the ones that only set it up, by their names.
+        "source" | "." => rest.first().is_some_and(|file| {
+            let name = file.rsplit('/').next().unwrap_or(file);
+            matches!(
+                name,
+                "activate"
+                    | ".env"
+                    | "env"
+                    | "nvm.sh"
+                    | ".bashrc"
+                    | ".zshrc"
+                    | ".profile"
+                    | ".bash_profile"
+            )
+        }),
+        // Python, when it runs one of its own tools that runs none of the project's code.
+        p if p == "py" || p.starts_with("python") => match (rest.first(), rest.get(1)) {
+            (Some(&"-m"), Some(module)) => matches!(
+                *module,
+                "pip"
+                    | "venv"
+                    | "ensurepip"
+                    | "black"
+                    | "ruff"
+                    | "mypy"
+                    | "flake8"
+                    | "isort"
+                    | "pylint"
+                    | "compileall"
+                    | "json.tool"
+                    | "py_compile"
+            ),
+            (Some(&("--version" | "-V")), _) => true,
+            (Some(script), Some(word)) if script.rsplit('/').next() == Some("manage.py") => {
+                runs_no_test(&["manage.py", word])
             }
-        }
-        _ => false,
+            _ => false,
+        },
+        _ if RUNS_NO_TEST.contains(&program) => true,
+        _ => RUNS_NO_TEST_FOR
+            .iter()
+            .any(|(name, subs)| *name == program && sub.is_some_and(|sub| subs.contains(&sub))),
     }
 }
 
@@ -1838,6 +2356,16 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
                         _ => None,
                     };
                     seen.written_after_last_test = 0;
+                    state.may_since = None;
+                } else if Runs::of_line(&value).may_test {
+                    // It may have run the tests, and its words do not say (backlog 0967): the first such since
+                    // the last test command, and how many.
+                    let (_, commands) = sessions
+                        .entry(session)
+                        .or_default()
+                        .may_since
+                        .get_or_insert_with(|| (at.clone().unwrap_or_default(), 0));
+                    *commands += 1;
                 }
             }
             (Some("PostToolUse" | "PostToolUseFailure"), Some(_)) => {
@@ -1903,6 +2431,9 @@ struct Session {
     /// The last test command the tool went to run after the last one with an end, when nothing has ended it yet:
     /// when, and whether a helper went to run it (backlog 0803).
     begun: Option<(String, bool)>,
+    /// The commands since the last test command (or since the session's first line, with none) that may have run
+    /// the tests, by words that do not say: when the first was, and how many (backlog 0967).
+    may_since: Option<(String, usize)>,
 }
 
 /// One runner's last test command since the last file write: who ran it (a helper, by Claude Code's id for it, or
@@ -1957,6 +2488,17 @@ fn mismatch_of(session: Option<&Session>) -> Option<sv_report::hook::Mismatch> {
             begun: Some((when, _)),
             ..
         }) => Some(Mismatch::NoEnd { at: when.clone() }),
+        // No test command, and a command that may have run the tests all the same: the record's holding none
+        // shows nothing (backlog 0967; the owner's word, 27 December 2026).
+        Some(Session {
+            last_test: None,
+            may_since: Some((first_at, commands)),
+            ..
+        }) => Some(Mismatch::CannotTell {
+            first_at: first_at.clone(),
+            commands: *commands,
+            failed_at: None,
+        }),
         None
         | Some(Session {
             last_test: None, ..
@@ -1975,6 +2517,16 @@ fn mismatch_of(session: Option<&Session>) -> Option<sv_report::hook::Mismatch> {
                 passed_at,
             })
         }
+        // The last test command failed, and a command after it may have run the tests again.
+        Some(Session {
+            last_test: Some((when, Ended::Failed)),
+            may_since: Some((first_at, commands)),
+            ..
+        }) => Some(Mismatch::CannotTell {
+            first_at: first_at.clone(),
+            commands: *commands,
+            failed_at: Some(when.clone()),
+        }),
         Some(Session {
             last_test: Some((when, Ended::Failed)),
             ..

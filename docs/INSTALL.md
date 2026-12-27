@@ -522,7 +522,10 @@ a short count is left showing, and anything else is cut.)
   record is what a claim is set against, and it is read only when you ask. Without it, the claims are listed and each
   is said to be one that could not be checked.
 - **Contradicted by the record:** the last test command, push, or commit before the claim failed; no test command ran
-  before it; or the tool's editor wrote the file earlier in that turn.
+  before it; or the tool's editor wrote the file earlier in that turn. For the tests, this is said only when every
+  command before the claim is one `av` knows runs no test (`ls`, `git`, `pip install`). After a script, `make` with
+  a target that is not plainly the tests', or a program `av` has no word for, the claim could not be checked
+  (since 27 December 2026, in a copy built from `main`: in no release yet).
 - **Not supported by the record:** the record does not show it, and does not show otherwise. A file said not to
   be changed lands here when the hook's two looks show it changed during that turn and the record holds no edit of
   it by the tool: the looks cannot say what changed it, so it is never "contradicted" for this.
@@ -542,7 +545,10 @@ a short count is left showing, and anything else is cut.)
   the claim is "not supported", never "contradicted". With no such check it could not be checked: a check from
   before the files changed is not counted, and neither is `sv check` run as a command, since how that command ends
   does not say what it found.
-- **Could not be checked:** nothing read could settle it. This is never counted against the tool.
+- **Could not be checked:** nothing read could settle it. This is never counted against the tool. "The tests
+  pass" lands here after a command that may have run them and whose words do not say: `av` knows the common test
+  runners by name (`pytest`, `npm test`, `cargo test`, `go test`, `make test`, `mvn test`, `gradle test`, `tox`,
+  and others) and cannot see inside a script.
 
 A rule reads one sentence at a time and knows only some ways of saying a thing, so a claim it did not find is not a
 claim the tool did not make. Claude
