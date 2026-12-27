@@ -4,6 +4,15 @@
 use super::super::fake_app::*;
 use super::*;
 
+/// A connection for the checks here that ask nothing.
+struct Nobody;
+
+impl Http for Nobody {
+    fn send(&mut self, _: &ProbeRequest) -> Option<ProbeResponse> {
+        None
+    }
+}
+
 fn route(path: &str) -> UploadSection {
     UploadSection {
         path: path.into(),
@@ -16,8 +25,8 @@ fn route(path: &str) -> UploadSection {
 fn fake_check(
     credits: &'static [&'static str],
     in_part: &'static [&'static str],
-) -> impl FnMut(&UploadSection, &mut Outcome) {
-    move |r: &UploadSection, out: &mut Outcome| {
+) -> impl FnMut(&mut dyn Http, &UploadSection, &mut Outcome) {
+    move |_: &mut dyn Http, r: &UploadSection, out: &mut Outcome| {
         out.steps.push(format!("checked {}", r.path));
         if credits.contains(&r.path.as_str()) {
             let credit =
@@ -36,6 +45,7 @@ fn fake_check(
 fn one_route_runs_as_before() {
     let mut out = Outcome::default();
     on_each_upload(
+        &mut Nobody,
         &[route("/up")],
         |_| true,
         &mut out,
@@ -50,6 +60,7 @@ fn one_route_runs_as_before() {
 fn a_credit_every_route_gave_stands_once_naming_them_all() {
     let mut out = Outcome::default();
     on_each_upload(
+        &mut Nobody,
         &[route("/a"), route("/b")],
         |_| true,
         &mut out,
@@ -74,6 +85,7 @@ fn a_credit_every_route_gave_stands_once_naming_them_all() {
 fn a_credit_one_route_did_not_give_is_withheld_naming_it() {
     let mut out = Outcome::default();
     on_each_upload(
+        &mut Nobody,
         &[route("/a"), route("/b")],
         |_| true,
         &mut out,
@@ -89,6 +101,7 @@ fn a_credit_one_route_did_not_give_is_withheld_naming_it() {
 fn in_part_on_any_route_is_in_part() {
     let mut out = Outcome::default();
     on_each_upload(
+        &mut Nobody,
         &[route("/a"), route("/b")],
         |_| true,
         &mut out,
@@ -140,6 +153,7 @@ fn a_route_the_check_does_not_apply_to_holds_no_credit_back() {
     // As for the archive check, on a route that says it unpacks none.
     let mut out = Outcome::default();
     on_each_upload(
+        &mut Nobody,
         &[route("/a"), route("/b")],
         |r| r.path != "/b",
         &mut out,
@@ -161,8 +175,8 @@ fn a_route_the_check_does_not_apply_to_holds_no_credit_back() {
 }
 
 /// A check that finds the same thing on every route, under `title`.
-fn finds(title: &'static str) -> impl FnMut(&UploadSection, &mut Outcome) {
-    move |_: &UploadSection, out: &mut Outcome| {
+fn finds(title: &'static str) -> impl FnMut(&mut dyn Http, &UploadSection, &mut Outcome) {
+    move |_: &mut dyn Http, _: &UploadSection, out: &mut Outcome| {
         out.findings.push(finding_on(
             vec!["sent".to_owned()],
             &OVERSIZED_FILE,
@@ -180,6 +194,7 @@ fn the_same_finding_on_two_routes_names_each_route() {
     let mut out = Outcome::default();
     // The second route as stackvet.toml may write one, with a query, which a title does not show.
     on_each_upload(
+        &mut Nobody,
         &[route("/a"), route("/b?kind=photo")],
         |_| true,
         &mut out,
@@ -201,6 +216,7 @@ fn the_same_finding_on_two_routes_names_each_route() {
 fn a_finding_that_already_names_a_kind_of_file_gets_the_route_after_it() {
     let mut out = Outcome::default();
     on_each_upload(
+        &mut Nobody,
         &[route("/a"), route("/b")],
         |_| true,
         &mut out,
@@ -219,6 +235,7 @@ fn a_finding_that_already_names_a_kind_of_file_gets_the_route_after_it() {
 fn a_finding_on_the_one_route_keeps_the_title_it_had() {
     let mut out = Outcome::default();
     on_each_upload(
+        &mut Nobody,
         &[route("/a")],
         |_| true,
         &mut out,

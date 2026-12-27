@@ -1,6 +1,6 @@
 # Whether a finding on a second upload route points at the first route's requests has not been checked
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-27
+**Status:** done, 2026-12-27
 
 **Found,** 26 December 2026, by a reader surveying for backlog 0935. Not confirmed: this item is the question.
 
@@ -30,3 +30,10 @@ and notes which ids it sent; then add the suffix to those ids, and only those, i
 found and was credited. Three things to hold with tests: one route sends the ids it always did; a crash on a
 second route's request is still read as a crash (the table `RAISED_ON_A_REFUSAL` matches ids by how they start);
 and the wrapper passes on every way the checks have of sending, not only the plain one.
+
+**Done, 27 December 2026.** Built as the note above says. Every upload route after the first sends each request
+with its place in the list at the end of the id (`upload-oversized-route-2`), and what that route found and was
+credited names those ids; the first route, and an app with one, send the ids they always did. A crash on a later
+route's request is still read as a crash. Tests: `crates/sv-check/src/signed_in/each_upload_ids_tests.rs`, nine,
+two of them the whole suite against the stand-in app with two routes. The record is ADR-053, "Later, 27 December
+2026". Not tried on a real app with two upload routes.
