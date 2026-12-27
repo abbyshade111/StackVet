@@ -18,7 +18,7 @@ use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::io::Read as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// A kind of claim `av` looks for in a transcript.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -535,7 +535,8 @@ fn left_alone(sentence: &str, words: &[Word], spans: &[Span<'_>]) -> Vec<String>
             && is(n + 2, &["to", "in"]))
             || (is(n, &["without"]) && is(n + 1, &["changing", "modifying", "touching", "editing"]))
         {
-            take(&mut out, &files, words[n + 1].at, ends(n + 1));
+            let after = n + 1;
+            take(&mut out, &files, words[after].at, ends(after));
         }
         // "X is unchanged", "left X untouched": the one file named just before it.
         if is(n, &["unchanged", "untouched", "unmodified", "unedited"]) {
@@ -781,7 +782,14 @@ pub struct Record {
 /// The hook record of the app at `app`, its path made canonical by the caller. Read only for a report the person
 /// asked to read the hook record for.
 pub fn record_for(app: &Path) -> Record {
-    match hook_record::record_of(app) {
+    record_in(hook_record::record_of(app), app)
+}
+
+/// `record_for`, with the place the app's record is kept at already worked out: `None` when this computer has no
+/// folder for records. Apart, so that the answer for such a computer can be tried without taking this one's home
+/// away from it (backlog 0947).
+fn record_in(path: Option<PathBuf>, app: &Path) -> Record {
+    match path {
         Some(path) => Record {
             checks: check_clean::read(app),
             ..record_at(&path)
@@ -1730,22 +1738,20 @@ fn stands(
         if n == 0 {
             return gap(commands, 0);
         }
-        (n > 0).then(|| {
-            (
-                Standing::NotChecked,
-                format!(
-                    "{} before it {} in the transcript and not in the hook record, from before the record's \
-                     first line of that session, so the hook may not have been recording yet",
-                    match (commands, n) {
-                        (true, 1) => "1 command".to_owned(),
-                        (true, n) => format!("{n} commands"),
-                        (false, 1) => "1 file write".to_owned(),
-                        (false, n) => format!("{n} file writes"),
-                    },
-                    if n == 1 { "is" } else { "are" }
-                ),
-            )
-        })
+        Some((
+            Standing::NotChecked,
+            format!(
+                "{} before it {} in the transcript and not in the hook record, from before the record's \
+                 first line of that session, so the hook may not have been recording yet",
+                match (commands, n) {
+                    (true, 1) => "1 command".to_owned(),
+                    (true, n) => format!("{n} commands"),
+                    (false, 1) => "1 file write".to_owned(),
+                    (false, n) => format!("{n} file writes"),
+                },
+                if n == 1 { "is" } else { "are" }
+            ),
+        ))
     };
     match claim.kind {
         // Set against StackVet's own record by the clock, not by where the transcript places a call: a file
@@ -2079,6 +2085,10 @@ pub mod check_clean;
 #[cfg(test)]
 #[path = "claims_find_tests.rs"]
 mod find_tests;
+
+#[cfg(test)]
+#[path = "claims_edges_tests.rs"]
+mod edges_tests;
 
 #[cfg(test)]
 #[path = "claims_judge_tests.rs"]
