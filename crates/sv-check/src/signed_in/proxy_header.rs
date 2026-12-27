@@ -153,6 +153,52 @@ pub(super) fn kept_session_check(
     }
 }
 
+/// Whether a private WebSocket looks at where a handshake comes from (V4.4.2), on a run by a proxy's header
+/// (backlog 0964).
+///
+/// The proxy adds its header to a WebSocket handshake as it does to any request, and a browser sends the handshake
+/// for whatever page asks. So a page on another site can open the socket as the person the proxy signed in, unless
+/// the app looks at the Origin; and with no cookie there is no SameSite to stand in the way either. Each path
+/// stackvet.toml names is asked for with the header alone, which has to be accepted or a refusal would show
+/// nothing, and then again from a site the app has never heard of. What is asked of a socket's own session
+/// (V4.4.3, V4.4.4) is left out with the other questions about sessions.
+pub(super) fn websocket_origin_check(
+    http: &mut dyn Http,
+    users: &UsersSection,
+    a: &Account,
+    out: &mut Outcome,
+) {
+    let Some(header) = users.identity_header.as_deref() else {
+        return;
+    };
+    let paths = users.private_websocket_paths();
+    if paths.is_empty() {
+        return;
+    }
+    let session = signed_in(header, "a", a, &mut out.steps).session;
+    let mut origin = OriginSeen::carrying("the proxy's header with the first test user's name");
+    for (k, path) in paths.iter().copied().enumerate() {
+        let sfx = ws_suffix(k);
+        if !ws_upgraded(http, &format!("signed-in{sfx}"), path, &session) {
+            out.steps.push(format!(
+                "opened the WebSocket at {path} with `{header}`: refused"
+            ));
+            out.not_assessed.push((
+                "V4.4.2".to_owned(),
+                format!(
+                    "A WebSocket handshake to {path} carrying `{header}` with the first test user's name was not \
+                     accepted, so either `private-websocket` is not where the socket is or it refuses everybody; \
+                     either way a refusal from another site would show nothing."
+                ),
+            ));
+            origin.unjudged.push(path.clone());
+            continue;
+        }
+        origin.ask(http, path, &sfx, &session, out);
+    }
+    origin.credit(out);
+}
+
 /// What a run by a proxy's header did not ask, for its caller to add to the outcome: the step naming each setting
 /// in `unused` that was set and not used, when there is one, and the one line of what was not assessed, which
 /// names the requirements the checks left out speak to (`ids`), less those `TAKEN_AWAY` already says do not apply

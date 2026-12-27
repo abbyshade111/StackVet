@@ -151,7 +151,8 @@ impl UsersSection {
 
     /// The settings a run by a proxy's header leaves unused, by name, when they are set: each tries a password or
     /// a session of the app's own, and such an app is said to keep neither (ADR-171). The run names them, so a
-    /// setting that did nothing is never silently skipped.
+    /// setting that did nothing is never silently skipped. `redirects` and `private-websocket` are not among them:
+    /// their pages and sockets are asked with the proxy's header (backlog 0964).
     pub fn unused_with_a_header(&self) -> Vec<&'static str> {
         [
             (self.logout.is_some(), "logout"),
@@ -169,11 +170,6 @@ impl UsersSection {
             (self.email_code.is_some(), "email-code"),
             (self.activation.is_some(), "activation"),
             (self.totp.is_some(), "totp"),
-            (!self.redirects.is_empty(), "redirects"),
-            (
-                self.private_websocket.is_some() || !self.private_websockets.is_empty(),
-                "private-websocket",
-            ),
         ]
         .into_iter()
         .filter_map(|(set, name)| set.then_some(name))

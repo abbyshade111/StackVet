@@ -189,48 +189,55 @@ pub(super) fn open_redirect_check(
 /// The pages `redirects` names, outside the sign-in flow: A signs in once, then asks each with the
 /// outside address in every return parameter, and each answer's `Location` is read. Only ever a
 /// finding, like the sign-in's: a page that sends the browser home has shown nothing about the
-/// pages nobody named.
+/// pages nobody named. On a run by a proxy's header A is named in that header, and no sign-in is sent.
 pub(super) fn page_redirect_check(
     http: &mut dyn Http,
     users: &UsersSection,
     account: &Account,
     out: &mut Outcome,
 ) {
-    let Some(login) = &users.login else {
-        return;
-    };
     if users.redirects.is_empty() {
         return;
     }
-    let mut session = Session::default();
-    let mut csrf = None;
-    if let Some(form) = http.send(&get("redirect-pages-login-page", &login.path, &session)) {
-        session.absorb(&form);
-        csrf = csrf_token(&form, &session);
-    }
-    let values = Values {
-        user: &account.user,
-        password: &account.password,
-        csrf,
-        ..Default::default()
-    };
-    let (signed_in, _) = send_template_as(
-        http,
-        "redirect-pages-login",
-        login,
-        &values,
-        &mut session,
-        &[],
-        |_| {},
-    );
-    if !accepted(&signed_in) {
-        out.steps.push(
-            "could not sign in to give the pages `redirects` names an address outside the app, so \
-             they were not asked"
-                .to_owned(),
+    let session = if let Some(header) = users.identity_header.as_deref() {
+        // An app a proxy signs people in for has no sign-in to send (ADR-171): the pages are asked as the first
+        // test user by the proxy's header, as every other page is on such a run (backlog 0964).
+        proxy_header::signed_in(header, "a", account, &mut out.steps).session
+    } else {
+        let Some(login) = &users.login else {
+            return;
+        };
+        let mut session = Session::default();
+        let mut csrf = None;
+        if let Some(form) = http.send(&get("redirect-pages-login-page", &login.path, &session)) {
+            session.absorb(&form);
+            csrf = csrf_token(&form, &session);
+        }
+        let values = Values {
+            user: &account.user,
+            password: &account.password,
+            csrf,
+            ..Default::default()
+        };
+        let (signed_in, _) = send_template_as(
+            http,
+            "redirect-pages-login",
+            login,
+            &values,
+            &mut session,
+            &[],
+            |_| {},
         );
-        return;
-    }
+        if !accepted(&signed_in) {
+            out.steps.push(
+                "could not sign in to give the pages `redirects` names an address outside the app, so \
+                 they were not asked"
+                    .to_owned(),
+            );
+            return;
+        }
+        session
+    };
     let mut seen: Vec<String> = Vec::new();
     for page in &users.redirects {
         for (kind, target) in TARGETS {

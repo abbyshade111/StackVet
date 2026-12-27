@@ -536,6 +536,142 @@ fn ws_handshake(id: &str, path: &str, session: &Session) -> ProbeRequest {
     request
 }
 
+/// Whether `session`'s WebSocket handshake to `path` is accepted (101), sent as `websocket-` and `label`.
+pub(super) fn ws_upgraded(http: &mut dyn Http, label: &str, path: &str, session: &Session) -> bool {
+    http.send(&ws_handshake(&format!("websocket-{label}"), path, session))
+        .is_some_and(|r| r.status == 101)
+}
+
+/// What the request ids of the private WebSocket path at `k` in stackvet.toml's list end with: nothing for the
+/// first, which keeps the ids the one path always had, `-1` for the second (ADR-118).
+pub(super) fn ws_suffix(k: usize) -> String {
+    if k == 0 {
+        String::new()
+    } else {
+        format!("-{k}")
+    }
+}
+
+fn ws_not_judged(unjudged: &[String]) -> String {
+    if unjudged.is_empty() {
+        String::new()
+    } else {
+        format!("; not judged: {}", unjudged.join(", "))
+    }
+}
+
+/// What handshakes from another site showed of the private WebSocket paths (V4.4.2): the paths that refused one,
+/// with the status, those that could not be judged, and whether one was accepted, which is a finding. Shared by
+/// the run with a sign-in of the app's own and the run by a proxy's header (backlog 0964).
+pub(super) struct OriginSeen {
+    /// What the handshake carries to say who is asking, for the finding's words.
+    carrying: &'static str,
+    held: Vec<(String, u16)>,
+    pub(super) unjudged: Vec<String>,
+    found: bool,
+}
+
+impl OriginSeen {
+    pub(super) fn carrying(carrying: &'static str) -> Self {
+        OriginSeen {
+            carrying,
+            held: Vec::new(),
+            unjudged: Vec::new(),
+            found: false,
+        }
+    }
+
+    /// Asks `path` once more as `session`, whose plain handshake the caller has just seen accepted, from a site the
+    /// app has never heard of.
+    pub(super) fn ask(
+        &mut self,
+        http: &mut dyn Http,
+        path: &str,
+        sfx: &str,
+        session: &Session,
+        out: &mut Outcome,
+    ) {
+        // V4.4.2, which the anonymous probe cannot ask of a socket that needs a sign-in: the same
+        // signed-in handshake, from a site the app has never heard of. The plain one upgraded above,
+        // so a refusal is about the origin.
+        let mut foreign = ws_handshake(&format!("websocket-foreign-origin{sfx}"), path, session);
+        foreign
+            .headers
+            .push(("Origin".to_owned(), STRANGER.to_owned()));
+        let foreign_status = http.send(&foreign).map(|r| r.status);
+        out.steps.push(format!(
+            "opened the WebSocket at {path} signed in, from another site: {}",
+            match foreign_status {
+                Some(101) => "accepted".to_owned(),
+                Some(status) => format!("refused ({status})"),
+                None => "no answer".to_owned(),
+            }
+        ));
+        match foreign_status {
+            Some(101) => {
+                self.found = true;
+                out.findings.push(finding_on(
+                    vec![format!("websocket-foreign-origin{sfx}")],
+                    &WS_FOREIGN_ORIGIN,
+                    &crate::finding::naming(
+                        "A private WebSocket is accepted from any website",
+                        &format!("`{}`", crate::finding::place(path)),
+                    ),
+                    Severity::Medium,
+                    format!(
+                        "A handshake to {path} carrying {} and `Origin: {STRANGER}` was accepted (101). A page on any site \
+                         can open this connection as a signed-in visitor.",
+                        self.carrying
+                    ),
+                ));
+            }
+            Some(status) => self.held.push((path.to_owned(), status)),
+            None => {
+                out.not_assessed.push((
+                    "V4.4.2".to_owned(),
+                    format!(
+                        "Whether the private WebSocket checks where a handshake comes from: the \
+                         signed-in handshake from another site to {path} got no answer."
+                    ),
+                ));
+                self.unjudged.push(path.to_owned());
+            }
+        }
+    }
+
+    /// The credit, when no path accepted the handshake and at least one refused it.
+    pub(super) fn credit(&self, out: &mut Outcome) {
+        if !self.found && !self.held.is_empty() {
+            let scope = if let [(path, status)] = self.held.as_slice() {
+                format!(
+                    "a signed-in WebSocket handshake to {path} from a site the app has never heard of, \
+                     refused ({status}) where the same handshake with no Origin was accepted"
+                )
+            } else {
+                format!(
+                    "signed-in WebSocket handshakes from a site the app has never heard of, refused at \
+                     {}, where the same handshakes with no Origin were accepted",
+                    self.held
+                        .iter()
+                        .map(|(path, status)| format!("{path} ({status})"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            };
+            out.verified.push(
+                crate::Verified::new(
+                    WS_FOREIGN_ORIGIN.rule_id,
+                    WS_FOREIGN_ORIGIN.requirement_ids,
+                    format!("{scope}{}", ws_not_judged(&self.unjudged)),
+                )
+                // One foreign handshake on each path stackvet.toml names; one path, or one not judged,
+                // is in part (ADR-053, Later; ADR-118).
+                .in_part_if(self.held.len() == 1 || !self.unjudged.is_empty()),
+            );
+        }
+    }
+}
+
 /// Whether a WebSocket meant for signed-in users needs a real session (V4.4.4), and whether signing
 /// out ends it (V4.4.3).
 ///
@@ -576,21 +712,12 @@ pub(super) fn websocket_session_checks(
         .map(|c| c.name.clone())
         .collect();
     let session = signed_in.session;
-    let upgraded = |http: &mut dyn Http, label: &str, path: &str, session: &Session| {
-        http.send(&ws_handshake(&format!("websocket-{label}"), path, session))
-            .is_some_and(|r| r.status == 101)
-    };
-    let suffix = |k: usize| {
-        if k == 0 {
-            String::new()
-        } else {
-            format!("-{k}")
-        }
-    };
+    let upgraded = ws_upgraded;
+    let suffix = ws_suffix;
     // Per credit: the paths that held, those that could not be judged, and whether one failed.
     let (mut without_held, mut without_unjudged, mut without_found) =
         (Vec::new(), Vec::new(), false);
-    let (mut origin_held, mut origin_unjudged, mut origin_found) = (Vec::new(), Vec::new(), false);
+    let mut origin = OriginSeen::carrying("the signed-in session");
     // The paths shown to need a real session, which signing out should then close.
     let mut need_a_session: Vec<(usize, &String)> = Vec::new();
     for (k, path) in paths.iter().copied().enumerate() {
@@ -608,7 +735,7 @@ pub(super) fn websocket_session_checks(
                 out,
             );
             without_unjudged.push(path.clone());
-            origin_unjudged.push(path.clone());
+            origin.unjudged.push(path.clone());
             continue;
         }
         let anonymous = upgraded(http, &format!("no-session{sfx}"), path, &Session::default());
@@ -682,61 +809,8 @@ pub(super) fn websocket_session_checks(
             without_unjudged.push(path.clone());
         }
 
-        // V4.4.2, which the anonymous probe cannot ask of a socket that needs a sign-in: the same
-        // signed-in handshake, from a site the app has never heard of. The plain one upgraded above,
-        // so a refusal is about the origin.
-        let mut foreign = ws_handshake(&format!("websocket-foreign-origin{sfx}"), path, &session);
-        foreign
-            .headers
-            .push(("Origin".to_owned(), STRANGER.to_owned()));
-        let foreign_status = http.send(&foreign).map(|r| r.status);
-        out.steps.push(format!(
-            "opened the WebSocket at {path} signed in, from another site: {}",
-            match foreign_status {
-                Some(101) => "accepted".to_owned(),
-                Some(status) => format!("refused ({status})"),
-                None => "no answer".to_owned(),
-            }
-        ));
-        match foreign_status {
-            Some(101) => {
-                origin_found = true;
-                out.findings.push(finding_on(
-                    vec![format!("websocket-foreign-origin{sfx}")],
-                    &WS_FOREIGN_ORIGIN,
-                    &crate::finding::naming(
-                        "A private WebSocket is accepted from any website",
-                        &format!("`{}`", crate::finding::place(path)),
-                    ),
-                    Severity::Medium,
-                    format!(
-                        "A handshake to {path} carrying the signed-in session and `Origin: \
-                         {STRANGER}` was accepted (101). A page on any site can open this \
-                         connection as a signed-in visitor."
-                    ),
-                ));
-            }
-            Some(status) => origin_held.push((path.clone(), status)),
-            None => {
-                say(
-                    "V4.4.2",
-                    format!(
-                        "Whether the private WebSocket checks where a handshake comes from: the \
-                         signed-in handshake from another site to {path} got no answer."
-                    ),
-                    out,
-                );
-                origin_unjudged.push(path.clone());
-            }
-        }
+        origin.ask(http, path, &sfx, &session, out);
     }
-    let not_judged = |unjudged: &[String]| {
-        if unjudged.is_empty() {
-            String::new()
-        } else {
-            format!("; not judged: {}", unjudged.join(", "))
-        }
-    };
     if !without_found && !without_held.is_empty() {
         out.verified.push(
             crate::Verified::new(
@@ -746,7 +820,7 @@ pub(super) fn websocket_session_checks(
                     "WebSocket handshakes to {} with no session and with a made-up one, refused \
                      where the signed-in session's was accepted{}",
                     without_held.join(", "),
-                    not_judged(&without_unjudged)
+                    ws_not_judged(&without_unjudged)
                 ),
             )
             // Every private WebSocket path stackvet.toml names; one, or one not judged, is in part
@@ -754,34 +828,7 @@ pub(super) fn websocket_session_checks(
             .in_part_if(without_held.len() == 1 || !without_unjudged.is_empty()),
         );
     }
-    if !origin_found && !origin_held.is_empty() {
-        let scope = if let [(path, status)] = origin_held.as_slice() {
-            format!(
-                "a signed-in WebSocket handshake to {path} from a site the app has never heard of, \
-                 refused ({status}) where the same handshake with no Origin was accepted"
-            )
-        } else {
-            format!(
-                "signed-in WebSocket handshakes from a site the app has never heard of, refused at \
-                 {}, where the same handshakes with no Origin were accepted",
-                origin_held
-                    .iter()
-                    .map(|(path, status)| format!("{path} ({status})"))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )
-        };
-        out.verified.push(
-            crate::Verified::new(
-                WS_FOREIGN_ORIGIN.rule_id,
-                WS_FOREIGN_ORIGIN.requirement_ids,
-                format!("{scope}{}", not_judged(&origin_unjudged)),
-            )
-            // One foreign handshake on each path stackvet.toml names; one path, or one not judged,
-            // is in part (ADR-053, Later; ADR-118).
-            .in_part_if(origin_held.len() == 1 || !origin_unjudged.is_empty()),
-        );
-    }
+    origin.credit(out);
 
     // Signed out, then the old session again. Only on the paths shown to need a real session: a
     // socket that opens without one opens after sign-out too, and that shows nothing more.

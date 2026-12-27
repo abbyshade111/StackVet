@@ -8,11 +8,11 @@
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 
-const HEADER: &str = "Tailscale-User-Login";
+pub(super) const HEADER: &str = "Tailscale-User-Login";
 
 /// A notes app that takes who is asking from a header. Each switch is one way it can be other than it says.
 #[derive(Default)]
-struct HeaderApp {
+pub(super) struct HeaderApp {
     /// The header it reads; the one stackvet.toml names unless a test says otherwise.
     reads: &'static str,
     /// A second header it takes as well, which nobody said to trust.
@@ -33,16 +33,24 @@ struct HeaderApp {
     open_board: bool,
     /// Whoever sends any cookie and no header is answered 200 with a notice, not the page and not a refusal.
     greets_cookie_holders: bool,
+    /// The socket at `/live` opens for a named person whatever site the handshake says it comes from.
+    pub(super) socket_any_origin: bool,
+    /// The socket at `/live` answers every handshake from another site with a server error.
+    pub(super) socket_crashes_on_another_site: bool,
+    /// There is no socket at `/live`: every handshake there is refused.
+    pub(super) no_socket: bool,
+    /// `/go` sends the browser wherever `next` says, and not only to the app's own pages.
+    pub(super) sends_anywhere: bool,
     notes: Vec<(String, String)>,
     sessions: BTreeMap<String, String>,
     /// Who the header named, in the requests it got: the setup the tests assert first.
     named: BTreeSet<String>,
     /// Every path it was asked for.
-    asked: Vec<String>,
+    pub(super) asked: Vec<String>,
 }
 
 impl HeaderApp {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             reads: HEADER,
             checks_origin: true,
@@ -118,6 +126,7 @@ impl Http for HeaderApp {
         }
         let who = self.who(request);
         let from_another_site = Self::header(request, "origin").is_some();
+        let handshake = Self::header(request, "upgrade") == Some("websocket");
         let mut response = match (request.method.as_str(), path.as_str(), &who) {
             ("GET", "/board", _) if self.open_board => self.answer(request, 200, Self::board()),
             ("GET", "/board", Some(_)) => self.answer(request, 200, Self::board()),
@@ -140,6 +149,34 @@ impl Http for HeaderApp {
                 401,
                 "<p>Reach this through the proxy.</p>".to_owned(),
             ),
+            // A socket for the people the proxy lets in. A browser opens it for whatever page asks.
+            ("GET", "/live", Some(_)) if handshake && !self.no_socket => {
+                if from_another_site && self.socket_crashes_on_another_site {
+                    self.answer(request, 500, "Internal Server Error".to_owned())
+                } else if from_another_site && !self.socket_any_origin {
+                    self.answer(request, 403, "<p>Not from this site.</p>".to_owned())
+                } else {
+                    self.answer(request, 101, String::new())
+                }
+            }
+            // Where to go on to after something is done: the app's own pages, unless it takes any address.
+            ("GET", "/go", Some(_)) => {
+                let next = request
+                    .path
+                    .split(['?', '&'])
+                    .find_map(|pair| pair.strip_prefix("next="))
+                    .map(|v| v.replace("%3A", ":").replace("%2F", "/"))
+                    .unwrap_or_default();
+                let to =
+                    if self.sends_anywhere || (next.starts_with('/') && !next.starts_with("//")) {
+                        next
+                    } else {
+                        "/notes".to_owned()
+                    };
+                let mut sent = self.answer(request, 302, String::new());
+                sent.headers.push(("location".to_owned(), to));
+                sent
+            }
             ("GET", "/notes", Some((name, _))) => {
                 let mine: Vec<String> = self
                     .notes
@@ -201,7 +238,7 @@ impl Http for HeaderApp {
 
 /// stackvet.toml for such an app, read as `sv` reads it, so the header reaches the users table the way it does
 /// in a real run.
-fn users_with(extra: &str, header: &str) -> UsersSection {
+pub(super) fn users_with(extra: &str, header: &str) -> UsersSection {
     let text = format!(
         "[capabilities]\nauth = true\n\n[stack.auth]\nvia = \"proxy-header\"\nheader = \"{header}\"\n\n\
          [stack.run.users]\nprivate = [\"/notes\"]\n{extra}\n\
@@ -213,11 +250,11 @@ fn users_with(extra: &str, header: &str) -> UsersSection {
     manifest.stack.run.users.expect("it has a users table")
 }
 
-fn users() -> UsersSection {
+pub(super) fn users() -> UsersSection {
     users_with("", HEADER)
 }
 
-fn accounts() -> Accounts {
+pub(super) fn accounts() -> Accounts {
     let account = |name: &str| Account {
         user: format!("sv-{name}@example.test"),
         // Never sent: there is no sign-in to send it to. A test below holds the run to that.
@@ -234,21 +271,21 @@ fn accounts() -> Accounts {
     }
 }
 
-fn run_app(mut app: HeaderApp, users: &UsersSection) -> (Outcome, HeaderApp) {
+pub(super) fn run_app(mut app: HeaderApp, users: &UsersSection) -> (Outcome, HeaderApp) {
     let o = run(&mut app, users, &accounts(), false, &Default::default());
     (o, app)
 }
 
-fn found<'o>(o: &'o Outcome, rule: &Rule) -> Option<&'o Finding> {
+pub(super) fn found<'o>(o: &'o Outcome, rule: &Rule) -> Option<&'o Finding> {
     o.findings.iter().find(|f| f.rule_id == rule.rule_id)
 }
 
-fn credited(o: &Outcome, rule: &Rule) -> bool {
+pub(super) fn credited(o: &Outcome, rule: &Rule) -> bool {
     o.verified.iter().any(|v| v.check_id == rule.rule_id)
 }
 
 /// The run reached the signed-in checks as both test users: what every test here rests on.
-fn assert_asked_as_both(o: &Outcome, app: &HeaderApp) {
+pub(super) fn assert_asked_as_both(o: &Outcome, app: &HeaderApp) {
     assert!(
         app.named.contains("sv-a@example.test") && app.named.contains("sv-b@example.test"),
         "named: {:?}; steps: {:#?}",

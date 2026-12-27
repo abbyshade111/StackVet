@@ -2105,24 +2105,34 @@ fn late_checks(http: &mut Counted<'_>, late: Late<'_>, mut out: Outcome) -> Outc
 
     // 9b. A private WebSocket, with a sign-in of its own that it signs out at the end: after
     //     everything that needed A's first session.
-    asked!(
-        unless_by_header,
-        out,
-        http,
-        "websocket_session_checks",
-        &["V4.4.2", "V4.4.3", "V4.4.4"],
-        websocket_session_checks(http, users, &accounts.a, &mut out)
-    );
+    //     On a run by a proxy's header the handshake carries the header, so where it comes from is still asked
+    //     (V4.4.2, backlog 0964); what is asked of a session of the socket's own is left out with the rest.
+    if let Some(left_out) = unless_by_header.as_mut() {
+        left_out.extend(["V4.4.3", "V4.4.4"]);
+        asked!(
+            out,
+            http,
+            "websocket_origin_check",
+            &["V4.4.2"],
+            proxy_header::websocket_origin_check(http, users, &accounts.a, &mut out)
+        );
+    } else {
+        asked!(
+            out,
+            http,
+            "websocket_session_checks",
+            &["V4.4.2", "V4.4.3", "V4.4.4"],
+            websocket_session_checks(http, users, &accounts.a, &mut out)
+        );
+    }
     // 9b'. Where the sign-in and sign-out send the browser when given an address outside the app:
     //     sessions of their own, and nothing changed.
     quiet!(
         unless_by_header,
         open_redirect_check(http, users, &accounts.a, &mut out)
     );
-    quiet!(
-        unless_by_header,
-        page_redirect_check(http, users, &accounts.a, &mut out)
-    );
+    // Asked on a run by a proxy's header too, as the first test user by that header (backlog 0964).
+    quiet!(page_redirect_check(http, users, &accounts.a, &mut out));
     // 9b'''. The app's own authorization server, asked through the test client stackvet.toml declares (ADR-151): a
     //       sign-in of its own, nothing the other checks rely on changed, and before the password changes below.
     quiet!(
@@ -2453,6 +2463,8 @@ mod owner_field_tests;
 mod page_cookie_tests;
 #[cfg(test)]
 mod private_pages_opened_tests;
+#[cfg(test)]
+mod proxy_header_asked_tests;
 #[cfg(test)]
 mod proxy_header_tests;
 #[cfg(test)]
