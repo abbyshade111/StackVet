@@ -4,7 +4,6 @@
 //! prints runs it then for those tools only, and tells the person so.
 
 use serde_json::{Value, json};
-use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Output, Stdio};
 use sv_frameworks::paths::Canonical;
@@ -36,7 +35,7 @@ impl Place {
     }
 
     fn sv(&self, args: &[&str], stdin: &[u8]) -> Output {
-        let mut child = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
+        let child = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
             .args(args)
             .current_dir(&self.app)
             .env("HOME", &self.home)
@@ -47,8 +46,8 @@ impl Place {
             .stderr(Stdio::piped())
             .spawn()
             .expect("sv runs");
-        child.stdin.take().unwrap().write_all(stdin).unwrap();
-        child.wait_with_output().unwrap()
+        // The hook may end before it reads anything, which is what some of these tests are there to see.
+        sv_frameworks::test_home::hand(child, stdin)
     }
 
     /// Hands the hook what Claude Code hands it for `event`, and returns how `sv hook-record` ended.

@@ -1338,16 +1338,14 @@ mod tests {
     /// Python's own readers, as an outside judge of what is written here: each archive is unpacked
     /// by them and what comes out is counted. A test that cannot find Python says so and fails.
     fn python(script: &str, data: &[u8]) -> String {
-        use std::io::Write;
-        let mut child = std::process::Command::new("python3")
+        let child = std::process::Command::new("python3")
             .args(["-c", script])
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .spawn()
             .expect("python3 is needed to check the archives");
-        child.stdin.take().unwrap().write_all(data).unwrap();
-        let out = child.wait_with_output().unwrap();
+        let out = sv_frameworks::test_home::hand(child, data);
         assert!(
             out.status.success(),
             "python3 refused the archive: {}",
@@ -1358,16 +1356,15 @@ mod tests {
 
     /// Whether Python fails `script` on `data`. A test that cannot find Python says so and fails.
     fn python_fails(script: &str, data: &[u8]) -> bool {
-        use std::io::Write;
-        let mut child = std::process::Command::new("python3")
+        let child = std::process::Command::new("python3")
             .args(["-c", script])
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .spawn()
             .expect("python3 is needed to check the archives");
-        child.stdin.take().unwrap().write_all(data).unwrap();
-        !child.wait_with_output().unwrap().status.success()
+        // Python may fail the script before it has read the whole archive, which is the answer asked for.
+        !sv_frameworks::test_home::hand(child, data).status.success()
     }
 
     /// The first file of a zip: the size its headers state, and how many bytes its data really

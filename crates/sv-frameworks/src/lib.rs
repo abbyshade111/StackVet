@@ -26,6 +26,8 @@ pub mod scratch;
 pub mod served;
 #[doc(hidden)]
 pub mod test_home;
+#[cfg(test)]
+mod test_home_hand_tests;
 
 pub use applicability::{ApplicabilityConfig, ConditionContext, VerificationClass};
 pub use condition::{Condition, Source};

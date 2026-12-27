@@ -8,8 +8,9 @@
 //! left 92 crash notes in the history the dashboard reads.
 
 use std::ffi::OsStr;
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command, Output};
 use std::sync::OnceLock;
 
 /// The settings that say where the person's own folders are (`crate::home`), each given a folder under `folder`.
@@ -48,4 +49,31 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
     let mut command = Command::new(program);
     give(&mut command);
     command
+}
+
+/// Hands a started program `input` on its standard input, closes it, and waits for the program to end.
+///
+/// A program may rightly end before it has read what it was handed: a hook that finds something wrong with the
+/// folder, a command that refuses its arguments. The write then fails with a broken pipe, and whether it does is a
+/// race the test loses on a busy computer (backlog 0966, where one test failed that way once in a full run and never
+/// by itself). That is not this function's to judge: the caller reads how the program ended and what it printed,
+/// which is what it started it for. Any other failure to write still stops the test.
+///
+/// The program must have been started with a pipe for its standard input. What is handed should be small, or the
+/// program's output read by something else: a program that prints more than a pipe holds before it has read its input
+/// waits on this function, which waits on it.
+pub fn hand(mut child: Child, input: &[u8]) -> Output {
+    let mut to_program = child
+        .stdin
+        .take()
+        .expect("the setup: the program was started with a pipe for its input");
+    match to_program.write_all(input) {
+        Ok(()) => {}
+        Err(why) if why.kind() == std::io::ErrorKind::BrokenPipe => {}
+        Err(why) => panic!("the program's input could not be written: {why}"),
+    }
+    drop(to_program);
+    child
+        .wait_with_output()
+        .expect("the program ends and what it printed is read")
 }

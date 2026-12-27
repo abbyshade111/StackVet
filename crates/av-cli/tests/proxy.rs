@@ -3,7 +3,6 @@
 
 #![cfg(unix)]
 
-use std::io::Write;
 use std::path::Path;
 use std::process::Stdio;
 
@@ -35,7 +34,7 @@ fn call(id: u32, tool: &str, arguments: &str) -> String {
 /// Runs `av proxy` in front of `server`, hands it `input`, and gives its exit code, what it relayed back, and what
 /// it said on standard error.
 fn proxy(app: &Path, state: &Path, server: &[&str], input: &[u8]) -> (i32, Vec<u8>, String) {
-    let mut child = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"))
+    let child = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_av"))
         .args(["proxy", "--app", app.to_str().unwrap(), "--"])
         .args(server)
         .env("XDG_STATE_HOME", state)
@@ -44,8 +43,7 @@ fn proxy(app: &Path, state: &Path, server: &[&str], input: &[u8]) -> (i32, Vec<u
         .stderr(Stdio::piped())
         .spawn()
         .expect("av runs");
-    child.stdin.take().unwrap().write_all(input).unwrap();
-    let out = child.wait_with_output().unwrap();
+    let out = sv_frameworks::test_home::hand(child, input);
     (
         out.status.code().unwrap_or(-1),
         out.stdout,
