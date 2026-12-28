@@ -111,6 +111,13 @@ pub fn every(manifest: &Manifest, checker: &Checker) -> Vec<OnEntry> {
             seal::policy_review_fields(e),
         );
     }
+    if let Some(e) = &manifest.public_review {
+        add(
+            e.seal.as_ref(),
+            owner(Some(&e.by)),
+            seal::public_review_fields(e),
+        );
+    }
     if let Some(e) = &manifest.account_changes_review {
         add(
             e.seal.as_ref(),

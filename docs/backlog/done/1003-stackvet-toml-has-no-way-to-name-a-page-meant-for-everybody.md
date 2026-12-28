@@ -1,6 +1,6 @@
 # stackvet.toml has no way to name a page meant for everybody
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-28
+**Status:** done, 2026-12-28
 
 **Found** while building the item on V8.2.1 and routes left unasked (1002). It waits on the owner's word, because it adds a setting
 and changes what can make a credit whole.
@@ -18,3 +18,8 @@ that wrote a private page could list it as public, so the report would have to s
 once you confirm it?", with the recommendation to add it, the owner answered "Build the public list". How is ADR-176.
 
 **Order,** the question in `sv review` is built after 0993.
+
+**Built, 28 December 2026.** `[stack.run.users] public`, confirmed in `sv review`, which shows for each page the route it
+stands for and any check written there; asked for in the run as somebody not signed in; and listed in the report with whose
+word it is (ADR-176). A `POST` that fits none of the actions still cannot be named, as nobody can say by looking at a page
+that anybody may send it: V8.2.1 stays *checked in part* for an app with one nothing asked about.

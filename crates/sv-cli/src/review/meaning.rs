@@ -214,6 +214,20 @@ pub(super) fn not_offered() -> Meaning {
     }
 }
 
+/// For the pages meant for everybody.
+pub(super) fn public() -> Meaning {
+    Meaning {
+        saying: "anybody at all may see every one of these pages, and whatever they show.".to_owned(),
+        not_saying: "that what a page shows is safe to show. sv does not judge that.".to_owned(),
+        changes: "a page here that a stranger is shown when the app is next run no longer holds V8.2.1 at checked in \
+                  part. The report says it rests on your word."
+            .to_owned(),
+        lasts: "until a page is taken off the list. A page added later is not covered, and is asked about again. If a \
+                page starts to show somebody's data, take it off."
+            .to_owned(),
+    }
+}
+
 /// For the time frames for fixing a known vulnerability.
 pub(super) fn policy() -> Meaning {
     Meaning {

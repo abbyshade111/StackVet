@@ -242,7 +242,7 @@ fn a_key_written_beside_a_route_or_in_its_address_is_cut_short_wherever_it_is_sh
         format!("{:?}", super::table(routes.clone())),
         format!(
             "{:?}",
-            crate::unasked_routes::compare(&routes, Some(&[]), &[])
+            crate::unasked_routes::compare(&routes, Some(Default::default()))
         ),
         way.what,
     ];
@@ -260,7 +260,14 @@ fn a_key_written_beside_a_route_or_in_its_address_is_cut_short_wherever_it_is_sh
         status: 200,
     };
     assert_eq!(
-        crate::unasked_routes::compare(&routes, Some(&[asked]), &[]).unasked,
+        crate::unasked_routes::compare(
+            &routes,
+            Some(crate::unasked_routes::Shown {
+                reached: &[asked],
+                ..Default::default()
+            })
+        )
+        .unasked,
         1
     );
 }

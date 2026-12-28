@@ -196,6 +196,12 @@ health = "/"              # a path that returns 200 once the app is up
 #                           # refuses that or sends `Cross-Origin-Resource-Policy: same-origin`.
 #                           # The scripts this page and the front page load are asked for signed in
 #                           # and signed out, to see none holds the person's own data.
+# public = ["/prices"]     # pages meant for everybody, signed in or not. List only what the app's owner means
+#                           # anybody to see; never a page to make a check pass. Each counts only once the
+#                           # owner confirms it in `sv review`, and only when the run, not signed in, is
+#                           # shown it. For a page with a part to fill in, list one address that works
+#                           # (`"/blog/hello"`). A page not listed here, under `private`, or under `admin`, and
+#                           # asked for by nothing else, keeps V8.2.1 "checked in part".
 # redirects = ["/go"]      # the app's own pages that send the browser on to an address they are given
 #                           # (a "continue to" link); each is given an address outside the app. The
 #                           # sign-in page's own return address is asked without being listed; any
@@ -548,6 +554,10 @@ tls = "terminated-upstream"   # off | self | terminated-upstream
 # answers and asks; never write it yourself. A confirmed answer is shown as yours, not your AI coding
 # tool's; it switches no requirement on or off, and changed afterwards it is unconfirmed again.
 # [capabilities-review]
+
+# The pages meant for everybody (`public` above) as the owner confirmed them. Written only by `sv review`, which
+# shows each and asks; never write it yourself. A page added to `public` later is not covered by it.
+# [public-review]
 
 # Lines of the checklist before going live (before-going-live.md) that you ticked in `sv review`.
 # Written only by `sv review`, which offers each thing to do not yet ticked; never write it yourself,

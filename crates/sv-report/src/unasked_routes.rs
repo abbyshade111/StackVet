@@ -18,8 +18,13 @@ pub const WHAT_IT_IS: &str = "StackVet asked the running app for the pages stack
 
 /// How to have one asked about, true only of what stackvet.toml has a place for.
 pub const TO_HAVE_ONE_ASKED: &str = "To have a page asked about, name it in stackvet.toml under `[stack.run.users]`: \
-     under `private` when any signed-in user may see it, or `admin` when only an admin may. There is no place there yet \
-     for a page meant for everybody, so one stays in this list.";
+     under `private` when any signed-in user may see it, `admin` when only an admin may, or `public` when it is meant for \
+     everybody. A page under `public` leaves this list once the app's owner confirms it in `sv review` and a run shows it \
+     to somebody not signed in.";
+
+/// Whose word the pages meant for everybody rest on, and what was seen of them.
+pub const FOR_EVERYBODY: &str = "These are meant for everybody, on the word of the app's owner, who confirmed them in \
+     `sv review`, and in this run each was shown to somebody not signed in. What they show was not judged:";
 
 /// What was then asked, and of which.
 pub const THEN_ASKED: &str = "After everything else, StackVet asked once for each that a plain request can reach, as \
@@ -44,8 +49,13 @@ fn how_many(u: &UnaskedRoutes) -> String {
     }
     if u.unasked == 0 {
         return format!(
-            "StackVet read {} {routes} in the code, and at least one request it sent reached each.",
-            u.read
+            "StackVet read {} {routes} in the code, and at least one request it sent reached each{}.",
+            u.read,
+            if u.everybody.is_empty() {
+                ""
+            } else {
+                ", or it is a page meant for everybody"
+            }
         );
     }
     format!("{} of the {} {routes} read:", u.unasked, u.read)
@@ -70,8 +80,24 @@ fn more(u: &UnaskedRoutes) -> Option<String> {
     (!out.is_empty()).then(|| out.join(" "))
 }
 
+/// What the page listed as public that `route` serves comes to, before what it answered.
+fn listed_as(route: &Route, quote: &dyn Fn(&str) -> String) -> String {
+    match &route.public {
+        None => String::new(),
+        Some(p) if p.confirmed => format!("{}, confirmed as meant for everybody: ", quote(&p.page)),
+        Some(p) => format!(
+            "{}, listed as meant for everybody, and not confirmed by the owner: ",
+            quote(&p.page)
+        ),
+    }
+}
+
 /// What somebody not signed in was answered, in words; the address sent on to is the app's text, through `quote`.
 fn answered(route: &Route, quote: &dyn Fn(&str) -> String) -> String {
+    format!("{}{}", listed_as(route, quote), answer(route, quote))
+}
+
+fn answer(route: &Route, quote: &dyn Fn(&str) -> String) -> String {
     let Some(Answer {
         status,
         sent_to,
@@ -109,14 +135,6 @@ fn everywhere(u: &UnaskedRoutes) -> Option<&'static str> {
 
 pub fn markdown(u: &UnaskedRoutes) -> String {
     let mut out = format!("## {HEADING}\n\n");
-    if u.routes.is_empty() {
-        out.push_str(&format!("{}\n\n", how_many(u)));
-        return out;
-    }
-    out.push_str(&format!(
-        "{WHAT_IT_IS}\n\n{TO_HAVE_ONE_ASKED}\n\n{THEN_ASKED}\n\n{HOW_READ}\n\n{}\n\n",
-        how_many(u)
-    ));
     let guards = |r: &Route| {
         let each: Vec<String> = r.guards.iter().map(|g| code(g)).collect();
         if each.is_empty() {
@@ -135,13 +153,28 @@ pub fn markdown(u: &UnaskedRoutes) -> String {
         )
     };
     let head = "| route | who may use it, as the code says | file | line |";
-    out.push_str(&format!(
-        "{head} what it answered somebody not signed in |\n|---|---|---|---:|---|\n"
-    ));
-    for r in &u.routes {
-        out.push_str(&format!("{} {} |\n", row(r), cell(&answered(r, &code))));
+    let with_answers = |routes: &[Route]| {
+        let mut table =
+            format!("{head} what it answered somebody not signed in |\n|---|---|---|---:|---|\n");
+        for r in routes {
+            table.push_str(&format!("{} {} |\n", row(r), cell(&answered(r, &code))));
+        }
+        table + "\n"
+    };
+    let everybody = if u.everybody.is_empty() {
+        String::new()
+    } else {
+        format!("{FOR_EVERYBODY}\n\n{}", with_answers(&u.everybody))
+    };
+    if u.routes.is_empty() {
+        out.push_str(&format!("{}\n\n{everybody}", how_many(u)));
+        return out;
     }
-    out.push('\n');
+    out.push_str(&format!(
+        "{WHAT_IT_IS}\n\n{TO_HAVE_ONE_ASKED}\n\n{THEN_ASKED}\n\n{HOW_READ}\n\n{}\n\n",
+        how_many(u)
+    ));
+    out.push_str(&with_answers(&u.routes));
     if let Some(more) = more(u) {
         out.push_str(&format!("{more}\n\n"));
     }
@@ -152,24 +185,11 @@ pub fn markdown(u: &UnaskedRoutes) -> String {
         }
         out.push('\n');
     }
-    out
+    out + &everybody
 }
 
 pub fn html(u: &UnaskedRoutes) -> String {
     let mut b = format!("<h2>{HEADING}</h2>\n");
-    if u.routes.is_empty() {
-        b.push_str(&format!("<p>{}</p>\n", escape(&how_many(u))));
-        return b;
-    }
-    for says in [
-        WHAT_IT_IS,
-        TO_HAVE_ONE_ASKED,
-        THEN_ASKED,
-        HOW_READ,
-        &how_many(u),
-    ] {
-        b.push_str(&format!("<p>{}</p>\n", prose(says)));
-    }
     let table = |routes: &[Route], with_answers: bool| {
         let mut b = format!(
             "<table>\n<tr><th>route</th><th>who may use it, as the code says</th><th>file</th><th class=\"n\">line</th>{}</tr>\n",
@@ -207,6 +227,28 @@ pub fn html(u: &UnaskedRoutes) -> String {
         b.push_str("</table>\n");
         b
     };
+    let everybody = if u.everybody.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "<p>{}</p>\n{}",
+            prose(FOR_EVERYBODY),
+            table(&u.everybody, true)
+        )
+    };
+    if u.routes.is_empty() {
+        b.push_str(&format!("<p>{}</p>\n{everybody}", escape(&how_many(u))));
+        return b;
+    }
+    for says in [
+        WHAT_IT_IS,
+        TO_HAVE_ONE_ASKED,
+        THEN_ASKED,
+        HOW_READ,
+        &how_many(u),
+    ] {
+        b.push_str(&format!("<p>{}</p>\n", prose(says)));
+    }
     b.push_str(&table(&u.routes, true));
     if let Some(more) = more(u) {
         b.push_str(&format!("<p>{more}</p>\n"));
@@ -214,7 +256,7 @@ pub fn html(u: &UnaskedRoutes) -> String {
     if let Some(says) = everywhere(u) {
         b.push_str(&format!("<p>{says}</p>\n{}", table(&u.everywhere, false)));
     }
-    b
+    b + &everybody
 }
 
 #[cfg(test)]

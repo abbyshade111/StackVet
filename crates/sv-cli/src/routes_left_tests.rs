@@ -44,7 +44,7 @@ fn read(paths: &[&str]) -> (bool, Vec<String>) {
             guards: Vec::new(),
         })
         .collect();
-    let (_, verified, not_assessed) = running_app_evidence(&outcome(), &plan(), &[], &routes);
+    let (_, verified, not_assessed) = running_app_evidence(&outcome(), &plan(), &[], &routes, &[]);
     let credits: Vec<bool> = verified
         .iter()
         .filter(|v| v.requirement_ids.iter().any(|id| id == "V8.2.1"))

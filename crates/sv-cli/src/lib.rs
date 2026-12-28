@@ -341,12 +341,14 @@ pub fn anonymous_requests(
 /// What the running app showed: the anonymous probes, and the signed-in ones when they ran.
 ///
 /// One function for `sv run` and `sv report`, so the two cannot disagree about what was found. `routes` are those read
-/// in the code: one no question reached leaves V8.2.1 checked in part (ADR-173, Later).
+/// in the code: one no question reached leaves V8.2.1 checked in part (ADR-173, Later), unless it is one of the pages in
+/// `public`, which the app's owner confirmed as meant for everybody, and a stranger was shown it (ADR-176).
 pub fn running_app_evidence(
     outcome: &sv_run::RunOutcome,
     plan: &RunPlan,
     private_files: &[sv_check::running::PrivateFile],
     routes: &[sv_check::route_guards::RouteLine],
+    public: &[String],
 ) -> (
     Vec<sv_check::Finding>,
     Vec<sv_check::Verified>,
@@ -395,7 +397,12 @@ pub fn running_app_evidence(
     }
     not_assessed.extend(sv_check::unasked_routes::credit_in_part(
         routes,
-        &outcome.reached,
+        sv_check::unasked_routes::Shown {
+            reached: &outcome.reached,
+            answered: &outcome.answered_last,
+            listed: plan.users.as_ref().map_or(&[], |u| &u.public[..]),
+            confirmed: public,
+        },
         &mut verified,
     ));
     (findings, verified, not_assessed)

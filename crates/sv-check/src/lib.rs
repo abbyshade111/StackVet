@@ -81,6 +81,7 @@ pub mod probes;
 pub mod production;
 pub mod prompts;
 pub mod public_keys;
+pub mod public_word;
 pub mod report_seal;
 pub mod review;
 pub mod rich_text;
