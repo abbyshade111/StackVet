@@ -164,7 +164,18 @@ const PROVIDER_CLIENT_ID: &str = "sv-test-client";
 /// same way. Its DevTools port is reached only from the driver, which shares its network.
 const BROWSER_IMAGE: &str = helper_image("browser");
 /// Every helper image `sv` runs, by name and digest, in the run record so a report says what ran (backlog 0238).
-pub const HELPER_IMAGES: &[&str] = &[PROBE_IMAGE, MAIL_IMAGE, PROVIDER_IMAGE, BROWSER_IMAGE];
+/// The databases `services` may name (`crate::services`, ADR-177).
+pub(crate) const POSTGRES_IMAGE: &str = helper_image("postgres");
+pub(crate) const REDIS_IMAGE: &str = helper_image("redis");
+
+pub const HELPER_IMAGES: &[&str] = &[
+    PROBE_IMAGE,
+    MAIL_IMAGE,
+    PROVIDER_IMAGE,
+    BROWSER_IMAGE,
+    POSTGRES_IMAGE,
+    REDIS_IMAGE,
+];
 
 /// The digest the owner's app image was pulled by, from the local Docker, for the run record (backlog 0238): the one
 /// its registry names when it was pulled, otherwise its own image ID. Local only: `docker image inspect` asks no
@@ -218,6 +229,10 @@ const SMTP_PORT: u16 = 1025;
 const MAIL_API_PORT: u16 = 8025;
 /// How long to wait for an email the app may send after it has already answered.
 const MAIL_WAIT_SECONDS: u64 = 10;
+
+/// How long a database may take to answer once Docker says it started. Measured on 28 December 2026: PostgreSQL makes its
+/// files and answers in under a second here, and a busy or emulated machine is given sixty times that.
+const DATABASE_WAIT_SECONDS: u64 = 60;
 /// What every container `sv` starts may use at most: memory (with no swap beyond it), processes, and
 /// processors. The app is code `sv` was asked to check, not code it trusts, and without these an app
 /// that leaks memory or starts processes without end could take this computer down with it (the deep
@@ -230,6 +245,8 @@ const MOST_CPUS: u64 = 2;
 
 #[cfg(all(test, unix))]
 mod container_record_tests;
+#[cfg(all(test, unix))]
+mod database_start_tests;
 #[cfg(all(test, unix))]
 mod reached_tests;
 #[cfg(all(test, unix))]
@@ -727,7 +744,16 @@ impl DockerBackend {
         let switched_off = format!("{run_id}-app-off");
         let again = format!("{run_id}-app-again");
         let installer = |e: crate::install::Ecosystem| format!("{run_id}-install-{}", e.short());
-        let guard = Teardown {
+        let databases: Vec<crate::services::Started> = plan
+            .services
+            .iter()
+            .map(|service| crate::services::Started {
+                service: *service,
+                host: format!("{run_id}-{}", service.name()),
+                password: crate::random_hex(16),
+            })
+            .collect();
+        let mut guard = Teardown {
             backend: self,
             run: run_id.clone(),
             network: network.clone(),
@@ -746,6 +772,9 @@ impl DockerBackend {
             ],
             done: false,
         };
+        guard
+            .containers
+            .extend(databases.iter().map(|d| d.host.clone()));
 
         // 0. The app's packages, when stackvet.toml asks for them (ADR-052): before anything else
         //    starts, in a container of their own that can reach the internet and is given only the
@@ -845,6 +874,22 @@ impl DockerBackend {
         };
         let name_server = name_server_dns.as_ref().map(|_| name_server_name.as_str());
 
+        // 1g. The databases stackvet.toml says the app needs (ADR-177). Each must answer before the app starts: an app that
+        //     stops for want of one says nothing about the app, so the run stops here and says which.
+        for database in &databases {
+            self.start_database(&network, database)?;
+            container.services.push(format!(
+                "{} (`{}`)",
+                database.service.shown(),
+                database
+                    .service
+                    .image()
+                    .split('@')
+                    .next()
+                    .unwrap_or_default()
+            ));
+        }
+
         // 2. The app, fenced and hardened like every helper (`app_args`).
         let mount = read_only_bind(&plan.app_dir, "/app");
         let port_env = format!("PORT={}", plan.port);
@@ -888,8 +933,18 @@ impl DockerBackend {
             None => format!("cd /app && {}", plan.start),
         };
         // stackvet.toml's `[stack.run] env`, checked when the plan was made: the app's container alone (ADR-141).
-        let manifest_env: Vec<String> = plan.env.iter().map(|(k, v)| format!("{k}={v}")).collect();
+        let manifest_env: Vec<String> = plan
+            .env
+            .iter()
+            .map(|(k, v)| format!("{k}={}", crate::services::filled(v, &databases)))
+            .collect();
+        let database_env: Vec<String> = databases.iter().flat_map(|d| d.env()).collect();
         let mut args: Vec<&str> = app_args(&app, &network, &mount, &port_env);
+        // Before stackvet.toml's own, so an app that needs `DATABASE_URL` in another form can say so there: Docker keeps the
+        // last.
+        for pair in &database_env {
+            args.extend(["-e", pair.as_str()]);
+        }
         for pair in &manifest_env {
             args.extend(["-e", pair.as_str()]);
         }
@@ -998,6 +1053,7 @@ impl DockerBackend {
                 loopback: crate::loopback_named_in(&plan.start),
                 crashed,
                 exited: ready.exited,
+                wants: crate::services::spoken_of(&logs, &plan.services),
             });
         }
 
@@ -1055,6 +1111,7 @@ impl DockerBackend {
         let mut secrets = accounts.as_ref().map(test_secrets).unwrap_or_default();
         secrets.push(client_secret.clone());
         secrets.extend(mcp_token.clone());
+        secrets.extend(databases.iter().map(|d| d.password.clone()));
         let stand_ins = self.stand_ins(&via, mail, provider, model, name_server, &secrets);
         // What the engine says of the app's own container, read while it still runs (backlog 0243). Nothing
         // after this point sends a request, so these are the app's numbers as the probes left it.

@@ -581,6 +581,19 @@ Then, in a terminal in the app's folder, run `docker build -t my-app-packages .`
 still puts the app's own files in and runs it behind the fence; the image only brings the packages. Build the
 image again whenever the list of packages changes, since StackVet runs whatever the image holds.
 
+## If your app needs a database to start
+
+The app runs with no way to reach a database, so one that needs PostgreSQL or Redis stops as it starts. Add this line under
+`[stack.run]` in `stackvet.toml`, naming the one it needs, or both:
+
+```toml
+services = ["postgres", "redis"]
+```
+
+StackVet starts an empty one beside your app for the run, tells the app where it is in `DATABASE_URL` or `REDIS_URL`, and throws
+it away afterwards. Your app has to make its own tables, as it would on a new computer. Your real database is never touched, and
+how it is set up is not checked. Docker downloads the database's image the first time. No other kind can be started yet.
+
 ## Keeping StackVet up to date
 
 StackVet changes often, and a new container image is published each time a change is added to it.
