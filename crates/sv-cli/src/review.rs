@@ -111,6 +111,13 @@ mod typed_ahead_tests;
 #[cfg(test)]
 mod wait_note_tests;
 
+mod by_hand;
+
+mod editor;
+
+mod meaning;
+use meaning::Meaning;
+
 mod ticks;
 
 mod together;
@@ -600,7 +607,10 @@ fn review(
         }
     }
     for (id, h) in &manifest.checked_by_hand {
-        if h.by.as_deref() == Some(sv_check::design::OWNER) {
+        // One a tick recorded counts for nothing, signed or not (ADR-174): the check itself is offered below instead.
+        if h.by.as_deref() == Some(sv_check::design::OWNER)
+            && !sv_check::hand::from_a_tick(h.how.as_deref())
+        {
             sort(
                 sv_check::seal::owner_recorded(
                     &checker,
@@ -711,6 +721,7 @@ fn review(
     // The answers given as the owner's, shown together and recorded at one `owner` (backlog 0618): an answer the
     // person gave in the chat arrives here, and one at a time they were handed back to the tool. Each is sealed over
     // its own fields, as one recorded alone is. Enter goes through them one at a time instead, as before.
+    // A check by hand is not among them (ADR-174): it is shown with how to make it, and signed alone.
     let own: Vec<usize> = (0..waiting.len())
         .filter(|&i| is_own(&waiting[i]))
         .collect();
@@ -816,14 +827,60 @@ fn review(
                     None => None,
                 }
             }
-            item @ (Waiting::DesignAnswer(_) | Waiting::HandAnswer(_) | Waiting::Notes(..)) => {
-                let (what, fields) = own_what(&item, &manifest, &files, &asked)?;
-                if let Some(seal) = record_own(&what, &fields, &key, input, out)? {
+            Waiting::HandAnswer(id) => {
+                let item = Waiting::HandAnswer(id.clone());
+                let (what, _) = own_what(&item, &manifest, &files, &asked)?;
+                let signed = by_hand::record_given(
+                    &id,
+                    &manifest.checked_by_hand[&id],
+                    &what,
+                    &asked,
+                    &mut Asking {
+                        manifest: &manifest,
+                        manifest_path: &manifest_path,
+                        doc: &mut doc,
+                        today,
+                        key: &key,
+                        checker: &checker,
+                        input: &mut *input,
+                        out: &mut *out,
+                    },
+                )?;
+                if let Some((own, seal)) = signed {
+                    if let Some(how) = own {
+                        set_field(&mut doc, "checked-by-hand", &id, "how", &how)?;
+                    }
                     apply_own(&item, &seal, &manifest_path, &mut doc, &files, &checker)?;
                     recorded += 1;
                 }
                 None
             }
+            item @ (Waiting::DesignAnswer(_) | Waiting::Notes(..)) => loop {
+                let (what, fields) = own_what(&item, &manifest, &files, &asked)?;
+                let find_out = asked.find_out(&item);
+                match record_own(
+                    &what,
+                    &fields,
+                    (&meaning::own(&item), &find_out),
+                    matches!(item, Waiting::Notes(..)),
+                    &key,
+                    input,
+                    out,
+                )? {
+                    Own::Signed(seal) => {
+                        apply_own(&item, &seal, &manifest_path, &mut doc, &files, &checker)?;
+                        recorded += 1;
+                    }
+                    Own::Edit => {
+                        if let Waiting::Notes(which, id) = &item {
+                            edit_notes(&files[*which], id, input, out)?;
+                        }
+                        continue;
+                    }
+                    Own::Left => {}
+                }
+                break None;
+            },
             Waiting::Scope | Waiting::NotOffered | Waiting::Policy | Waiting::Capabilities => {
                 unreachable!("asked after the list, never in it")
             }
@@ -836,7 +893,7 @@ fn review(
                     None => None,
                 }
             }
-            Waiting::NotesConfirm(which, id) => {
+            Waiting::NotesConfirm(which, id) => loop {
                 let (catalog, path) = &files[which];
                 let text =
                     notes_text(path)?.with_context(|| format!("{} is gone", catalog.file))?;
@@ -875,10 +932,14 @@ fn review(
                         })?;
                         recorded += 1;
                     }
+                    Some(NotesAnswer::Edit) => {
+                        edit_notes(&files[which], &id, input, out)?;
+                        continue;
+                    }
                     None => {}
                 }
-                None
-            }
+                break None;
+            },
         };
         if let Some(which) = done {
             save(&manifest_path, &doc, &|m| counts(m, &which, &checker))?;
@@ -941,7 +1002,7 @@ struct Last {
 
 /// What `review` asks last, whether or not anything else waited: the answers that set the level, the account changes
 /// listed as not offered, the time frames for fixing a known vulnerability, and the capability answers, each when it
-/// waits; then the checklist before going live, line by line, from the last sealed report (backlog 0604). Until 22
+/// waits; then the checks by hand none is recorded for (ADR-174), and the checklist before going live, line by line, from the last sealed report (backlog 0604). Until 22
 /// October 2026 `review` held this sequence twice, word for word (backlog 0324).
 fn ask_last(app_dir: &Path, asking: &mut Asking<'_>, last: Last) -> Result<()> {
     // How many are left is said once, and each says where it stands, so none says it is the last while others follow
@@ -970,10 +1031,30 @@ fn ask_last(app_dir: &Path, asking: &mut Asking<'_>, last: Last) -> Result<()> {
     if last.capabilities {
         confirm_capabilities(asking, &at())?;
     }
+    by_hand::offer(app_dir, asking)?;
     ticks::tick_checklist(app_dir, asking)
 }
 
 use sv_check::hand::{SEPARATE_REVIEW, SOMEONE_ELSE, THE_REQUESTER};
+
+/// Whether the review was by someone other than the person who asked for the code; `None` when the input ends.
+fn who_reviewed(input: &mut dyn BufRead, out: &mut dyn Write) -> Result<Option<&'static str>> {
+    loop {
+        let Some(said) = ask(
+            input,
+            out,
+            "Did someone other than the person who asked the AI tool for the code review it? Type `yes` or `no`.\n> ",
+        )?
+        else {
+            return Ok(None);
+        };
+        match said.trim().to_ascii_lowercase().as_str() {
+            "yes" => return Ok(Some(SOMEONE_ELSE)),
+            "no" => return Ok(Some(THE_REQUESTER)),
+            _ => writeln!(out, "  Type `yes` or `no`.")?,
+        }
+    }
+}
 
 /// Asks who reviewed the code for AC.4.1, when the owner's check by hand for it waits to be recorded, and writes the
 /// answer into stackvet.toml before the entries are listed, so it is shown and sealed with the rest (ADR-133). AC.4.1:
@@ -1019,20 +1100,8 @@ fn ask_reviewer(
              answer is sealed with the entry, so it is listed to record once more below."
         )?;
     }
-    let answer = loop {
-        let Some(said) = ask(
-            input,
-            out,
-            "Did someone other than the person who asked the AI tool for the code review it? Type `yes` or `no`.\n> ",
-        )?
-        else {
-            return Ok(manifest);
-        };
-        match said.trim().to_ascii_lowercase().as_str() {
-            "yes" => break SOMEONE_ELSE,
-            "no" => break THE_REQUESTER,
-            _ => writeln!(out, "  Type `yes` or `no`.")?,
-        }
+    let Some(answer) = who_reviewed(input, out)? else {
+        return Ok(manifest);
     };
     let entry = doc
         .get_mut("checked-by-hand")
@@ -1260,7 +1329,7 @@ fn is_tool(name: &str) -> bool {
 }
 
 const NAME_PROMPT: &str = "Type your name, or `owner` if this is your app, to record it as your \
-    decision; `edit` to write it in your own words first; or press Enter to leave it as a proposal.\n> ";
+    decision; `edit` to change the words or fix a typo first; or press Enter to leave it as a proposal.\n> ";
 
 /// What `sv review` writes into a `[[finding-review]]` entry the person records.
 struct Recorded {
@@ -1316,6 +1385,9 @@ fn record_finding(
         shown(&entry.rule),
         shown(&entry.file)
     )?;
+    for line in meaning::what_was_found(app_dir, entry) {
+        writeln!(out, "  {line}")?;
+    }
     // Said before it is looked for, so a person knows a question is coming (backlog 0675).
     writeln!(
         out,
@@ -1394,6 +1466,7 @@ fn record_finding(
         )?;
         return Ok(None);
     }
+    meaning::finding(entry, today).show(out)?;
     let least = if secret {
         sv_check::review::LEAST_WHY_CHARS_SECRET
     } else {
@@ -1404,20 +1477,27 @@ fn record_finding(
         let Some(answer) = ask(input, out, NAME_PROMPT)? else {
             return Ok(None);
         };
-        if answer.is_empty() {
-            writeln!(out, "  Left as a proposal.")?;
+        if meaning::left(
+            &answer,
+            out,
+            "Left as a proposal.",
+            "open the file at that line and read what it does with what people send; before-going-live.md and fix-now.md \
+             in the report say how to fix it. Ask your AI coding tool to explain it, and check what it says.",
+        )? {
             return Ok(None);
         }
         if answer.eq_ignore_ascii_case("edit") {
-            let Some(own) = ask(
+            let Some(own) = editor::words(
                 input,
                 out,
-                "Your reason, in one line: what you looked at, and what it showed.\n> ",
+                "Your reason, in one line: what you looked at, and what it showed.",
+                &why,
             )?
             else {
                 return Ok(None);
             };
             why = own;
+            writeln!(out, "  The reason now: \"{}\"", shown(&why))?;
             continue;
         }
         if is_tool(&answer) {
@@ -1440,6 +1520,9 @@ fn record_finding(
             )?;
             continue;
         }
+        let Some(answer) = editor::signing_name(answer, input, out)? else {
+            continue;
+        };
         let on = today.show();
         let recorded = sv_manifest::FindingReview {
             fingerprint: fingerprint.clone(),
@@ -1498,25 +1581,35 @@ fn record_confirmation(
         shown(proposed.how.as_deref().unwrap_or("nothing written")),
         shown(proposed.by.as_deref().unwrap_or("nobody named"))
     )?;
+    let asked = Asked::load();
+    if let Some(check) = asked.check(id).filter(|_| section == "checked-by-hand") {
+        writeln!(
+            out,
+            "  How to make the check: {}",
+            check.how.split_whitespace().collect::<Vec<_>>().join(" ")
+        )?;
+    }
+    meaning::confirmation(id, current, today).show(out)?;
     let mut how = proposed.how.as_deref().unwrap_or("").trim().to_owned();
     loop {
         let Some(answer) = ask(input, out, NAME_PROMPT)? else {
             return Ok(None);
         };
-        if answer.is_empty() {
-            writeln!(out, "  Left as a proposal.")?;
+        if meaning::left(&answer, out, "Left as a proposal.", &asked.find_out_id(id))? {
             return Ok(None);
         }
         if answer.eq_ignore_ascii_case("edit") {
-            let Some(own) = ask(
+            let Some(own) = editor::words(
                 input,
                 out,
-                "What you looked at or tried, and what you saw, in one line.\n> ",
+                "What you looked at or tried, and what you saw, in one line.",
+                &how,
             )?
             else {
                 return Ok(None);
             };
             how = own;
+            writeln!(out, "  What was looked at, now: \"{}\"", shown(&how))?;
             continue;
         }
         if is_tool(&answer) {
@@ -1534,6 +1627,9 @@ fn record_confirmation(
             )?;
             continue;
         }
+        let Some(answer) = editor::signing_name(answer, input, out)? else {
+            continue;
+        };
         let mut c = sv_manifest::Confirmed {
             by: Some(answer.clone()),
             on: Some(today.show()),
@@ -1574,36 +1670,112 @@ fn notes_text(path: &Path) -> Result<Option<String>> {
     }
 }
 
+/// What the owner did with an answer given as theirs.
+enum Own {
+    /// It is theirs: the seal to write.
+    Signed(String),
+    /// To change its words, then be asked again.
+    Edit,
+    Left,
+}
+
+/// Goes through the lines of an answer in a notes file, each put on the line to be changed, and writes them back into
+/// its section. Nothing is signed by it: the answer is asked about again, as it then reads.
+fn edit_notes(
+    (catalog, path): &(sv_check::notes::Catalog, PathBuf),
+    id: &str,
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+) -> Result<()> {
+    let text = notes_text(path)?.with_context(|| format!("{} is gone", catalog.file))?;
+    let prose = sv_check::notes::read_answers(catalog, &text)
+        .prose_of(id)
+        .unwrap_or_default();
+    let was: Vec<&str> = prose.lines().filter(|l| !l.trim().is_empty()).collect();
+    let mut lines = Vec::new();
+    for (i, line) in was.iter().enumerate() {
+        let Some(now) = editor::words(
+            input,
+            out,
+            &format!("Line {} of {}.", i + 1, was.len()),
+            line,
+        )?
+        else {
+            return Ok(());
+        };
+        // One left as it is keeps what the file has, its spaces at the start included.
+        lines.push(if now == shown(line) {
+            (*line).to_owned()
+        } else {
+            now
+        });
+    }
+    if lines == was {
+        writeln!(out, "  The words are as they were.\n")?;
+        return Ok(());
+    }
+    match sv_check::notes::with_prose_in(catalog, &text, id, &lines) {
+        Some(changed) => {
+            save_text(path, &changed, &|| {
+                notes_text(path).ok().flatten().as_deref() == Some(changed.as_str())
+            })?;
+            writeln!(
+                out,
+                "  Changed in {}. It is not signed yet: here it is again.\n",
+                catalog.file
+            )?;
+        }
+        None => writeln!(
+            out,
+            "  Not changed: a line of it would be read as a heading, or as who wrote it. Change it in {} \
+             instead.\n",
+            catalog.file
+        )?,
+    }
+    Ok(())
+}
+
+/// Said of every entry given as the owner's and not recorded here, before it is asked about (backlog 0593).
+fn given_as_yours() -> &'static str {
+    "It is given as yours, but it was not recorded through `sv review`, so for now it counts as your AI coding tool's \
+     word. Your AI coding tool can write `by = \"owner\"` as well as you can, so this answer, and any `how` beside it, \
+     may be the tool's words, not yours. Record it only if you gave the answer, or made the check, yourself. If it is \
+     wrong, change it in the file first."
+}
+
 /// Asks the owner whether an answer given as theirs is theirs. The seal to write when it is. The tool can write
 /// `by = "owner"` too, so the person is told the words may be the tool's before being asked (backlog 0593).
 fn record_own(
     what: &str,
     fields: &[String],
+    (meaning, find_out): (&Meaning, &str),
+    can_edit: bool,
     key: &Signer,
     input: &mut dyn BufRead,
     out: &mut dyn Write,
-) -> Result<Option<String>> {
-    writeln!(
-        out,
-        "{what}\n  It is given as yours, but it was not recorded through `sv review`, so for now it \
-         counts as your AI coding tool's word. Your AI coding tool can write `by = \"owner\"` as \
-         well as you can, so this answer, and any `how` beside it, may be the tool's words, not \
-         yours. Record it only if you gave the answer, or made the check, \
-         yourself. If it is wrong, change it in the file first."
-    )?;
+) -> Result<Own> {
+    writeln!(out, "{what}\n  {}", given_as_yours())?;
+    meaning.show(out)?;
     loop {
         let Some(answer) = ask(
             input,
             out,
-            "Type `owner` if this is your own answer, to record it as yours; or press Enter to \
-             leave it as it is.\n> ",
+            if can_edit {
+                "Type `owner` if this is your own answer, to record it as yours; `edit` to change the words or fix a \
+                 typo first; or press Enter to leave it as it is.\n> "
+            } else {
+                "Type `owner` if this is your own answer, to record it as yours; or press Enter to leave it as it \
+                 is.\n> "
+            },
         )?
         else {
-            return Ok(None);
+            return Ok(Own::Left);
         };
-        if answer.is_empty() {
-            writeln!(out, "  Left as it is.")?;
-            return Ok(None);
+        if meaning::left(&answer, out, "Left as it is.", find_out)? {
+            return Ok(Own::Left);
+        }
+        if can_edit && answer.eq_ignore_ascii_case("edit") {
+            return Ok(Own::Edit);
         }
         if !answer.eq_ignore_ascii_case(sv_check::design::OWNER) {
             writeln!(
@@ -1614,7 +1786,7 @@ fn record_own(
             continue;
         }
         writeln!(out, "  Recorded as your own answer.")?;
-        return Ok(Some(
+        return Ok(Own::Signed(
             key.seal(&sv_check::seal::as_strs(fields))
                 .map_err(anyhow::Error::msg)?,
         ));
@@ -1624,10 +1796,7 @@ fn record_own(
 /// Whether an entry is an answer given as the owner's: offered with the others like it, together, before the rest
 /// (backlog 0618).
 fn is_own(item: &Waiting) -> bool {
-    matches!(
-        item,
-        Waiting::DesignAnswer(_) | Waiting::HandAnswer(_) | Waiting::Notes(..)
-    )
+    matches!(item, Waiting::DesignAnswer(_) | Waiting::Notes(..))
 }
 
 /// What a requirement is, for the person recording an answer to it days after they gave it in the chat: its title,
@@ -1653,6 +1822,36 @@ impl Asked {
         }
     }
 
+    /// The check by hand for `id`, when it has one.
+    fn check(&self, id: &str) -> Option<&sv_check::human::HumanCheck> {
+        self.hand
+            .as_ref()
+            .and_then(|h| h.checks.iter().find(|c| c.id == id))
+    }
+
+    /// Where to look for the answer, said to a person who does not know it (backlog 0992).
+    fn find_out_id(&self, id: &str) -> String {
+        if let Some(q) = self.design.as_ref().and_then(|d| d.get(id)) {
+            return q
+                .how_to_find_out
+                .clone()
+                .unwrap_or_else(|| format!("look in the app for {}", q.where_means));
+        }
+        match self.check(id) {
+            Some(c) => c.how.clone(),
+            None => "read the words above against the app, or ask somebody who has worked on it."
+                .to_owned(),
+        }
+    }
+
+    fn find_out(&self, item: &Waiting) -> String {
+        match item {
+            Waiting::DesignAnswer(id) => self.find_out_id(id),
+            _ => "read the words above against the app, or ask somebody who has worked on it."
+                .to_owned(),
+        }
+    }
+
     /// The lines shown above an answer: `V12.2.2 — Its title (ASVS 5.0, level 2)`, then `Asked: ...` when the
     /// question has plain words. `notes` is the catalog a notes or decisions section is read from.
     fn about(&self, id: &str, notes: Option<&sv_check::notes::Catalog>) -> String {
@@ -1668,12 +1867,7 @@ impl Asked {
             )
         } else {
             // A check by hand's title says what is checked; its instructions run to several sentences.
-            let title = self
-                .hand
-                .as_ref()
-                .and_then(|h| h.checks.iter().find(|c| c.id == id))
-                .map(|c| c.title.clone());
-            (title, None)
+            (self.check(id).map(|c| c.title.clone()), None)
         };
         let standard =
             standard_of(id).map(
@@ -1837,6 +2031,8 @@ enum NotesAnswer {
     /// The owner's own decision, which the tool only wrote down: the seal over the owner's fields,
     /// to go under a `Written by: owner` line (backlog 0425).
     Mine(String),
+    /// To change the section's words, then be asked again.
+    Edit,
 }
 
 /// The word the owner types to say a section the AI coding tool wrote down is their own decision.
@@ -1866,19 +2062,27 @@ fn record_notes_confirmation(
          written by the tool and confirmed by a person, never as your own answer. If it is wrong, \
          change it in the file first."
     )?;
+    meaning::notes().show(out)?;
     loop {
         let Some(answer) = ask(
             input,
             out,
             "Type `mine` if this is your own decision; your name, or `owner` if this is your app, to \
-             confirm it as the tool's word; or press Enter to leave it as the tool's word.\n> ",
+             confirm it as the tool's word; `edit` to change the words or fix a typo first; or press Enter to leave it as the tool's word.\n> ",
         )?
         else {
             return Ok(None);
         };
-        if answer.is_empty() {
-            writeln!(out, "  Left as the tool's word.")?;
+        if meaning::left(
+            &answer,
+            out,
+            "Left as the tool's word.",
+            "read the words above against the app, or ask somebody who has worked on it.",
+        )? {
             return Ok(None);
+        }
+        if answer.eq_ignore_ascii_case("edit") {
+            return Ok(Some(NotesAnswer::Edit));
         }
         if answer.eq_ignore_ascii_case(MINE) {
             writeln!(
@@ -1898,6 +2102,9 @@ fn record_notes_confirmation(
             )?;
             continue;
         }
+        let Some(answer) = editor::signing_name(answer, input, out)? else {
+            continue;
+        };
         writeln!(out, "  Recorded as confirmed by {answer}.")?;
         let fields = sv_check::seal::notes_confirmed_fields(id, prose);
         return Ok(Some(NotesAnswer::Confirmed(
@@ -1988,6 +2195,7 @@ fn record_not_offered(
             .collect::<Vec<_>>()
             .join(", "),
     )?;
+    meaning::not_offered().show(out)?;
     loop {
         let Some(answer) = ask(
             input,
@@ -1998,8 +2206,12 @@ fn record_not_offered(
         else {
             return Ok(None);
         };
-        if answer.is_empty() {
-            writeln!(out, "  Left unconfirmed.")?;
+        if meaning::left(
+            &answer,
+            out,
+            "Left unconfirmed.",
+            "sign in to the app, open the account page, and look for a way to change each one.",
+        )? {
             return Ok(None);
         }
         if !answer.eq_ignore_ascii_case(sv_check::design::OWNER) {
@@ -2071,6 +2283,7 @@ fn record_policy(
          time frame. Changed later, it is unconfirmed again.",
         days.said()
     )?;
+    meaning::policy().show(out)?;
     loop {
         let Some(answer) = ask(
             input,
@@ -2081,8 +2294,12 @@ fn record_policy(
         else {
             return Ok(None);
         };
-        if answer.is_empty() {
-            writeln!(out, "  Left unconfirmed.")?;
+        if meaning::left(
+            &answer,
+            out,
+            "Left unconfirmed.",
+            "decide how soon you can really fix one, starting from the report's list of known vulnerabilities.",
+        )? {
             return Ok(None);
         }
         if !answer.eq_ignore_ascii_case(sv_check::design::OWNER) {
@@ -2164,6 +2381,7 @@ fn record_capabilities(
             if *said { "yes" } else { "no" }
         )?;
     }
+    meaning::capabilities().show(out)?;
     loop {
         let Some(answer) = ask(
             input,
@@ -2174,8 +2392,12 @@ fn record_capabilities(
         else {
             return Ok(None);
         };
-        if answer.is_empty() {
-            writeln!(out, "  Left unconfirmed.")?;
+        if meaning::left(
+            &answer,
+            out,
+            "Left unconfirmed.",
+            "ask your AI coding tool to show you where the app does each one, and look for yourself.",
+        )? {
             return Ok(None);
         }
         if !answer.eq_ignore_ascii_case(sv_check::design::OWNER) {
@@ -2286,6 +2508,7 @@ fn record_scope(
         manifest.level_because(),
         manifest.app.audience().name(),
     )?;
+    meaning::scope().show(out)?;
     loop {
         let Some(answer) = ask(
             input,
@@ -2296,8 +2519,12 @@ fn record_scope(
         else {
             return Ok(None);
         };
-        if answer.is_empty() {
-            writeln!(out, "  Left unconfirmed.")?;
+        if meaning::left(
+            &answer,
+            out,
+            "Left unconfirmed.",
+            "list who can sign in, and what the app stores about them; `sv questions` prints the questions.",
+        )? {
             return Ok(None);
         }
         if !answer.eq_ignore_ascii_case(sv_check::design::OWNER) {
@@ -2346,6 +2573,22 @@ fn set_scope(doc: &mut toml_edit::DocumentMut, entry: &sv_manifest::ScopeReview)
         table.insert("seal", toml_edit::value(seal));
     }
     doc.insert("scope-review", toml_edit::Item::Table(table));
+}
+
+fn set_field(
+    doc: &mut toml_edit::DocumentMut,
+    section: &str,
+    id: &str,
+    name: &str,
+    value: &str,
+) -> Result<()> {
+    doc.get_mut(section)
+        .and_then(toml_edit::Item::as_table_like_mut)
+        .and_then(|t| t.get_mut(id))
+        .and_then(toml_edit::Item::as_table_like_mut)
+        .with_context(|| format!("{section} {id} is not where it was"))?
+        .insert(name, toml_edit::value(value));
+    Ok(())
 }
 
 fn set_seal(doc: &mut toml_edit::DocumentMut, section: &str, id: &str, seal: &str) -> Result<()> {
@@ -2446,6 +2689,7 @@ fn record_left_out(
         )?;
         return Ok(None);
     }
+    meaning::left_out().show(out)?;
     loop {
         let Some(answer) = ask(
             input,
@@ -2456,8 +2700,12 @@ fn record_left_out(
         else {
             return Ok(None);
         };
-        if answer.is_empty() {
-            writeln!(out, "  Left unconfirmed.")?;
+        if meaning::left(
+            &answer,
+            out,
+            "Left unconfirmed.",
+            "ask your AI coding tool what uses the folder, and look at whether the app is built or started from it.",
+        )? {
             return Ok(None);
         }
         if !answer.eq_ignore_ascii_case(sv_check::design::OWNER) {
@@ -2826,7 +3074,7 @@ mod tests {
                  fingerprint = \"{fp}\", verdict = \"false-alarm\", why = \"{WHY}\" }}]\n{HEAD}"
             ),
         );
-        let (result, out) = s.run("Sam Lee\n");
+        let (result, out) = s.run("Sam Lee\nyes\n");
         result.unwrap();
         assert!(out.contains("Recorded 1 of 1"), "{out}");
         assert!(finding_counts(&s, 0));
@@ -2894,7 +3142,7 @@ mod tests {
             ),
         );
         let (result, out) =
-            s.run("owner\nowner\nedit\nOpened the site; the padlock is green.\nSam Lee\n");
+            s.run("owner\nowner\nedit\nOpened the site; the padlock is green.\nSam Lee\nyes\n");
         result.unwrap();
         assert!(out.contains("Nothing says what was looked at"), "{out}");
         assert!(out.contains("Recorded 2 of 2"), "{out}");
@@ -3242,7 +3490,7 @@ mod tests {
         std::fs::write(s.app().join("security-notes.md"), notes).unwrap();
         // The owner's four, and the tool's notes section between them left as the tool's word. Enter first goes
         // through them one at a time rather than together (backlog 0618; together_tests.rs holds that path).
-        let (result, out) = s.run("\nowner\nSam Lee\nowner\nowner\n\nowner\n");
+        let (result, out) = s.run("\nowner\nSam Lee\nyes\nowner\nowner\n\nowner\n");
         result.unwrap();
         // The tool's own answers are not offered as the owner's; its notes section is offered only
         // for a person to confirm (ADR-022, Later).

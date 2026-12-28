@@ -20,7 +20,7 @@ fn a_person_confirms_the_tools_section_and_it_still_says_the_tool_wrote_it() {
     with_app(&s, HEAD);
     std::fs::write(s.app().join("security-notes.md"), NOTES).unwrap();
     // The tool's own name is refused, and the person's is taken.
-    let (result, out) = s.run("AI coding tool\nSam Lee\n");
+    let (result, out) = s.run("AI coding tool\nSam Lee\nyes\n");
     result.unwrap();
     assert!(
         out.contains("The AI coding tool cannot confirm its own answer"),
