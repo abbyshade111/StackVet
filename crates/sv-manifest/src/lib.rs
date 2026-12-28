@@ -835,6 +835,10 @@ pub struct UsersSection {
     /// address is usually read from (V3.7.2). Only ever a finding.
     #[serde(default)]
     pub redirects: Vec<String>,
+    /// Pages meant for everybody, signed in or not (ADR-176). Each counts for V8.2.1 only once the owner confirms it
+    /// through `sv review` (`[public-review]`) and somebody not signed in was shown it in the run.
+    #[serde(default)]
+    pub public: Vec<String>,
     /// Pages only an admin should see. Needs `seed`, which is the only way to make an admin.
     #[serde(default)]
     pub admin: Vec<String>,
@@ -1515,6 +1519,21 @@ impl UsersSection {
                 ));
             }
         }
+        for page in &self.public {
+            if !page.starts_with('/') || page.contains(['{', '<', '*', '#', ' ']) {
+                out.push(format!(
+                    "`public` lists `{page}`, which is not the address of one page on the app: it has to begin with \
+                     `/`, with nothing left to fill in"
+                ));
+            }
+            for (key, pages) in [("private", &self.private), ("admin", &self.admin)] {
+                if pages.contains(page) {
+                    out.push(format!(
+                        "`{page}` is listed under `public` and under `{key}`: keep the one that is right"
+                    ));
+                }
+            }
+        }
         for listed in &self.not_offered {
             if !ACCOUNT_CHANGES.iter().any(|(kind, _)| kind == listed) {
                 out.push(format!(
@@ -1885,6 +1904,9 @@ pub struct Manifest {
     /// (ADR-105). `None` until somebody has confirmed it.
     #[serde(default)]
     pub account_changes_review: Option<AccountChangesReview>,
+    /// The pages meant for everybody, as the owner confirmed them (ADR-176).
+    #[serde(default)]
+    pub public_review: Option<PublicReview>,
     /// The owner's word, through `sv review`, on `[policy] fix-within-days` (backlog 0498): confirmed, it is the
     /// documentation V15.1.1 asks for. `None` until somebody has confirmed it.
     #[serde(default)]
@@ -1930,6 +1952,22 @@ pub struct AccountChangesReview {
     pub on: String,
     /// What `sv review` writes. Without one that holds, the list is unconfirmed. See
     /// `sv-check::seal`.
+    #[serde(default)]
+    pub seal: Option<String>,
+}
+
+/// The pages meant for everybody, as the owner confirmed them through `sv review`, as `[public-review]` in stackvet.toml
+/// (ADR-176). It covers the pages it names while `[stack.run.users] public` still lists them, and no page added later.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct PublicReview {
+    /// `public` as it was when confirmed.
+    pub pages: Vec<String>,
+    /// Who confirmed it: `owner`, as `sv review` writes it.
+    pub by: String,
+    /// When, as YYYY-MM-DD.
+    pub on: String,
+    /// What `sv review` writes. Without one that holds, no page is confirmed. See `sv-check::seal`.
     #[serde(default)]
     pub seal: Option<String>,
 }
@@ -3757,6 +3795,8 @@ pub fn locate_or_bail(app_dir: &Path) -> Result<Located> {
 
 #[cfg(test)]
 mod account_changes_tests;
+#[cfg(test)]
+mod public_pages_tests;
 
 #[cfg(test)]
 mod auth_pathways_tests;

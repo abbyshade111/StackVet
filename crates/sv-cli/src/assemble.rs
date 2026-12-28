@@ -1223,6 +1223,7 @@ fn running_app(
         options,
         loaded,
         manifest,
+        seals,
         static_scan,
         ..
     } = *scene;
@@ -1296,7 +1297,13 @@ fn running_app(
                     .to_owned(),
                 };
                 let (mut running_findings, mut running_verified, signed_in_not_assessed) =
-                    running_app_evidence(&outcome, &plan, &private_files, &routes);
+                    running_app_evidence(
+                        &outcome,
+                        &plan,
+                        &private_files,
+                        &routes,
+                        &sv_check::public_word::confirmed(manifest, seals),
+                    );
                 limits_set_for_the_run(&mut running_findings, &plan.start);
                 let (loosened, settings_files) = loosened_for_the_copy(
                     &mut running_findings,
@@ -3254,13 +3261,19 @@ fn put_together(scene: &Scene, gathered: Gathered) -> Result<sv_report::Report> 
     crate::code_lines::route_questions(&routes, &mut report);
     // And those no request of the run reached (backlog 0887; ADR-173).
     if !routes.is_empty() {
-        let (reached, answered) = match &asked_routes {
-            Some((reached, answered)) => (Some(&reached[..]), &answered[..]),
-            None => (None, &[][..]),
-        };
-        report.unasked_routes = Some(sv_check::unasked_routes::compare(
-            &routes, reached, answered,
-        ));
+        // The pages meant for everybody, and which of them the owner confirmed (backlog 1003; ADR-176).
+        let listed = sv_check::public_word::listed(manifest);
+        let confirmed = sv_check::public_word::confirmed(manifest, seals);
+        let shown =
+            asked_routes
+                .as_ref()
+                .map(|(reached, answered)| sv_check::unasked_routes::Shown {
+                    reached,
+                    answered,
+                    listed: &listed,
+                    confirmed: &confirmed,
+                });
+        report.unasked_routes = Some(sv_check::unasked_routes::compare(&routes, shown));
     }
     // The ways into the app the code shows, beside the sign-in pathway questions (backlog 0491).
     crate::code_lines::pathway_questions(listing, &mut report);

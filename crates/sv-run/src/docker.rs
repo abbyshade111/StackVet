@@ -1192,6 +1192,7 @@ impl DockerBackend {
             },
             &plan.routes,
             &reached,
+            plan.users.as_ref().map_or(&[], |u| &u.public[..]),
         );
         if !answered_last.is_empty() {
             let took = asking_last.elapsed().as_millis();

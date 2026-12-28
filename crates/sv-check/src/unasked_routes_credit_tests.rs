@@ -1,5 +1,6 @@
 //! A route no question reached leaves V8.2.1 checked in part, whatever else was right (backlog 1002; ADR-173, Later).
 
+use super::tests::having;
 use super::*;
 
 fn route(method: &str, path: &str) -> RouteLine {
@@ -38,7 +39,7 @@ fn said(verified: &[Verified]) -> Vec<(&str, String, bool)> {
 fn a_route_left_makes_the_credit_in_part_and_says_how_many() {
     let routes = [route("GET", "/account"), route("GET", "/export")];
     let mut verified = vec![credit("probe.private-page-anonymous", &["V8.2.1"])];
-    let why = credit_in_part(&routes, &[asked("/account", 200)], &mut verified);
+    let why = credit_in_part(&routes, having(&[asked("/account", 200)]), &mut verified);
     assert_eq!(
         said(&verified),
         [("probe.private-page-anonymous", "V8.2.1".to_owned(), true)]
@@ -58,10 +59,13 @@ fn every_route_asked_about_leaves_the_credit_whole() {
     let routes = [route("GET", "/account"), route("GET", "/notes/<id>")];
     let mut verified = vec![credit("probe.private-page-anonymous", &["V8.2.1"])];
     let reached = [asked("/account", 200), asked("/notes/7", 403)];
-    assert_eq!(credit_in_part(&routes, &reached, &mut verified), None);
+    assert_eq!(
+        credit_in_part(&routes, having(&reached), &mut verified),
+        None
+    );
     assert!(!verified[0].in_part);
     // No route could be read in the code: nothing is known to be left, and the credit is as it was.
-    assert_eq!(credit_in_part(&[], &[], &mut verified), None);
+    assert_eq!(credit_in_part(&[], having(&[]), &mut verified), None);
     assert!(!verified[0].in_part);
 }
 
@@ -78,7 +82,11 @@ fn an_answer_that_is_no_answer_from_the_route_does_not_make_the_credit_whole() {
     ] {
         let mut verified = vec![credit("probe.private-page-anonymous", &["V8.2.1"])];
         let reached = [asked("/account", 200), answer];
-        let why = credit_in_part(&[private.clone(), left.clone()], &reached, &mut verified);
+        let why = credit_in_part(
+            &[private.clone(), left.clone()],
+            having(&reached),
+            &mut verified,
+        );
         assert!(why.is_some() && verified[0].in_part, "{left:?}");
     }
 }
@@ -91,7 +99,7 @@ fn only_the_credit_for_who_may_use_each_part_is_touched() {
         // The app's own tests are a tier of their own, and say what they tried by name.
         credit("tests.named", &["V8.2.1"]).resting_on(Tier::AppTested),
     ];
-    assert!(credit_in_part(&[route("GET", "/export")], &[], &mut verified).is_some());
+    assert!(credit_in_part(&[route("GET", "/export")], having(&[]), &mut verified).is_some());
     assert_eq!(
         said(&verified),
         [
@@ -112,7 +120,7 @@ fn only_the_credit_for_who_may_use_each_part_is_touched() {
     // With no such credit there is nothing to hold back, and nothing is said.
     let mut other = vec![credit("probe.other-users-data", &["V8.2.2"])];
     assert_eq!(
-        credit_in_part(&[route("GET", "/export")], &[], &mut other),
+        credit_in_part(&[route("GET", "/export")], having(&[]), &mut other),
         None
     );
     assert_eq!(said(&other).len(), 1);
