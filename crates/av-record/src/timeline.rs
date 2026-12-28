@@ -579,3 +579,7 @@ pub fn read_for(app_dir: &Path, hook: bool, proxy: bool, already: AlreadyRead) -
     timeline.not_read = not_read;
     timeline
 }
+
+#[cfg(test)]
+#[path = "timeline_read_tests.rs"]
+mod read_tests;

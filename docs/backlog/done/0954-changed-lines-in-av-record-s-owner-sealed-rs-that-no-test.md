@@ -1,6 +1,6 @@
 # Changed lines in av-record's owner_sealed.rs that no test noticed, from the first weekly run
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-28
+**Status:** done, 2026-12-28
 
 **Found,** 26 December 2026, by the first run of the weekly Mutants workflow (backlog 0881; ADR-170), started by hand
 on `main` at commit `5d52ec71d`: https://github.com/abbyshade111/StackVet/actions/runs/52000916887. The list was read
@@ -40,3 +40,16 @@ what the code does. A survivor is evidence that a test is missing, not that the 
 crates/av-record/src/owner_sealed.rs`, and see that no test goes red. Then either write the test that does, in a
 sibling test file, or say here why the change makes no difference. Start with the lines that decide what a record says
 of a claim. The next weekly run shows what is left.
+
+## Done, 28 December 2026 (cloud session funny-thompson)
+
+Every change is now noticed by a test, in `crates/av-record/src/owner_sealed_tests.rs`. Nothing in this crate tested
+the file before. Each case is a real commit in a git folder of the test's own, sealed with a key made for the test.
+Three are built to pass for the owner's and are turned away: a seal copied from another entry, an entry given as the
+owner's with no seal, and a line saying `by = "owner"` inside a reason written over several lines.
+
+**How it was checked.** `cargo mutants` over the functions this item and the three done with it name (backlog
+0952, 0953, 0954, and 0955): 160 changes, 154 caught, 6 that do not compile, none unnoticed. The record is ADR-159,
+"Later, 28 December 2026, the third".
+
+**Not done.** Tried on Linux only; the tests with a link in them are for Unix only.

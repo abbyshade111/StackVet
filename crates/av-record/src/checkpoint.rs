@@ -82,10 +82,13 @@ pub fn head(app: &Path, kind: Kind) -> Result<Head, NoHead> {
             if let Some(at) = seen.chain_broken_at {
                 return Err(NoHead::Broken { at });
             }
-            match (seen.chained, seen.chain_head) {
-                (lines, Some(chain)) if lines > 0 => Ok(Head { lines, chain }),
-                _ => Err(NoHead::Nothing),
-            }
+            // A last link is there only when a line carries one, so a head is never of no lines.
+            seen.chain_head
+                .map(|chain| Head {
+                    lines: seen.chained,
+                    chain,
+                })
+                .ok_or(NoHead::Nothing)
         }
         Kind::Hook | Kind::Proxy => {
             let path = record_path(app, kind).ok_or(NoHead::Nothing)?;
@@ -93,10 +96,9 @@ pub fn head(app: &Path, kind: Kind) -> Result<Head, NoHead> {
             if let Some(at) = seen.broken_at {
                 return Err(NoHead::Broken { at });
             }
-            match seen.tip {
-                Some(Tip { lines, chain }) if lines > 0 => Ok(Head { lines, chain }),
-                _ => Err(NoHead::Nothing),
-            }
+            seen.tip
+                .map(|Tip { lines, chain }| Head { lines, chain })
+                .ok_or(NoHead::Nothing)
         }
     }
 }
@@ -341,3 +343,7 @@ pub fn standing(app: &Path, kind: Kind, checker: &Checker) -> Standing {
 #[cfg(test)]
 #[path = "checkpoint_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "checkpoint_kept_tests.rs"]
+mod kept_tests;

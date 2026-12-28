@@ -85,3 +85,7 @@ fn one(app: &Path, commit: &str, file: &str, checker: &Checker) -> Option<Commit
         owner_lines_held: !owner_unheld_new && in_text <= known,
     })
 }
+
+#[cfg(test)]
+#[path = "owner_sealed_tests.rs"]
+mod tests;

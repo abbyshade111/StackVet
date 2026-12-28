@@ -1,6 +1,6 @@
 # Changed lines in av-record's build_loop.rs that no test noticed, from the first weekly run
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-28
+**Status:** done, 2026-12-28
 
 **Found,** 26 December 2026, by the first run of the weekly Mutants workflow (backlog 0881; ADR-170), started by hand
 on `main` at commit `5d52ec71d`: https://github.com/abbyshade111/StackVet/actions/runs/52000916887. The list was read
@@ -44,3 +44,17 @@ what the code does. A survivor is evidence that a test is missing, not that the 
 crates/av-record/src/build_loop.rs`, and see that no test goes red. Then either write the test that does, in a sibling
 test file, or say here why the change makes no difference. Start with the lines that decide what a record says of a
 claim. The next weekly run shows what is left.
+
+## Done, 28 December 2026 (cloud session funny-thompson)
+
+Every change is now noticed by a test, in `crates/av-record/src/build_loop/edges_tests.rs`: as many fingerprints,
+placed findings, names, and sizes as a line may keep are kept, and one more name is not; a file's key is sixteen hex
+characters; a record at its limit is read to the end of its last whole line; a call that could not be written is
+counted for its own app only; a record behind a link is none; signs that `sv` was used are looked for only when the
+record is on and holds no call; and a finding still found on its line under another fingerprint did not go.
+
+**How it was checked.** `cargo mutants` over the functions this item and the three done with it name (backlog
+0952, 0953, 0954, and 0955): 160 changes, 154 caught, 6 that do not compile, none unnoticed. The record is ADR-159,
+"Later, 28 December 2026, the third".
+
+**Not done.** Tried on Linux only; the tests with a link in them are for Unix only.
