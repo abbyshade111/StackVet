@@ -316,6 +316,9 @@ On Linux, add `--user "$(id -u):$(id -g)"` after `docker run`, as in section 3.
 
 With StackVet installed on the computer itself (section 6), this is just `sv review .`.
 
+Before each question it says what your answer signs, what it does not, what it changes, and how long it lasts. `edit`
+lets you fix a typo or change the words first, and `I do not know` records nothing and says how to find out.
+
 It shows each answer that does not yet count as yours, asks your name or `owner`, and signs it with a key of its own,
 kept in your own settings folder; the first time, it asks whether to protect that key with a passphrase (yes or no; Enter
 means yes). Only then does the report count the answer as yours: a line saying `owner` that was never recorded
@@ -333,7 +336,8 @@ place. Without it, recorded answers count as the tool's word in those reports. F
 
 Some questions are checks to make by hand, such as opening the live site and looking at the padlock.
 The tool walks you through them and records what you saw; that record, too, counts as yours once you
-have recorded it with `sv review`.
+have recorded it with `sv review`. Or make one from `sv review` itself, which lists the ones nobody has made, shows how,
+and asks what you saw. Ticking a line of the checklist before going live is only a note that you did it, never a check.
 
 ## 6. What you get without anything more, and what you do not
 

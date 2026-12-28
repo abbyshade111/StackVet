@@ -32,6 +32,9 @@
 //! - **`on` is required, and a check goes out of date** after [`CURRENT_FOR_DAYS`]. Certificates
 //!   expire and apps change; a check older than that is reported as needing to be made again and
 //!   counts for nothing. A date in the future is unreadable.
+//! - **A tick is not a check.** Until 28 December 2026 a tick on the checklist before going live was recorded here, with a
+//!   `how` that `sv` wrote ([`TICKED`]): one word, signed as a check of a whole requirement. Such an entry counts for
+//!   nothing now, whoever sealed it, and the report says so (ADR-174).
 //! - **Only the checks in the list are read.** An id that is not a check by hand is named as
 //!   unreadable rather than quietly ignored or quietly credited.
 
@@ -55,6 +58,15 @@ pub const DONE: &str = "done";
 pub const PROBLEM: &str = "problem";
 pub const NOT_YET: &str = "not-yet";
 pub const RESULTS: [&str; 3] = [DONE, PROBLEM, NOT_YET];
+
+/// How the `how` of a check recorded from a tick began, which only `sv` wrote (backlog 0604, until ADR-174). It is under
+/// the entry's seal, so it cannot be taken off and the entry still be the owner's.
+pub const TICKED: &str = "Ticked on the checklist before going live:";
+
+/// Whether `how` is what a tick on the checklist wrote, not a person's account of a check they made (ADR-174).
+pub fn from_a_tick(how: Option<&str>) -> bool {
+    how.is_some_and(|h| h.trim_start().starts_with(TICKED))
+}
 
 /// How long a check made by hand counts for. One number for all of them, at the owner's choice.
 pub const CURRENT_FOR_DAYS: u32 = 90;
@@ -82,6 +94,8 @@ pub struct Outcome {
     pub findings: Vec<Finding>,
     /// A `done` older than [`CURRENT_FOR_DAYS`]: the id and the day it was made.
     pub out_of_date: Vec<(String, String)>,
+    /// Entries a tick on the checklist recorded before ADR-174, which are nobody's account of a check: the ids.
+    pub from_a_tick: Vec<String>,
     /// Answers that cannot be read, each with why: a word that is not one of the three, a missing
     /// `how` or `on`, a date that is not one or is in the future, a `by` that is neither word, or an
     /// id that is not a check by hand.
@@ -143,6 +157,10 @@ pub fn evaluate(
             ));
             continue;
         };
+        if from_a_tick(Some(how)) {
+            out.from_a_tick.push(id.clone());
+            continue;
+        }
         let Some(on) = answer
             .on
             .as_deref()
@@ -257,6 +275,10 @@ fn problem(check: &crate::human::HumanCheck, how: &str, on: Day, who: &str) -> F
         ),
     })
 }
+
+#[cfg(test)]
+#[path = "hand_ticked_tests.rs"]
+mod ticked_tests;
 
 #[cfg(test)]
 #[path = "hand_owner_written_tests.rs"]

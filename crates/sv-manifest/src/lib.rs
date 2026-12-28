@@ -1893,8 +1893,8 @@ pub struct Manifest {
     /// the owner's rather than the AI coding tool's. It changes no requirement (the owner's choice of 16 October 2026).
     #[serde(default)]
     pub capabilities_review: Option<CapabilitiesReview>,
-    /// Lines of the checklist before going live that the owner ticked in `sv review` and that `sv` accepts no check by
-    /// hand for (backlog 0604, ADR-121): each a sealed note that the line is done. They credit nothing.
+    /// Lines of the checklist before going live that the owner ticked in `sv review` (backlog 0604, ADR-121, ADR-174):
+    /// each a sealed note that the line is done. They credit nothing.
     #[serde(default)]
     pub checklist_done: Vec<ChecklistDone>,
 }

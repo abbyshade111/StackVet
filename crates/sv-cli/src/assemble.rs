@@ -2796,6 +2796,28 @@ fn hand_gaps(hand: &sv_check::hand::Outcome, gaps: &mut Vec<sv_report::Gap>) {
             paths: Vec::new(),
         });
     }
+    if !hand.from_a_tick.is_empty() {
+        let one = hand.from_a_tick.len() == 1;
+        gaps.push(sv_report::Gap {
+            what: format!(
+                "{} check{} by hand recorded from a tick on the checklist",
+                hand.from_a_tick.len(),
+                if one { "" } else { "s" }
+            ),
+            why: format!(
+                "Until 28 December 2026 `sv review` recorded a tick on some lines of the checklist before going live as \
+                 a check by hand of a whole requirement, in words `sv` wrote. A tick says less than that, so {} for \
+                 nothing now, signed or not: {}. `sv review` offers each check itself, with how to make it, to record in \
+                 your own words.",
+                if one { "it counts" } else { "these count" },
+                hand.from_a_tick.join(", ")
+            ),
+            reason: sv_report::GapReason::PersonOnly,
+            requirements: hand.from_a_tick.clone(),
+            kind: None,
+            paths: Vec::new(),
+        });
+    }
     if !hand.out_of_date.is_empty() {
         gaps.push(sv_report::Gap {
             what: format!(

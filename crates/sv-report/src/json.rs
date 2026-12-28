@@ -56,7 +56,7 @@ pub fn to_value(report: &Report) -> Value {
             .map(|line| {
                 let mut entry = serde_json::to_value(line).expect("a line serializes");
                 entry["key"] = Value::from(line.key());
-                if let Some(day) = report.checklist_done.get(&line.key()) {
+                if let Some(day) = crate::checklist::ticked(report, line) {
                     entry["done_on"] = Value::from(day.as_str());
                 }
                 entry
