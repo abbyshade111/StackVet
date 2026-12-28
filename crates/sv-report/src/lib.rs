@@ -57,6 +57,7 @@ pub mod sarif;
 pub mod seen;
 pub mod threats;
 pub mod tool_behavior;
+pub mod unasked_routes;
 
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -1374,6 +1375,10 @@ pub struct Report {
     /// record when it was read, and the last report. Decides nothing and counts toward nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_behavior: Option<tool_behavior::ToolBehavior>,
+    /// The routes in the code no request of the run reached (backlog 0887, ADR-173), when any route was read. Decides
+    /// nothing and counts toward nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unasked_routes: Option<sv_check::unasked_routes::UnaskedRoutes>,
     /// The checklist lines the owner ticked in `sv review` (backlog 0604, ADR-121), by each line's key, with the day,
     /// for those whose seal holds here. Shown as done in the checklist; credits nothing.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -3728,6 +3733,7 @@ pub fn build(inputs: Inputs<'_>) -> Report {
         on_the_internet: inputs.on_the_internet,
         hook_record: None,
         tool_behavior: None,
+        unasked_routes: None,
         checklist_done: std::collections::BTreeMap::new(),
         ai_tool: inputs.ai_tool,
         look_away: inputs.look_away,

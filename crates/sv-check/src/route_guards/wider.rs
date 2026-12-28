@@ -11,7 +11,7 @@ pub const EVERY_ROUTE: &str = "EVERY ROUTE";
 
 /// The words in a middleware's name that say it decides who may use the app. `app.use(express.json())` is not a check
 /// of anyone; `app.use(requireAuth)` is meant to be one.
-fn names_a_check(code: &str) -> bool {
+pub(super) fn names_a_check(code: &str) -> bool {
     let lower = code.to_lowercase();
     [
         "auth",

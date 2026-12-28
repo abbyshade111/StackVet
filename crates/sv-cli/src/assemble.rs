@@ -246,6 +246,9 @@ pub struct RunningApp {
     /// How long each request to the running app took (backlog 226, part 2, item 13). Empty when the
     /// app was not run.
     pub request_timings: Vec<(String, u64)>,
+    /// What the running app was asked and answered, to set the code's routes beside (backlog 0887). `None` when the app
+    /// was not run.
+    pub reached: Option<Vec<sv_check::unasked_routes::Reached>>,
     /// How long each check inside the suites took, and their waiting for the app's limit on requests (backlog 0526).
     /// Empty when the app was not run.
     pub check_timings: Vec<(String, u64)>,
@@ -442,6 +445,7 @@ pub fn assemble_report_saying(
                 token_fields: None,
                 timings: Vec::new(),
                 request_timings: Vec::new(),
+                reached: None,
                 check_timings: Vec::new(),
             }
         }
@@ -1244,6 +1248,7 @@ fn running_app(
     let mut run_steps: Vec<String> = Vec::new();
     let mut suite_timings = Vec::new();
     let mut request_timings = Vec::new();
+    let mut reached = None;
     let mut check_timings = Vec::new();
     let run_status;
 
@@ -1254,6 +1259,7 @@ fn running_app(
             Ok((outcome, plan)) => {
                 suite_timings.clone_from(&outcome.suite_timings);
                 request_timings.clone_from(&outcome.request_timings);
+                reached = Some(outcome.reached.clone());
                 // Every suite's checks and waits, as `asked` lists the suites (backlog 0526).
                 check_timings = outcome
                     .asked()
@@ -1489,6 +1495,7 @@ fn running_app(
         token_fields,
         timings: suite_timings,
         request_timings,
+        reached,
         check_timings,
     }
 }
@@ -2919,6 +2926,7 @@ fn put_together(scene: &Scene, gathered: Gathered) -> Result<sv_report::Report> 
         tests_examined,
         seen,
         token_fields,
+        reached,
         ..
     } = run;
     let PersonsWord {
@@ -3210,7 +3218,15 @@ fn put_together(scene: &Scene, gathered: Gathered) -> Result<sv_report::Report> 
         .collect();
     crate::code_lines::point_to_packages(locators, bill_of_materials, &ecosystems, &mut report);
     // The app's routes and what is written on each, beside the authorization questions (backlog 0493).
-    crate::code_lines::route_questions(listing, &mut report);
+    let routes = sv_check::route_guards::read_all(listing);
+    crate::code_lines::route_questions(&routes, &mut report);
+    // And those no request of the run reached (backlog 0887; ADR-173).
+    if !routes.is_empty() {
+        report.unasked_routes = Some(sv_check::unasked_routes::compare(
+            &routes,
+            reached.as_deref(),
+        ));
+    }
     // The ways into the app the code shows, beside the sign-in pathway questions (backlog 0491).
     crate::code_lines::pathway_questions(listing, &mut report);
     crate::code_lines::outbound_questions(listing, &mut report);
