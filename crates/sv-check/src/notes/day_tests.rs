@@ -84,6 +84,8 @@ fn a_day_changed_taken_out_or_added_makes_it_the_tools_word() {
             (Some(DAY), Some("2026-12-28, as agreed")),
             (Some(DAY), Some("2026-13-45")),
             (Some("yesterday"), Some("yesterday")),
+            (Some("2026-12-28T10:00:00Z"), Some("2026-12-28T10:00:00Z")),
+            (Some("2026-13-45"), Some("2026-13-45")),
         ] {
             let out = evidence_of(&file(writer, sealed, shown));
             assert!(
