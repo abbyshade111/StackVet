@@ -2,8 +2,9 @@
 //!
 //! The checks of who may see what ask for the pages `stackvet.toml` lists, and the AI coding tool writes that list, so a
 //! page it left out was never tried and nothing said so. This sets the routes `route_guards` reads beside the requests
-//! that were sent to the running app and answered, and asks for the rest once, after everything else. It makes no finding and credits nothing: a route here may be meant
-//! for everybody, and only the owner knows which are.
+//! that were sent to the running app and answered, and asks for the rest once, after everything else. It makes no finding
+//! and credits nothing: a route here may be meant for everybody, and only the owner knows which are. While any is left,
+//! what the other checks credit for V8.2.1 is in part (`credit_in_part`).
 //!
 //! # When a route was asked about
 //!
@@ -20,6 +21,7 @@
 //! takes any address at all. From `/notes/<id>` it may be, for a note that is not there.
 
 use crate::route_guards::{EVERY_ROUTE, RouteLine, shown_path};
+use crate::{Tier, Verified};
 use regex::Regex;
 use serde::Serialize;
 use std::sync::LazyLock;
@@ -157,6 +159,55 @@ pub fn compare(
     out.routes.sort_by_key(|r| !r.look_first);
     out.routes.truncate(MOST_LISTED);
     out
+}
+
+/// The requirement that each function of the app is only for those with permission to use it.
+const FUNCTION_ACCESS: &str = "V8.2.1";
+
+/// Makes every credit a check gives for V8.2.1 one in part when any of `routes` was `reached` by no request, and says
+/// why, as a requirement and a reason; `None` when no such credit is there, or no route was left (backlog 1002; ADR-173,
+/// Later). The requirement asks about each function of the app, and one nothing asked about is one nothing is known of.
+/// What was asked last, as somebody not signed in (`ask`), is not in `reached`: it says nothing of who else gets in.
+pub fn credit_in_part(
+    routes: &[RouteLine],
+    reached: &[Reached],
+    verified: &mut Vec<Verified>,
+) -> Option<(String, String)> {
+    let (read, left) = unreached(routes, reached);
+    let about = |v: &Verified| {
+        v.tier == Tier::Checked && v.requirement_ids.iter().any(|id| id == FUNCTION_ACCESS)
+    };
+    if left.is_empty() || !verified.iter().any(about) {
+        return None;
+    }
+    let left = format!(
+        "{} of the {read} {} StackVet read in the code",
+        left.len(),
+        if read == 1 { "route" } else { "routes" }
+    );
+    let mut out = Vec::with_capacity(verified.len() + 1);
+    for mut credit in std::mem::take(verified) {
+        if about(&credit) {
+            let mut in_part = credit.clone();
+            in_part.requirement_ids = vec![FUNCTION_ACCESS.to_owned()];
+            in_part.scope = format!("{}; {left} had no question sent to them", credit.scope);
+            out.push(in_part.in_part());
+            // What else the same check is evidence of is as it was.
+            credit.requirement_ids.retain(|id| id != FUNCTION_ACCESS);
+            if credit.requirement_ids.is_empty() {
+                continue;
+            }
+        }
+        out.push(credit);
+    }
+    *verified = out;
+    Some((
+        FUNCTION_ACCESS.to_owned(),
+        format!(
+            "Who may use every part of the app: no question reached {left}, so this is checked in part at most. The \
+             report's section \"Routes in the code that nothing asked about\" names them."
+        ),
+    ))
 }
 
 /// A route no request reached, with the methods nothing was sent with.
@@ -439,6 +490,10 @@ fn part(written: &str) -> Option<Part> {
 #[cfg(test)]
 #[path = "unasked_routes_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "unasked_routes_credit_tests.rs"]
+mod credit_tests;
 
 #[cfg(test)]
 #[path = "unasked_routes_asked_tests.rs"]

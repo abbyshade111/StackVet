@@ -41,7 +41,7 @@ fn careful(id: &str, status: u16) -> ProbeResponse {
     }
 }
 
-fn outcome(probe_responses: Vec<ProbeResponse>) -> sv_run::RunOutcome {
+pub(super) fn outcome(probe_responses: Vec<ProbeResponse>) -> sv_run::RunOutcome {
     sv_run::RunOutcome {
         healthy: true,
         tests: None,
@@ -71,7 +71,7 @@ fn outcome(probe_responses: Vec<ProbeResponse>) -> sv_run::RunOutcome {
 
 /// Whether the security-headers credit was given, and whether in part.
 fn headers_credit(plan: &RunPlan, answers: Vec<ProbeResponse>) -> Option<bool> {
-    let (_, verified, _) = running_app_evidence(&outcome(answers), plan, &[]);
+    let (_, verified, _) = running_app_evidence(&outcome(answers), plan, &[], &[]);
     verified
         .iter()
         .find(|v| v.check_id == "probe.security-headers")

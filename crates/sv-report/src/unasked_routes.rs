@@ -1,6 +1,7 @@
 //! The section naming the routes in the code that no request of the run reached (backlog 0887; ADR-173): where to look,
-//! never a finding, and counted toward nothing.
+//! never a finding. While it lists any, V8.2.1 is checked in part at most (`sv_check::unasked_routes::credit_in_part`).
 
+use crate::dashboard::prose;
 use crate::html::escape;
 use crate::markdown::{cell, code};
 use sv_check::route_guards::NONE_FOUND;
@@ -11,9 +12,14 @@ pub const HEADING: &str = "Routes in the code that nothing asked about";
 
 /// What the list is, and what it rests on.
 pub const WHAT_IT_IS: &str = "StackVet asked the running app for the pages stackvet.toml names, and the ones it finds \
-     for itself. None of its questions reached the routes below, so a requirement about who may see what, such as \
-     V8.2.1, was credited, if it was, from other pages. None of this is a finding, and it counts toward nothing: a route here may be guarded well, or meant for \
-     everybody. Look first at any that shows or changes somebody's data. To have one tried, name it in stackvet.toml.";
+     for itself. None of its questions reached the routes below. V8.2.1 asks that each part of the app is open only to \
+     those with permission, so while a route is listed here it is checked in part at most. None of this is a finding: \
+     a route here may be guarded well, or meant for everybody. Look first at any that shows or changes somebody's data.";
+
+/// How to have one asked about, true only of what stackvet.toml has a place for.
+pub const TO_HAVE_ONE_ASKED: &str = "To have a page asked about, name it in stackvet.toml under `[stack.run.users]`: \
+     under `private` when any signed-in user may see it, or `admin` when only an admin may. There is no place there yet \
+     for a page meant for everybody, so one stays in this list.";
 
 /// What was then asked, and of which.
 pub const THEN_ASKED: &str = "After everything else, StackVet asked once for each that a plain request can reach, as \
@@ -108,7 +114,7 @@ pub fn markdown(u: &UnaskedRoutes) -> String {
         return out;
     }
     out.push_str(&format!(
-        "{WHAT_IT_IS}\n\n{THEN_ASKED}\n\n{HOW_READ}\n\n{}\n\n",
+        "{WHAT_IT_IS}\n\n{TO_HAVE_ONE_ASKED}\n\n{THEN_ASKED}\n\n{HOW_READ}\n\n{}\n\n",
         how_many(u)
     ));
     let guards = |r: &Route| {
@@ -155,8 +161,14 @@ pub fn html(u: &UnaskedRoutes) -> String {
         b.push_str(&format!("<p>{}</p>\n", escape(&how_many(u))));
         return b;
     }
-    for says in [WHAT_IT_IS, THEN_ASKED, HOW_READ, &how_many(u)] {
-        b.push_str(&format!("<p>{}</p>\n", escape(says)));
+    for says in [
+        WHAT_IT_IS,
+        TO_HAVE_ONE_ASKED,
+        THEN_ASKED,
+        HOW_READ,
+        &how_many(u),
+    ] {
+        b.push_str(&format!("<p>{}</p>\n", prose(says)));
     }
     let table = |routes: &[Route], with_answers: bool| {
         let mut b = format!(
