@@ -20,9 +20,9 @@ pub(super) struct HeaderApp {
     /// Only these people are let in, when set; anybody the header names, when not.
     knows_only: Option<Vec<String>>,
     /// It hands out a cookie that opens the private page with no header.
-    keeps_a_session: bool,
+    pub(super) keeps_a_session: bool,
     /// It hands out a cookie that opens nothing.
-    sets_a_preference: bool,
+    pub(super) sets_a_preference: bool,
     /// The private page is served to somebody no header names.
     open_to_strangers: bool,
     /// Anybody named may read anybody's note.

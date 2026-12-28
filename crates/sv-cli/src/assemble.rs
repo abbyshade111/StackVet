@@ -449,10 +449,83 @@ pub fn assemble_report_saying(
     let suite_timings = run.timings.clone();
     let request_timings = run.request_timings.clone();
     let check_timings = run.check_timings.clone();
-    stage(9);
+    let mut report = after_the_run(
+        &scene,
+        AfterTheRun {
+            findings,
+            gaps,
+            examined,
+            run,
+            tools,
+            advisories_gaps: advisories.gaps,
+            advisories_verified: advisories.verified,
+            run_record,
+        },
+        &|| stage(9),
+    )?;
+    report.timings = timings(
+        &began.borrow(),
+        std::time::Instant::now(),
+        &report.examined,
+        &suite_timings,
+        &request_timings,
+        &check_timings,
+    );
+    Ok(report)
+}
+
+/// What the stages up to and including the run gathered, for `after_the_run`.
+struct AfterTheRun {
+    findings: Vec<sv_check::Finding>,
+    gaps: Vec<sv_report::Gap>,
+    examined: Vec<sv_report::Examined>,
+    run: RunningApp,
+    tools: Tools,
+    advisories_gaps: Vec<sv_report::Gap>,
+    advisories_verified: Vec<sv_check::Verified>,
+    run_record: sv_report::RunRecord,
+}
+
+/// Everything after the app was run, or was not: which requirements apply decided again where the run showed an
+/// answer wrong, what was not read, a person's word, and the report put together. One function so that all of
+/// it reads the one decision, and so a test can hand it a run's findings with no app started (backlog 0963).
+fn after_the_run(
+    scene: &Scene,
+    gathered: AfterTheRun,
+    last_stage: &dyn Fn(),
+) -> Result<sv_report::Report> {
+    let AfterTheRun {
+        mut findings,
+        mut gaps,
+        mut examined,
+        run,
+        tools,
+        advisories_gaps,
+        advisories_verified,
+        run_record,
+    } = gathered;
+    // What the run showed the app to do that stackvet.toml says it does not (backlog 0963): which requirements
+    // apply is decided again, and everything from here on reads the second decision. The outside tools and the
+    // run itself read the first, and the gap says what that left unasked.
+    let again = decided_again(scene, &findings, &mut gaps);
+    let shown_by_run = again
+        .as_ref()
+        .map(|again| again.shown.clone())
+        .unwrap_or_default();
+    let scene = &match &again {
+        Some(again) => Scene {
+            ctx: &again.ctx,
+            resolved: &again.resolved,
+            buckets: &again.buckets,
+            ..*scene
+        },
+        None => *scene,
+    };
+    let static_scan = scene.static_scan;
+    last_stage();
     gaps.extend(tools.gaps);
-    let manual_only = what_was_not_read(&scene, &mut gaps, &mut examined);
-    gaps.extend(advisories.gaps);
+    let manual_only = what_was_not_read(scene, &mut gaps, &mut examined);
+    gaps.extend(advisories_gaps);
 
     // Everything that ran, looked at what it needed to, and found nothing wrong. Each of these
     // fails closed on its own coverage, so the list is short on an app `sv` could not read fully —
@@ -463,19 +536,19 @@ pub fn assemble_report_saying(
     verified.extend(static_scan.code.verified.iter().cloned());
     verified.extend(run.probe_verified.iter().cloned());
     verified.extend(tools.verified);
-    verified.extend(advisories.verified);
+    verified.extend(advisories_verified);
     verified.extend(run.test_verified.iter().cloned());
 
-    let (named_in_tests, not_for_tests) = requirements_for_tests(&scene);
-    let word = the_owners_word(&scene, &mut findings, &mut gaps)?;
+    let (named_in_tests, not_for_tests) = requirements_for_tests(scene);
+    let word = the_owners_word(scene, &mut findings, &mut gaps)?;
     // A person's word goes to the report in the one list with the checks, each credit saying
     // which tier it rests on (`sv_check::Tier`, set where it was made); the report reads the tier,
     // not the list (8 October 2026).
     verified.extend(word.verified.iter().cloned());
     account_changes_whole(scene.manifest, scene.seals, &mut verified, &mut gaps);
-    let coding_rules_cited = coding_rules_cited(&buckets)?;
+    let coding_rules_cited = coding_rules_cited(scene.buckets)?;
     let mut report = put_together(
-        &scene,
+        scene,
         Gathered {
             findings,
             verified,
@@ -490,15 +563,97 @@ pub fn assemble_report_saying(
             run_record,
         },
     )?;
-    report.timings = timings(
-        &began.borrow(),
-        std::time::Instant::now(),
-        &report.examined,
-        &suite_timings,
-        &request_timings,
-        &check_timings,
-    );
+    said_by_run(&mut report.claims, &shown_by_run);
     Ok(report)
+}
+
+/// Which requirements apply, decided a second time after the run (backlog 0963; ADR-015, Later, 27 December 2026).
+struct DecidedAgain {
+    ctx: sv_frameworks::applicability::ConditionContext,
+    resolved: Vec<sv_manifest::ResolvedClaim>,
+    buckets: sv_frameworks::applicability::Buckets,
+    /// Each answer the run showed wrong, by its name, with the title of the finding that shows it.
+    shown: Vec<(&'static str, String)>,
+}
+
+/// The second decision, when a finding from the run shows an answer in stackvet.toml to be wrong, and `None` when
+/// none does, which leaves the first decision as it was.
+///
+/// The run's "yes" is read as the code's is (`sv_manifest::resolve_after_run`): the requirements the answer set
+/// aside apply again, and nothing is taken away. Nothing asked their questions, since the checks were chosen on
+/// the first decision, so a gap names each requirement that came back, and they show as not assessed. A finding a
+/// person later sets aside still counts here, as a sign in the code does: the requirements stay switched on.
+fn decided_again(
+    scene: &Scene,
+    findings: &[sv_check::Finding],
+    gaps: &mut Vec<sv_report::Gap>,
+) -> Option<DecidedAgain> {
+    let shown = sv_check::run_shows::shown(findings);
+    if shown.is_empty() {
+        return None;
+    }
+    let code = scene.static_scan.scan_report.as_corroborator();
+    let (ctx, resolved) = sv_manifest::resolve_after_run(scene.manifest, &code, &|condition| {
+        shown.iter().any(|(seen, _)| *seen == condition)
+    });
+    let buckets = bucket(
+        &scene.loaded.frameworks,
+        &scene.loaded.config_rules,
+        &ctx,
+        scene.manifest.target_level(),
+    );
+    // Every requirement the first decision set aside and the second does not.
+    let back: Vec<String> = scene
+        .buckets
+        .not_applicable
+        .iter()
+        .map(|n| n.id.clone())
+        .filter(|id| buckets.not_applicable.iter().all(|n| n.id != *id))
+        .collect();
+    if !back.is_empty() {
+        let what: Vec<String> = shown
+            .iter()
+            .map(|(condition, finding)| format!("`{}` (\"{}\")", condition.name(), finding.title))
+            .collect();
+        gaps.push(sv_report::Gap {
+            what: format!(
+                "{} requirement{} that stackvet.toml's answers set aside, and the running app showed to apply",
+                back.len(),
+                if back.len() == 1 { "" } else { "s" }
+            ),
+            why: format!(
+                "the run showed an answer in stackvet.toml to be wrong: {}. The requirements that answer set \
+                 aside apply again: {}. What to ask the running app was chosen before the run, on stackvet.toml's \
+                 word, so none of their questions was asked, and they are not assessed. Correct stackvet.toml and \
+                 run the report again to have them asked",
+                what.join("; "),
+                back.join(", ")
+            ),
+            reason: sv_report::GapReason::Partial,
+            requirements: back,
+            kind: None,
+            paths: Vec::new(),
+        });
+    }
+    Some(DecidedAgain {
+        ctx,
+        resolved,
+        buckets,
+        shown: shown
+            .iter()
+            .map(|(condition, finding)| (condition.name(), finding.title.clone()))
+            .collect(),
+    })
+}
+
+/// Each answer the run showed wrong says which finding shows it, as one the code contradicts says what in the
+/// code does.
+fn said_by_run(claims: &mut [sv_report::ClaimLine], shown: &[(&'static str, String)]) {
+    for claim in claims.iter_mut().filter(|c| c.state == "contradicted") {
+        if let Some((_, title)) = shown.iter().find(|(name, _)| *name == claim.name) {
+            claim.note = format!("{} What the run showed: \"{title}\".", claim.note);
+        }
+    }
 }
 
 /// How long each stage took, from when each began to when the next did (the last to `ended`), then
@@ -3576,3 +3731,7 @@ mod owner_gaps_tests;
 #[cfg(test)]
 #[path = "assemble_own_tests_tests.rs"]
 mod own_tests_tests;
+
+#[cfg(test)]
+#[path = "assemble_after_run_tests.rs"]
+mod after_run_tests;

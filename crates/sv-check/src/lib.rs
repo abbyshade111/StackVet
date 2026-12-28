@@ -84,6 +84,7 @@ pub mod report_seal;
 pub mod review;
 pub mod rich_text;
 pub mod route_guards;
+pub mod run_shows;
 pub mod running;
 pub mod sbom;
 pub mod script;

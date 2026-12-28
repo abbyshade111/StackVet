@@ -1,6 +1,6 @@
 # A run that contradicts an answer in stackvet.toml does not make its requirements apply again
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-27
+**Status:** done, 2026-12-27
 
 Found 27 December 2026 by cloud session funny-thompson, building the second half of backlog 0823 (ADR-171, point 6).
 
@@ -26,3 +26,31 @@ what a report concludes. Worth checking first whether any other run check contra
 takes no uploads and serves an upload form, for example), so the way in is built once.
 
 **Size.** Medium. No owner's decision is needed to start; the record is written with the build.
+
+**Done,** 27 December 2026.
+
+- After the run, which requirements apply is decided again with what the run showed, and everything in the report
+  from there on reads the second decision. For the case above, the questions about sessions move from "does not
+  apply" to not verified in the same report as the finding; a gap names each one and says none was asked; and the
+  line for `sessions` says the running app showed it, with the finding's title.
+- What the run shows is read as the code's "yes" is, and only ever adds requirements. What the code showed is left
+  as it was: the run's answer is never written down as the code's.
+- **Checked first, as this item asked:** no other check of the running app contradicts an answer today. The way in
+  is one list, `crates/sv-check/src/run_shows.rs`, with the one entry; the next is a line there and a decision.
+
+**The record:** ADR-015 and ADR-171, each a "Later" entry of 27 December 2026.
+
+**Held by** `crates/sv-manifest/src/resolve_after_run_tests.rs`,
+`crates/sv-check/src/signed_in/proxy_header_run_shows_tests.rs`, `crates/sv-cli/src/assemble_after_run_tests.rs`,
+and `crates/sv-report/src/claim_line_run_tests.rs`. Broken on purpose two ways (the second decision made and not
+used; the run's "yes" not acted on), and the tests for each went red.
+
+**Not done, and not looked at.**
+
+- Not tried against a started app: this session has no Docker. The tests hand the run's finding to everything that
+  comes after a run, which is now one function for that reason.
+- The outside tools run before the app, on the first decision. No answer a run can show wrong adds arguments to a
+  tool today; one that did would need the tools run again, or a gap.
+- The questions that come back are not asked in that run. The report says to correct stackvet.toml and run again.
+- A finding a person sets aside still makes the requirements apply, as a sign in the code does.
+

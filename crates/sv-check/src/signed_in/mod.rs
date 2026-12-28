@@ -82,6 +82,8 @@ mod owner_field;
 mod passwords;
 mod pixel_flood;
 mod proxy_header;
+/// The rule of the finding that an app said to keep no session keeps one (`run_shows`).
+pub const KEEPS_A_SESSION_RULE: &str = proxy_header::KEEPS_A_SESSION.rule_id;
 pub mod recording;
 mod redirects;
 mod refused;
@@ -2465,6 +2467,8 @@ mod page_cookie_tests;
 mod private_pages_opened_tests;
 #[cfg(test)]
 mod proxy_header_asked_tests;
+#[cfg(test)]
+mod proxy_header_run_shows_tests;
 #[cfg(test)]
 mod proxy_header_tests;
 #[cfg(test)]
