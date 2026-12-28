@@ -335,3 +335,7 @@ pub(super) fn stands(claim: &Claim, record: &Record) -> (Standing, String) {
 #[cfg(test)]
 #[path = "claims_check_clean_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "claims_check_clean_edges_tests.rs"]
+mod edges_tests;

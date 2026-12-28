@@ -369,6 +369,10 @@ pub fn read_for(app_dir: &Path) -> Option<Seen> {
 mod tests;
 
 #[cfg(test)]
+#[path = "kept_against_not_changed_tests.rs"]
+mod not_changed_tests;
+
+#[cfg(test)]
 #[path = "kept_against_hidden_tests.rs"]
 mod hidden_tests;
 

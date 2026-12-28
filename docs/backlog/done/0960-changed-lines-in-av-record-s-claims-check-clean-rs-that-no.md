@@ -1,6 +1,6 @@
 # Changed lines in av-record's claims_check_clean.rs that no test noticed, from the first weekly run
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-28
+**Status:** done, 2026-12-28
 
 **Found,** 26 December 2026, by the first run of the weekly Mutants workflow (backlog 0881; ADR-170), started by hand
 on `main` at commit `5d52ec71d`: https://github.com/abbyshade111/StackVet/actions/runs/52000916887. The list was read
@@ -29,3 +29,18 @@ what the code does. A survivor is evidence that a test is missing, not that the 
 crates/av-record/src/claims_check_clean.rs`, and see that no test goes red. Then either write the test that does, in a
 sibling test file, or say here why the change makes no difference. Start with the lines that decide what a record says
 of a claim. The next weekly run shows what is left.
+
+## Done, 28 December 2026 (cloud session funny-thompson)
+
+All eight changes are now noticed by a test, in `crates/av-record/src/claims_check_clean_edges_tests.rs`: which
+words put the claim off, and that the claim's own words ("no", "nothing", "none", "check") do not; "clean" saying
+it only as how the check came out, never after "a" or "the" and never before a word it describes; four words and
+no more between the check's name and "clean", in either order; a time compared only when it is to the second and
+in UTC; and `sv check` as a command being the program `sv` and then `check` (`sv report`, `cargo check`, and
+`ls -la` are not).
+
+**How it was checked.** The changed-lines run (`cargo mutants`, the tool behind the weekly run, ADR-170) over this
+file and the three done with it (backlog 0957, 0959, 0960, 0961) left 35 changes unnoticed before and none after:
+246 caught, 21 that do not compile. The record is ADR-159, "Later, 28 December 2026".
+
+**Not done.** Tried on Linux only.
