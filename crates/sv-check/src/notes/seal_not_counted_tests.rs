@@ -5,8 +5,7 @@ use super::*;
 
 const ANSWER: &str = "Administrators may open every page; everyone else only their own records.";
 const DAY: &str = "2026-12-28";
-const SAID: &str =
-    "It carries a seal, as a section a person confirmed does, but that seal does not count: ";
+const SAID: &str = "It carries a seal, as a section a person confirmed does, but it does not count as confirmed, because ";
 const CHANGED: &str = "its seal does not match what it says: it was changed after `sv review` recorded it, or the seal \
                        was not made by `sv review`.";
 

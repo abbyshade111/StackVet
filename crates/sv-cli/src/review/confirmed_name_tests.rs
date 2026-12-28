@@ -162,7 +162,9 @@ fn a_section_changed_after_it_was_confirmed_is_said_to_have_been() {
     assert_eq!(row["status"], "stated");
     let row = row.to_string();
     assert!(
-        row.contains("that seal does not count: its seal does not match what it says"),
+        row.contains(
+            "it does not count as confirmed, because its seal does not match what it says"
+        ),
         "{row}"
     );
     assert!(!row.contains("Sam Lee"), "{row}");

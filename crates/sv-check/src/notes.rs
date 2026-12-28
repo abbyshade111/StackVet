@@ -846,7 +846,7 @@ impl Answers {
                 .to_owned()
         });
         format!(
-            " It carries a seal, as a section a person confirmed does, but that seal does not count: {why}."
+            " It carries a seal, as a section a person confirmed does, but it does not count as confirmed, because {why}."
         )
     }
 
