@@ -39,3 +39,25 @@ list what each is dealt (`cargo mutants --package av-record --list --shard 0/6 -
 set that against the lines the ten commits added, and run the likely ones one at a time under a memory limit, on a
 machine whose loss does not matter. Until this is settled the weekly run is red every week, which is the run saying
 truthfully that its list is not whole.
+
+**What was found and done, 28 December 2026.**
+
+- **Why the parts got slow.** Five tests added on 27 and 28 December for the first run's survivors each fill a
+  record to its limit of 16 MB with blank lines, sixteen million of them, and the readers take those a line at a
+  time. Run one at a time on the owner's Mac, those five took 26 of the suite's 41 seconds; every other test that
+  uses the state folder waits its turn behind them. They are in `hook_record_file_tests.rs`,
+  `record_read_for_tests.rs`, and `claims_edges_tests.rs`.
+- **What was changed.** The filler is now one line of spaces ended by a line break: the same number of bytes, and
+  still nothing a reader counts. The suite takes 17 seconds one test at a time and about 5 as it is normally run,
+  where it took 25 to 42. Each of the six lines that set the limit (`hook_record.rs` twice, `claims.rs` twice,
+  `ask_first.rs`, and `asked.rs`) was then broken by hand in turn, and each break turned a test red.
+- **What takes the runner away is not shown.** One guess was tried and did not hold: a change that makes a loop in
+  `held.rs` push without end, which timed out on 26 December, grows by about 9 MB a second on the Mac, too slowly to
+  fill a runner inside the tool's time limit. The limit is five times the unchanged run, so it rose with the slow
+  tests and falls again with this change; whether that is what let something run away is not known.
+
+**What is left.** Start the weekly run by hand once this is on `main`. If the first and third parts finish, say so
+here and on ADR-170 and close this. If they still lose their runners, the slow tests were not the cause: deal those
+two parts between more jobs on a branch (a part `0/6` is the parts `0/60`, `6/60`, and so on to `54/60`), run that
+branch's workflow by hand, and see which small job dies.
+

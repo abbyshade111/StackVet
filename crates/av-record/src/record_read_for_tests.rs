@@ -88,9 +88,11 @@ fn a_link_where_the_record_would_be_is_not_followed() {
     assert!(kept_against::read_for(&app).is_none());
 }
 
-/// A record of `len` bytes that ends in `line` with no line break after it, and blank lines before.
+/// A record of `len` bytes that ends in `line` with no line break after it, and before it one line of spaces: blank
+/// lines alone would do as well and take ten times as long to read (backlog 0980).
 fn filled(path: &Path, len: usize, line: &str) {
-    let mut bytes = vec![b'\n'; len - line.len()];
+    let mut bytes = vec![b' '; len - line.len()];
+    *bytes.last_mut().unwrap() = b'\n';
     bytes.extend_from_slice(line.as_bytes());
     assert_eq!(bytes.len(), len);
     write(path, &bytes);
