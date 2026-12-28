@@ -1,6 +1,6 @@
 # The weekly run of changed lines leaves out the small shared pieces where one wrong line gives a wrong report quietly
 
-**Status:** claimed by Mac session mutants-wider, 28 December 2026
+**Status:** done, 28 December 2026
 
 **Asked for,** by the owner on 28 December 2026, who agreed to the plan's order: widen the weekly run (ADR-170) to
 the small pieces `sv`, `cv`, and `av` share, then file the further ideas as items of their own.
@@ -42,3 +42,21 @@ workflow now installs pinned; and the tool, handed other crates' tests, reckons 
 limit is stated. The workflow is a code-owned file, so the pull request waits for the owner's review. What is left:
 start one run by hand once it is on `main`, read it, file the survivors by file, and write the done note.
 
+**Done note, 28 December 2026.** The widened workflow went to `main` in pull request 2978 and was started by hand
+the same day (https://github.com/abbyshade111/StackVet/actions/runs/52213880161).
+
+- **How long it took.** `status-of` 4 minutes; `applicability`, `resolve`, and `av-cli-seal` 3 minutes each; the four
+  parts of `sv-core` 50 to 70 minutes; the twelve of the seals in `sv-check` 48 to 82 minutes. The trial had reckoned
+  about two hours for those last two.
+- **What it found in the new parts.** Of 408 changes, 287 were noticed, 67 were not, and 54 do not compile: `sv-core`
+  82 tried, 73 noticed, 1 not, 8 do not compile; `applicability.rs` 52, 38, 3, 11; `resolve` 17, 12, 0, 5; `av-cli`'s
+  `seal.rs` 9, 5, 2, 2; the seals in `sv-check` 248, 159, 61, 28. The tests of `sv-check`, `sv-report`, and `av-cli`
+  passed unchanged on the runner, which the trial could not show. The 67 are filed by file: backlog 0977 (`seal.rs`,
+  29), 0978 (`report_seal.rs`, 26), and 0979 (the other 12). The one to read first is in 0977: the seal comparison's
+  `|` changed to `^`, in both places it is written, and no test noticed.
+- **The run did not end green, and this item does not claim it did.** Every new part ran. Two of the six old parts of
+  `av-record`, the first and the third, lost their runners ("The hosted runner lost communication with the server"),
+  and did so again when those two alone were run a second time, both after 123 minutes. So the list was not whole and
+  the run is red, as ADR-170 says it should be. The other four took 153 to 226 minutes, where they took 56 to 76 two
+  days before. That is backlog 0980, and the weekly run will likely be red until it is settled. The survivors in
+  `av-record` were not filed again here: they belong to the items the first run filed.
