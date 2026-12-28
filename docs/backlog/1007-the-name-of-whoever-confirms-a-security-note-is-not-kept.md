@@ -1,6 +1,6 @@
 # The name of whoever confirms a security note is not kept
 
-**Status:** open
+**Status:** claimed by the Claude Code session on the owner's Mac that built 1006, 28 December 2026
 
 **Found** 28 December 2026, while building backlog 1006.
 
