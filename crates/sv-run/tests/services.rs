@@ -1,0 +1,169 @@
+//! An app that needs PostgreSQL and Redis runs beside one of each of `sv`'s own, for real (ADR-177, backlog 0889). Without
+//! a container backend it says so and checks the honest-absence path, as the fence tests do.
+
+use std::path::PathBuf;
+use std::process::Command;
+use sv_check::probes::ProbeRequest;
+use sv_manifest::Manifest;
+use sv_run::{Backend, CannotRun, RunPlan, docker::DockerBackend, services::Service};
+
+/// Both databases, and the names the fixture reads PostgreSQL's host and password from.
+const BOTH: &str = "services = [\"redis\", \"postgres\"]\nenv = { APP_DB_HOST = \"{postgres:host}\", APP_DB_PASSWORD = \"{postgres:password}\" }\n";
+
+/// The fixture, in the PostgreSQL image `sv` pins, with `run` as the rest of `[stack.run]`.
+fn plan(run: &str) -> RunPlan {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/database-app");
+    assert!(
+        dir.join("server.sh").is_file(),
+        "the setup: the fixture is here"
+    );
+    let text = format!(
+        "manifest-version = 1\n[app]\nname = \"Visits\"\n[stack]\nlanguages = [\"shell\"]\n[stack.run]\nimage = \"{}\"\n\
+         start = \"sh server.sh\"\n{run}",
+        Service::Postgres.image()
+    );
+    let manifest = Manifest::parse(&text, &dir.join("stackvet.toml")).unwrap();
+    RunPlan::from_manifest(&manifest, &dir).unwrap()
+}
+
+fn backend() -> Option<DockerBackend> {
+    let backend = DockerBackend::new();
+    match backend.available() {
+        Ok(()) => Some(backend),
+        Err(absent) => {
+            println!("no container backend here; checking the honest-absence path instead");
+            sv_check::test_support::backend_may_be_absent();
+            assert!(absent.explain().contains("not assessed"), "{absent:?}");
+            None
+        }
+    }
+}
+
+#[test]
+fn an_app_that_needs_both_runs_beside_empty_ones_that_are_gone_afterwards() {
+    let Some(backend) = backend() else { return };
+    let plan = plan(BOTH);
+    let ask = |id: &str| ProbeRequest {
+        id: id.into(),
+        method: "GET".into(),
+        path: "/".into(),
+        headers: Vec::new(),
+        body: None,
+    };
+    // Twice, so a database that outlived its run would be found: the app's `create table` would fail, or it would count on.
+    for _ in 0..2 {
+        let out = backend
+            .run(&plan, &[ask("one"), ask("two")])
+            .expect("the app should come up");
+        let said = |id: &str| -> Vec<u32> {
+            let r = out.probe_responses.iter().find(|r| r.id == id).expect(id);
+            let numbers: Vec<u32> = r
+                .body
+                .split(|c: char| !c.is_ascii_digit())
+                .filter_map(|n| n.parse().ok())
+                .collect();
+            assert!(r.body.starts_with("postgres "), "{}", r.body);
+            numbers
+        };
+        let (one, two) = (said("one"), said("two"));
+        // The health check asked first, once or more; each request after it adds one to each.
+        assert_eq!(
+            one[0], one[1],
+            "PostgreSQL and Redis counted the same: {one:?}"
+        );
+        assert_eq!([two[0], two[1]], [one[0] + 1, one[1] + 1]);
+        assert!(one[0] < 10, "it was empty at the start: {one:?}");
+        let told = out.container.sentences().unwrap();
+        assert!(
+            told.contains("Beside it ran PostgreSQL (`docker.io/library/postgres:")
+                && told.contains(" and Redis (`docker.io/library/redis:")
+                && told.contains("How the app's real one is set up was not seen."),
+            "{told}"
+        );
+        assert!(
+            out.container.not_removed.is_empty(),
+            "{:?}",
+            out.container.not_removed
+        );
+    }
+}
+
+#[test]
+fn an_app_that_needs_one_nobody_named_says_which_and_how_to_name_it() {
+    let Some(backend) = backend() else { return };
+    let mut plan = plan("");
+    plan.start = "psql -h 127.0.0.1 -c 'select 1'".to_owned();
+    let failed = backend.run(&plan, &[]).expect_err("it has no database");
+    let CannotRun::NeverReady { wants, .. } = &failed.reason else {
+        panic!("{:?}", failed.reason)
+    };
+    assert_eq!(*wants, Some(Service::Postgres));
+    let said = failed.reason.explain();
+    assert!(
+        said.contains("under `[stack.run]`, as in `services = [\"postgres\"]`"),
+        "{said}"
+    );
+}
+
+/// What Docker says of each while it runs: the same hardening as any helper, no volume, no port, and no way out.
+#[test]
+fn each_runs_hardened_with_no_volume_and_no_way_out() {
+    let Some(backend) = backend() else { return };
+    let mut plan = plan(BOTH);
+    let mark = format!("svc-look-{}", std::process::id());
+    plan.env.push(("LOOKED_FOR".to_owned(), mark.clone()));
+    let docker = |args: &[&str]| {
+        let out = Command::new("docker").args(args).output().expect("docker");
+        String::from_utf8_lossy(&out.stdout).trim().to_owned()
+    };
+    // The app's tests run last, so this holds the run open long enough to be looked at.
+    plan.test = Some("sleep 8".to_owned());
+    std::thread::scope(|s| {
+        let run = s.spawn(|| backend.run(&plan, &[]));
+        let app = (0..150)
+            .find_map(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                docker(&["ps", "--format", "{{.Names}}", "--filter", "name=-app"])
+                    .lines()
+                    .find(|name| {
+                        docker(&["inspect", "-f", "{{.Config.Env}}", name]).contains(&mark)
+                    })
+                    .map(str::to_owned)
+            })
+            .expect("the setup: this run's app was seen");
+        let run_id = app.strip_suffix("-app").expect("the app's name");
+        for service in Service::ALL {
+            let name = format!("{run_id}-{}", service.name());
+            let said = docker(&[
+                "inspect",
+                "-f",
+                "{{.State.Running}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}} \
+                 {{len .Mounts}} {{len .HostConfig.PortBindings}} {{len .NetworkSettings.Networks}} {{.Config.User}}",
+                &name,
+            ]);
+            assert_eq!(
+                said,
+                format!(
+                    "true true [ALL] [no-new-privileges] 0 0 1 {}",
+                    service.name()
+                ),
+                "{name}"
+            );
+            // Its one network is closed: Docker gives such a network no way out, which `fence.rs` tries for real.
+            let network = docker(&[
+                "inspect",
+                "-f",
+                "{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}}",
+                &name,
+            ]);
+            assert_eq!(
+                docker(&["network", "inspect", "-f", "{{.Internal}}", &network]),
+                "true",
+                "{name} is on {network}"
+            );
+        }
+        run.join().unwrap().expect("the app should come up");
+        let left = docker(&["ps", "-aq", "--filter", &format!("name={run_id}")]);
+        assert!(left.is_empty(), "still there after the run: {left}");
+    });
+}

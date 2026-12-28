@@ -75,6 +75,7 @@ fn an_app_that_exited_at_once_is_not_said_to_have_been_waited_for_a_minute() {
             loopback: None,
             crashed: true,
             exited,
+            wants: None,
         }
         .explain()
     };
@@ -102,6 +103,7 @@ fn an_app_that_exited_at_once_is_not_said_to_have_been_waited_for_a_minute() {
 fn the_record_says_the_wait_the_fence_what_was_left_and_the_kept_volume() {
     assert_eq!(ContainerRecord::default().sentences(), None);
     let said = ContainerRecord {
+        services: vec!["PostgreSQL (`p:18`)".to_owned(), "Redis (`r:8`)".to_owned()],
         ready_after_seconds: Some(4),
         network_made: Some(
             "with `com.docker.network.bridge.gateway_mode_ipv4=isolated`".to_owned(),
@@ -113,6 +115,8 @@ fn the_record_says_the_wait_the_fence_what_was_left_and_the_kept_volume() {
     .unwrap();
     for words in [
         "answered on its health path 4s after it started",
+        "Beside it ran PostgreSQL (`p:18`) and Redis (`r:8`), which `sv` started for the run",
+        "How the app's real one is set up was not seen.",
         "Its fenced network was made with `com.docker.network.bridge.gateway_mode_ipv4=isolated`.",
         "these could not be removed: network n1 (busy)",
         "`docker volume rm sv-deps-py-abc` removes it",

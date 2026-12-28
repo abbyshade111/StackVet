@@ -264,7 +264,8 @@ name; the outside tools are on unless they turn them off. The app being checked 
  │   │   └───────────────────────────┘        the stand-ins, when the run needs     │  │
  │   │                                        them: mail catcher, test sign-in      │  │
  │   │                                        provider, test model, name server,    │  │
- │   │                                        headless browser                      │  │
+ │   │                                        headless browser, and an empty        │  │
+ │   │                                        PostgreSQL or Redis                   │  │
  │   └──────────────────────────────────────────────────────────────────────────────┘  │
  └─────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -277,7 +278,7 @@ name; the outside tools are on unless they turn them off. The app being checked 
 | 4 | `sv report <address>`, typed by the person with a public project's `https://github.com/...` or `https://gitlab.com/...` address in place of a folder: **off** until asked for | One download through `curl` of that host's archive of one commit: HTTPS only, to github.com, gitlab.com, and codeload.github.com (where GitHub sends its archives), each redirect checked before it is followed, at most three, 500 MB, and ten minutes. Nothing is sent but the request for the archive. Nothing in it runs as it is unpacked and read: `sv` unpacks it itself, as files only, into `stackvet-fetched` in the folder it was started in, and leaves out links and any name that would land outside it. Started only with `--run`, after every check that reads its code, only when it carries its own `stackvet.toml`, inside the fence below as any app is, and every page then says that code nobody vetted was run | ADR-154 |
 
 Two more things are worth knowing, though neither is `sv` opening a connection. `sv run` (and `sv report --run`)
-starts containers, and Docker itself downloads any image it does not have yet. And the advisory data is something the
+starts containers, and Docker itself downloads any image it does not have yet (PostgreSQL's or Redis's only when `services` under `[stack.run]` names it, ADR-177). And the advisory data is something the
 person downloads and points `sv` at; `sv` never fetches it. The MCP server opens no connection and runs none of the
 outside tools.
 

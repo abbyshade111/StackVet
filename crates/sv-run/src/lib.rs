@@ -62,6 +62,7 @@ pub mod image_reference;
 pub mod install;
 pub mod name_server;
 pub mod resources;
+pub mod services;
 pub mod stand_ins;
 pub mod start_settings;
 #[doc(hidden)]
@@ -89,6 +90,14 @@ pub enum CannotRun {
     /// A variable under `[stack.run] env` that `sv` does not set for the app (backlog 0659, ADR-141): not a variable
     /// name, one `sv` sets itself, or one whose name says it holds a credential, which the manifest must not carry.
     BadEnv { name: String, why: String },
+    /// `services` under `[stack.run]` names one that is not on `sv`'s list (ADR-177).
+    BadService { name: String },
+    /// A database `services` names was started and did not answer, so the app was not started: `detail` is what the
+    /// container backend or the database last said.
+    ServiceNotReady {
+        service: services::Service,
+        detail: String,
+    },
     /// The backend is there but refused.
     BackendFailed { detail: String },
     /// The app was started and never became healthy. `loopback` is the loopback address its start
@@ -104,6 +113,9 @@ pub enum CannotRun {
         /// whether it was killed for using more memory than it was given (backlog 226, part 2,
         /// item 18). `waited_seconds` is then how long after it started that was.
         exited: Option<Exited>,
+        /// The first database on `sv`'s list that its output speaks of and `services` does not name: the likeliest cause,
+        /// when there is one (ADR-177).
+        wants: Option<services::Service>,
     },
     /// The app's folder has files on this computer and arrived empty in the container: the
     /// container backend cannot see it. Colima shares only the home folder by default, and Docker
@@ -133,6 +145,8 @@ impl CannotRun {
             CannotRun::BadImage { .. } => "the image named is not one Docker reads",
             CannotRun::BadHealth { .. } => "the health path named is not a plain path",
             CannotRun::BadEnv { .. } => "a variable under `[stack.run] env` cannot be set",
+            CannotRun::BadService { .. } => "a service it names is not one `sv` can start",
+            CannotRun::ServiceNotReady { .. } => "a database it needs did not answer",
             CannotRun::BackendFailed { .. } => "the container backend refused",
             CannotRun::NeverReady { .. } => "it started and never answered",
             CannotRun::AppFolderUnseen { .. } => "its folder arrived empty in the container",
@@ -183,6 +197,21 @@ impl CannotRun {
                  `/healthz?full=1`: `/`, then letters, digits, and `-._~/`, and after a `?` the \
                  same with `=` and `&`."
             ),
+            CannotRun::BadService { name } => format!(
+                "stackvet.toml names {name:?} in `services` under `[stack.run]`, and `sv` can start {}, so the app was not \
+                 started and everything that needs it running is reported as not assessed. An app that needs anything \
+                 else to start cannot be run by `sv` yet.",
+                services::Service::ALL
+                    .map(|s| format!("`{}`", s.name()))
+                    .join(" and "),
+            ),
+            CannotRun::ServiceNotReady { service, detail } => format!(
+                "stackvet.toml names `{}` in `services` under `[stack.run]`, and the {} `sv` starts for the run did not \
+                 answer: {detail} The app was not started, since it would have failed for want of it, so everything that \
+                 needs it running is reported as not assessed. Nothing was learned about the app.",
+                service.name(),
+                service.shown(),
+            ),
             CannotRun::BackendFailed { detail } => format!(
                 "The container backend refused: {detail}. Everything that needs the app running \
                  is reported as not assessed. If Docker or Colima has stopped, start it and run \
@@ -194,6 +223,7 @@ impl CannotRun {
                 loopback,
                 crashed,
                 exited,
+                wants,
             } => format!(
                 "{} {detail} {} This is reported as not assessed rather than as a failure: an app \
                  that will not start under `sv` has not been shown to be insecure.",
@@ -219,6 +249,14 @@ impl CannotRun {
                     "The app tried to write outside the places it may: while `sv` runs it, its \
                      file system is read-only apart from /tmp, so keep its data under /tmp."
                         .to_owned()
+                } else if let Some(wants) = wants {
+                    format!(
+                        "Its output speaks of {}, which stackvet.toml does not ask for. If the app needs it to start, \
+                         name it under `[stack.run]`, as in `services = [\"{}\"]`, and `sv` starts an empty one beside \
+                         it for the run.",
+                        wants.shown(),
+                        wants.name(),
+                    )
                 } else if *crashed {
                     "That error is why: fix it, and run this again.".to_owned()
                 } else {
@@ -280,6 +318,8 @@ pub struct ContainerRecord {
     pub network_made: Option<String>,
     /// What could not be removed when the run ended, each with what Docker said.
     pub not_removed: Vec<String>,
+    /// The databases that ran beside the app, as a person knows them, with their images' names (ADR-177).
+    pub services: Vec<String>,
     /// The download volumes kept for the next run with the same files (ADR-052).
     pub volumes_kept: Vec<String>,
 }
@@ -291,6 +331,13 @@ impl ContainerRecord {
         if let Some(seconds) = self.ready_after_seconds {
             said.push(format!(
                 "It answered on its health path {seconds}s after it started."
+            ));
+        }
+        if !self.services.is_empty() {
+            said.push(format!(
+                "Beside it ran {}, which `sv` started for the run: empty at the start, for the \
+                 app alone. How the app's real one is set up was not seen.",
+                self.services.join(" and "),
             ));
         }
         if let Some(made) = &self.network_made {
@@ -569,6 +616,8 @@ pub struct RunPlan {
     pub image: String,
     /// `[stack.run] env`, checked: set in the app's container alone (backlog 0659, ADR-141).
     pub env: Vec<(String, String)>,
+    /// The databases to start beside it (ADR-177).
+    pub services: Vec<services::Service>,
     pub build: Option<String>,
     pub start: String,
     pub test: Option<String>,
@@ -672,10 +721,13 @@ impl RunPlan {
                 why,
             });
         }
-        let env = run_env(manifest)?;
+        let services =
+            services::asked_for(&run.services).map_err(|name| CannotRun::BadService { name })?;
+        let env = run_env(manifest, &services)?;
         Ok(RunPlan {
             image,
             env,
+            services,
             build: non_empty(&run.build),
             start: start.expect("checked above"),
             test: non_empty(&run.test),
@@ -750,8 +802,12 @@ const SET_BY_SV: &[&str] = &[
 
 /// `[stack.run] env`, checked (backlog 0659, ADR-141): each name a variable name, none `sv` sets itself (`SET_BY_SV`,
 /// any `SV_`, and the variables the manifest names for the test model and the MCP server), and none whose name says
-/// it holds a credential. A value that looks like a key is the secrets scan's to find, as anywhere in stackvet.toml.
-fn run_env(manifest: &Manifest) -> Result<Vec<(String, String)>, CannotRun> {
+/// it holds a credential, unless its whole value is a part of a database `sv` starts (`{postgres:password}`), which is
+/// new every run and stands nowhere in the file (ADR-177). A value that looks like a key is the secrets scan's to find, as anywhere in stackvet.toml.
+fn run_env(
+    manifest: &Manifest,
+    services: &[services::Service],
+) -> Result<Vec<(String, String)>, CannotRun> {
     // Plain checks, without a pattern library: `sv-run` needs none otherwise.
     let is_name = |n: &str| {
         n.chars()
@@ -804,7 +860,10 @@ fn run_env(manifest: &Manifest) -> Result<Vec<(String, String)>, CannotRun> {
         {
             return refuse("`sv` sets that variable itself, for its run of the app");
         }
-        if CREDENTIAL.iter().any(|word| upper.contains(word)) {
+        if let Some(why) = services::wrong_in(value, services) {
+            return refuse(&why);
+        }
+        if CREDENTIAL.iter().any(|word| upper.contains(word)) && !services::only_cites(value) {
             return refuse(
                 "its name says it holds a credential, which stackvet.toml must not carry",
             );
@@ -1424,6 +1483,7 @@ mod tests {
             loopback: None,
             crashed: false,
             exited: None,
+            wants: None,
         }
         .explain();
         assert!(refused.contains("keep its data under /tmp"), "{refused}");
@@ -1434,6 +1494,7 @@ mod tests {
             loopback: None,
             crashed: false,
             exited: None,
+            wants: None,
         }
         .explain();
         assert!(!other.contains("/tmp"), "{other}");
@@ -1448,6 +1509,7 @@ mod tests {
             loopback: None,
             crashed: false,
             exited: None,
+            wants: None,
         }
         .explain();
         assert!(unnamed.contains("127.0.0.1 or localhost"), "{unnamed}");
@@ -1460,6 +1522,7 @@ mod tests {
             loopback: Some("127.0.0.1"),
             crashed: false,
             exited: None,
+            wants: None,
         }
         .explain();
         assert!(
@@ -1475,6 +1538,7 @@ mod tests {
             loopback: None,
             crashed: false,
             exited: None,
+            wants: None,
         }
         .explain();
         assert!(!read_only.contains("0.0.0.0"), "{read_only}");
@@ -1486,6 +1550,7 @@ mod tests {
             loopback: Some("127.0.0.1"),
             crashed: true,
             exited: None,
+            wants: None,
         }
         .explain();
         assert!(crashed.contains("That error is why"), "{crashed}");
@@ -2051,6 +2116,7 @@ mod tests {
                 loopback: None,
                 crashed: false,
                 exited: None,
+                wants: None,
             },
             CannotRun::NeverReady {
                 waited_seconds: 30,
@@ -2058,6 +2124,7 @@ mod tests {
                 loopback: Some("localhost"),
                 crashed: false,
                 exited: None,
+                wants: None,
             },
         ] {
             let text = reason.explain();

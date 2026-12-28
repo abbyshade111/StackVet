@@ -58,7 +58,7 @@ pub enum Part {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item {
     /// What was looked at: `start`, `listen`, `port`, `seed`, `accounts`, `tables`, `path`, `field`, `users`,
-    /// `pages`, `install`, `build-install`, `test-runner`.
+    /// `pages`, `install`, `build-install`, `test-runner`, `data-folder`, `services`.
     pub topic: &'static str,
     pub answer: Answer,
     pub says: Vec<Part>,
@@ -699,13 +699,15 @@ pub fn of(app_dir: &Path) -> anyhow::Result<Found> {
         })?
         .path;
     let manifest = Manifest::load(&manifest_path)?;
-    let source = Source::of(&Listing::of(app_dir));
+    let listing = Listing::of(app_dir);
+    let source = Source::of(&listing);
     let mut items = preflight(&manifest, &source);
     items.extend(install(&manifest, app_dir));
     items.extend(build_installs(&manifest));
     items.extend(test_runner::item(&manifest, app_dir));
     items.extend(test_runner::report_path_item(&manifest));
     items.extend(data_folder::item(&manifest, &source));
+    items.extend(services::items(&manifest, &listing));
     Ok((
         sorted(items),
         ahead(&manifest, &source),
@@ -859,6 +861,8 @@ fn installer_in(build: &str) -> Option<String> {
 mod test_runner;
 
 mod data_folder;
+
+mod services;
 
 #[cfg(test)]
 mod build_install_tests;

@@ -245,10 +245,12 @@ fn run_gap_reason(why: &sv_run::CannotRun) -> sv_report::GapReason {
         } => GapReason::Stopped,
         CannotRun::NoBackend { .. } => GapReason::NotInstalled,
         CannotRun::NoRunCommand { .. } => GapReason::NotAsked,
-        CannotRun::BadImage { .. } | CannotRun::BadHealth { .. } | CannotRun::BadEnv { .. } => {
-            GapReason::CouldNotRead
-        }
+        CannotRun::BadImage { .. }
+        | CannotRun::BadHealth { .. }
+        | CannotRun::BadEnv { .. }
+        | CannotRun::BadService { .. } => GapReason::CouldNotRead,
         CannotRun::BackendFailed { .. }
+        | CannotRun::ServiceNotReady { .. }
         | CannotRun::NeverReady { .. }
         | CannotRun::AppFolderUnseen { .. }
         | CannotRun::InstallRefused { .. }

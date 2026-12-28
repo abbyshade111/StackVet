@@ -64,3 +64,46 @@ fn a_name_sv_sets_a_credentials_name_or_not_a_name_is_refused() {
         "{said}"
     );
 }
+
+/// ADR-177: a name that says it holds a credential is let through only when the file carries none.
+#[test]
+fn a_part_of_a_database_may_stand_under_a_credentials_name_and_nothing_else_may() {
+    let made = plan(
+        "services = [\"postgres\"]\nenv = { DB_PASSWORD = \"{postgres:password}\", DB_HOST = \"{postgres:host}\" }\n",
+    )
+    .expect("a plan");
+    assert_eq!(made.services, [crate::services::Service::Postgres]);
+    assert_eq!(made.env.len(), 2, "{:?}", made.env);
+    for (run, why) in [
+        (
+            "services = [\"postgres\"]\nenv = { DB_PASSWORD = \"x{postgres:password}\" }\n",
+            "holds a credential",
+        ),
+        (
+            "env = { DB_PASSWORD = \"{postgres:password}\" }\n",
+            "does not list `postgres`",
+        ),
+        (
+            "services = [\"redis\"]\nenv = { A = \"{redis:password}\" }\n",
+            "the parts of Redis are",
+        ),
+    ] {
+        match plan(run) {
+            Err(CannotRun::BadEnv { why: said, .. }) => {
+                assert!(said.contains(why), "{run}: {said}")
+            }
+            other => panic!("{run}: refused expected, got {:?}", other.map(|p| p.env)),
+        }
+    }
+    let refused = plan("services = [\"postgres\", \"mysql\"]\n").map(|p| p.services);
+    let Err(refused @ CannotRun::BadService { .. }) = refused else {
+        panic!("refused expected, got {refused:?}")
+    };
+    let said = refused.explain();
+    assert!(
+        said.contains("\"mysql\"")
+            && said.contains("can start `postgres` and `redis`")
+            && said.contains("not assessed"),
+        "{said}"
+    );
+}

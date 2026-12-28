@@ -41,7 +41,18 @@ health = "/"              # a path that returns 200 once the app is up
 # signaling = { path = "/ws", message = '{"type":"ping"}', answer = "pong" }   # only for video or voice calls
 #   (WebRTC): the signaling WebSocket, a message it answers, and a word in the answer; malformed messages are sent
 #   there, and the normal one must still be answered after them (V17.3.2)
+# services = ["postgres"]   # the databases it needs to start: "postgres", "redis", or both: see below
 # env = { DATABASE_PATH = "/tmp/app.db" }  # set only in the copy of the app `sv` runs: see below
+#   `services`: `sv` starts each one named beside the app, empty, on the same closed network, and
+#   throws it away afterwards. The app must make its own tables (in `start`, before it serves, or in
+#   `seed`) and read where the database is from the environment: DATABASE_URL (`postgresql://...`)
+#   or PGHOST, PGPORT, PGUSER, PGPASSWORD, and PGDATABASE; REDIS_URL, or REDIS_HOST and REDIS_PORT.
+#   It must not insist on an encrypted (TLS) connection to it here. For another name, or an address
+#   in another form, cite the parts in `env`: {postgres:url}, {postgres:host}, {postgres:port},
+#   {postgres:user}, {postgres:password}, {postgres:database}, {redis:url}, {redis:host},
+#   {redis:port}, as in
+#   env = { DB_URL = "postgresql+asyncpg://{postgres:user}:{postgres:password}@{postgres:host}/{postgres:database}" }
+#   Never the address of a real database: nothing in the app's container can reach one.
 #   `env`: the app's folder is read-only while `sv` runs it, and its container can write only /tmp.
 #   Keep where the app writes its data configurable by an environment variable, with the default
 #   the real app should use (its own data folder, never /tmp, which every user of a machine can

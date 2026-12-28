@@ -27,6 +27,7 @@ fn every_failure_quoting(text: &str) -> Vec<CannotRun> {
             loopback: None,
             crashed: true,
             exited: None,
+            wants: None,
         },
         CannotRun::InstallFailed {
             registry: "PyPI",

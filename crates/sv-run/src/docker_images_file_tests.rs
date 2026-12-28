@@ -46,7 +46,7 @@ fn the_file_lists_the_helper_images_and_nothing_else() {
     let mut listed = listed();
     let mut helpers = HELPER_IMAGES.to_vec();
     // The setup: the file was read, and each helper was found in it by its own stage.
-    assert_eq!(listed.len(), 4, "{listed:?}");
+    assert_eq!(listed.len(), 6, "{listed:?}");
     assert_eq!(PROBE_IMAGE, helper_image("probe"));
     assert!(
         PROBE_IMAGE.starts_with("docker.io/library/busybox:"),
@@ -64,6 +64,11 @@ fn the_file_lists_the_helper_images_and_nothing_else() {
         BROWSER_IMAGE.starts_with("docker.io/chromedp/headless-shell:"),
         "{BROWSER_IMAGE}"
     );
+    // The databases are Docker's own official images, not a namesake's (ADR-177).
+    for service in crate::services::Service::ALL {
+        let official = format!("docker.io/library/{}:", service.name());
+        assert!(service.image().starts_with(&official), "{service:?}");
+    }
     listed.sort_unstable();
     helpers.sort_unstable();
     assert_eq!(
@@ -101,7 +106,7 @@ fn ci_fetches_the_helper_images_from_the_file_and_names_none_by_tag() {
 /// browser's in the measurement of 0508.
 #[test]
 fn every_helper_image_names_its_registry() {
-    assert_eq!(HELPER_IMAGES.len(), 4);
+    assert_eq!(HELPER_IMAGES.len(), 6);
     for image in HELPER_IMAGES {
         let host = image.split('/').next().unwrap_or_default();
         assert!(
