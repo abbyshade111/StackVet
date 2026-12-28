@@ -1139,6 +1139,51 @@ pub fn with_seal_in(catalog: &Catalog, text: &str, id: &str, seal: &str) -> Opti
     Some(joined)
 }
 
+/// The notes file with the words of the section for `id` changed: `lines` in place of the lines of its prose that are
+/// not blank, in order, an empty one taken out. What `sv review` writes when a person puts an answer right before
+/// signing it (backlog 0992). `None` when that cannot be done and read back as exactly those words: a line made to look
+/// like a heading, or like who wrote the section, would end the answer or change whose it is. Nothing else changes.
+pub fn with_prose_in(catalog: &Catalog, text: &str, id: &str, lines: &[String]) -> Option<String> {
+    let before = read_answers(catalog, text).prose_of(id)?;
+    let was: Vec<&str> = before.lines().filter(|l| !l.trim().is_empty()).collect();
+    if was.len() != lines.len() {
+        return None;
+    }
+    let all: Vec<&str> = text.split('\n').collect();
+    let start = all
+        .iter()
+        .position(|l| catalog.section_of(l).as_deref() == Some(id))?;
+    let end = all[start + 1..]
+        .iter()
+        .position(|l| ends_section(l))
+        .map_or(all.len(), |i| start + 1 + i);
+    let mut pairs = was.iter().zip(lines).peekable();
+    let mut out: Vec<&str> = Vec::with_capacity(all.len());
+    for (i, line) in all.iter().enumerate() {
+        match pairs.peek() {
+            Some((old, new)) if i > start && i < end && line.trim() == old.trim() => {
+                if !new.trim().is_empty() {
+                    out.push(new);
+                }
+                pairs.next();
+            }
+            _ => out.push(line),
+        }
+    }
+    let changed = out.join("\n");
+    let said = |prose: &str| -> Vec<String> {
+        prose
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .map(|l| l.trim().to_owned())
+            .collect()
+    };
+    let after = read_answers(catalog, &changed);
+    (said(&after.prose_of(id)?) == said(&lines.join("\n"))
+        && after.writer(id) == read_answers(catalog, text).writer(id))
+    .then_some(changed)
+}
+
 /// The notes file with the section for `id` made the owner's: its `Written by:` line says `owner`,
 /// and `seal`, made over the owner's fields (`seal::notes_fields`), is put under it as `with_seal_in`
 /// puts one. What `sv review` writes when the owner says a section the AI coding tool wrote down is
@@ -1312,6 +1357,9 @@ mod confirmed_tests;
 
 #[cfg(test)]
 mod outside_tests;
+
+#[cfg(test)]
+mod prose_changed_tests;
 
 #[cfg(test)]
 mod tests {

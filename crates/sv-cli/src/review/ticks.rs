@@ -1,14 +1,16 @@
-//! Ticking the checklist before going live (backlog 0604; ADR-121, decision 4).
+//! Ticking the checklist before going live (backlog 0604; ADR-121, decision 4, as ADR-174 changed it).
 //!
 //! The checklist is `before-going-live.md`, written again with each report, so a box ticked there would be lost and
-//! would prove nothing. Here, after everything else `sv review` goes through, each line of the last sealed report's
-//! checklist that is not yet ticked is offered, and is ticked only when the person types `owner`:
+//! would prove nothing. Here, after everything else `sv review` goes through, the lines of the last sealed report's
+//! checklist that are things to do, and not yet ticked, are offered, and one is ticked only when the person types
+//! `owner`. A tick is a sealed note in `[[checklist-done]]`, which the next checklist shows as done, with when, and
+//! which credits nothing.
 //!
-//! - a line naming a requirement `sv` accepts a check by hand for (`data/human-checks.json`) is recorded as that check,
-//!   `[checked-by-hand]` with `result = "done"`, `by = "owner"`, today, the line as `how`, and a seal, as `sv review`
-//!   records one now. A tick widens nothing: a requirement outside that file is never recorded as checked by hand;
-//! - any other tick is a sealed note in `[[checklist-done]]`, which the next checklist shows as done, with when, and
-//!   which credits nothing.
+//! Until 28 December 2026 a tick on a line naming a requirement `sv` accepts a check by hand for was recorded as that
+//! check, in words `sv` wrote. One word then signed far more than the line said: "take the key out of the code" signed
+//! a check of how every secret is kept, and `owner` at a question signed the requirement the question decides on
+//! (backlog 0991). So a tick is a note and nothing else, a question is not offered, and neither is something the report
+//! found, which the next report settles. A check by hand has a prompt of its own (`by_hand`).
 
 use super::*;
 
@@ -18,13 +20,21 @@ pub(super) struct Offered {
     pub key: String,
     pub what: String,
     pub requirements: Vec<String>,
+    /// Whether it is offered to tick: a thing to do that only a person can say is done.
+    pub tick: bool,
+    /// Whether it is a question that decides if a requirement applies, answered in `stackvet.toml`.
+    pub question: bool,
     /// Ticked already, as the report that wrote it says.
     pub done: bool,
 }
 
 /// The checklist lines of the sealed report in `folder`, or why none is read.
 pub(super) fn checklist_lines(folder: &Path) -> Result<Vec<Offered>, String> {
-    let report = sealed_report(folder)?;
+    read_lines(&sealed_report(folder)?)
+}
+
+/// The checklist lines `report` holds, or why they cannot be offered.
+fn read_lines(report: &serde_json::Value) -> Result<Vec<Offered>, String> {
     let lines = report
         .get("checklist")
         .and_then(|c| c.as_array())
@@ -32,6 +42,14 @@ pub(super) fn checklist_lines(folder: &Path) -> Result<Vec<Offered>, String> {
             "its report.json has no checklist, as a report written before 16 October 2026 has not"
                 .to_owned()
         })?;
+    // A report written before ADR-174 does not say which lines are things to do, and guessing from their words is how a
+    // question came to be signed.
+    if lines.iter().any(|l| l.get("tick").is_none()) {
+        return Err(
+            "it was written before 28 December 2026, and does not say which lines are things to do"
+                .to_owned(),
+        );
+    }
     Ok(lines
         .iter()
         .filter_map(|line| {
@@ -48,13 +66,15 @@ pub(super) fn checklist_lines(folder: &Path) -> Result<Vec<Offered>, String> {
                             .collect()
                     })
                     .unwrap_or_default(),
+                tick: line.get("tick").and_then(|t| t.as_bool()) == Some(true),
+                question: line.get("part").and_then(|p| p.as_str()) == Some("decide"),
                 done: line.get("done_on").is_some(),
             })
         })
         .collect())
 }
 
-/// Goes through the checklist lines not yet ticked, and records each one the owner ticks.
+/// Goes through the checklist lines that can be ticked and are not, and records each one the owner ticks.
 pub(super) fn tick_checklist(app_dir: &Path, asking: &mut super::Asking<'_>) -> Result<()> {
     let (manifest, manifest_path, today, key, checker) = (
         asking.manifest,
@@ -87,65 +107,44 @@ pub(super) fn tick_checklist(app_dir: &Path, asking: &mut super::Asking<'_>) -> 
             return Ok(());
         }
     };
-    let accepted: std::collections::BTreeSet<String> =
-        sv_check::human::HumanChecks::load(&sv_frameworks::data::file("human-checks.json"))?
-            .checks
-            .into_iter()
-            .map(|c| c.id)
-            .collect();
-    // A line about requirements that all have a check by hand recorded already is answered there; a line ticked
-    // already is done.
-    let by_hand = |line: &Offered| -> Vec<String> {
-        line.requirements
-            .iter()
-            .filter(|id| accepted.contains(*id) && !manifest.checked_by_hand.contains_key(*id))
-            .cloned()
-            .collect()
-    };
     let waiting: Vec<&Offered> = lines
         .iter()
-        .filter(|line| !line.done && !manifest.checklist_done.iter().any(|e| e.key == line.key))
-        .filter(|line| {
-            let named_accepted = line.requirements.iter().any(|id| accepted.contains(id));
-            !named_accepted || !by_hand(line).is_empty()
-        })
+        .filter(|line| line.tick && !line.done)
+        .filter(|line| !manifest.checklist_done.iter().any(|e| e.key == line.key))
         .collect();
+    not_offered(&lines, out)?;
     if waiting.is_empty() {
         return Ok(());
     }
     writeln!(
         out,
-        "\nThe checklist before going live: {} not yet ticked. Tick a line only when you have done it. A tick on a line \
-         about a requirement sv accepts a check by hand for is recorded as your check by hand of it, today; any other \
-         tick only marks the line done in the next checklist. A tick credits nothing else.",
+        "\nThe checklist before going live: {} not yet ticked.",
         match waiting.len() {
-            1 => "1 line".to_owned(),
-            n => format!("{n} lines"),
+            1 => "1 thing to do is".to_owned(),
+            n => format!("{n} things to do are"),
         }
     )?;
+    Meaning {
+        saying: "you have done what the line says, for the live app.".to_owned(),
+        not_saying:
+            "that a requirement is met. A tick is not a check, and counts toward no requirement."
+                .to_owned(),
+        changes: "the next checklist shows the line ticked, with today's date. Nothing else."
+            .to_owned(),
+        lasts: "until the line's words change. Nobody checks that it is still so.".to_owned(),
+    }
+    .show(out)?;
     let total = waiting.len();
-    // Requirements recorded by hand in this run: a requirement named on two lines is recorded once, from the first.
-    let mut recorded_now: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
     for (n, line) in waiting.into_iter().enumerate() {
-        let named_accepted = line.requirements.iter().any(|id| accepted.contains(id));
-        if named_accepted && by_hand(line).iter().all(|id| recorded_now.contains(id)) {
-            writeln!(
-                out,
-                "\n[{} of {total}] {} Its check by hand was recorded above, from another line.",
-                n + 1,
-                line.what
-            )?;
-            continue;
-        }
         writeln!(
             out,
             "\n[{} of {total}] {}{}",
             n + 1,
-            line.what,
+            shown(&line.what),
             if line.requirements.is_empty() {
                 String::new()
             } else {
-                format!(" ({})", line.requirements.join(", "))
+                format!(" (about {})", line.requirements.join(", "))
             }
         )?;
         let ticked = loop {
@@ -157,8 +156,13 @@ pub(super) fn tick_checklist(app_dir: &Path, asking: &mut super::Asking<'_>) -> 
             else {
                 return Ok(());
             };
-            if answer.is_empty() {
-                writeln!(out, "  Left as it is.")?;
+            if meaning::left(
+                &answer,
+                out,
+                "Left as it is.",
+                "look at your host's settings, or at the live site, for what the line names; before-going-live.md has \
+                 the command where there is one.",
+            )? {
                 break false;
             }
             if answer.eq_ignore_ascii_case(sv_check::design::OWNER) {
@@ -172,86 +176,64 @@ pub(super) fn tick_checklist(app_dir: &Path, asking: &mut super::Asking<'_>) -> 
         if !ticked {
             continue;
         }
-        let hand: Vec<String> = by_hand(line)
-            .into_iter()
-            .filter(|id| !recorded_now.contains(id))
-            .collect();
-        // A line that also names requirements no check by hand is accepted for is noted done as well, so the next
-        // checklist shows it ticked.
-        let also_note = line.requirements.iter().any(|id| !accepted.contains(id));
-        if hand.is_empty() || also_note {
-            let mut entry = sv_manifest::ChecklistDone {
-                key: line.key.clone(),
-                what: line.what.clone(),
-                by: sv_check::design::OWNER.to_owned(),
-                on: today.show(),
-                seal: None,
-            };
-            entry.seal = Some(
-                key.seal(&sv_check::seal::as_strs(
-                    &sv_check::seal::checklist_done_fields(&entry),
-                ))
-                .map_err(anyhow::Error::msg)?,
-            );
-            push_checklist_done(doc, &entry);
-            let wanted = entry.key.clone();
-            save(manifest_path, doc, &|m| {
-                m.checklist_done.iter().any(|e| {
-                    e.key == wanted
-                        && sv_check::seal::owner_recorded(
-                            checker,
-                            e.seal.as_deref(),
-                            &sv_check::seal::checklist_done_fields(e),
-                        )
-                        .is_ok()
-                })
-            })?;
-            writeln!(
-                out,
-                "  Ticked. The next checklist shows it done; it credits nothing."
-            )?;
-        }
-        if !hand.is_empty() {
-            for id in &hand {
-                let mut entry = sv_manifest::HandCheck {
-                    reviewer: None,
-                    result: "done".to_owned(),
-                    on: Some(today.show()),
-                    by: Some(sv_check::design::OWNER.to_owned()),
-                    how: Some(format!(
-                        "Ticked on the checklist before going live: {}",
-                        line.what
-                    )),
-                    confirmed: None,
-                    seal: None,
-                };
-                entry.seal = Some(
-                    key.seal(&sv_check::seal::as_strs(
-                        &sv_check::seal::hand_check_fields(id, &entry),
-                    ))
-                    .map_err(anyhow::Error::msg)?,
-                );
-                set_hand_check(doc, id, &entry);
+        let mut entry = sv_manifest::ChecklistDone {
+            key: line.key.clone(),
+            what: line.what.clone(),
+            by: sv_check::design::OWNER.to_owned(),
+            on: today.show(),
+            seal: None,
+        };
+        entry.seal = Some(
+            key.seal(&sv_check::seal::as_strs(
+                &sv_check::seal::checklist_done_fields(&entry),
+            ))
+            .map_err(anyhow::Error::msg)?,
+        );
+        push_checklist_done(doc, &entry);
+        let wanted = entry.key.clone();
+        save(manifest_path, doc, &|m| {
+            m.checklist_done.iter().any(|e| {
+                e.key == wanted
+                    && sv_check::seal::owner_recorded(
+                        checker,
+                        e.seal.as_deref(),
+                        &sv_check::seal::checklist_done_fields(e),
+                    )
+                    .is_ok()
+            })
+        })?;
+        writeln!(
+            out,
+            "  Ticked. The next checklist shows it done; it credits nothing."
+        )?;
+    }
+    Ok(())
+}
+
+/// The lines that are not offered to tick, counted, with where each kind is settled instead.
+fn not_offered(lines: &[Offered], out: &mut dyn Write) -> Result<()> {
+    let questions = lines.iter().filter(|l| l.question).count();
+    let found = lines.iter().filter(|l| !l.tick && !l.question).count();
+    if questions > 0 {
+        writeln!(
+            out,
+            "\n{questions} {} in the checklist decide whether a requirement applies to your app. They are answered in \
+             stackvet.toml, by you or with your AI coding tool, and are not asked here.",
+            if questions == 1 {
+                "question"
+            } else {
+                "questions"
             }
-            save(manifest_path, doc, &|m| {
-                hand.iter().all(|id| {
-                    m.checked_by_hand.get(id).is_some_and(|h| {
-                        sv_check::seal::owner_recorded(
-                            checker,
-                            h.seal.as_deref(),
-                            &sv_check::seal::hand_check_fields(id, h),
-                        )
-                        .is_ok()
-                    })
-                })
-            })?;
-            writeln!(
-                out,
-                "  Recorded as your check by hand of {}, today.",
-                hand.join(", ")
-            )?;
-            recorded_now.extend(hand);
-        }
+        )?;
+    }
+    if found > 0 {
+        writeln!(
+            out,
+            "\n{found} {} in the checklist {} about something the last report found. Fix it, and the next report shows \
+             whether it is gone; or accept it as a risk, with a `[[finding-review]]` entry you then confirm here.",
+            if found == 1 { "line" } else { "lines" },
+            if found == 1 { "is" } else { "are" }
+        )?;
     }
     Ok(())
 }
@@ -276,37 +258,6 @@ fn push_checklist_done(doc: &mut toml_edit::DocumentMut, entry: &sv_manifest::Ch
             tables.push(table);
             doc.insert("checklist-done", toml_edit::Item::ArrayOfTables(tables));
         }
-    }
-}
-
-/// A `[checked-by-hand]` entry for `id`, written whole; the table is made when there is none.
-fn set_hand_check(doc: &mut toml_edit::DocumentMut, id: &str, entry: &sv_manifest::HandCheck) {
-    let mut table = toml_edit::Table::new();
-    table.insert("result", toml_edit::value(&entry.result));
-    for (name, value) in [
-        ("on", &entry.on),
-        ("by", &entry.by),
-        ("how", &entry.how),
-        ("seal", &entry.seal),
-    ] {
-        if let Some(value) = value {
-            table.insert(name, toml_edit::value(value));
-        }
-    }
-    if doc
-        .get("checked-by-hand")
-        .and_then(|i| i.as_table())
-        .is_none()
-    {
-        let mut outer = toml_edit::Table::new();
-        outer.set_implicit(true);
-        doc.insert("checked-by-hand", toml_edit::Item::Table(outer));
-    }
-    if let Some(outer) = doc
-        .get_mut("checked-by-hand")
-        .and_then(|i| i.as_table_mut())
-    {
-        outer.insert(id, toml_edit::Item::Table(table));
     }
 }
 

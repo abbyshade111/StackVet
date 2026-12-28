@@ -34,6 +34,7 @@ pub(super) fn ask(
          first and run `sv review` again.",
         whats.len()
     )?;
+    meaning::together(whats.len()).show(out)?;
     let mut left: Vec<usize> = (0..whats.len()).collect();
     loop {
         writeln!(out)?;
@@ -45,7 +46,7 @@ pub(super) fn ask(
             out,
             &format!(
                 "\nType `owner` to record {} as your own. To leave some out, type their numbers (for example `{}`), \
-                 and you will see the list again without them. Press Enter to go through them one at a time instead.\n> ",
+                 and you will see the list again without them. Press Enter to go through them one at a time instead, as you do to fix a typo in one.\n> ",
                 if left.len() == 1 {
                     "it".to_owned()
                 } else {
@@ -57,7 +58,8 @@ pub(super) fn ask(
         else {
             return Ok(Together::Record(Vec::new()));
         };
-        if typed.is_empty() {
+        // Not knowing about them all is not knowing which: each is shown alone, with how to find out.
+        if typed.is_empty() || meaning::unsure(&typed) {
             return Ok(Together::OneByOne);
         }
         if typed.eq_ignore_ascii_case(sv_check::design::OWNER) {

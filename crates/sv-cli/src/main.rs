@@ -70,6 +70,10 @@ fn more_help(name: &str) -> &'static str {
              \x20 - an answer the AI coding tool proposed that you confirm after looking (`confirmed`\n\
              \x20   under `[design]` or `[checked-by-hand]` in stackvet.toml)\n\
              \x20 - your own answers in security-notes.md\n\
+             Then it offers the checks only you can make, each with how to make it, to record in\n\
+             your own words; and the things to do before going live, to tick. A tick is a note:\n\
+             it credits nothing. Before each question it says what your answer signs, what it does\n\
+             not, what it changes, and how long it lasts. `I do not know` records nothing.\n\
              Each is written back with your name, the date, and a seal. It runs only in your own\n\
              terminal. The whole flow: docs/GETTING-STARTED.md, section 5, \"Answer the questions\".\n"
         }

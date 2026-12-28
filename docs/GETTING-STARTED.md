@@ -316,6 +316,7 @@ On Linux, add `--user "$(id -u):$(id -g)"` after `docker run`, as in section 3.
 
 With StackVet installed on the computer itself (section 6), this is just `sv review .`.
 
+Each question says what your answer signs, and `edit` fixes a typo first.
 It shows each answer that does not yet count as yours, asks your name or `owner`, and signs it with a key of its own,
 kept in your own settings folder; the first time, it asks whether to protect that key with a passphrase (yes or no; Enter
 means yes). Only then does the report count the answer as yours: a line saying `owner` that was never recorded

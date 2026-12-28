@@ -309,3 +309,32 @@ fn the_page_counts_the_things_found_rather_than_listing_them_twice() {
         "{section}"
     );
 }
+
+/// ADR-174: `sv review` once let a question, and a line about a finding, be ticked. A note it left on one does not show
+/// the line as done, in the file, on the page, or in `report.json`.
+#[test]
+fn an_older_tick_on_a_question_or_a_finding_is_not_shown_done() {
+    let mut report = report();
+    let lines = checklist::lines(&report);
+    report.checklist_done = lines
+        .iter()
+        .map(|l| (l.key(), "2026-12-01".to_owned()))
+        .collect();
+    let can = lines.iter().filter(|l| l.tick).count();
+    // The setup: lines of both kinds, a question among them, and a note on every one.
+    assert!(can > 0 && can < lines.len(), "{lines:?}");
+    assert!(lines.iter().any(|l| l.part == Part::Decide && !l.tick));
+    assert_eq!(report.checklist_done.len(), lines.len());
+    let done = checklist::done_words("2026-12-01");
+    let md = checklist::render(&report);
+    assert_eq!(md.matches(done.as_str()).count(), can, "{md}");
+    let page = checklist::html(&report);
+    let on_page = page.matches("by the owner on 2026-12-01").count();
+    assert_eq!(on_page, can, "{page}");
+    let json = crate::json::to_value(&report);
+    let rows = json["checklist"].as_array().unwrap();
+    assert_eq!(rows.len(), lines.len());
+    for row in rows {
+        assert_eq!(row.get("done_on").is_some(), row["tick"] == true, "{row}");
+    }
+}

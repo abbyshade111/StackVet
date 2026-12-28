@@ -4,7 +4,7 @@
 use super::super::tests::{HEAD, Scratch, with_app};
 use super::*;
 
-/// A design answer, a check by hand, and a notes section, each given as the owner's, and one design answer that is
+/// Two design answers and a notes section, each given as the owner's, and one design answer that is
 /// the tool's own, which is never offered as the owner's.
 fn three_of_the_owners(name: &str) -> Scratch {
     let s = Scratch::new(name);
@@ -12,9 +12,8 @@ fn three_of_the_owners(name: &str) -> Scratch {
         &s,
         &format!(
             "{HEAD}\n[design]\n\"V8.3.1\" = {{ answer = \"yes\", where = \"app.py\", by = \"owner\" }}\n\
-             \"V2.2.2\" = {{ answer = \"yes\", by = \"ai-tool\" }}\n\n\
-             [checked-by-hand.'V12.2.2']\nresult = \"done\"\non = \"2026-10-01\"\nby = \"owner\"\n\
-             how = \"Opened the live site; the padlock shows a trusted certificate.\"\n"
+             \"V8.3.3\" = {{ answer = \"yes\", by = \"owner\" }}\n\
+             \"V2.2.2\" = {{ answer = \"yes\", by = \"ai-tool\" }}\n"
         ),
     );
     std::fs::write(
@@ -32,7 +31,7 @@ fn recorded(s: &Scratch) -> [bool; 3] {
     let catalog = sv_check::notes::Catalog::load(&crate::notes_path()).unwrap();
     [
         counts(&m, &Waiting::DesignAnswer("V8.3.1".into()), &s.checker()),
-        counts(&m, &Waiting::HandAnswer("V12.2.2".into()), &s.checker()),
+        counts(&m, &Waiting::DesignAnswer("V8.3.3".into()), &s.checker()),
         sv_check::notes::read_answers(&catalog, &notes)
             .recorded("V6.1.1", &s.checker())
             .is_ok(),
@@ -52,7 +51,7 @@ fn owner_records_every_answer_given_as_the_owners_at_once() {
         "  2. ",
         "  3. ",
         "requirement V8.3.1",
-        "requirement V12.2.2",
+        "requirement V8.3.3",
         "requirement V6.1.1",
     ] {
         assert!(out.contains(line), "{line:?} missing:\n{out}");
@@ -91,7 +90,7 @@ fn a_number_leaves_that_answer_out_and_it_stays_unrecorded() {
     // Left out, it waits for the next review, alone, and is asked about as before.
     let (result, out) = s.run("owner\n");
     result.unwrap();
-    assert!(out.contains("requirement V12.2.2"), "{out}");
+    assert!(out.contains("requirement V8.3.3"), "{out}");
     assert!(out.contains("[1 of 1]"), "{out}");
     assert_eq!(recorded(&s), [true; 3]);
 }
@@ -187,7 +186,6 @@ fn each_answer_says_what_its_requirement_is_and_what_was_asked() {
                 "V6.1.1",
                 "ASVS 5.0, level",
             ),
-            ("human-checks.json", "checks", "V12.2.2", "ASVS 5.0, level"),
         ] {
             let (title, plain) = asked_of(file, list, id);
             assert!(
@@ -201,16 +199,6 @@ fn each_answer_says_what_its_requirement_is_and_what_was_asked() {
                 );
             }
         }
-        // A check by hand shows its title, not its instructions, which run to several sentences.
-        let hand = out
-            .split("V12.2.2 — ")
-            .nth(1)
-            .unwrap()
-            .lines()
-            .nth(1)
-            .unwrap_or_default()
-            .to_owned();
-        assert!(!hand.contains("Asked:"), "{hand}");
         // The answer itself is still worded as it always was.
         assert!(
             out.contains("Your answer to requirement V8.3.1, as stackvet.toml gives it: yes"),
@@ -248,4 +236,44 @@ fn numbers_are_read_only_when_every_one_is_still_in_the_list() {
     assert_eq!(numbers("2 and 5", &left), None);
     assert_eq!(numbers(" , ", &left), None);
     assert_eq!(numbers("owner", &left), None);
+}
+
+/// ADR-174: a check by hand is never signed with the others at one word. It is shown alone, with how to make it.
+#[test]
+fn a_check_by_hand_is_never_among_them() {
+    let s = three_of_the_owners("together-by-hand");
+    let path = s.app().join("stackvet.toml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(
+        &path,
+        format!(
+            "{text}\n[checked-by-hand.'V12.2.2']\nresult = \"done\"\non = \"2026-12-01\"\nby = \"owner\"\n\
+             how = \"Opened the live site; the padlock shows a trusted certificate.\"\n"
+        ),
+    )
+    .unwrap();
+    let (result, out) = s.run("owner\n");
+    result.unwrap();
+    assert_eq!(
+        recorded(&s),
+        [true; 3],
+        "the setup: the others were recorded: {out}"
+    );
+    let asked = out.find("Type `owner` to record all 3").unwrap();
+    assert!(!out[..asked].contains("V12.2.2"), "{out}");
+    let alone = &out[asked..];
+    assert!(
+        alone.contains("[1 of 1]") && alone.contains("How to make the check: "),
+        "{out}"
+    );
+    let (title, _) = asked_of("human-checks.json", "checks", "V12.2.2");
+    assert!(
+        alone.contains(&format!("V12.2.2 — {title} (ASVS 5.0, level")),
+        "{out}"
+    );
+    let m = sv_manifest::Manifest::load(&path).unwrap();
+    assert!(
+        !counts(&m, &Waiting::HandAnswer("V12.2.2".into()), &s.checker()),
+        "signed with the others: {out}"
+    );
 }

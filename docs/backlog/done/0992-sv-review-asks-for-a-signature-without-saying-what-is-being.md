@@ -1,6 +1,6 @@
 # sv review asks for a signature without saying what is being signed
 
-**Status:** claimed by review-means-what-it-says, 28 December 2026
+**Status:** done, 28 December 2026
 
 **Found** 28 December 2026, at the owner's word ("work from the perspective of the user and the integration into
 processes like RMF/System Security Plan management"), by running `sv` (`ebe1f6629`) on a throwaway app with a
@@ -23,3 +23,10 @@ writes.
 built from the data files `sv` already has. The answer "I do not know" is offered by name, records nothing, and says how to find out.
 
 **Order,** build after 0991, whose record (ADR-174) decides the wording of the prompts.
+
+**Added** 28 December 2026, at the owner's word while this was being built: "The edit function in sv review is very
+clunky - I couldn't go back and fix typos in several cases." `edit` took a whole new line typed from nothing, was not
+offered at an answer in `security-notes.md` or a check by hand, and an arrow key put `^[[D` in the words.
+
+**Built** 28 December 2026 with 0991 (ADR-174, "As built"). An entry already signed still cannot be changed from
+`sv review`; that is 0993.

@@ -27,9 +27,34 @@ could write that line too.
   (`[data] categories`). Your AI coding tool usually writes both. Once you confirm them, the report says the level
   rests on answers you confirmed, and when; change either later and they are unconfirmed again until you run
   `sv review` once more. Confirming them never changes the level: it says whose word the level rests on.
+- **A check only you can make,** such as whether the live site's certificate is the right one. `sv review` lists the
+  ones with none recorded; type the id of one, and it shows the requirement and how to make the check, asks what the
+  check showed, and asks you to type what you did and what you saw. It never writes that sentence for you.
+- **A thing done on the checklist before going live.** Ticking a line is a note that you did it, and nothing more: it
+  counts toward no requirement. Questions on the checklist are answered in `stackvet.toml`, and something the report
+  found is settled by the next report, so neither is offered to tick.
 
 Your AI coding tool may write entries too, as proposals (`by = "ai-tool"`), and the report lists them, but a proposal
 counts for nothing.
+
+## What each question tells you first
+
+A signature shows who signed, and cannot show that they knew what they signed. So before each question `sv review`
+says four things: **what you are saying**, **what you are not saying**, **what it changes** in the report and for a
+program that reads it, and **how long it lasts**. An accepted risk, for example, stays on the list of findings, still
+fails a build set to stop on findings, and lapses after 90 days.
+
+`I do not know` is always an answer. It records nothing, and `sv review` then says how to find out. Pressing Enter
+records nothing either.
+
+**To fix a typo, or put it in your own words, type `edit` before you sign.** The words there now are on the line: the
+arrow keys move in them, Backspace deletes, and Enter keeps the line as it is shown. You then see it again before you
+sign. This works for a finding's reason, for what you looked at, for a check made by hand, and for an answer in
+`security-notes.md`. If you sign with your name rather than `owner`, you see the name as you typed it first.
+
+**If you ticked the checklist before 28 December 2026,** some of those ticks were recorded as checks made by hand of a
+whole requirement, in words `sv` wrote. They no longer count, whoever signed them. The report lists them, and
+`sv review` offers each check itself in its place.
 
 ## How it goes
 

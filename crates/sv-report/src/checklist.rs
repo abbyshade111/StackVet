@@ -99,12 +99,15 @@ pub struct Line {
     /// The requirements it serves; empty when it serves none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub requirements: Vec<String>,
+    /// Whether `sv review` offers it to tick (ADR-174): a thing to do that only a person can say is done. Not a
+    /// question, which is answered in `stackvet.toml`, nor something the report found, which the next report settles.
+    pub tick: bool,
 }
 
 impl Line {
     /// A key that is the same for the same line from one report to the next (backlog 0604), for `sv review` to tick it
     /// by: a fixed hash (FNV-1a, 64 bits) over its part, its words, its command, and its place. Not its requirements:
-    /// a requirement a tick recorded as checked by hand leaves the line's list, and the line is still the one ticked.
+    /// one that is settled leaves the line's list, and the line is still the one ticked.
     pub fn key(&self) -> String {
         let mut h: u64 = 0xcbf2_9ce4_8422_2325;
         let mut eat = |text: &str| {
@@ -124,6 +127,12 @@ impl Line {
 /// What a line ticked in `sv review` says after it, with the day it was ticked.
 pub fn done_words(day: &str) -> String {
     format!(" Ticked in `sv review` by the owner on {day}; it credits nothing.")
+}
+
+/// The day `line` was ticked, when it is one that can be: an older tick on a question, or on something the report still
+/// finds, is not shown as done (ADR-174).
+pub(crate) fn ticked<'a>(report: &'a Report, line: &Line) -> Option<&'a String> {
+    report.checklist_done.get(&line.key()).filter(|_| line.tick)
 }
 
 /// The checklist of `report`, in the order of a deployment.
@@ -190,13 +199,15 @@ fn place_of(f: &sv_check::Finding) -> Option<String> {
 }
 
 fn at_the_host(report: &Report, lines: &mut Vec<Line>, handled: &mut Vec<String>) {
-    let mut line = |what: String, place: Option<String>, requirements: Vec<String>| {
+    // A line with a place is about something the report found there, so the next report settles it, not a tick.
+    let mut line = |what: String, place: Option<String>, requirements: Vec<String>, tick: bool| {
         lines.push(Line {
             part: Part::AtTheHost,
             what,
             command: None,
             place,
             requirements,
+            tick,
         })
     };
 
@@ -211,6 +222,7 @@ fn at_the_host(report: &Report, lines: &mut Vec<Line>, handled: &mut Vec<String>
                     .to_owned(),
                 None,
                 tls,
+                true,
             );
         }
     }
@@ -236,6 +248,7 @@ fn at_the_host(report: &Report, lines: &mut Vec<Line>, handled: &mut Vec<String>
             ),
             None,
             requirements,
+            true,
         );
     }
 
@@ -250,6 +263,7 @@ fn at_the_host(report: &Report, lines: &mut Vec<Line>, handled: &mut Vec<String>
             ),
             place_of(f),
             f.requirement_ids.clone(),
+            false,
         );
     }
 
@@ -261,6 +275,7 @@ fn at_the_host(report: &Report, lines: &mut Vec<Line>, handled: &mut Vec<String>
                 .to_owned(),
             place_of(f),
             f.requirement_ids.clone(),
+            false,
         );
     }
 
@@ -274,6 +289,7 @@ fn at_the_host(report: &Report, lines: &mut Vec<Line>, handled: &mut Vec<String>
                 .to_owned(),
             place_of(f),
             f.requirement_ids.clone(),
+            false,
         );
     }
 
@@ -292,6 +308,7 @@ fn at_the_host(report: &Report, lines: &mut Vec<Line>, handled: &mut Vec<String>
                 .to_owned(),
             place_of(f),
             f.requirement_ids.clone(),
+            false,
         );
     }
 }
@@ -307,6 +324,7 @@ fn after_the_deploy(report: &Report, lines: &mut Vec<Line>) {
             command: item.command.clone(),
             place: None,
             requirements: vec![item.id.clone()],
+            tick: true,
         });
     }
     if report.on_the_internet {
@@ -319,6 +337,7 @@ fn after_the_deploy(report: &Report, lines: &mut Vec<Line>) {
             command: None,
             place: None,
             requirements: Vec::new(),
+            tick: true,
         });
     }
 }
@@ -335,6 +354,7 @@ fn decide(report: &Report, lines: &mut Vec<Line>) {
             command: None,
             place: None,
             requirements: vec![un.id.clone()],
+            tick: false,
         });
     }
 }
@@ -380,6 +400,7 @@ fn sign_off(report: &Report, handled: &[String], lines: &mut Vec<Line>) {
             command: None,
             place: place_of(f),
             requirements: f.requirement_ids.clone(),
+            tick: false,
         });
     }
     if low > 0 {
@@ -393,6 +414,7 @@ fn sign_off(report: &Report, handled: &[String], lines: &mut Vec<Line>) {
             command: None,
             place: None,
             requirements: Vec::new(),
+            tick: false,
         });
     }
 }
@@ -434,9 +456,10 @@ fn opening(report: &Report) -> String {
     let mut out = format!(
         "This is what to do or confirm before people use {} on the internet, in the order you would do it, drawn from \
          what this report found. It credits nothing: a line done here is not a check, and nothing on it counts toward \
-         any requirement. Tick a line in `sv review`, never in this file, which is written again with each \
-         report: a tick on a line `sv` accepts a check by hand for is recorded as that check, and any other as a \
-         note that the line is done. `sv before-live` prints it again from the last report.",
+         any requirement. Tick a line you have done in `sv review`, never in this file, which is written again with \
+         each report: a tick is a note that the line is done, and nothing more. A question here is answered in \
+         `stackvet.toml`, and something found here is fixed or accepted as a risk, so neither is offered to tick. \
+         `sv before-live` prints it again from the last report.",
         report.app_name
     );
     if !report.on_the_internet {
@@ -478,7 +501,7 @@ pub fn render(report: &Report) -> String {
         out.push_str(&inert(part.about_in(report)));
         out.push_str("\n\n");
         for line in mine {
-            let done = report.checklist_done.get(&line.key());
+            let done = ticked(report, line);
             out.push_str(if done.is_some() { "- [x] " } else { "- [ ] " });
             out.push_str(&inert(&line.what));
             if let Some(command) = &line.command {
@@ -558,7 +581,7 @@ pub fn html(report: &Report) -> String {
             continue;
         }
         for line in mine {
-            let done = report.checklist_done.get(&line.key());
+            let done = ticked(report, line);
             let mut li = format!(
                 "{} {}",
                 if done.is_some() { "&#9745;" } else { "&#9744;" },

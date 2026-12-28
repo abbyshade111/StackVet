@@ -550,10 +550,10 @@ tls = "terminated-upstream"   # off | self | terminated-upstream
 # [capabilities-review]
 
 # Lines of the checklist before going live (before-going-live.md) that you ticked in `sv review`.
-# Written only by `sv review`, which offers each line not yet ticked; never write it yourself, and
-# never tick a line in the Markdown, which is written again with each report. A line about a
-# requirement `sv` accepts a check by hand for is recorded under [checked-by-hand] instead. Each one
-# here only marks the line done in the next checklist: it credits nothing.
+# Written only by `sv review`, which offers each thing to do not yet ticked; never write it yourself,
+# and never tick a line in the Markdown, which is written again with each report. Each one only marks
+# the line done in the next checklist: it credits nothing, and it is never a check by hand, which has
+# a question of its own in `sv review`.
 # [[checklist-done]]
 "#;
 
