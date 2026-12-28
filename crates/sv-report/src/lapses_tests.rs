@@ -53,8 +53,8 @@ fn every_entry_with_a_last_day_is_listed_and_no_other() {
                 true,
             ),
             // The tool's own word lapses too, and nobody signed it.
-            word("hand.stated-by-ai", "V1.1.3", Some("2027-01-03"), false),
-            word("design.attested", "V1.1.4", None, true),
+            word("hand.stated-by-ai", "V1.2.1", Some("2027-01-03"), false),
+            word("design.attested", "V1.2.2", None, true),
         ],
         Some(today),
     );
