@@ -114,6 +114,7 @@ fn each_suite_says_its_name_before_it_asks_anything() {
         accounts: Some(&accounts),
         mcp_token: Some("t"),
         level: 2,
+        public_keys: &[],
     };
     run(&watched, &plan, &[]);
     assert_eq!(
@@ -155,6 +156,7 @@ fn a_suite_the_manifest_does_not_ask_for_says_nothing() {
         accounts: None,
         mcp_token: None,
         level: 2,
+        public_keys: &[],
     };
     run(&watched, &plan, &[]);
     assert_eq!(
@@ -186,6 +188,7 @@ fn each_suite_is_timed_from_its_start_to_the_next_one_s() {
         accounts: Some(&accounts),
         mcp_token: Some("t"),
         level: 2,
+        public_keys: &[],
     };
     let out = run(&watched, &plan, &[]);
     let names: Vec<&str> = out.timings.iter().map(|(suite, _)| *suite).collect();

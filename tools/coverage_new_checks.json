@@ -7,6 +7,30 @@
       "findings_only": true,
       "described": "Still in git's history: a key or password a commit added and a later one took out",
       "why": "Backlog 0890, ADR-172. A clean history credits nothing: lines a merge added, a key in a shape no rule knows, and a history kept elsewhere are not read."
+    },
+    "probe.template-injection": {
+      "tier": "signed-in",
+      "requirements": ["V1.3.7"],
+      "findings_only": true,
+      "why": "Backlog 0894, ADR-178. A few values in a few addresses are not every template the app builds, so nothing found credits nothing."
+    },
+    "probe.command-injection": {
+      "tier": "signed-in",
+      "requirements": ["V1.2.5"],
+      "findings_only": true,
+      "why": "Backlog 0894, ADR-178. As above, and a command whose output is never shown is not seen."
+    },
+    "probe.file-outside-folder": {
+      "tier": "signed-in",
+      "requirements": ["V5.3.2"],
+      "findings_only": true,
+      "why": "Backlog 0894, ADR-178. As above; uploads' names are probe.upload-path-traversal's."
+    },
+    "probe.app-token-key-swapped": {
+      "tier": "signed-in",
+      "requirements": ["V9.1.2"],
+      "findings_only": true,
+      "why": "Backlog 0894, ADR-178. The public key in the app's files may not be the one in use, so a refusal credits nothing."
     }
   },
   "mentions": {

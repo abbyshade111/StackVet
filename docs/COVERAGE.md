@@ -64,8 +64,8 @@ A requirement reached by more than one kind of check is counted under each.
 
 | Level | Requirements | Can settle | Can be credited | Reads the code | Known vulnerabilities | The running app | Signed in | Outside tools | Outside tools you turn on | Your own live site |
 |---|---|---|---|---|---|---|---|---|---|---|
-| L1 | 70 | 63 | 49 | 19 | 1 | 6 | 43 | 20 | 13 | 3 |
-| L2 | 183 | 125 | 87 | 35 | 0 | 24 | 63 | 25 | 23 | 2 |
+| L1 | 70 | 63 | 49 | 19 | 1 | 6 | 44 | 20 | 13 | 3 |
+| L2 | 183 | 125 | 87 | 35 | 0 | 24 | 64 | 25 | 23 | 2 |
 | L3 | 92 | 38 | 22 | 9 | 0 | 9 | 12 | 6 | 3 | 3 |
 
 68 of the 226 ASVS requirements that can be settled can only ever be marked *needs attention*: a check can show the control missing, and finding nothing does not show it present, so a clean run credits none of them. They are counted under *Can settle* and not under *Can be credited*, and the kinds of check above count every requirement a check can settle either way.
@@ -120,12 +120,12 @@ Every rule a pack loads reads files `sv` hands semgrep: the app's code files, te
 |---|---|---|
 | V1.2.1 | L1 | Reads the code: `ast.html-from-value`; The running app: `probe.ai-reply-html-unencoded`, `probe.reflected-unencoded`; Signed in: `probe.stored-unencoded`; Outside tools: `bandit`, `gosec`, `brakeman`, `semgrep`; Outside tools you turn on: `codeql-javascript`, `codeql-python`, `codeql-ruby` (bandit only ever as a finding: `B701`, `B702`, `B703`, `B704`; gosec only ever as a finding: `G203`; sv only ever as a finding: `ast.html-from-value`, `probe.ai-reply-html-unencoded`, `probe.reflected-unencoded`, `probe.stored-unencoded`) |
 | V1.2.4 | L1 | Reads the code: `ast.sql-built-by-hand`; Signed in: `probe.sql-injection`; Outside tools: `bandit`, `gosec`, `brakeman`, `semgrep`; Outside tools you turn on: `codeql-javascript`, `codeql-python`, `codeql-ruby` (bandit only ever as a finding: `B610`, `B611`; sv only ever as a finding: `probe.sql-injection`) |
-| V1.2.5 | L1 | Reads the code: `ast.shell-command`, `ast.shell-command-backticks`, `ast.shell-command-shell-true`; Outside tools: `bandit`, `gosec`, `brakeman`, `semgrep`; Outside tools you turn on: `codeql-javascript`, `codeql-python`, `codeql-ruby` (bandit only ever as a finding: `B601`; sv only ever as a finding: `ast.shell-command-shell-true`) |
+| V1.2.5 | L1 | Reads the code: `ast.shell-command`, `ast.shell-command-backticks`, `ast.shell-command-shell-true`; Signed in: `probe.command-injection`; Outside tools: `bandit`, `gosec`, `brakeman`, `semgrep`; Outside tools you turn on: `codeql-javascript`, `codeql-python`, `codeql-ruby` (bandit only ever as a finding: `B601`; sv only ever as a finding: `ast.shell-command-shell-true`, `probe.command-injection`) |
 | V1.2.8 | L2 | Reads the code: `ast.latex-shell-escape` (sv only ever as a finding: `ast.latex-shell-escape`) |
 | V1.3.1 | L1 | Reads the code: `config.rich-text-without-sanitizer` (sv only ever as a finding: `config.rich-text-without-sanitizer`) |
 | V1.3.2 | L1 | Reads the code: `ast.dynamic-code-execution`; Outside tools: `bandit`, `brakeman`, `semgrep`; Outside tools you turn on: `codeql-javascript`, `codeql-python`, `codeql-ruby` |
 | V1.3.6 | L2 | Reads the code: `ast.fetch-address-from-request`; The running app: `probe.fetch-goes-anywhere`; Outside tools: `gosec`, `semgrep`; Outside tools you turn on: `codeql-javascript`, `codeql-python`, `codeql-ruby` (sv only ever as a finding: `ast.fetch-address-from-request`, `probe.fetch-goes-anywhere`) |
-| V1.3.7 | L2 | Reads the code: `ast.template-built-from-value`; Outside tools: `brakeman`, `semgrep`; Outside tools you turn on: `codeql-javascript`, `codeql-python` (sv only ever as a finding: `ast.template-built-from-value`) |
+| V1.3.7 | L2 | Reads the code: `ast.template-built-from-value`; Signed in: `probe.template-injection`; Outside tools: `brakeman`, `semgrep`; Outside tools you turn on: `codeql-javascript`, `codeql-python` (sv only ever as a finding: `ast.template-built-from-value`, `probe.template-injection`) |
 | V1.5.2 | L2 | Reads the code: `ast.unsafe-deserialization`; Outside tools: `bandit`, `brakeman`, `semgrep`; Outside tools you turn on: `codeql-javascript`, `codeql-python`, `codeql-ruby` |
 | V3.2.3 | L3 | Reads the code: `ast.dom-clobbering-fallback`, `ast.document-global-stored` (sv only ever as a finding: `ast.document-global-stored`, `ast.dom-clobbering-fallback`) |
 | V3.4.2 | L1 | Reads the code: `ast.cors-any-origin-with-credentials`; The running app: `probe.cors-any-origin`; Outside tools: `semgrep`; Outside tools you turn on: `codeql-javascript` (sv only ever as a finding: `ast.cors-any-origin-with-credentials`) |
@@ -133,7 +133,7 @@ Every rule a pack loads reads files `sv` hands semgrep: the app's code files, te
 | V3.7.1 | L2 | Reads the code: `config.client-tech-unsupported` (sv only ever as a finding: `config.client-tech-unsupported`) |
 | V3.7.2 | L2 | Reads the code: `ast.open-redirect`; Signed in: `probe.open-redirect`; Outside tools: `brakeman`, `semgrep`; Outside tools you turn on: `codeql-javascript`, `codeql-python`, `codeql-ruby` (sv only ever as a finding: `probe.open-redirect`) |
 | V4.4.1 | L1 | Reads the code: `ast.plaintext-websocket-url`; Outside tools: `semgrep` (semgrep only ever as a finding: `detect-insecure-websocket`; sv only ever as a finding: `ast.plaintext-websocket-url`) |
-| V5.3.2 | L1 | Reads the code: `ast.file-path-from-value`, `ast.file-path-from-request`; Signed in: `probe.upload-path-traversal`; Outside tools: `gosec`, `brakeman`, `semgrep`; Outside tools you turn on: `codeql-javascript`, `codeql-python`, `codeql-ruby` (sv only ever as a finding: `ast.file-path-from-request`) |
+| V5.3.2 | L1 | Reads the code: `ast.file-path-from-value`, `ast.file-path-from-request`; Signed in: `probe.upload-path-traversal`, `probe.file-outside-folder`; Outside tools: `gosec`, `brakeman`, `semgrep`; Outside tools you turn on: `codeql-javascript`, `codeql-python`, `codeql-ruby` (sv only ever as a finding: `ast.file-path-from-request`, `probe.file-outside-folder`) |
 | V6.2.10 | L2 | Reads the code: `ast.password-expiry-enforced` (sv only ever as a finding: `ast.password-expiry-enforced`) |
 | V6.3.6 | L3 | Reads the code: `config.email-sign-in-package`, `config.email-code-sign-in` (sv only ever as a finding: `config.email-code-sign-in`, `config.email-sign-in-package`) |
 | V6.5.2 | L2 | Reads the code: `ast.backup-codes-stored-plain` (sv only ever as a finding: `ast.backup-codes-stored-plain`) |
@@ -143,7 +143,7 @@ Every rule a pack loads reads files `sv` hands semgrep: the app's code files, te
 | V8.2.1 | L1 | Reads the code: `config.firebase-rules-open`, `config.supabase-table-without-rls`, `config.supabase-policy-allows-all`; Signed in: `probe.private-page-anonymous`, `probe.admin-page-ordinary-user`, `probe.admin-action-ordinary-user` (sv only ever as a finding: `config.firebase-rules-open`, `config.supabase-policy-allows-all`, `config.supabase-table-without-rls`) |
 | V8.2.2 | L1 | Reads the code: `config.firebase-rules-open`, `config.supabase-table-without-rls`, `config.supabase-policy-allows-all`; Signed in: `probe.owner-field-trusted`, `probe.other-users-data` (sv only ever as a finding: `config.firebase-rules-open`, `config.supabase-policy-allows-all`, `config.supabase-table-without-rls`, `probe.owner-field-trusted`) |
 | V9.1.1 | L1 | Reads the code: `ast.token-signature-not-checked`; Signed in: `probe.app-token-signature-not-checked`, `probe.app-token-placeholder-key`; Outside tools: `semgrep`; Outside tools you turn on: `codeql-javascript` (sv only ever as a finding: `ast.token-signature-not-checked`, `probe.app-token-placeholder-key`) |
-| V9.1.2 | L1 | Reads the code: `ast.token-none-algorithm`; Signed in: `probe.app-token-alg-none`; Outside tools: `semgrep` (sv only ever as a finding: `ast.token-none-algorithm`) |
+| V9.1.2 | L1 | Reads the code: `ast.token-none-algorithm`; Signed in: `probe.app-token-alg-none`, `probe.app-token-key-swapped`; Outside tools: `semgrep` (sv only ever as a finding: `ast.token-none-algorithm`, `probe.app-token-key-swapped`) |
 | V9.1.3 | L1 | Reads the code: `ast.token-key-source-from-token`; Signed in: `probe.app-token-key-source-followed` (sv only ever as a finding: `ast.token-key-source-from-token`, `probe.app-token-key-source-followed`) |
 | V9.2.3 | L2 | Reads the code: `ast.token-audience-not-checked` (sv only ever as a finding: `ast.token-audience-not-checked`) |
 | V10.1.1 | L2 | Reads the code: `ast.token-in-browser-storage`; Signed in: `probe.token-in-browser-storage` (sv only ever as a finding: `ast.token-in-browser-storage`, `probe.token-in-browser-storage`) |
@@ -182,15 +182,17 @@ Every rule a pack loads reads files `sv` hands semgrep: the app's code files, te
 | V17.1.1 | L2 | Reads the code: `config.turn-relay-reaches-reserved-addresses` |
 | V17.1.2 | L3 | Reads the code: `config.turn-relay-unlimited` |
 
-### Settled by asking the running app (149)
+### Settled by asking the running app (151)
 
 | Requirement | Level | Checks |
 |---|---|---|
 | V1.2.1 | L1 | Reads the code: `ast.html-from-value`; The running app: `probe.ai-reply-html-unencoded`, `probe.reflected-unencoded`; Signed in: `probe.stored-unencoded`; Outside tools: `bandit`, `gosec`, `brakeman`, `semgrep`; Outside tools you turn on: `codeql-javascript`, `codeql-python`, `codeql-ruby` (bandit only ever as a finding: `B701`, `B702`, `B703`, `B704`; gosec only ever as a finding: `G203`; sv only ever as a finding: `ast.html-from-value`, `probe.ai-reply-html-unencoded`, `probe.reflected-unencoded`, `probe.stored-unencoded`) |
 | V1.2.3 | L1 | The running app: `probe.reflected-json-unescaped`; Outside tools: `brakeman` (sv only ever as a finding: `probe.reflected-json-unescaped`) |
 | V1.2.4 | L1 | Reads the code: `ast.sql-built-by-hand`; Signed in: `probe.sql-injection`; Outside tools: `bandit`, `gosec`, `brakeman`, `semgrep`; Outside tools you turn on: `codeql-javascript`, `codeql-python`, `codeql-ruby` (bandit only ever as a finding: `B610`, `B611`; sv only ever as a finding: `probe.sql-injection`) |
+| V1.2.5 | L1 | Reads the code: `ast.shell-command`, `ast.shell-command-backticks`, `ast.shell-command-shell-true`; Signed in: `probe.command-injection`; Outside tools: `bandit`, `gosec`, `brakeman`, `semgrep`; Outside tools you turn on: `codeql-javascript`, `codeql-python`, `codeql-ruby` (bandit only ever as a finding: `B601`; sv only ever as a finding: `ast.shell-command-shell-true`, `probe.command-injection`) |
 | V1.3.4 | L2 | Signed in: `probe.uploaded-svg-keeps-script` |
 | V1.3.6 | L2 | Reads the code: `ast.fetch-address-from-request`; The running app: `probe.fetch-goes-anywhere`; Outside tools: `gosec`, `semgrep`; Outside tools you turn on: `codeql-javascript`, `codeql-python`, `codeql-ruby` (sv only ever as a finding: `ast.fetch-address-from-request`, `probe.fetch-goes-anywhere`) |
+| V1.3.7 | L2 | Reads the code: `ast.template-built-from-value`; Signed in: `probe.template-injection`; Outside tools: `brakeman`, `semgrep`; Outside tools you turn on: `codeql-javascript`, `codeql-python` (sv only ever as a finding: `ast.template-built-from-value`, `probe.template-injection`) |
 | V1.3.11 | L2 | Signed in: `probe.mail-header-injected` |
 | V2.2.1 | L1 | Signed in: `probe.input-length-unlimited`, `probe.input-out-of-range-stored` |
 | V2.2.2 | L1 | Signed in: `probe.validation-only-in-the-browser` (sv only ever as a finding: `probe.validation-only-in-the-browser`) |
@@ -229,7 +231,7 @@ Every rule a pack loads reads files `sv` hands semgrep: the app's code files, te
 | V5.2.5 | L3 | Signed in: `probe.archive-link-accepted` |
 | V5.2.6 | L3 | Signed in: `probe.image-pixel-flood-accepted` |
 | V5.3.1 | L1 | Signed in: `probe.uploaded-file-executed` |
-| V5.3.2 | L1 | Reads the code: `ast.file-path-from-value`, `ast.file-path-from-request`; Signed in: `probe.upload-path-traversal`; Outside tools: `gosec`, `brakeman`, `semgrep`; Outside tools you turn on: `codeql-javascript`, `codeql-python`, `codeql-ruby` (sv only ever as a finding: `ast.file-path-from-request`) |
+| V5.3.2 | L1 | Reads the code: `ast.file-path-from-value`, `ast.file-path-from-request`; Signed in: `probe.upload-path-traversal`, `probe.file-outside-folder`; Outside tools: `gosec`, `brakeman`, `semgrep`; Outside tools you turn on: `codeql-javascript`, `codeql-python`, `codeql-ruby` (sv only ever as a finding: `ast.file-path-from-request`, `probe.file-outside-folder`) |
 | V5.4.1 | L2 | Signed in: `probe.download-unnamed` |
 | V5.4.2 | L2 | Signed in: `probe.download-name-injected` |
 | V6.2.1 | L1 | Signed in: `probe.short-password-accepted` |
@@ -276,7 +278,7 @@ Every rule a pack loads reads files `sv` hands semgrep: the app's code files, te
 | V8.3.2 | L3 | Signed in: `probe.role-kept-after-revoke` |
 | V8.4.2 | L3 | The running app: `probe.admin-opened-by-address` (sv only ever as a finding: `probe.admin-opened-by-address`) |
 | V9.1.1 | L1 | Reads the code: `ast.token-signature-not-checked`; Signed in: `probe.app-token-signature-not-checked`, `probe.app-token-placeholder-key`; Outside tools: `semgrep`; Outside tools you turn on: `codeql-javascript` (sv only ever as a finding: `ast.token-signature-not-checked`, `probe.app-token-placeholder-key`) |
-| V9.1.2 | L1 | Reads the code: `ast.token-none-algorithm`; Signed in: `probe.app-token-alg-none`; Outside tools: `semgrep` (sv only ever as a finding: `ast.token-none-algorithm`) |
+| V9.1.2 | L1 | Reads the code: `ast.token-none-algorithm`; Signed in: `probe.app-token-alg-none`, `probe.app-token-key-swapped`; Outside tools: `semgrep` (sv only ever as a finding: `ast.token-none-algorithm`, `probe.app-token-key-swapped`) |
 | V9.1.3 | L1 | Reads the code: `ast.token-key-source-from-token`; Signed in: `probe.app-token-key-source-followed` (sv only ever as a finding: `ast.token-key-source-from-token`, `probe.app-token-key-source-followed`) |
 | V9.2.1 | L1 | Signed in: `probe.app-token-expired-accepted`; Outside tools: `semgrep` (semgrep only ever as a finding: `jwt-tokenvalidationparameters-no-expiry-validation`) |
 | V9.2.2 | L2 | Signed in: `probe.oidc-id-token-taken-as-access-token` |

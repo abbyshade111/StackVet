@@ -40,6 +40,8 @@ pub struct Plan<'a> {
     /// The ASVS level stackvet.toml holds the app to (`target_level`, ADR-130): the level 3 probes run only at 3
     /// (ADR-161).
     pub level: u8,
+    /// The public keys written in the app's own files, for the check of its own sign-in token (ADR-178).
+    pub public_keys: &'a [String],
 }
 
 /// Which copy of the app a way to it reaches.
@@ -322,7 +324,12 @@ fn signed_in(
         users,
         accounts,
         seeded,
-        (plan.policy, plan.slow, plan.level),
+        crate::signed_in::Terms {
+            policy: plan.policy,
+            slow: plan.slow,
+            level: plan.level,
+            public_keys: plan.public_keys,
+        },
         spent,
         plan.oauth_client,
     );
@@ -594,6 +601,7 @@ mod tests {
             accounts: None,
             mcp_token: None,
             level: 2,
+            public_keys: &[],
         };
         let out = run(&harness, &plan, &[]);
         assert_eq!(
@@ -630,6 +638,7 @@ mod tests {
             accounts: Some(&accounts),
             mcp_token: Some("t"),
             level: 2,
+            public_keys: &[],
         };
         let out = run(&harness, &plan, &[]);
         let calls = harness.calls.borrow();
@@ -746,6 +755,7 @@ mod tests {
             accounts: None,
             mcp_token: None,
             level: 2,
+            public_keys: &[],
         };
         let out = run(&harness, &plan, &[]);
         let sent = harness.sent.borrow();
@@ -794,6 +804,7 @@ mod tests {
             accounts: None,
             mcp_token: None,
             level: 2,
+            public_keys: &[],
         };
         let _ = run(&harness, &plan, &[]);
         assert!(
@@ -829,6 +840,7 @@ mod tests {
             accounts: None,
             mcp_token: None,
             level: 2,
+            public_keys: &[],
         };
         let out = run(&harness, &plan, &[]);
         let calls = harness.calls.borrow();

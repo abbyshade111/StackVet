@@ -86,6 +86,12 @@ const DIRECT: &[(&str, usize, &str)] = &[
         "a list for a person to read, of code files only: a code file not read is named by the code scan",
     ),
     (
+        "public_key_files.rs",
+        1,
+        "only gathers keys to try in one check that credits nothing, so a file not read leaves less to try and claims \
+         nothing",
+    ),
+    (
         "public_keys.rs",
         1,
         "a file over 2 MB is read in pieces; any other not read is one the credential scan names, which reads \

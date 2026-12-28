@@ -1083,6 +1083,12 @@
     "finding_only": true
    },
    {
+    "id": "probe.command-injection",
+    "run": "Signed in",
+    "looks_for": "The app puts part of a web address into a command line, and the server ran what was added to it. Anybody can run programs of their own there: read every file the app can, or take the server over.",
+    "finding_only": true
+   },
+   {
     "id": "bandit",
     "run": "Outside tools",
     "looks_for": "a function called with shell=True; a process started through the operating system shell; a shell command built from a value and run on another computer through Paramiko's exec_command; a shell wildcard passed to an operating system comma...",
@@ -1296,6 +1302,12 @@
     "id": "ast.template-built-from-value",
     "run": "Reads the code",
     "looks_for": "A page template is built from a value",
+    "finding_only": true
+   },
+   {
+    "id": "probe.template-injection",
+    "run": "Signed in",
+    "looks_for": "The app puts part of a web address into a template before the template is run, so what a visitor sends is run as part of it. In most template languages that is enough to read the app's keys and to run programs on its server.",
     "finding_only": true
    },
    {
@@ -2117,6 +2129,12 @@
     "finding_only": false
    },
    {
+    "id": "probe.file-outside-folder",
+    "run": "Signed in",
+    "looks_for": "The app builds a file's path from part of a web address and opens whatever it points to. Anybody can read any file the app can: its settings, its keys, its database.",
+    "finding_only": true
+   },
+   {
     "id": "gosec",
     "run": "Outside tools",
     "looks_for": "a file opened from a path built out of user-submitted input",
@@ -2837,6 +2855,12 @@
     "run": "Signed in",
     "looks_for": "The app's own sign-in token, marked as needing no signature (`alg: none`) and sent with none, opened a private page. Anybody can write such a token.",
     "finding_only": false
+   },
+   {
+    "id": "probe.app-token-key-swapped",
+    "run": "Signed in",
+    "looks_for": "The app checks its sign-in tokens with a public key, which is no secret, and lets the token say how it was signed. A token signed with that public key as if it were a password opened a private page, so anybody who has the public key can ...",
+    "finding_only": true
    },
    {
     "id": "semgrep",

@@ -218,6 +218,9 @@ pub(super) struct FakeApp {
     /// Seconds past its expiry a token is still taken, as token libraries allow for clocks that
     /// disagree. Not a fault.
     pub(super) jwt_leeway: u64,
+    /// The tokens say they are signed with a private key (`RS256`), and these are the public keys in the app's files: the
+    /// first is the one it checks with. Its signatures are still `jwt_key()`'s, which only the fake app can tell.
+    pub(super) public_keys: Vec<String>,
     /// The run has a test model whose server answered, at `FAKE_MODEL`.
     pub(super) model_up: bool,
     /// What the app fetched from the test model's server: the tags of `/_sv/keys/<tag>`.
@@ -910,12 +913,17 @@ pub(super) struct Flaws {
     pub(super) code_long_lived: bool,
     /// A record's address is joined into its database query (V1.2.4).
     pub(super) sql_in_record: bool,
+    /// The search term is run on its way to the page: by which template language or shell, as `injected_tests.rs` names
+    /// them, or read as a file's path (V1.3.7, V1.2.5, V5.3.2).
+    pub(super) search_runs: Option<fn(&str) -> String>,
     /// The search term is joined into its database query (V1.2.4).
     pub(super) sql_in_search: bool,
     /// Reads what a token says without checking its signature (V9.1.1).
     pub(super) jwt_signature_ignored: bool,
     /// Takes a token marked `alg: none` with no signature (V9.1.2).
     pub(super) jwt_alg_none_accepted: bool,
+    /// Takes a token marked `HS256` and signed with its public key (V9.1.2).
+    pub(super) jwt_key_swapped: bool,
     /// Takes a token past its expiry (V9.2.1).
     pub(super) jwt_expiry_ignored: bool,
     /// Fetches the address a token's `jku` or `x5u` header names, for the key to check it with
@@ -1096,7 +1104,11 @@ impl FakeApp {
 
     /// A token for this user, signed with `jwt_key()`.
     fn issue_jwt(&mut self, who: &str, lifetime: u64) -> String {
-        let header = crate::encoding::token_part(br#"{"alg":"HS256","typ":"JWT"}"#);
+        let header = crate::encoding::token_part(if self.public_keys.is_empty() {
+            br#"{"alg":"HS256","typ":"JWT"}"#
+        } else {
+            br#"{"alg":"RS256","typ":"JWT"}"#
+        });
         // An id of its own, so two sign-ins in the same second do not get the same token.
         let jti = self.new_id();
         let mut claims = serde_json::json!({ "sub": who, "iat": self.clock, "jti": jti });
@@ -1128,7 +1140,16 @@ impl FakeApp {
         let (head, claims) = (read(header)?, read(payload)?);
         let signed = self.flaws.jwt_signature_ignored
             || match head.get("alg").and_then(|a| a.as_str()) {
-                Some("HS256") => {
+                // Handed its public key as if it were a password, when the token may choose the method.
+                Some("HS256") if !self.public_keys.is_empty() => {
+                    self.flaws.jwt_key_swapped
+                        && signature
+                            == hmac_of(
+                                &format!("{header}.{payload}"),
+                                self.public_keys[0].as_bytes(),
+                            )
+                }
+                Some("HS256" | "RS256") => {
                     signature
                         == jwt_signature(
                             &format!("{header}.{payload}"),
@@ -1433,9 +1454,12 @@ fn escape(text: &str) -> String {
 
 /// A token's signature: HMAC-SHA256 with `jwt_key()`, in base64 for web addresses.
 fn jwt_signature(signed: &str, placeholder: bool) -> String {
+    hmac_of(signed, &jwt_key(placeholder))
+}
+
+fn hmac_of(signed: &str, key: &[u8]) -> String {
     use hmac::{Hmac, KeyInit, Mac};
-    let mut mac =
-        <Hmac<sha2::Sha256>>::new_from_slice(&jwt_key(placeholder)).expect("HMAC takes any key");
+    let mut mac = <Hmac<sha2::Sha256>>::new_from_slice(key).expect("HMAC takes any key");
     mac.update(signed.as_bytes());
     crate::encoding::token_part(&mac.finalize().into_bytes())
 }
@@ -3801,11 +3825,19 @@ impl FakeApp {
                 Self::respond(
                     200,
                     vec![],
-                    &format!("<p>Results for {}</p><ul>{}</ul>", escape(&q), {
-                        let items: Vec<String> =
-                            found.iter().map(|t| format!("<li>{t}</li>")).collect();
-                        items.concat()
-                    }),
+                    &format!(
+                        "<p>Results for {}</p><ul>{}</ul>",
+                        escape(&q),
+                        {
+                            let items: Vec<String> =
+                                found.iter().map(|t| format!("<li>{t}</li>")).collect();
+                            items.concat()
+                        } + &self
+                            .flaws
+                            .search_runs
+                            .map(|runs| runs(&q))
+                            .unwrap_or_default()
+                    ),
                 )
             }
             ("GET", p) if p.starts_with("/notes/") => {
@@ -4262,12 +4294,18 @@ pub(super) fn run_app_at_level(app: &mut FakeApp, users: &UsersSection, level: u
         .insert(acc.b.user.clone(), (acc.b.password.clone(), false));
     let admin = acc.admin.clone().unwrap();
     app.users.insert(admin.user, (admin.password, true));
+    let app_public_keys = app.public_keys.clone();
     super::run_within(
         app,
         users,
         &acc,
         true,
-        (&Default::default(), false, level),
+        super::Terms {
+            policy: &Default::default(),
+            slow: false,
+            level,
+            public_keys: &app_public_keys,
+        },
         &std::cell::Cell::new(0),
         None,
     )
