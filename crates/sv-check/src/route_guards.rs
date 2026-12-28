@@ -32,6 +32,8 @@
 //!   (backlog 0608).
 //! - Rails: each route in a `routes.rb`, with its controller's `before_action` lines and `ApplicationController`'s
 //!   (backlog 0608).
+//! - Next.js, SvelteKit, and Remix: each file that is a page or a handler by its name and its folder, with the calls in it
+//!   whose name says they check who is asking (backlog 0887; `pages`).
 //! - A check applied to every route at once, as its own row (`EVERY ROUTE`): `app.use(...)` and `r.Use(...)` when the
 //!   middleware's name says it is a check, and every `before_request` (backlog 0608).
 //!
@@ -52,7 +54,9 @@ pub const ROUTES_SAY: &str = "The routes StackVet could read, and what is writte
      \"none found\" may be covered by a check inside the handler, or by a way of declaring routes StackVet does not \
      read yet. It reads Python decorators (Flask, FastAPI), Django's urls.py with its views' decorators and mixins, \
      Express-style `app.get('/path', ...)`, Go's handlers, Spring's mappings, ASP.NET's attributes and minimal API, \
-     Laravel's `Route::` calls, and Rails' routes.rb with its controllers; a check applied to every route at once \
+     Laravel's `Route::` calls, Rails' routes.rb with its controllers, and the files Next.js, SvelteKit, and Remix make \
+     into routes, with the calls in each that check who is asking, but not Next.js's middleware or SvelteKit's hooks; a \
+     check applied to every route at once \
      (`app.use(requireAuth)`, `before_request`, `r.Use(...)`) is its own row, EVERY ROUTE, when its name says it is \
      one.";
 
@@ -84,9 +88,16 @@ pub struct RouteTable {
 
 /// The routes in the app's own files, not counting test code, the first `MOST_ROUTES` kept.
 pub fn read(listing: &sv_scan::files::Listing) -> RouteTable {
-    let mut routes = read_all(listing);
+    table(read_all(listing))
+}
+
+/// The first `MOST_ROUTES` of these routes, and how many more there were.
+pub fn table(mut routes: Vec<RouteLine>) -> RouteTable {
     let more = routes.len().saturating_sub(MOST_ROUTES);
     routes.truncate(MOST_ROUTES);
+    for route in &mut routes {
+        route.path = shown_path(&route.path);
+    }
     RouteTable { routes, more }
 }
 
@@ -165,6 +176,12 @@ pub fn read_all(listing: &sv_scan::files::Listing) -> Vec<RouteLine> {
         }
         routes.sort_by(|a, b| a.file.cmp(&b.file).then(a.line.cmp(&b.line)));
     }
+    // Next.js, SvelteKit, and Remix: each file whose place makes it a route (backlog 0887).
+    let by_file = pages::read(listing);
+    if !by_file.is_empty() {
+        routes.extend(by_file);
+        routes.sort_by(|a, b| a.file.cmp(&b.file).then(a.line.cmp(&b.line)));
+    }
     routes
 }
 
@@ -220,10 +237,16 @@ fn text<'a>(node: Node, source: &'a str) -> &'a str {
     node.utf8_text(source.as_bytes()).unwrap_or("")
 }
 
-/// A guard as shown: on one line, and cut to a length a person reads.
+/// A guard as shown: on one line, any key in it cut short as the secrets scan shows one (`requireKey("…")`), and then cut
+/// to a length a person reads.
 fn shown(guard: &str) -> String {
     let one_line = guard.split_whitespace().collect::<Vec<_>>().join(" ");
-    crate::text::cut_with_count(&one_line, GUARD_CHARS)
+    crate::text::cut_with_count(&crate::review::masked(&one_line), GUARD_CHARS)
+}
+
+/// A route's path as shown, any key in it cut short: a webhook's address may hold one.
+pub fn shown_path(path: &str) -> String {
+    crate::review::masked(path)
 }
 
 /// A string literal's text without its quotes or prefix; `None` when the node is not a plain string.
@@ -397,6 +420,7 @@ fn is_app_or_router(name: &str) -> bool {
 }
 
 mod more;
+mod pages;
 mod wider;
 
 pub use wider::EVERY_ROUTE;
@@ -409,3 +433,6 @@ mod wider_tests;
 
 #[cfg(test)]
 mod more_tests;
+
+#[cfg(test)]
+mod pages_tests;

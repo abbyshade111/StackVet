@@ -98,6 +98,12 @@ const DIRECT: &[(&str, usize, &str)] = &[
          for a sanitizer, and one not found in a file not read is a finding, never a pass",
     ),
     (
+        "route_guards/pages.rs",
+        3,
+        "a list for a person to read: a page whose file is not read is listed all the same, and a code file or a \
+         package.json not read is named by the scan",
+    ),
+    (
         "route_guards.rs",
         1,
         "a list for a person to read, of code files only: a code file not read is named by the code scan",

@@ -220,8 +220,11 @@ pub const ROUTE_QUESTIONS: &[&str] = &["V8.1.1", "V8.1.2"];
 
 /// Gives each authorization question the app's routes and what is written on each, when any route was read (backlog
 /// 0493). Where to look, never evidence: nothing else reads the table.
-pub fn route_questions(listing: &sv_scan::files::Listing, report: &mut sv_report::Report) {
-    let table = sv_check::route_guards::read(listing);
+pub fn route_questions(
+    routes: &[sv_check::route_guards::RouteLine],
+    report: &mut sv_report::Report,
+) {
+    let table = sv_check::route_guards::table(routes.to_vec());
     if table.routes.is_empty() {
         return;
     }
