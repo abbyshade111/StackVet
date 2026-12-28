@@ -1,6 +1,6 @@
 # An install by a language's package manager after a setting or a word such as nohup is not read as an install
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-28
 
 Found 28 December 2026 by cloud session funny-thompson, writing tests for backlog 0957.
 
