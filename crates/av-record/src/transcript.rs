@@ -325,11 +325,21 @@ fn read_as(
         }
     };
     seen.bytes = bytes;
-    // The file may grow while it is read: nothing past the limit is read, whatever its size was when it was opened.
+    read_opened(seen, opened, app, rules, limits)
+}
+
+/// Reads what was opened into `seen`, a line at a time. The file may grow while it is read: nothing past the limit
+/// is read, whatever its size was when it was opened, and when something was left, `seen` says so.
+fn read_opened(
+    mut seen: Seen,
+    opened: impl std::io::Read,
+    app: &Path,
+    rules: &SecretRules,
+    limits: Limits,
+) -> Seen {
     let mut reader = std::io::BufReader::new(opened.take(limits.bytes));
     let mut carried = Carried::default();
     let mut line = Vec::new();
-    let mut read_so_far = 0u64;
     loop {
         let next = match next_line(&mut reader, &mut line, limits.line) {
             Ok(next) => next,
@@ -338,10 +348,9 @@ fn read_as(
                 break;
             }
         };
-        let Some(Line { bytes, too_long }) = next else {
+        let Some(Line { too_long }) = next else {
             break;
         };
-        read_so_far += bytes;
         seen.lines += 1;
         if too_long {
             seen.too_long += 1;
@@ -357,7 +366,8 @@ fn read_as(
         };
         take(&mut seen, &value, app, rules, &mut carried, limits);
     }
-    if seen.cut_short.is_none() && read_so_far >= limits.bytes {
+    let mut past = reader.into_inner().into_inner();
+    if seen.cut_short.is_none() && past.read(&mut [0]).is_ok_and(|n| n > 0) {
         seen.cut_short = Some(format!(
             "reading stopped at {}, the most av reads of a transcript; the file had grown since it was opened",
             megabytes(limits.bytes)
@@ -390,17 +400,7 @@ fn open(file: &Path, limits: Limits) -> Result<(std::fs::File, u64), String> {
             megabytes(limits.bytes)
         ));
     }
-    let mut options = std::fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        // Not through a link put there after the look above, and not waiting on a pipe put there either.
-        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-    }
-    let opened = options
-        .open(file)
-        .map_err(|_| "it could not be opened".to_owned())?;
+    let opened = open_in_place(file).map_err(|_| "it could not be opened".to_owned())?;
     let after = opened
         .metadata()
         .map_err(|_| "it could not be opened".to_owned())?;
@@ -417,9 +417,20 @@ fn open(file: &Path, limits: Limits) -> Result<(std::fs::File, u64), String> {
     Ok((opened, after.len()))
 }
 
+/// Opens what is at `file` itself: not through a link put there after `open` looked, and not waiting on a pipe put
+/// there either.
+fn open_in_place(file: &Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    options.open(file)
+}
+
 struct Line {
-    /// The bytes the line took in the file, its end included.
-    bytes: u64,
     too_long: bool,
 }
 
@@ -436,20 +447,13 @@ fn next_line(
     if got == 0 {
         return Ok(None);
     }
-    let mut bytes = got as u64;
     if into.last() == Some(&b'\n') {
         into.pop();
-        return Ok(Some(Line {
-            bytes,
-            too_long: false,
-        }));
+        return Ok(Some(Line { too_long: false }));
     }
     if got <= most {
         // The last line, with no end of line after it.
-        return Ok(Some(Line {
-            bytes,
-            too_long: false,
-        }));
+        return Ok(Some(Line { too_long: false }));
     }
     into.clear();
     loop {
@@ -462,15 +466,11 @@ fn next_line(
             None => (available.len(), false),
         };
         reader.consume(used);
-        bytes += used as u64;
         if ended {
             break;
         }
     }
-    Ok(Some(Line {
-        bytes,
-        too_long: true,
-    }))
+    Ok(Some(Line { too_long: true }))
 }
 
 /// A string from the file, on one line and cut short: it is the tool's text, and goes into a report.
@@ -1029,3 +1029,7 @@ mod helper_files_tests;
 #[cfg(test)]
 #[path = "transcript_marks_helper_tests.rs"]
 mod marks_helper_tests;
+
+#[cfg(test)]
+#[path = "transcript_edges_tests.rs"]
+mod edges_tests;

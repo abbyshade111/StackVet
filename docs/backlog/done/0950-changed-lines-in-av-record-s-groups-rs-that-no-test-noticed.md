@@ -1,6 +1,6 @@
 # Changed lines in av-record's groups.rs that no test noticed, from the first weekly run
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-28
+**Status:** done, 2026-12-28
 
 **Found,** 26 December 2026, by the first run of the weekly Mutants workflow (backlog 0881; ADR-170), started by hand
 on `main` at commit `5d52ec71d`: https://github.com/abbyshade111/StackVet/actions/runs/52000916887. The list was read
@@ -51,3 +51,15 @@ what the code does. A survivor is evidence that a test is missing, not that the 
 crates/av-record/src/groups.rs`, and see that no test goes red. Then either write the test that does, in a sibling
 test file, or say here why the change makes no difference. Start with the lines that decide what a record says of a
 claim. The next weekly run shows what is left.
+
+## Done, 28 December 2026 (cloud session funny-thompson)
+
+Every change is now noticed by a test, in `crates/av-record/src/groups_edges_tests.rs`: each group, verdict, and
+record in its own words; which lines in the owner's name are on an entry the owner sealed; and nothing said of a count
+that is none. Built to pass for the owner's and turned away: one seal on two entries, a seal that holds in another file
+or commit, and a line that only stands beside sealed ones.
+
+**How it was checked.** `cargo mutants` over the functions this item and the two done with it name (backlog 0949, 0950,
+and 0951): 285 changes, 274 caught, 10 that do not compile, and 1 that makes no difference (0949 says which). The record is ADR-159, "Later, 28 December 2026, the fourth".
+
+**Not done.** Tried on Linux only.

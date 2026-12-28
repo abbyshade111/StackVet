@@ -106,7 +106,8 @@ fn of_file(path: &Path, piece: &mut [u8]) -> std::io::Result<String> {
     let mut prints = String::new();
     loop {
         let mut filled = 0;
-        while filled < piece.len() {
+        loop {
+            // Nothing is read at the file's end, nor into a piece that is full.
             match file.read(&mut piece[filled..])? {
                 0 => break,
                 n => filled += n,
@@ -116,9 +117,6 @@ fn of_file(path: &Path, piece: &mut [u8]) -> std::io::Result<String> {
             break;
         }
         prints.push_str(&sv_check::report_seal::sha256(&piece[..filled]));
-        if filled < piece.len() {
-            break;
-        }
     }
     Ok(print(prints.as_bytes()))
 }
@@ -202,6 +200,11 @@ fn open(path: &Path, create: bool) -> Result<std::fs::File> {
         .with_context(|| format!("opening {}", path.display()))
 }
 
+/// Whether a note this old is cleared.
+fn is_stale(age: std::time::Duration) -> bool {
+    age > STALE
+}
+
 /// Clears this app's notes that have lain longer than `STALE`: those beside `note` whose names begin as it does.
 /// Only files this module wrote, by their names, and never a link.
 fn clear_stale(note: &Path) {
@@ -236,7 +239,7 @@ fn clear_stale(note: &Path) {
                     .modified()
                     .ok()
                     .and_then(|at| at.elapsed().ok())
-                    .is_some_and(|age| age > STALE)
+                    .is_some_and(is_stale)
         });
         if old {
             let _ = std::fs::remove_file(entry.path());
@@ -470,3 +473,7 @@ pub fn compared_of(line: &Value) -> Option<Compared> {
 #[cfg(test)]
 #[path = "turn_files_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "turn_files_edges_tests.rs"]
+mod edges_tests;
