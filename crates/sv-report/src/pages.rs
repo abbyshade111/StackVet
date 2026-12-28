@@ -157,7 +157,7 @@ pub fn not_examined(report: &Report) -> String {
         matches!(
             h,
             "What was not examined" | "Outside tools" | "Comments that tell a scanner to look away"
-        )
+        ) || h == crate::unasked_routes::HEADING
     });
     page(
         report,

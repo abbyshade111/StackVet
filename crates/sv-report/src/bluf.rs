@@ -539,6 +539,7 @@ pub(crate) mod tests {
             on_the_internet: false,
             hook_record: None,
             tool_behavior: None,
+            unasked_routes: None,
             checklist_done: Default::default(),
             ai_tool: Default::default(),
             look_away: Default::default(),

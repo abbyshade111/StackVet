@@ -32,6 +32,7 @@ fn outcome() -> RunOutcome {
         container: Default::default(),
         suite_timings: Vec::new(),
         request_timings: Vec::new(),
+        reached: Vec::new(),
     }
 }
 

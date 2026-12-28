@@ -128,7 +128,11 @@ pub fn from_route(route: &RouteLine) -> Option<Pathway> {
         return None;
     }
     SIGN_IN_PATH.is_match(&route.path).then(|| Pathway {
-        what: format!("a route, {} {}", route.method, route.path),
+        what: format!(
+            "a route, {} {}",
+            route.method,
+            crate::route_guards::shown_path(&route.path)
+        ),
         key: route.path.clone(),
         file: route.file.clone(),
         line: route.line,

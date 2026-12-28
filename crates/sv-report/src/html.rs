@@ -602,6 +602,11 @@ pub fn page(report: &Report) -> String {
         }
     }
 
+    // The routes in the code no request reached (backlog 0887; ADR-173).
+    if let Some(unasked) = &report.unasked_routes {
+        b.push_str(&crate::unasked_routes::html(unasked));
+    }
+
     // The comments that tell a scanner to look away (backlog 0400), after the tools they speak to.
     let look_away = &report.look_away;
     if !look_away.comments.is_empty() {
@@ -1806,6 +1811,7 @@ mod tests {
             on_the_internet: false,
             hook_record: None,
             tool_behavior: None,
+            unasked_routes: None,
             checklist_done: Default::default(),
             ai_tool: Default::default(),
             look_away: Default::default(),

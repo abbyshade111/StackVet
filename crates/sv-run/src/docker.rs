@@ -231,6 +231,8 @@ const MOST_CPUS: u64 = 2;
 #[cfg(all(test, unix))]
 mod container_record_tests;
 #[cfg(all(test, unix))]
+mod reached_tests;
+#[cfg(all(test, unix))]
 mod resource_reading_tests;
 #[cfg(test)]
 mod short_body_tests;
@@ -295,6 +297,9 @@ pub struct DockerBackend {
     /// How long each request to the app took, in milliseconds, in the order sent: one entry for a
     /// request sent alone, one for several sent in one call (backlog 226, part 2, item 13).
     request_times: std::sync::Mutex<Vec<(String, u64)>>,
+    /// Each method and address this run sent the app and the status it answered with, once (backlog 0887): for the
+    /// routes nothing asked about, and written nowhere, since an address may hold a reset link's key.
+    reached: std::sync::Mutex<std::collections::BTreeSet<sv_check::unasked_routes::Reached>>,
     /// The one `docker exec` into the sidecar that single requests go through, with the sidecar's name, while it
     /// works (backlog 0341).
     session: std::sync::Mutex<Option<(String, crate::exec_session::Session)>>,
@@ -329,6 +334,7 @@ impl DockerBackend {
             short_answers: std::sync::Mutex::new(Vec::new()),
             left_behind: std::sync::Mutex::new(Vec::new()),
             request_times: std::sync::Mutex::new(Vec::new()),
+            reached: Default::default(),
             session: std::sync::Mutex::new(None),
             no_session: std::sync::Mutex::new(None),
             sessions_started: std::sync::atomic::AtomicUsize::new(0),
@@ -374,6 +380,35 @@ impl DockerBackend {
         self.request_times
             .lock()
             .map(|mut t| std::mem::take(&mut *t))
+            .unwrap_or_default()
+    }
+
+    /// Writes down what of `answered` the app answered, beside what it was asked.
+    fn note_reached<'r>(
+        &self,
+        answered: impl Iterator<
+            Item = (
+                &'r sv_check::probes::ProbeRequest,
+                &'r Option<sv_check::probes::ProbeResponse>,
+            ),
+        >,
+    ) {
+        if let Ok(mut reached) = self.reached.lock() {
+            reached.extend(answered.filter_map(|(request, answer)| {
+                Some(sv_check::unasked_routes::Reached {
+                    method: request.method.clone(),
+                    path: request.path.clone(),
+                    status: answer.as_ref()?.status,
+                })
+            }));
+        }
+    }
+
+    /// What was written down since the last call, which empties it.
+    fn take_reached(&self) -> Vec<sv_check::unasked_routes::Reached> {
+        self.reached
+            .lock()
+            .map(|mut r| std::mem::take(&mut *r).into_iter().collect())
             .unwrap_or_default()
     }
 
@@ -647,8 +682,9 @@ impl Backend for DockerBackend {
     ) -> Result<RunOutcome, RunFailed> {
         // Before anything is started, so Ctrl-C from here on removes what was.
         crate::catch_interrupts();
-        // Each run's request times are its own.
+        // Each run's request times are its own, and so is what it reached.
         self.take_request_times();
+        self.take_reached();
         // First, and outside the run proper, so that a run that then fails still says what it
         // removed.
         let left_over_removed = self.remove_leftovers();
@@ -1163,6 +1199,7 @@ impl DockerBackend {
             resources,
             suite_timings,
             request_timings: self.take_request_times(),
+            reached: self.take_reached(),
         })
     }
 }
@@ -1376,23 +1413,32 @@ impl sv_check::signed_in::Http for DockerHttp<'_> {
         &mut self,
         request: &sv_check::probes::ProbeRequest,
     ) -> Option<sv_check::probes::ProbeResponse> {
-        self.backend.probe(self.via, self.app, self.port, request)
+        let answer = self.backend.probe(self.via, self.app, self.port, request);
+        self.backend
+            .note_reached(std::iter::once((request, &answer)));
+        answer
     }
 
     fn send_together(
         &mut self,
         requests: &[sv_check::probes::ProbeRequest],
     ) -> Option<Vec<Option<sv_check::probes::ProbeResponse>>> {
-        self.backend
-            .probe_together(self.via, self.app, self.port, requests)
+        let answers = self
+            .backend
+            .probe_together(self.via, self.app, self.port, requests)?;
+        self.backend.note_reached(requests.iter().zip(&answers));
+        Some(answers)
     }
 
     fn send_in_turn(
         &mut self,
         requests: &[sv_check::probes::ProbeRequest],
     ) -> Option<Vec<Option<sv_check::probes::ProbeResponse>>> {
-        self.backend
-            .probe_in_turn(self.via, self.app, self.port, requests)
+        let answers = self
+            .backend
+            .probe_in_turn(self.via, self.app, self.port, requests)?;
+        self.backend.note_reached(requests.iter().zip(&answers));
+        Some(answers)
     }
 
     fn provider(
@@ -1417,6 +1463,7 @@ impl sv_check::signed_in::Http for DockerHttp<'_> {
 
     fn browser(&mut self, job: &sv_check::browser::Job) -> Option<Vec<serde_json::Value>> {
         let container = self.browser?;
+        let actions = &job.actions;
         let job = serde_json::json!({
             "app": format!("http://localhost:{}", self.port),
             "actions": job.actions.iter().map(|a| a.to_json()).collect::<Vec<_>>(),
@@ -1437,7 +1484,11 @@ impl sv_check::signed_in::Http for DockerHttp<'_> {
         }
         // The driver prints one line of JSON last; anything Node said before it is not the answer.
         let line = out.lines().rev().find(|l| l.starts_with('['))?;
-        serde_json::from_str::<Vec<serde_json::Value>>(line).ok()
+        let answers = serde_json::from_str::<Vec<serde_json::Value>>(line).ok()?;
+        if let Ok(mut reached) = self.backend.reached.lock() {
+            reached.extend(sv_check::unasked_routes::opened(actions, &answers));
+        }
+        Some(answers)
     }
 
     fn mail(&mut self, to: &str, at_least: usize) -> Option<Vec<String>> {

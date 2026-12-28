@@ -15,3 +15,9 @@ signing in. Add readers for the three frameworks. Medium to large.
 **The owner's choice, 26 December 2026.** Asked, with a recommendation for each item that waited on a decision, the owner answered "I agree with all of your recommendations." The recommendation here was: yes, starting with the report listing the routes found in the code
 that nothing asked about; asking for each without signing in, and the three frameworks' readers, follow. How the
 new evidence is tiered goes in a decision record written as proposed in the claim.
+
+## Part one built, 28 December 2026 (cloud session funny-thompson)
+
+The report lists the routes in the code that no request of the run reached, and reads the routes of Next.js, SvelteKit, and
+Remix (ADR-173, points 1, 3, 4, and 5). Found while building it, and fixed: a key written beside a route or in its address
+was shown whole in `report.html` and `sv questions`. **Left:** asking for each listed route without signing in (point 2).

@@ -1,6 +1,6 @@
 # A part of av-record in the weekly run of changed lines now takes three to four hours, and two were cancelled
 
-**Status:** open
+**Status:** claimed by Mac session mutants-wider, 28 December 2026, 28 December 2026
 
 **Found,** in the run of 28 December 2026 (https://github.com/abbyshade111/StackVet/actions/runs/52213880161), the first after the weekly run was widened (backlog 0970).
 
@@ -18,6 +18,13 @@ one. So the run of 28 December ended red, with the list not whole.
 
 Had the limit still been three hours, as it was until that day, three of the four parts that finished would have
 been cut off. It is five now, and the longest took 226 minutes of the 300.
+
+**The scheduled run, later the same day**
+(https://github.com/abbyshade111/StackVet/actions/runs/52276986962), was the third of three in which the first and
+third parts did not finish: the first lost its runner after 131 minutes, and the third was stopped after 95 with "The
+operation was canceled". The second, fourth, and fifth took 228, 277, and 234 minutes. The sixth, which had taken 192
+minutes that morning, was cut off by the limit of five hours. So a part that does finish can now run past the limit
+too, and the same part's time differed by more than 100 minutes between two runs of the same code.
 
 **What is not known.** Which tests account for the time, and what takes the runner away. The same two parts twice,
 and the second time with nothing else running, points at something in those parts (a changed line that makes a test
