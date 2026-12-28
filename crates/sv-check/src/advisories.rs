@@ -215,6 +215,63 @@ fn osv_ecosystem(ours: &str) -> Option<&'static str> {
     })
 }
 
+/// How many days after its newest record a folder of advisories nobody named for the run credits nothing (ADR-179).
+pub const OLD_AFTER_DAYS: u32 = 30;
+
+/// A kind of package the app uses that the database holds nothing recent about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GrownOld {
+    pub ecosystem: String,
+    /// When its newest record was published, when any says so and it is not a day still to come.
+    pub newest: Option<Day>,
+}
+
+/// The app's kinds of package whose newest record in `database` is more than `OLD_AFTER_DAYS` old, or gives no day. Each is
+/// judged by the records about it and no other kind, as `audit_against` decides what a database covers, so a fresh download
+/// for one does not speak for another. A kind the database holds nothing about is not here: `uncovered` says it.
+pub fn grown_old(sbom: &Sbom, database: &[Advisory], today: Option<Day>) -> Vec<GrownOld> {
+    let mut newest: std::collections::BTreeMap<&str, Option<Day>> = Default::default();
+    for advisory in database {
+        let Some(about) = the_one_ecosystem(advisory) else {
+            continue;
+        };
+        let day = advisory
+            .published
+            .as_deref()
+            .and_then(Day::parse)
+            .filter(|day| today.is_some_and(|today| *day <= today));
+        let so_far = newest.entry(about).or_default();
+        *so_far = (*so_far).max(day);
+    }
+    let used: BTreeSet<&str> = sbom
+        .components
+        .iter()
+        .map(|c| c.ecosystem.as_str())
+        .collect();
+    used.into_iter()
+        .filter_map(|ours| {
+            let newest = *newest.get(osv_ecosystem(ours)?)?;
+            let recent = newest
+                .zip(today)
+                .is_some_and(|(day, today)| day.plus(OLD_AFTER_DAYS) >= today);
+            (!recent).then(|| GrownOld {
+                ecosystem: ours.to_owned(),
+                newest,
+            })
+        })
+        .collect()
+}
+
+/// The kind of package `advisory` is about, when it is about one alone.
+fn the_one_ecosystem(advisory: &Advisory) -> Option<&str> {
+    let first = advisory.affected.first()?.package.ecosystem.as_str();
+    advisory
+        .affected
+        .iter()
+        .all(|x| x.package.ecosystem == first)
+        .then_some(first)
+}
+
 /// Where OSV publishes the whole export for one of `sv`'s ecosystems, as one zip file: what to
 /// download by hand for `--advisories`. `sv` itself never fetches it (ADR-027); it only names it.
 pub fn osv_download(ours: &str) -> Option<String> {
@@ -634,16 +691,7 @@ pub fn audit_against(
     // A record that names several is in several exports, so a mention alone says nothing about which
     // was loaded: OSV's crates.io export holds records that also name PyPI packages, and counting a
     // mention would call a Python app compared against a database with nothing else about Python in it.
-    let covered: BTreeSet<&str> = database
-        .iter()
-        .filter_map(|a| {
-            let first = a.affected.first()?.package.ecosystem.as_str();
-            a.affected
-                .iter()
-                .all(|x| x.package.ecosystem == first)
-                .then_some(first)
-        })
-        .collect();
+    let covered: BTreeSet<&str> = database.iter().filter_map(the_one_ecosystem).collect();
     for component in &sbom.components {
         match osv_ecosystem(&component.ecosystem) {
             Some(osv) if covered.contains(osv) => {}
@@ -2413,3 +2461,7 @@ mod deadline_tests {
 #[cfg(test)]
 #[path = "advisories_read_order_tests.rs"]
 mod read_order_tests;
+
+#[cfg(test)]
+#[path = "advisories_grown_old_tests.rs"]
+mod grown_old_tests;

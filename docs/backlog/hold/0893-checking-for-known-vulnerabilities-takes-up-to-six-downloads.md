@@ -1,6 +1,6 @@
 # Checking for known vulnerabilities takes up to six downloads by hand
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-28
+**Status:** on hold: the owner asking for an `sv advisories update` command; the default folder is built (ADR-179)
 
 **Found,** by reading, in the deep review the owner asked for on 23 December 2026 (pass 3, StackVet 7). The owner's
 word was to fix what the review found in its order; this one is filed, not built, because anything that downloads is a

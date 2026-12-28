@@ -57,7 +57,7 @@ it saw; `sv-report` says what that is called; `sv-cli` says it to a person or a 
    then the frameworks' applicability rules (`sv_frameworks`). A claim the code contradicts is reported as such. Drawn in
    [How `sv` decides what applies](#how-sv-decides-what-applies).
 5. **What else was asked for**, each opt-in and each saying in the report when it did not run: a local advisory
-   database (`--advisories`), the language's own security tools (on unless `--no-tools`, ADR-111; ADR-032: never a program inside the app),
+   database (`--advisories`, or a default folder named once: `sv-cli`'s `advisory_folder`, ADR-179), the language's own security tools (on unless `--no-tools`, ADR-111; ADR-032: never a program inside the app),
    a CodeQL results file from the owner's own CI (`--codeql-results`, read only for the commit checked out: ADR-113),
    and the running app (`--run`): the fence, the helpers, the anonymous questions, the signed-in suites as two users
    and an admin, sign-in through a test provider, the AI feature through a test model, the app's own tests inside its
@@ -183,8 +183,8 @@ This is the one table of them; the README and the guide link here (`crates/sv-cl
 
 | Command | 0 | 1 | 2 | 3 |
 |---|---|---|---|---|
-| `sv check`, `sv report` | Finished | Only with `--fail-on attention`: a finding of low severity or worse, leaving out those marked only for information (`attention:high` for high and critical only) | A check could not run (a file that could not be read or parsed, a language nothing here reads, a code rule that would not compile), no file of the app was read, or, for `sv report --run`, the app could not be started; with `--fail-on not-assessed`, also a symbolic link not followed, an outside tool that did not run, or an `--advisories` comparison that did not cover the app | `sv` itself failed: a folder that is not there, an option it does not know, a `stackvet.toml` that is there and cannot be read (for `sv report`, none at all), or a fault in `sv`; there is no result |
-| `sv audit` | Every package was compared, and none matched a known vulnerability | A package matched a known vulnerability | The comparison did not cover the whole app: no database, an ecosystem the database holds nothing about, or a list of packages `sv` could not complete | As above |
+| `sv check`, `sv report` | Finished | Only with `--fail-on attention`: a finding of low severity or worse, leaving out those marked only for information (`attention:high` for high and critical only) | A check could not run (a file that could not be read or parsed, a language nothing here reads, a code rule that would not compile), no file of the app was read, or, for `sv report --run`, the app could not be started; with `--fail-on not-assessed`, also a symbolic link not followed, an outside tool that did not run, or a comparison with the advisory database (`--advisories`, or a default folder) that did not cover the app | `sv` itself failed: a folder that is not there, an option it does not know, a `stackvet.toml` that is there and cannot be read (for `sv report`, none at all), or a fault in `sv`; there is no result |
+| `sv audit` | Every package was compared, and none matched a known vulnerability | A package matched a known vulnerability | The comparison did not cover the whole app: no database, a default folder more than 30 days old, an ecosystem the database holds nothing about, or a list of packages `sv` could not complete | As above |
 | `sv run` | The app started and answered | Never | The app could not be started, or never answered, so nothing about it running was checked | As above |
 | `sv probe` | The address answered | Never | The address was not reached, or its answer came from an address `sv` had not checked, so nothing about it was checked | As above |
 | Every other command | Finished | Never | Never | Its own failure |
