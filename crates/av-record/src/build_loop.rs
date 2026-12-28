@@ -836,3 +836,7 @@ mod placed_tests;
 // The record kept apart from the report folder, and what a report says when it is gone (backlog 0404).
 #[cfg(test)]
 mod kept_apart_tests;
+
+// The limits, to the last one allowed and the first one not (backlog 0952).
+#[cfg(test)]
+mod edges_tests;

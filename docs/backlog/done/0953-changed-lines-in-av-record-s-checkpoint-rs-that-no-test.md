@@ -1,6 +1,6 @@
 # Changed lines in av-record's checkpoint.rs that no test noticed, from the first weekly run
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-28
+**Status:** done, 2026-12-28
 
 **Found,** 26 December 2026, by the first run of the weekly Mutants workflow (backlog 0881; ADR-170), started by hand
 on `main` at commit `5d52ec71d`: https://github.com/abbyshade111/StackVet/actions/runs/52000916887. The list was read
@@ -43,3 +43,19 @@ what the code does. A survivor is evidence that a test is missing, not that the 
 crates/av-record/src/checkpoint.rs`, and see that no test goes red. Then either write the test that does, in a sibling
 test file, or say here why the change makes no difference. Start with the lines that decide what a record says of a
 claim. The next weekly run shows what is left.
+
+## Done, 28 December 2026 (cloud session funny-thompson)
+
+Every change is now noticed by a test, in `crates/av-record/src/checkpoint_kept_tests.rs`: a checkpoint of each
+record read back as written, in order, and never through a link; a head for the hook's record; the last line signed
+for, changed with its link kept, no longer passing; and an earlier checkpoint that no longer holds told until the
+owner has signed knowing of a change.
+
+Two of the lines could make no difference: guards asking whether a record's last link came with at least one line,
+when a last link is there only because a line carries it. The guards are gone.
+
+**How it was checked.** `cargo mutants` over the functions this item and the three done with it name (backlog
+0952, 0953, 0954, and 0955): 160 changes, 154 caught, 6 that do not compile, none unnoticed. The record is ADR-159,
+"Later, 28 December 2026, the third".
+
+**Not done.** Tried on Linux only; the tests with a link in them are for Unix only.
