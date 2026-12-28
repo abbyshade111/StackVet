@@ -1,6 +1,6 @@
 # A confirmed security note whose seal broke is not said to have been changed
 
-**Status:** open
+**Status:** claimed by the Claude Code session on the owner's Mac that built 1007, 28 December 2026
 
 **Found** 28 December 2026, while trying backlog 1007 by hand.
 
