@@ -14,6 +14,10 @@
 //! crosswalk (`data/asvs-800-53-crosswalk.json`) are links of each ASVS objective, `rel="related"`: never reviewed
 //! controls, and never given a state, because a control is broader than any one ASVS requirement.
 //!
+//! A person's word is dated by the day it was recorded, never in silence by the run's, and shown with who gave it and how
+//! it was signed; a finding a person set aside is an observation of that word, and an accepted risk is never written as an
+//! authorizing official's acceptance (`word.rs`; ADR-156, Later, 28 December 2026).
+//!
 //! The reviewed controls are the ASVS requirements that apply, by their ids made into OSCAL ids (`V6.2.1` is `v6.2.1`).
 //! OWASP publishes ASVS 5.0 as JSON and CycloneDX but not as an OSCAL catalog, so the document names ASVS in its back
 //! matter and defines each objective in place, with the requirement's own words. `sv` writes no assessment plan;
@@ -27,6 +31,8 @@ use serde_json::{Value, json};
 
 /// The OSCAL version written, and the one whose schema the tests hold the document to.
 pub const OSCAL_VERSION: &str = "1.2.3";
+
+mod word;
 
 /// The namespace of the properties `sv` adds, as OSCAL asks for properties outside its own.
 const NS: &str = "https://stackvet.dev/ns/oscal";
@@ -296,6 +302,9 @@ pub fn assessment_results(
     }
     let nist_source = crosswalk["catalog"]["source"].as_str().unwrap_or("");
 
+    let mut people = word::People::default();
+    let set_aside = word::set_aside(report, tool, started, &mut people, &id)?;
+
     let mut objectives = Vec::new();
     let mut observations = Vec::new();
     let mut findings = Vec::new();
@@ -359,11 +368,18 @@ pub fn assessment_results(
         .flat_map(|field| row[*field].as_array().into_iter().flatten())
         .filter_map(|c| c["check_id"].as_str().map(str::to_owned))
         .collect();
-        let whose: Vec<&str> = ["attested_by", "by_hand", "documented_by"]
-            .iter()
-            .flat_map(|field| row[*field].as_array().into_iter().flatten())
-            .filter_map(|c| c["whose"].as_str())
-            .collect();
+        // The words this status rests on, when it rests on one: a requirement checked by hand may have the AI coding tool's
+        // answer beside it, which is not whose word this observation is.
+        let words = word::behind(row, status);
+        let whose: Vec<&str> = if words.is_empty() {
+            ["attested_by", "by_hand", "documented_by"]
+                .iter()
+                .flat_map(|field| row[*field].as_array().into_iter().flatten())
+                .filter_map(|c| c["whose"].as_str())
+                .collect()
+        } else {
+            words.iter().filter_map(|c| c["whose"].as_str()).collect()
+        };
         let named = named_findings(row);
         let found = row["findings"].as_array().map_or(0, Vec::len);
         let mut description = t.means_for(tool);
@@ -378,11 +394,17 @@ pub fn assessment_results(
         if let Some(who) = whose.first() {
             description.push_str(&format!(" Whose word: {who}."));
         }
-        let actor = match t.actor {
-            Actor::Sv => json!({ "type": "assessment-platform", "actor-uuid": id("platform/sv") }),
-            Actor::AppTests => json!({ "type": "tool", "actor-uuid": id("component/app-tests") }),
-            Actor::AiTool => json!({ "type": "tool", "actor-uuid": id("component/ai-tool") }),
-            Actor::Owner => json!({ "type": "party", "actor-uuid": id("party/owner") }),
+        let actors = match t.actor {
+            Actor::Sv => {
+                vec![json!({ "type": "assessment-platform", "actor-uuid": id("platform/sv") })]
+            }
+            Actor::AppTests => {
+                vec![json!({ "type": "tool", "actor-uuid": id("component/app-tests") })]
+            }
+            Actor::AiTool => {
+                vec![json!({ "type": "tool", "actor-uuid": id("component/ai-tool") })]
+            }
+            Actor::Owner => people.actors(&words, &id),
         };
         let observation_uuid = id(&format!("observation/{rid}"));
         let mut observation = json!({
@@ -390,11 +412,15 @@ pub fn assessment_results(
             "title": format!("{rid}: {status}"),
             "description": description,
             "methods": [t.method],
-            "origins": [{ "actors": [actor.clone()] }],
+            "origins": [{ "actors": actors.clone() }],
             "collected": started,
         });
         if !named.is_empty() {
             observation["props"] = Value::Array(finding_props(&named));
+        }
+        if matches!(t.actor, Actor::Owner | Actor::AiTool) {
+            let given: Vec<&Value> = words.iter().map(|c| &c["word"]).collect();
+            word::date(&mut observation, &given, started, tool);
         }
         observations.push(observation);
         if let Some((state, reason)) = t.concluded {
@@ -406,16 +432,27 @@ pub fn assessment_results(
                      800-53 control linked to it.",
                     t.means_for(tool)
                 ),
-                "origins": [{ "actors": [actor] }],
+                "origins": [{ "actors": actors }],
                 "target": {
                     "type": "objective-id",
                     "target-id": objective_id,
                     "status": { "state": state, "reason": reason },
                 },
-                "related-observations": [{ "observation-uuid": observation_uuid }],
+                "related-observations": std::iter::once(&observation_uuid)
+                    .chain(set_aside.accepted(&named))
+                    .map(|uuid| json!({ "observation-uuid": uuid }))
+                    .collect::<Vec<_>>(),
             }));
         }
     }
+
+    let about_set_aside = if set_aside.observations.is_empty() {
+        ""
+    } else {
+        " A finding a person set aside is an observation of that person's word; a risk they accepted is still not \
+         satisfied, and is not an authorizing official's acceptance."
+    };
+    observations.extend(set_aside.observations);
 
     let count_line = counts
         .iter()
@@ -497,12 +534,12 @@ pub fn assessment_results(
                 "version": format!("{tool} {sv_version} (commit {sv_commit})"),
                 "oscal-version": OSCAL_VERSION,
                 "props": metadata_props,
-                "parties": [{ "uuid": id("party/owner"), "type": "person", "name": format!("The owner of {app}") }],
+                "parties": people.parties(app, &id),
                 "remarks": format!(
                     "Written by {tool} from its report of {app} (ADR-156). Only 'checked' is concluded as satisfied and only \
                      'needs attention' as not satisfied, each for an ASVS requirement's own objective; every other \
                      status is an observation with no conclusion, and 'not verified' is neither a pass nor a failure. \
-                     NIST SP 800-53 controls appear only as related links, never as assessed controls.{not_said}"
+                     NIST SP 800-53 controls appear only as related links, never as assessed controls.{about_set_aside}{not_said}"
                 ),
             },
             // OSCAL allows objectives defined in place only here, beside the results, not inside one.

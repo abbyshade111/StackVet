@@ -252,7 +252,15 @@ pub fn evaluate(
                                     crate::seal::recorded_where(sealed)
                                 ),
                             )
-                            .resting_on(Tier::Attested),
+                            .resting_on(Tier::Attested)
+                            // No day: the answer has none (backlog 1006).
+                            .in_the_words(crate::verified::Word {
+                                by: Some(OWNER.to_owned()),
+                                said: Some(YES.to_owned()),
+                                place: location.clone(),
+                                sealed: Some(sealed.of_word()),
+                                ..Default::default()
+                            }),
                         ),
                         Who::OwnerUnrecorded => out.stated.push(Verified::new(
                             "design.stated-by-ai",

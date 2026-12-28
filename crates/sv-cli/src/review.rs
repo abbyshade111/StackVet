@@ -95,6 +95,9 @@ fn sealed_report(folder: &Path) -> Result<serde_json::Value, String> {
 }
 
 #[cfg(test)]
+#[path = "review/exported_tests.rs"]
+mod exported_tests;
+#[cfg(test)]
 #[path = "review_gap_tests.rs"]
 mod gap_tests;
 

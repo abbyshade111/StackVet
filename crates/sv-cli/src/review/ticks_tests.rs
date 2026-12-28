@@ -18,7 +18,7 @@ fn report_keys() -> &'static std::path::Path {
 }
 
 /// Trusts the scratch app's review key where the report checks seals, as one key folder in a person's home does.
-fn trust_review_key(s: &Scratch) {
+pub(in crate::review) fn trust_review_key(s: &Scratch) {
     // The setup (backlog 0816): `SV_TRUSTED_SEALS` comes before the folder this test fills, so on a computer that sets
     // it the review key is never trusted and the test fails far from why. A test cannot unset it for itself, since the
     // tests share one process and run side by side, so it says so here instead.
@@ -108,7 +108,7 @@ pub(in crate::review) fn sealed_by_hand(s: &Scratch, id: &str, how: &str) -> Str
     )
 }
 
-fn report_json(s: &Scratch) -> serde_json::Value {
+pub(in crate::review) fn report_json(s: &Scratch) -> serde_json::Value {
     let path = s
         .app()
         .join(sv_frameworks::names::REPORT_DIR)

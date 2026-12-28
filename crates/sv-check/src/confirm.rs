@@ -48,7 +48,7 @@
 use crate::Verified;
 use crate::advisories::Day;
 use crate::seal::{Checker, Sealed};
-use crate::verified::Tier;
+use crate::verified::{Tier, Word};
 
 /// How long a confirmation counts, the same as a check made by hand.
 pub const CURRENT_FOR_DAYS: u32 = crate::hand::CURRENT_FOR_DAYS;
@@ -250,6 +250,18 @@ pub fn credit(stated: &Verified, check_id: &str, holds: &Holds, sealed: &Sealed)
         },
     )
     .resting_on(tier)
+    .in_the_words(Word {
+        by: Some(if holds.who == "you" {
+            crate::design::OWNER.to_owned()
+        } else {
+            holds.who.clone()
+        }),
+        on: Some(holds.on.show()),
+        until: Some(holds.on.plus(CURRENT_FOR_DAYS).show()),
+        said: Some(holds.how.clone()),
+        place: None,
+        sealed: Some(sealed.of_word()),
+    })
 }
 
 /// What confirming came to, for one kind of record.
