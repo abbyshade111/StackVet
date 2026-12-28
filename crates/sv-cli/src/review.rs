@@ -118,11 +118,16 @@ mod editor;
 mod meaning;
 use meaning::Meaning;
 
+mod opening;
+
+mod signed;
+
 mod ticks;
 
 mod together;
 
 /// One entry waiting for a person.
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Waiting {
     Finding(usize),
     Confirmation {
@@ -155,7 +160,7 @@ enum Waiting {
     Capabilities,
 }
 
-pub fn cmd_review(path: Option<PathBuf>, no_report: bool) -> Result<()> {
+pub fn cmd_review(path: Option<PathBuf>, no_report: bool, signed: bool) -> Result<()> {
     if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
         bail!(
             "`sv review` records your own decisions, so it runs only in a terminal you are typing \
@@ -177,6 +182,7 @@ pub fn cmd_review(path: Option<PathBuf>, no_report: bool) -> Result<()> {
         &mut input,
         &mut out,
         &mut hidden,
+        signed,
         no_report,
         &|| match sv_run::detect() {
             Ok(_) => Ok(()),
@@ -206,12 +212,13 @@ fn review_then_report(
     input: &mut dyn BufRead,
     out: &mut dyn Write,
     secret: Secret<'_>,
+    signed: bool,
     no_report: bool,
     starts_containers: &dyn Fn() -> Result<(), String>,
     run: &mut dyn FnMut(&[String]) -> Result<i32>,
 ) -> Result<()> {
     let before = what_the_report_reads(app_dir);
-    review(app_dir, key_folder, input, out, secret)?;
+    sitting(app_dir, key_folder, input, out, secret, signed)?;
     if what_the_report_reads(app_dir) == before {
         return Ok(());
     }
@@ -473,12 +480,26 @@ impl<W: Write> Write for Visible<W> {
 }
 
 /// The review itself, reading the person's answers from `input`.
+#[cfg(test)]
 fn review(
     app_dir: &Path,
     key_folder: Option<PathBuf>,
     input: &mut dyn BufRead,
     out: &mut dyn Write,
     secret: Secret<'_>,
+) -> Result<()> {
+    sitting(app_dir, key_folder, input, out, secret, false)
+}
+
+/// One sitting: every question that waits, then what was signed; or, with `signed`, only what was signed before, to
+/// change or take back (ADR-175).
+fn sitting(
+    app_dir: &Path,
+    key_folder: Option<PathBuf>,
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+    secret: Secret<'_>,
+    signed: bool,
 ) -> Result<()> {
     // The manifest by the name it has (ADR-062): the new one when neither exists yet.
     let manifest_path = sv_manifest::locate(app_dir)?
@@ -519,6 +540,23 @@ fn review(
     // What is recorded is signed (ADR-043). The review key, if this computer has one, is only
     // read, to check the seals made with it before signing began.
     let app = App::of(app_dir).map_err(anyhow::Error::msg)?;
+    // Before a key is asked for, or made: there may be nothing to list.
+    if signed
+        && !signed::any(
+            &manifest,
+            &files,
+            &Checker::in_folder(Some(&folder), app_dir),
+        )?
+    {
+        writeln!(
+            out,
+            "Nothing in {} or {} is signed in a way that counts on this computer, so there is nothing to change or take \
+             back. `sv review` asks about what waits for you.",
+            manifest_path.display(),
+            notes_catalog.file
+        )?;
+        return Ok(());
+    }
     let Some(signing) = signing_key(&folder, input, out, secret)? else {
         writeln!(out, "\nNothing was recorded.")?;
         return Ok(());
@@ -541,6 +579,23 @@ fn review(
     let key = signing.for_app(&app);
     let checker = Checker::in_folder(Some(&folder), app_dir);
     let rules = sv_check::secrets::SecretRules::shared().map_err(anyhow::Error::msg)?;
+    if signed {
+        return signed::go_through(
+            app_dir,
+            &files,
+            None,
+            &mut Asking {
+                manifest: &manifest,
+                manifest_path: &manifest_path,
+                doc: &mut doc,
+                today,
+                key: &key,
+                checker: &checker,
+                input,
+                out,
+            },
+        );
+    }
     // AC.4.1's reviewer must not be the person who asked for the code: asked before the entries are listed, and
     // sealed with the rest of its entry (ADR-133).
     let manifest = ask_reviewer(manifest, &manifest_path, &mut doc, &checker, input, out)?;
@@ -672,6 +727,16 @@ fn review(
             },
         )?;
     }
+    // What the files hold now is what taking an entry back returns to, and any seal not among these was made in this
+    // sitting (ADR-175).
+    let start = signed::Start::now(&manifest_path, &files, &checker)?;
+    let last = Last {
+        scope: scope_waiting,
+        not_offered: not_offered_waiting,
+        policy: policy_waiting,
+        capabilities: capabilities_waiting,
+    };
+    opening::say(app_dir, &manifest, &waiting, last.count(), today, out)?;
     if waiting.is_empty() {
         writeln!(
             out,
@@ -694,12 +759,9 @@ fn review(
                 input: &mut *input,
                 out: &mut *out,
             },
-            Last {
-                scope: scope_waiting,
-                not_offered: not_offered_waiting,
-                policy: policy_waiting,
-                capabilities: capabilities_waiting,
-            },
+            last,
+            &files,
+            &start,
         )?;
         return Ok(());
     }
@@ -782,27 +844,7 @@ fn review(
                 }
             }
             Waiting::Confirmation { section, id } => {
-                let (confirmed, current) = match section {
-                    "design" => {
-                        let a = &manifest.design[&id];
-                        (
-                            a.confirmed.clone().unwrap_or_default(),
-                            Current::Design {
-                                answer: a.answer.clone(),
-                                location: a.r#where.clone(),
-                            },
-                        )
-                    }
-                    _ => {
-                        let h = &manifest.checked_by_hand[&id];
-                        (
-                            h.confirmed.clone().unwrap_or_default(),
-                            Current::Hand {
-                                result: h.result.clone(),
-                            },
-                        )
-                    }
-                };
+                let (confirmed, current) = confirmation_of(&manifest, section, &id);
                 match record_confirmation(
                     section,
                     &id,
@@ -834,6 +876,7 @@ fn review(
                     &id,
                     &manifest.checked_by_hand[&id],
                     &what,
+                    false,
                     &asked,
                     &mut Asking {
                         manifest: &manifest,
@@ -862,7 +905,7 @@ fn review(
                     &what,
                     &fields,
                     (&meaning::own(&item), &find_out),
-                    matches!(item, Waiting::Notes(..)),
+                    (matches!(item, Waiting::Notes(..)), false),
                     &key,
                     input,
                     out,
@@ -967,12 +1010,9 @@ fn review(
             input: &mut *input,
             out: &mut *out,
         },
-        Last {
-            scope: scope_waiting,
-            not_offered: not_offered_waiting,
-            policy: policy_waiting,
-            capabilities: capabilities_waiting,
-        },
+        last,
+        &files,
+        &start,
     )?;
     Ok(())
 }
@@ -1000,17 +1040,29 @@ struct Last {
     capabilities: bool,
 }
 
+impl Last {
+    fn count(&self) -> usize {
+        [self.scope, self.not_offered, self.policy, self.capabilities]
+            .iter()
+            .filter(|w| **w)
+            .count()
+    }
+}
+
 /// What `review` asks last, whether or not anything else waited: the answers that set the level, the account changes
 /// listed as not offered, the time frames for fixing a known vulnerability, and the capability answers, each when it
-/// waits; then the checks by hand none is recorded for (ADR-174), and the checklist before going live, line by line, from the last sealed report (backlog 0604). Until 22
+/// waits; then the checks by hand none is recorded for (ADR-174), and the checklist before going live, line by line, from the last sealed report (backlog 0604); and last of all, what was signed (ADR-175). Until 22
 /// October 2026 `review` held this sequence twice, word for word (backlog 0324).
-fn ask_last(app_dir: &Path, asking: &mut Asking<'_>, last: Last) -> Result<()> {
+fn ask_last(
+    app_dir: &Path,
+    asking: &mut Asking<'_>,
+    last: Last,
+    files: &[(sv_check::notes::Catalog, PathBuf)],
+    start: &signed::Start,
+) -> Result<()> {
     // How many are left is said once, and each says where it stands, so none says it is the last while others follow
     // (backlog 0634: the review said "Last," then "One more" twice, then "Last:" again).
-    let n = [last.scope, last.not_offered, last.policy, last.capabilities]
-        .iter()
-        .filter(|w| **w)
-        .count();
+    let n = last.count();
     if n > 1 {
         writeln!(asking.out, "\n{n} more questions.")?;
     }
@@ -1032,7 +1084,8 @@ fn ask_last(app_dir: &Path, asking: &mut Asking<'_>, last: Last) -> Result<()> {
         confirm_capabilities(asking, &at())?;
     }
     by_hand::offer(app_dir, asking)?;
-    ticks::tick_checklist(app_dir, asking)
+    ticks::tick_checklist(app_dir, asking)?;
+    signed::go_through(app_dir, files, Some(start), asking)
 }
 
 use sv_check::hand::{SEPARATE_REVIEW, SOMEONE_ELSE, THE_REQUESTER};
@@ -1306,6 +1359,32 @@ enum Current {
     Hand {
         result: String,
     },
+}
+
+/// The confirmation stackvet.toml holds for `id`, and what it is of as the file says it now.
+fn confirmation_of(
+    manifest: &sv_manifest::Manifest,
+    section: &str,
+    id: &str,
+) -> (sv_manifest::Confirmed, Current) {
+    if section == "design" {
+        let a = &manifest.design[id];
+        (
+            a.confirmed.clone().unwrap_or_default(),
+            Current::Design {
+                answer: a.answer.clone(),
+                location: a.r#where.clone(),
+            },
+        )
+    } else {
+        let h = &manifest.checked_by_hand[id];
+        (
+            h.confirmed.clone().unwrap_or_default(),
+            Current::Hand {
+                result: h.result.clone(),
+            },
+        )
+    }
 }
 
 /// Reads one line, trimmed. `None` at the end of input. In the terminal, what was typed before the question was shown
@@ -1735,8 +1814,13 @@ fn edit_notes(
     Ok(())
 }
 
-/// Said of every entry given as the owner's and not recorded here, before it is asked about (backlog 0593).
-fn given_as_yours() -> &'static str {
+/// Said of every entry given as the owner's and not recorded here, before it is asked about (backlog 0593); or, of one
+/// the person signed and is changing, `again`, what signing it now does (ADR-175).
+fn given_as_yours(again: bool) -> &'static str {
+    if again {
+        return "You signed this before, in other words. Signing now puts these in their place; until you do, what you \
+                signed before stands.";
+    }
     "It is given as yours, but it was not recorded through `sv review`, so for now it counts as your AI coding tool's \
      word. Your AI coding tool can write `by = \"owner\"` as well as you can, so this answer, and any `how` beside it, \
      may be the tool's words, not yours. Record it only if you gave the answer, or made the check, yourself. If it is \
@@ -1749,12 +1833,12 @@ fn record_own(
     what: &str,
     fields: &[String],
     (meaning, find_out): (&Meaning, &str),
-    can_edit: bool,
+    (can_edit, again): (bool, bool),
     key: &Signer,
     input: &mut dyn BufRead,
     out: &mut dyn Write,
 ) -> Result<Own> {
-    writeln!(out, "{what}\n  {}", given_as_yours())?;
+    writeln!(out, "{what}\n  {}", given_as_yours(again))?;
     meaning.show(out)?;
     loop {
         let Some(answer) = ask(
@@ -2944,10 +3028,10 @@ mod tests {
         pub(super) fn app(&self) -> PathBuf {
             self.0.join("app")
         }
-        fn keys(&self) -> PathBuf {
+        pub(super) fn keys(&self) -> PathBuf {
             self.0.join("config").join("stackvet")
         }
-        fn manifest(&self) -> String {
+        pub(super) fn manifest(&self) -> String {
             std::fs::read_to_string(self.app().join("stackvet.toml")).unwrap()
         }
         /// `sv review`, with `typed` as what the person types. The first run is asked whether the
@@ -2989,9 +3073,23 @@ mod tests {
                 &mut std::io::Cursor::new(typed.as_bytes().to_vec()),
                 &mut out,
                 &mut ask,
+                false,
                 no_report,
                 &|| Ok(()),
                 report,
+            );
+            (result, String::from_utf8(out).unwrap())
+        }
+        /// `sv review --signed`, with `typed` as what the person types.
+        pub(super) fn run_signed(&self, typed: &str) -> (Result<()>, String) {
+            let mut out = Vec::new();
+            let result = sitting(
+                &self.app(),
+                Some(self.keys()),
+                &mut std::io::Cursor::new(typed.as_bytes().to_vec()),
+                &mut out,
+                &mut ask,
+                true,
             );
             (result, String::from_utf8(out).unwrap())
         }

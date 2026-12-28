@@ -223,7 +223,7 @@ source files, and in two tests:
 | [ADR-172](ADR-172.md) | A key committed and later taken out is found, by reading what each commit added (accepted, 28 December 2026) |
 | [ADR-173](ADR-173.md) | The routes in the code that nothing asked about are listed, and those a plain request can reach are asked for without signing in (accepted, 28 December 2026) |
 | [ADR-174](ADR-174.md) | What a person signs in `sv review` is what they were shown and said, and a tick signs nothing but itself (accepted, 28 December 2026) |
-| [ADR-175](ADR-175.md) | `sv review` says what it will ask and what was signed, and a signed entry can be changed or taken back there (proposed, 28 December 2026) |
+| [ADR-175](ADR-175.md) | `sv review` says what it will ask and what was signed, and a signed entry can be changed or taken back there (accepted, 28 December 2026) |
 
 ## Names in the records
 

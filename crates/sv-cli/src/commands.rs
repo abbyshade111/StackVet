@@ -151,9 +151,9 @@ pub(crate) const COMMANDS: &[Command] = &[
     Command {
         name: "review",
         word: Some("PATH"),
-        flags: &["--no-report"],
+        flags: &["--no-report", "--signed"],
         valued: &[],
-        help: "  sv review [PATH] [--no-report]\n                     record, in your own terminal, the findings you set aside, the answers\n                     you confirm, and your own answers and checks made by hand; only what\n                     you record here counts as yours\n                     when something was recorded, the report is written again with the\n                     options of the last one (--run included), unless --no-report\n",
+        help: "  sv review [PATH] [--signed] [--no-report]\n                     record, in your own terminal, the findings you set aside, the answers\n                     you confirm, and your own answers and checks made by hand; only what\n                     you record here counts as yours\n                     when something was recorded, the report is written again with the\n                     options of the last one (--run included), unless --no-report\n                     --signed lists what you signed before, to change the words of one\n                     or take it back\n",
     },
     Command {
         name: "before-live",

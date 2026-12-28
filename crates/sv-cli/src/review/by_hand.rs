@@ -55,6 +55,7 @@ pub(super) fn record_given(
     id: &str,
     given: &sv_manifest::HandCheck,
     what: &str,
+    again: bool,
     asked: &Asked,
     asking: &mut Asking<'_>,
 ) -> Result<Option<(Option<String>, String)>> {
@@ -62,7 +63,7 @@ pub(super) fn record_given(
     let (input, out) = (&mut *asking.input, &mut *asking.out);
     writeln!(out, "{what}")?;
     how_to(id, asked, out)?;
-    writeln!(out, "  {}", given_as_yours())?;
+    writeln!(out, "  {}", given_as_yours(again))?;
     let on = given.on.as_deref().and_then(Day::parse).unwrap_or(today);
     meaning(id, on).show(out)?;
     let mut own: Option<String> = None;
@@ -116,7 +117,11 @@ pub(super) fn record_given(
 }
 
 /// What the person did and saw, typed by them, with `start` there to change; `None` when they leave it.
-fn own_words(start: &str, input: &mut dyn BufRead, out: &mut dyn Write) -> Result<Option<String>> {
+pub(super) fn own_words(
+    start: &str,
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+) -> Result<Option<String>> {
     let mut start = start.to_owned();
     loop {
         let Some(words) = editor::words(
@@ -151,7 +156,7 @@ fn own_words(start: &str, input: &mut dyn BufRead, out: &mut dyn Write) -> Resul
 
 /// The checks only a person can make that have none recorded: those the last sealed report lists, and those a tick
 /// recorded before ADR-174 or that are out of date.
-fn waiting(
+pub(super) fn waiting(
     app_dir: &Path,
     manifest: &sv_manifest::Manifest,
     asked: &Asked,

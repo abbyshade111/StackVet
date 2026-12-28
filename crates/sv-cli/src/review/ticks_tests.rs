@@ -43,7 +43,7 @@ fn trust_review_key(s: &Scratch) {
     std::io::Write::write_all(&mut file, line.as_bytes()).unwrap();
 }
 
-fn with_report(name: &str) -> (Scratch, Vec<Offered>) {
+pub(in crate::review) fn with_report(name: &str) -> (Scratch, Vec<Offered>) {
     report_keys();
     let s = Scratch::new(name);
     std::fs::write(s.app().join("app.py"), "def home():\n    return 'hi'\n").unwrap();
@@ -55,7 +55,7 @@ fn with_report(name: &str) -> (Scratch, Vec<Offered>) {
     (s, lines)
 }
 
-fn write_report(s: &Scratch) {
+pub(in crate::review) fn write_report(s: &Scratch) {
     let app = s.app();
     let folder = app.join(sv_frameworks::names::REPORT_DIR);
     let mut quiet = |_: &str| {};
@@ -78,7 +78,7 @@ fn write_report(s: &Scratch) {
 }
 
 /// The scratch app's own seal over a check by hand, as `sv review` made one from a tick before ADR-174.
-fn sealed_by_hand(s: &Scratch, id: &str, how: &str) -> String {
+pub(in crate::review) fn sealed_by_hand(s: &Scratch, id: &str, how: &str) -> String {
     let Some(sv_check::signed::Stored::Ready(key)) =
         sv_check::signed::SigningKey::load_from(&s.0.join("config").join("stackvet")).unwrap()
     else {
