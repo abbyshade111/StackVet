@@ -74,6 +74,7 @@ mod flows;
 mod forgery;
 mod image_metadata;
 mod images;
+mod injected;
 mod input_limits;
 mod limit;
 mod oauth_client;
@@ -110,6 +111,7 @@ use codes::*;
 use email_role::*;
 use flows::*;
 use forgery::*;
+use injected::*;
 use input_limits::*;
 use once::*;
 use owner_field::*;
@@ -581,7 +583,12 @@ pub fn run_with(
         accounts,
         seeded,
         // With no run's plan, no level 3 probe runs (ADR-161): the level is not known.
-        (policy, slow, 2),
+        Terms {
+            policy,
+            slow,
+            level: 2,
+            public_keys: &[],
+        },
         &std::cell::Cell::new(0),
         None,
     )
@@ -766,13 +773,25 @@ macro_rules! quiet {
     };
 }
 
+/// What the run holds the app to, and what it knows of it besides stackvet.toml.
+#[derive(Clone, Copy)]
+pub struct Terms<'a> {
+    pub policy: &'a sv_manifest::PolicySection,
+    /// Wait out what the owner states takes time (`sv run --slow`).
+    pub slow: bool,
+    /// The ASVS level stackvet.toml holds the app to.
+    pub level: u8,
+    /// The public keys written in the app's own files (`public_key_files`, ADR-178).
+    pub public_keys: &'a [String],
+}
+
 /// `run_with`, with the waiting for a limiter counted against `spent`, the run's one budget.
 pub fn run_within(
     http: &mut dyn Http,
     users: &UsersSection,
     accounts: &Accounts,
     seeded: bool,
-    (policy, slow, level): (&sv_manifest::PolicySection, bool, u8),
+    terms: Terms<'_>,
     spent: &std::cell::Cell<u64>,
     oauth_client: Option<&sv_manifest::OauthClientSection>,
 ) -> Outcome {
@@ -785,14 +804,7 @@ pub fn run_within(
         .login
         .as_ref()
         .map(|login| login.path.split('?').next().unwrap_or_default().to_owned());
-    let mut out = run_checks(
-        &mut patient,
-        users,
-        accounts,
-        seeded,
-        (policy, slow, level),
-        oauth_client,
-    );
+    let mut out = run_checks(&mut patient, users, accounts, seeded, terms, oauth_client);
     patient.settle(&mut out);
     out
 }
@@ -1247,7 +1259,12 @@ fn run_checks(
     users: &UsersSection,
     accounts: &Accounts,
     seeded: bool,
-    (policy, slow, level): (&sv_manifest::PolicySection, bool, u8),
+    Terms {
+        policy,
+        slow,
+        level,
+        public_keys,
+    }: Terms<'_>,
     oauth_client: Option<&sv_manifest::OauthClientSection>,
 ) -> Outcome {
     let mut counted = Counted {
@@ -1755,6 +1772,7 @@ fn run_checks(
             http,
             &a,
             confirm_path.clone().filter(|_| signed_in_works).as_deref(),
+            public_keys,
             &mut out
         )
     );
@@ -1804,6 +1822,15 @@ fn run_checks(
     // 6d. Database conditions added to values the app reads from an address, with A's session:
     //     requests that only read, which change nothing.
     quiet!(sql_injection_check(
+        http,
+        users,
+        &a,
+        owned_read.as_deref(),
+        &mut out
+    ));
+    //     And, at the same places, a sum in a template's words and a shell's, and the way to a file outside the app's
+    //     folder (ADR-178).
+    quiet!(injection_checks(
         http,
         users,
         &a,

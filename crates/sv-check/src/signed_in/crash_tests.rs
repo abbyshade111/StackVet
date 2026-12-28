@@ -154,7 +154,12 @@ impl Scenario {
             &self.users,
             &acc,
             self.seeded,
-            (&self.policy, self.slow, self.level),
+            Terms {
+                policy: &self.policy,
+                slow: self.slow,
+                level: self.level,
+                public_keys: &[],
+            },
             &std::cell::Cell::new(0),
             None,
         );

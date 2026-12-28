@@ -191,6 +191,7 @@ pub(super) fn app_token_checks(
     http: &mut dyn Http,
     signed_in: &SignedIn,
     confirm: Option<&str>,
+    public_keys: &[String],
     out: &mut Outcome,
 ) {
     const IDS: &str = "V9.1.1, V9.1.2, V9.1.3";
@@ -264,7 +265,100 @@ pub(super) fn app_token_checks(
         ),
         out,
     );
+    swapped_key_check(http, &jwt, confirm, public_keys, out);
     key_source_check(http, &jwt, confirm, out);
+}
+
+/// The most of the app's public keys a swapped token is signed with, each at most twice.
+const MOST_KEYS: usize = 5;
+
+/// `signed`'s signature by HMAC-SHA256 with `secret`, as a token carries it.
+fn hs256(signed: &str, secret: &str) -> Option<String> {
+    use hmac::{Hmac, KeyInit, Mac};
+    let mut mac = <Hmac<sha2::Sha256>>::new_from_slice(secret.as_bytes()).ok()?;
+    mac.update(signed.as_bytes());
+    Some(crate::encoding::token_part(&mac.finalize().into_bytes()))
+}
+
+/// Whether the app can be handed its own token signed with its public key as if that were a password (V9.1.2, ADR-178).
+///
+/// Only when the token says it is signed with a private key, and the app's own files hold a public one: that key is no
+/// secret, and an app that lets the token choose the method then checks one with the other. The token says what it always
+/// said. The same token signed with a made-up password is sent first: an app that takes that too checks no signature at all,
+/// which `probe.app-token-signature-not-checked` finds, and this says nothing of it. Only ever a finding: the key in the files
+/// may not be the one in use.
+fn swapped_key_check(
+    http: &mut dyn Http,
+    jwt: &Jwt,
+    confirm: &str,
+    public_keys: &[String],
+    out: &mut Outcome,
+) {
+    let alg = jwt.header.get("alg").and_then(|a| a.as_str());
+    let by_key_pair = alg.is_some_and(|alg| {
+        ["RS", "PS", "ES", "EdDSA"]
+            .iter()
+            .any(|kind| alg.starts_with(kind))
+    });
+    if !by_key_pair || public_keys.is_empty() {
+        return;
+    }
+    let mut header = jwt.header.clone();
+    header.insert("alg".to_owned(), "HS256".into());
+    let payload = jwt.raw.split('.').nth(1).unwrap_or_default();
+    let words = format!("{}.{payload}", part(&header));
+    let mut opened = |id: &str, secret: &str| {
+        let token = hs256(&words, secret).map(|signature| format!("{words}.{signature}"));
+        token.is_some_and(|token| ok(&http.send(&get(id, confirm, &jwt.session_with(token)))))
+    };
+    if opened("token-made-up-password", "sv made this password up") {
+        out.steps.push(
+            "signed the app's own sign-in token with a made-up password: opened, so a swapped key would show nothing more"
+                .to_owned(),
+        );
+        return;
+    }
+    // As the file holds it, and with the line's end a program that reads the whole file gets.
+    let tried = public_keys
+        .iter()
+        .take(MOST_KEYS)
+        .enumerate()
+        .flat_map(|(n, key)| {
+            [
+                (format!("token-key-swapped-{}", n + 1), key.clone()),
+                (
+                    format!("token-key-swapped-{}-line", n + 1),
+                    format!("{key}\n"),
+                ),
+            ]
+        });
+    let mut with = None;
+    for (id, key) in tried {
+        if opened(&id, &key) {
+            with = Some(id);
+            break;
+        }
+    }
+    out.steps.push(format!(
+        "signed the app's own sign-in token with a public key from the app's files, as if it were a password, and asked for \
+         {confirm}: {}",
+        if with.is_some() { "opened" } else { "refused" }
+    ));
+    if let Some(id) = with {
+        out.findings.push(finding_on(
+            vec!["token-real".to_owned(), "token-made-up-password".to_owned(), id],
+            &APP_TOKEN_KEY_SWAPPED,
+            "The app takes a sign-in token signed with its public key",
+            Severity::Critical,
+            format!(
+                "The app's own sign-in token is signed with a private key ({}). Signed again with a public key from the \
+                 app's files, as if that were a password (`HS256`), and sent in {}, it opened {confirm}. Signed with a \
+                 made-up password, it did not.",
+                alg.unwrap_or_default(),
+                jwt.where_carried()
+            ),
+        ));
+    }
 }
 
 /// Shared secrets that tutorials, token libraries' examples, and generated starter code sign
@@ -647,6 +741,9 @@ mod fields_tests;
 
 #[cfg(test)]
 mod audience_tests;
+
+#[cfg(test)]
+mod swapped_key_tests;
 
 #[cfg(test)]
 mod tests {

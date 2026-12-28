@@ -28,13 +28,13 @@ fn answered_as_unmodified(true_end: &str) -> &'static [&'static str] {
 
 /// One place in an address a value can be changed: the address with `{}` where the value goes,
 /// the value as it was, and where it is, in words.
-struct Spot {
-    template: String,
-    value: String,
-    place: String,
+pub(super) struct Spot {
+    pub(super) template: String,
+    pub(super) value: String,
+    pub(super) place: String,
     /// The place as a finding's title names it: the same from run to run, so without a record's own number, which
     /// `place` holds (backlog 0935).
-    named: String,
+    pub(super) named: String,
 }
 
 /// The last part of a record's address (`/notes/12`: the `12`), when it has one.
@@ -161,13 +161,27 @@ fn ask(
         .then(|| (t1.clone(), f1.clone()))
 }
 
+/// Every place a value is changed, and whether it is in a record's own address: the last part of the address of the record A
+/// made, when there is one, and each value in the query string of a page stackvet.toml names, for signed-in users (`private`)
+/// or for everybody (`public`, ADR-178); a search page listed as `/search?q=test` is how its search is asked.
+pub(super) fn spots(users: &UsersSection, record: Option<&str>) -> Vec<(Spot, bool)> {
+    let in_pages = users.private.iter().chain(&users.public);
+    record
+        .and_then(record_spot)
+        .map(|spot| (spot, true))
+        .into_iter()
+        .chain(
+            in_pages
+                .flat_map(|path| query_spots(path))
+                .map(|spot| (spot, false)),
+        )
+        .collect()
+}
+
 /// Whether an always-true and an always-false condition, added to a value the app reads from the
 /// address, are answered differently: the database reading the input as part of its query.
 ///
-/// The spots are the last part of the address of the record A made, when there is one, and each
-/// value in the query string of each private page; a search page listed among the private pages
-/// as `/search?q=test` is how its search is asked. A record's last part is tried as a number and
-/// as quoted text; a value in a query string as quoted text, as quoted text either-or (which
+/// The places are those `spots` finds. A record's last part is tried as a number and as quoted text; a value in a query string as quoted text, as quoted text either-or (which
 /// makes a search that found nothing find everything), and as a number when it is one.
 pub(super) fn sql_injection_check(
     http: &mut dyn Http,
@@ -176,23 +190,22 @@ pub(super) fn sql_injection_check(
     record: Option<&str>,
     out: &mut Outcome,
 ) {
-    let mut asked = Vec::new();
-    if let Some(spot) = record.and_then(record_spot) {
-        asked.push((spot, vec![NUMBER, QUOTED]));
-    }
-    for path in &users.private {
-        for spot in query_spots(path) {
-            let mut forms = vec![QUOTED, QUOTED_OR];
-            if !spot.value.is_empty() && spot.value.bytes().all(|b| b.is_ascii_digit()) {
-                forms.insert(0, NUMBER);
-            }
-            asked.push((spot, forms));
-        }
-    }
+    let asked: Vec<_> = spots(users, record)
+        .into_iter()
+        .map(|(spot, in_record)| {
+            let number = !spot.value.is_empty() && spot.value.bytes().all(|b| b.is_ascii_digit());
+            let forms = match (in_record, number) {
+                (true, _) => vec![NUMBER, QUOTED],
+                (false, true) => vec![NUMBER, QUOTED, QUOTED_OR],
+                (false, false) => vec![QUOTED, QUOTED_OR],
+            };
+            (spot, forms)
+        })
+        .collect();
     if asked.is_empty() {
         out.steps.push(
-            "no address with a value to put a database condition in: neither a record of A's nor \
-             a private page with a query string"
+            "no address with a value to put a database condition, a template, a command, or a path in: \
+             neither a record of A's nor a page in `private` or `public` with a query string"
                 .to_owned(),
         );
         return;

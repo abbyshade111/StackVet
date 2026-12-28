@@ -240,7 +240,12 @@ fn run_serving(served: String) -> Outcome {
         &photos(),
         &acc,
         true,
-        (&Default::default(), false, 3),
+        super::super::Terms {
+            policy: &Default::default(),
+            slow: false,
+            level: 3,
+            public_keys: &[],
+        },
         &std::cell::Cell::new(0),
         None,
     )

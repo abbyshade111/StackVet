@@ -195,6 +195,10 @@ pub fn probe_the_running_app(
         .map_err(|e| (cannot_run_said(&e.explain(), e.kind()), run_gap_reason(&e)))?;
     plan.slow = slow;
     plan.routes = routes;
+    if plan.users.is_some() {
+        let listing = sv_scan::files::Listing::of(app_dir);
+        plan.public_keys = sv_check::public_key_files::keys(&listing);
+    }
     plan.on_step = Some(sv_run::OnStep(assemble::say_step));
     let backend = sv_run::detect()
         .map_err(|e| (cannot_run_said(&e.explain(), e.kind()), run_gap_reason(&e)))?;

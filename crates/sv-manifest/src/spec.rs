@@ -199,8 +199,9 @@ health = "/"              # a path that returns 200 once the app is up
 #                           # same page and fetches the data after: list the addresses it fetches
 #                           # from (`"/api/me"`) too, or that page alone cannot show anything is private.
 #                           # List a search page with a term (`"/search?q=test"`) and any JSON API
-#                           # (`"/api/recipes"`): the checks for SQL injection and for other sites
-#                           # reading the app ask only the pages listed here.
+#                           # (`"/api/recipes"`): the checks for other sites reading the app ask only the
+#                           # pages listed here, and those for a value run as code (SQL, a template, or a
+#                           # command) or opened as a file ask these and the ones under `public`.
 #                           # At level 3, each is also asked with `.css` added (`/account.css`), to see
 #                           # the app does not serve the page there for a cache to keep.
 #                           # And as another site's page would load it as an image, to see the app
@@ -211,7 +212,7 @@ health = "/"              # a path that returns 200 once the app is up
 #                           # anybody to see; never a page to make a check pass. Each counts only once the
 #                           # owner confirms it in `sv review`, and only when the run, not signed in, is
 #                           # shown it. For a page with a part to fill in, list one address that works
-#                           # (`"/blog/hello"`). A page not listed here, under `private`, or under `admin`, and
+#                           # (`"/blog/hello"`), and a search with a term, as for `private`. A page not listed here, under `private`, or under `admin`, and
 #                           # asked for by nothing else, keeps V8.2.1 "checked in part".
 # redirects = ["/go"]      # the app's own pages that send the browser on to an address they are given
 #                           # (a "continue to" link); each is given an address outside the app. The
