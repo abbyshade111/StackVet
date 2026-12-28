@@ -10,17 +10,25 @@ seconds a change, where it was 6 to 8. The tool's own unchanged run of `av-recor
 where on 26 December it took under one. Ten commits touched `crates/av-record` between the two runs, most of them
 tests for the first run's survivors.
 
-Two parts, the first and the third, did not finish: their runners stopped the step, after 110 and 51 minutes, with
-"The operation was canceled" and no log kept. Why is not known. They were run again by hand.
+Two parts, the first and the third, did not finish: after 110 and 51 minutes GitHub reported "The hosted runner lost
+communication with the server", which it says happens when something stops the runner's own program or starves it of
+processor, memory, or network. No log was kept. Those two were run again by hand, alone, with nineteen runners idle:
+both lost their runners again, within a second of each other, 123 minutes in. The other four parts have never lost
+one. So the run of 28 December ended red, with the list not whole.
 
 Had the limit still been three hours, as it was until that day, three of the four parts that finished would have
 been cut off. It is five now, and the longest took 226 minutes of the 300.
 
-**What is not known.** Which tests account for the time, whether twenty-six jobs sharing twenty runners slowed each
-one, and whether the two cancelled parts ran out of memory or disk.
+**What is not known.** Which tests account for the time, and what takes the runner away. The same two parts twice,
+and the second time with nothing else running, points at something in those parts (a changed line that makes a test
+fill the memory or the disk before the tool's time limit ends it) more than at chance, but nothing here shows it: the
+log goes with the runner. Both stopping in the same second the second time is not explained by that either.
 
 **What to do.** Find what `av-record`'s tests now spend their time on (`cargo test -p av-record -- --report-time`
 needs a nightly toolchain; timing each test program is a start). If it is a few slow tests, make them quick. If it
 is the number of tests, deal `av-record` between more parts in `.github/workflows/mutants.yml` and its test, with a
-dated entry on ADR-170; the workflow is a code-owned file. See whether a part is cancelled again on the next
-scheduled run before deciding the cancellations need anything.
+dated entry on ADR-170; the workflow is a code-owned file. For the two parts that lose their runners:
+list what each is dealt (`cargo mutants --package av-record --list --shard 0/6 --sharding round-robin`, and `2/6`),
+set that against the lines the ten commits added, and run the likely ones one at a time under a memory limit, on a
+machine whose loss does not matter. Until this is settled the weekly run is red every week, which is the run saying
+truthfully that its list is not whole.
