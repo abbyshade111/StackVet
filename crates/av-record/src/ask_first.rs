@@ -90,6 +90,53 @@ fn is_assignment(word: &str) -> bool {
     })
 }
 
+/// A redirection, which a shell allows before the program as well as after it: `>`, `>>`, `<`, `2>`, and `&>`,
+/// with the file it names in the same word (`2>/dev/null`, `2>&1`) or in the next one (`> out.txt`). `Some(true)`
+/// when the file is the next word.
+fn redirection(word: &str) -> Option<bool> {
+    let from = word.trim_start_matches(|c: char| c.is_ascii_digit());
+    let from = from.strip_prefix('&').unwrap_or(from);
+    let file = from.trim_start_matches(['>', '<']);
+    (file.len() < from.len()).then_some(file.is_empty() || file == "&")
+}
+
+/// The program a command's words start on, by its name alone, in lower case, leaving `words` at the word after it.
+/// What stands before the program is passed over: an empty word, settings (`NAME=value`), a redirection with the
+/// file it names (backlog 0969), the shell's own words, and words that pass the next one on (`sudo`, `xargs`, and
+/// their kin), with their options. A variable in the program's place (`$SUDO rm old.txt`) is taken as the program:
+/// what it holds is not in the command's text, so what ran is not known. One reading for every reader of what
+/// a command runs, so that two of them cannot differ on `FOO=1 pip install requests` again (backlog 0968).
+pub(crate) fn program_of<'a>(
+    words: &mut std::iter::Peekable<impl Iterator<Item = &'a str>>,
+) -> Option<String> {
+    loop {
+        let word = words.next()?;
+        if word.is_empty() || is_assignment(word) || crate::shell::OWN_WORDS.contains(&word) {
+            continue;
+        }
+        if let Some(file_is_next) = redirection(word) {
+            if file_is_next {
+                words.next();
+            }
+            continue;
+        }
+        let name = word
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or(word)
+            .to_ascii_lowercase();
+        if !PASSES_ON.contains(&name.as_str()) {
+            return Some(name);
+        }
+        while words
+            .peek()
+            .is_some_and(|w| w.starts_with('-') || is_assignment(w))
+        {
+            words.next();
+        }
+    }
+}
+
 /// Each command in a line of them, from the program it starts on: the program by its name alone, in lower case, and
 /// then its words as written. The line is read by `shell::parts`, as every reader of a command here reads it (23
 /// December 2026): split at each `&`, `|`, and `;` wherever it stood, `git commit -m "tidy; rm the old file"` read
@@ -99,35 +146,8 @@ fn is_assignment(word: &str) -> bool {
 fn commands(line: &str) -> Vec<Vec<String>> {
     let mut out = Vec::new();
     for part in crate::shell::parts(line) {
-        let mut words = part
-            .words
-            .iter()
-            .map(String::as_str)
-            .filter(|w| !w.is_empty() && !crate::shell::OWN_WORDS.contains(w))
-            .peekable();
-        let program = loop {
-            let Some(word) = words.next() else {
-                break None;
-            };
-            if is_assignment(word) {
-                continue;
-            }
-            let name = word
-                .rsplit(['/', '\\'])
-                .next()
-                .unwrap_or(word)
-                .to_ascii_lowercase();
-            if !PASSES_ON.contains(&name.as_str()) {
-                break Some(name);
-            }
-            while words
-                .peek()
-                .is_some_and(|w| w.starts_with('-') || is_assignment(w))
-            {
-                words.next();
-            }
-        };
-        if let Some(program) = program {
+        let mut words = part.words.iter().map(String::as_str).peekable();
+        if let Some(program) = program_of(&mut words) {
             let mut command = vec![program];
             command.extend(words.map(str::to_owned));
             out.push(command);
