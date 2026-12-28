@@ -1413,7 +1413,7 @@ fn the_assignment(line: &str) -> Finding {
         "expected one finding on a line of {} characters",
         line.len()
     );
-    found.into_iter().next().expect("one finding")
+    found.into_iter().next().expect("one finding").0
 }
 
 #[test]

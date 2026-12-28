@@ -143,6 +143,13 @@ impl SecretRules {
         self.rules.is_empty()
     }
 
+    /// Whether the rule `id` only ever reports (`PatternRule::findings_only`).
+    pub(crate) fn only_reports(&self, id: &str) -> bool {
+        self.rules
+            .iter()
+            .any(|(r, _)| r.id == id && r.findings_only)
+    }
+
     pub fn ids(&self) -> Vec<&str> {
         self.rules.iter().map(|(r, _)| r.id.as_str()).collect()
     }
@@ -466,6 +473,22 @@ pub fn scan_text(rules: &SecretRules, relative: &str, text: &str) -> Vec<Finding
     scan_piece(rules, relative, text, 1, 0..text.len(), false)
 }
 
+/// A finding, and where in the text that was read its value stands.
+type Placed = (Finding, std::ops::Range<usize>);
+
+/// `scan_text`, with where each value stands, for a caller that has to know one value from another
+/// (`key_in_history`). A private key's place is its whole block, since every key of a kind has the same first line. The
+/// value is a live credential: it stays in this crate, and nothing prints it.
+pub(crate) fn scan_placed(rules: &SecretRules, relative: &str, text: &str) -> Vec<Placed> {
+    let mut out = place_piece(rules, relative, text, 1, 0..text.len(), false);
+    for (finding, at) in &mut out {
+        if finding.rule_id == PRIVATE_KEY_BLOCK {
+            at.end = block_end(text, &text[at.clone()], at.end);
+        }
+    }
+    out
+}
+
 /// Runs every rule over one piece of a file: `text` starts on line `first_line`, and only a match that
 /// starts inside `keep` is this piece's to report (see `sv_scan::files::Piece`). `large` marks a file
 /// over 2 MB, where the assignment rule's judgment is weaker: such a file is generated or vendored, and
@@ -480,7 +503,21 @@ fn scan_piece(
     keep: std::ops::Range<usize>,
     large: bool,
 ) -> Vec<Finding> {
-    let mut out = Vec::new();
+    place_piece(rules, relative, text, first_line, keep, large)
+        .into_iter()
+        .map(|(finding, _)| finding)
+        .collect()
+}
+
+fn place_piece(
+    rules: &SecretRules,
+    relative: &str,
+    text: &str,
+    first_line: usize,
+    keep: std::ops::Range<usize>,
+    large: bool,
+) -> Vec<Placed> {
+    let mut out: Vec<Placed> = Vec::new();
     let env_file = is_env_file(relative);
     let lines = Lines::new(text);
 
@@ -493,7 +530,7 @@ fn scan_piece(
             if looks_like_placeholder(value) {
                 continue;
             }
-            out.push(crate::finding::found(Finding {
+            let finding = crate::finding::found(Finding {
                 evidence: Vec::new(),
                 also_reported_by: Vec::new(),
                 fingerprint: String::new(),
@@ -517,18 +554,19 @@ fn scan_piece(
                 description: rule.description.clone(),
                 impact: rule.impact.clone(),
                 fix: rule.fix.clone(),
-            }));
+            });
+            out.push((finding, m.range()));
         }
     }
 
     if !env_file {
         // A password in a web address; in a `.env` file it is where it belongs, as for the
         // assignment rule below.
-        let already: Vec<usize> = out.iter().map(|f| f.location.line).collect();
+        let already: Vec<usize> = out.iter().map(|(f, _)| f.location.line).collect();
         out.extend(
             url_password_findings(relative, text, first_line, &keep)
                 .into_iter()
-                .filter(|f| !already.contains(&f.location.line)),
+                .filter(|(f, _)| !already.contains(&f.location.line)),
         );
     }
 
@@ -536,16 +574,16 @@ fn scan_piece(
         // The generic rule fires on the same line as a vendor rule whenever a key is assigned to a
         // well-named variable, which is most of the time. Two findings for one secret is noise, and the
         // vendor rule is the better of the two: it names what the credential is and how to revoke it.
-        let already: Vec<usize> = out.iter().map(|f| f.location.line).collect();
+        let already: Vec<usize> = out.iter().map(|(f, _)| f.location.line).collect();
         out.extend(
             assignment_findings(relative, text, first_line, &keep)
                 .into_iter()
-                .filter(|f| !already.contains(&f.location.line))
-                .map(|mut f| {
+                .filter(|(f, _)| !already.contains(&f.location.line))
+                .map(|(mut f, at)| {
                     if large {
                         f.confidence = Confidence::Low;
                     }
-                    f
+                    (f, at)
                 }),
         );
     }
@@ -617,7 +655,7 @@ fn url_password_findings(
     text: &str,
     first_line: usize,
     keep: &std::ops::Range<usize>,
-) -> Vec<Finding> {
+) -> Vec<Placed> {
     let mut out = Vec::new();
     let lines = Lines::new(text);
     for caps in URL_PASSWORD.captures_iter(text) {
@@ -627,7 +665,7 @@ fn url_password_findings(
         if !keep.contains(&password.start()) {
             continue;
         }
-        out.push(crate::finding::found(Finding {
+        let finding = crate::finding::found(Finding {
             evidence: Vec::new(),
             also_reported_by: Vec::new(),
             fingerprint: String::new(),
@@ -659,7 +697,8 @@ fn url_password_findings(
             fix: "Change the password on the service, then keep the whole address in .env (or a \
                   secret store) and read it from there, as `DATABASE_URL` usually is."
                 .into(),
-        }));
+        });
+        out.push((finding, password.range()));
     }
     out
 }
@@ -923,7 +962,7 @@ fn assignment_findings(
     text: &str,
     first_line: usize,
     keep: &std::ops::Range<usize>,
-) -> Vec<Finding> {
+) -> Vec<Placed> {
     let mut out = Vec::new();
     let lines = Lines::new(text);
     let mut reported = std::collections::HashSet::new();
@@ -1039,7 +1078,7 @@ fn assignment_findings(
         } else {
             description
         };
-        out.push(crate::finding::found(Finding {
+        let finding = crate::finding::found(Finding {
             evidence: Vec::new(),
             also_reported_by: Vec::new(),
             fingerprint: String::new(),
@@ -1071,7 +1110,8 @@ fn assignment_findings(
             }
             .into(),
             fix,
-        }));
+        });
+        out.push((finding, value_match.range()));
     }
     out
 }

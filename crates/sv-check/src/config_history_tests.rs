@@ -73,3 +73,44 @@ fn the_narrowed_history_finds_every_secrets_file_the_whole_history_does() {
         "{narrowed:?}"
     );
 }
+
+/// A file added on a branch and taken out again before the merge leaves the merged branch as it was, and git, told
+/// which files to look at, passes over such a branch: until backlog 0890 a `.env` committed there was in no list, and
+/// the check passed.
+#[test]
+fn a_secrets_file_taken_out_before_its_branch_was_merged_is_found() {
+    if Command::new("git").arg("--version").output().is_err() {
+        println!("no git here; this needs it");
+        crate::test_support::git_may_be_absent();
+        return;
+    }
+    let dir = sv_frameworks::scratch::Scratch::new(format!(
+        "sv-config-side-branch-{}",
+        std::process::id()
+    ));
+    let commit = |file: &str, text: &str| {
+        std::fs::write(dir.join(file), text).unwrap();
+        git(&dir, &["add", "-A"]);
+        git(&dir, &["commit", "-q", "-m", "a change"]);
+    };
+    git(&dir, &["init", "-q", "-b", "main"]);
+    commit("app.py", "print(1)\n");
+    git(&dir, &["checkout", "-q", "-b", "side"]);
+    commit(".env", "A=1\n");
+    commit(".npmrc", "//registry.example/:_authToken=placeholder\n");
+    git(&dir, &["rm", "-q", ".env", ".npmrc"]);
+    git(&dir, &["commit", "-q", "-m", "gone"]);
+    git(&dir, &["checkout", "-q", "main"]);
+    commit("other.py", "print(2)\n");
+    git(&dir, &["merge", "-q", "--no-ff", "-m", "merge", "side"]);
+    git(&dir, &["branch", "-q", "-D", "side"]);
+
+    let added = crate::git::ever_added(&dir, &secret_file_pathspecs()).expect("git answers");
+    assert_eq!(added, [".env", ".npmrc"]);
+    let versions = crate::git::every_version(&dir, ".npmrc").expect("git answers");
+    assert_eq!(versions.len(), 1, "the one version ever committed");
+    let Outcome::Failed(found) = secrets_file_committed(&dir) else {
+        panic!("a `.env` in the history was not found");
+    };
+    assert!(found.title.contains("still in the history (`.env`)"));
+}

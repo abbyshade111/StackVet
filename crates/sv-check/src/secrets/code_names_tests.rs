@@ -4,7 +4,8 @@
 use super::*;
 
 fn found(line: &str) -> Vec<Finding> {
-    assignment_findings("app.py", line, 1, &(0..usize::MAX))
+    let found = assignment_findings("app.py", line, 1, &(0..usize::MAX));
+    found.into_iter().map(|(finding, _)| finding).collect()
 }
 
 #[test]

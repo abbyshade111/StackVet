@@ -109,6 +109,7 @@ pub fn check_dir_in(
         "config.secrets-file-committed",
         secrets_file_committed(app_dir),
     );
+    crate::key_in_history::check(listing, rules, &mut report);
     report.record(GITIGNORE_COVERS_ENV, gitignore_covers_env(app_dir));
     let security_files = security_contact_files(app_dir);
     report.record("config.security-contact", security_contact(&security_files));
@@ -167,7 +168,7 @@ const SECRET_FILES: &[&str] = &[
 /// Whether `name` is a file whose whole job is holding credentials: one of `SECRET_FILES`, an
 /// environment file (`.env.staging`), or a Firebase admin key as the console names its download
 /// (`my-app-firebase-adminsdk-abc12-0123456789.json`). A template meant to be committed is not.
-fn is_secret_file(name: &str) -> bool {
+pub(crate) fn is_secret_file(name: &str) -> bool {
     !is_example_file(name)
         && (SECRET_FILES.contains(&name)
             || name.starts_with(".env.")
@@ -327,7 +328,7 @@ enum NoHistory {
 /// The folder holding the git repository the app is in: the app folder itself, or one above it
 /// when the app is a subfolder of a larger repository. Until 29 September 2026 only the app folder
 /// was looked at, so `sv report repo/app` said "not a git repository" of an app in one.
-fn repository_root(app_dir: &Path) -> Option<std::path::PathBuf> {
+pub(crate) fn repository_root(app_dir: &Path) -> Option<std::path::PathBuf> {
     let full = sv_frameworks::paths::canonical(app_dir).unwrap_or_else(|_| app_dir.to_path_buf());
     full.ancestors()
         .find(|folder| folder.join(".git").exists())
