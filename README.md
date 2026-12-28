@@ -628,7 +628,8 @@ holds only `sv`'s own files.
 
 What a person told `sv` is dated by the day they recorded it, with their words, who they are, and how it was signed. Where
 the report does not have the day (an answer to a design question, or in the security notes, signed before 28 December
-2026), the file says so, in words and as `collected-from: run-start`. A finding somebody set aside is there too, with the reason and the day it lapses. A risk you
+2026), the file says so, in words and as `collected-from: run-start`. A finding somebody set aside is there too, with the reason and the day it lapses. The report tells you 30 days before something you signed lapses
+([when what you signed stops counting](docs/REVIEW.md#when-what-you-signed-stops-counting)). A risk you
 accept stays "not satisfied" and is marked `accepted-by-authorizing-official: no`: it is your word, and only an authorizing
 official can accept a risk for a system.
 

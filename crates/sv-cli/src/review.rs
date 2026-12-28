@@ -131,6 +131,8 @@ mod opening;
 
 mod public;
 
+mod renew;
+
 mod signed;
 
 mod ticks;
@@ -752,15 +754,22 @@ fn sitting(
         policy: policy_waiting,
         capabilities: capabilities_waiting,
     };
+    let due = renew::due(app_dir, &manifest, &checker, today);
     opening::say(app_dir, &manifest, &waiting, last.count(), today, out)?;
+    renew::say(&due, today, out)?;
     if waiting.is_empty() {
         writeln!(
             out,
-            "Nothing in {} or {} is waiting for you: every finding set aside, every answer \
+            "Nothing in {} or {} is waiting for you{}: every finding set aside, every answer \
              confirmed, and every answer given as yours there was recorded through `sv review` on \
              this computer.",
             manifest_path.display(),
-            notes_catalog.file
+            notes_catalog.file,
+            if due.is_empty() {
+                ""
+            } else {
+                ", beyond what is named above"
+            }
         )?;
         writeln!(out, "{}", findings_without_entries(app_dir))?;
         ask_last(
@@ -851,7 +860,17 @@ fn sitting(
         let done = match item {
             Waiting::Finding(i) => {
                 let entry = &manifest.finding_review[i];
-                match record_finding(app_dir, entry, rules, today, &key, input, out)? {
+                let mut asking = Asking {
+                    manifest: &manifest,
+                    manifest_path: &manifest_path,
+                    doc: &mut doc,
+                    today,
+                    key: &key,
+                    checker: &checker,
+                    input: &mut *input,
+                    out: &mut *out,
+                };
+                match record_finding(app_dir, entry, rules, false, &mut asking)? {
                     Some(recorded) => {
                         set_finding(&mut doc, i, &recorded).context("writing the entry")?;
                         Some(Waiting::Finding(i))
@@ -862,10 +881,10 @@ fn sitting(
             Waiting::Confirmation { section, id } => {
                 let (confirmed, current) = confirmation_of(&manifest, section, &id);
                 match record_confirmation(
-                    section,
-                    &id,
+                    (section, &id),
                     &confirmed,
                     &current,
+                    false,
                     &mut Asking {
                         manifest: &manifest,
                         manifest_path: &manifest_path,
@@ -1127,6 +1146,7 @@ fn ask_last(
     if last.capabilities {
         confirm_capabilities(asking, &at())?;
     }
+    renew::offer(app_dir, asking)?;
     by_hand::offer(app_dir, asking)?;
     ticks::tick_checklist(app_dir, asking)?;
     signed::go_through(app_dir, files, Some(start), asking)
@@ -1482,6 +1502,26 @@ fn is_tool(name: &str) -> bool {
 const NAME_PROMPT: &str = "Type your name, or `owner` if this is your app, to record it as your \
     decision; `edit` to change the words or fix a typo first; or press Enter to leave it as a proposal.\n> ";
 
+const NAME_PROMPT_AGAIN: &str = "If you have looked again and it still holds, type your name, or `owner` if this is \
+    your app, to sign it again; `edit` to change the words first; or press Enter to leave it as it was signed.\n> ";
+
+fn name_prompt(again: bool) -> &'static str {
+    if again {
+        NAME_PROMPT_AGAIN
+    } else {
+        NAME_PROMPT
+    }
+}
+
+/// What is said of an entry the person leaves.
+fn left_words(again: bool) -> &'static str {
+    if again {
+        "Left as it was signed."
+    } else {
+        "Left as a proposal."
+    }
+}
+
 /// What `sv review` writes into a `[[finding-review]]` entry the person records.
 struct Recorded {
     /// The entry's fingerprint, in today's form when it was in the earlier one and named one line.
@@ -1510,21 +1550,26 @@ fn shown_prose(prose: &str) -> String {
         .join("\n")
 }
 
-/// Asks about one `[[finding-review]]` entry. What to write when the person records it: `by`,
-/// `why`, `on`, the seal, and the fingerprint in today's form.
+/// Asks about one `[[finding-review]]` entry, `again` when it was signed before. What to write when the person records it:
+/// `by`, `why`, `on`, the seal, and the fingerprint in today's form.
 fn record_finding(
     app_dir: &Path,
     entry: &sv_manifest::FindingReview,
     rules: &sv_check::secrets::SecretRules,
-    today: Day,
-    key: &Signer,
-    input: &mut dyn BufRead,
-    out: &mut dyn Write,
+    again: bool,
+    asking: &mut Asking<'_>,
 ) -> Result<Option<Recorded>> {
+    let (today, key) = (asking.today, asking.key);
+    let (input, out) = (&mut *asking.input, &mut *asking.out);
     let secret = entry.rule.starts_with("secrets.");
     writeln!(
         out,
-        "A finding proposed as {}.\n  Rule: {}\n  File: {}",
+        "A finding {} {}.\n  Rule: {}\n  File: {}",
+        if again {
+            "signed before as"
+        } else {
+            "proposed as"
+        },
         match entry.verdict.as_str() {
             sv_check::review::FALSE_ALARM => "a false alarm: the code is fine",
             sv_check::review::ACCEPTED_RISK =>
@@ -1625,13 +1670,13 @@ fn record_finding(
     };
     let mut why = entry.why.trim().to_owned();
     loop {
-        let Some(answer) = ask(input, out, NAME_PROMPT)? else {
+        let Some(answer) = ask(input, out, name_prompt(again))? else {
             return Ok(None);
         };
         if meaning::left(
             &answer,
             out,
-            "Left as a proposal.",
+            left_words(again),
             "open the file at that line and read what it does with what people send; before-going-live.md and fix-now.md \
              in the report say how to fix it. Ask your AI coding tool to explain it, and check what it says.",
         )? {
@@ -1698,20 +1743,26 @@ fn record_finding(
     }
 }
 
-/// Asks about one confirmation. The confirmation to write when the person records it.
+/// Asks about one confirmation, of the entry `id` in a section, `again` when it was signed before. The confirmation to
+/// write when the person records it.
 fn record_confirmation(
-    section: &str,
-    id: &str,
+    (section, id): (&str, &str),
     proposed: &sv_manifest::Confirmed,
     current: &Current,
+    again: bool,
     asking: &mut Asking<'_>,
 ) -> Result<Option<sv_manifest::Confirmed>> {
     let (today, key) = (asking.today, asking.key);
     let (input, out) = (&mut *asking.input, &mut *asking.out);
+    let confirmed = if again {
+        "signed before as confirmed"
+    } else {
+        "proposed as confirmed"
+    };
     match current {
         Current::Design { answer, location } => writeln!(
             out,
-            "An answer your AI coding tool gave to requirement {id}, proposed as confirmed by a \
+            "An answer your AI coding tool gave to requirement {id}, {confirmed} by a \
              person who looked for themselves.\n  The answer: {}{}",
             shown(answer),
             location
@@ -1721,7 +1772,7 @@ fn record_confirmation(
         )?,
         Current::Hand { result } => writeln!(
             out,
-            "A check your AI coding tool made by hand for requirement {id}, proposed as confirmed \
+            "A check your AI coding tool made by hand for requirement {id}, {confirmed} \
              by a person who looked for themselves.\n  The result: {}",
             shown(result)
         )?,
@@ -1743,10 +1794,10 @@ fn record_confirmation(
     meaning::confirmation(id, current, today).show(out)?;
     let mut how = proposed.how.as_deref().unwrap_or("").trim().to_owned();
     loop {
-        let Some(answer) = ask(input, out, NAME_PROMPT)? else {
+        let Some(answer) = ask(input, out, name_prompt(again))? else {
             return Ok(None);
         };
-        if meaning::left(&answer, out, "Left as a proposal.", &asked.find_out_id(id))? {
+        if meaning::left(&answer, out, left_words(again), &asked.find_out_id(id))? {
             return Ok(None);
         }
         if answer.eq_ignore_ascii_case("edit") {

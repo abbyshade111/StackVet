@@ -193,7 +193,7 @@ pub fn judge(confirmation: &Confirmation, current: &Current, today: Day) -> Resu
             }
         }
     }
-    if on.plus(CURRENT_FOR_DAYS) < today {
+    if crate::lapses::lapsed(crate::lapses::of_a_confirmation(on, None), today) {
         return Err(format!(
             "it was confirmed on {}, more than {CURRENT_FOR_DAYS} days ago",
             on.show()
@@ -222,6 +222,12 @@ pub fn credit(stated: &Verified, check_id: &str, holds: &Holds, sealed: &Sealed)
     } else {
         Tier::Attested
     };
+    // The tool's own check lapses too, and takes the confirmation of it along (ADR-180).
+    let checked = stated
+        .word
+        .as_ref()
+        .filter(|_| check_id == HAND_CONFIRMED)
+        .and_then(|w| Day::parse(w.on.as_deref()?));
     Verified::new(
         check_id,
         &stated
@@ -257,7 +263,7 @@ pub fn credit(stated: &Verified, check_id: &str, holds: &Holds, sealed: &Sealed)
             holds.who.clone()
         }),
         on: Some(holds.on.show()),
-        until: Some(holds.on.plus(CURRENT_FOR_DAYS).show()),
+        until: Some(crate::lapses::of_a_confirmation(holds.on, checked).show()),
         said: Some(holds.how.clone()),
         place: None,
         sealed: Some(sealed.of_word()),

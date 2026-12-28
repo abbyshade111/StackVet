@@ -314,6 +314,8 @@ fn compliance_as(report: &Report, pdf: bool) -> String {
         out.push('\n');
     }
 
+    out.push_str(&crate::lapses::markdown(report));
+
     // The things to fix lead, worst first, before how the report was made and what was not examined (ADR-110).
     // Each is set out in full in security.md; here a line each, so the reader of this file meets them first.
     let (app, _) = crate::app_then_tests(report);
@@ -1532,6 +1534,7 @@ mod tests {
             claims: vec![],
             findings: vec![],
             set_aside: Vec::new(),
+            lapses: Vec::new(),
             test_information: Vec::new(),
             reviews_not_counted: vec![format!("an entry: {live}")],
             out_of_scope: vec![],

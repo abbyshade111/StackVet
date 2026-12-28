@@ -278,18 +278,32 @@ pub(super) fn is_about(entry: &sv_manifest::FindingReview, f: &serde_json::Value
                 .is_some_and(|e| e.iter().any(|p| p == entry.fingerprint.as_str())))
 }
 
+/// The finding `entry` is about, as `report` has it: counted, for information, or set aside already.
+pub(super) fn found<'a>(
+    report: &'a serde_json::Value,
+    entry: &sv_manifest::FindingReview,
+) -> Option<&'a serde_json::Value> {
+    let listed = |k: &str| report.get(k)?.as_array();
+    ["findings", "test_information"]
+        .iter()
+        .filter_map(|k| listed(k))
+        .flatten()
+        .chain(
+            listed("set_aside")
+                .into_iter()
+                .flatten()
+                .filter_map(|s| s.get("finding")),
+        )
+        .find(|f| is_about(entry, f))
+}
+
 /// What the last sealed report says a finding is and could do, for the person setting it aside: its entry names it only
 /// by a rule, a file, and a fingerprint. Nothing when there is no such report, or it no longer holds the finding.
 pub(super) fn what_was_found(app_dir: &Path, entry: &sv_manifest::FindingReview) -> Vec<String> {
     let Ok(report) = sealed_report(&app_dir.join(sv_frameworks::names::REPORT_DIR)) else {
         return Vec::new();
     };
-    let Some(found) = ["findings", "test_information"]
-        .iter()
-        .filter_map(|k| report.get(k)?.as_array())
-        .flatten()
-        .find(|f| is_about(entry, f))
-    else {
+    let Some(found) = found(&report, entry) else {
         return Vec::new();
     };
     let text = |k: &str| {

@@ -48,6 +48,7 @@ pub mod hook;
 pub mod html;
 pub mod interview;
 pub mod json;
+pub mod lapses;
 pub mod live;
 pub mod markdown;
 pub mod oscal;
@@ -1333,6 +1334,9 @@ pub struct Report {
     /// Findings a person set aside: false alarms, no longer in `findings`, and accepted risks,
     /// still in it. See `sv_check::review`.
     pub set_aside: Vec<sv_check::review::SetAside>,
+    /// Every signed entry that counts today and stops by the calendar, with its last day (ADR-180). Always in the file, so
+    /// a program can tell none from a report made before it was said.
+    pub lapses: Vec<lapses::Lapse>,
     /// Rules that fired in test code and are information, not findings (ADR-091): not counted, listed
     /// in their own section for a person to review with `sv review`. Left out of the file when empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -3729,6 +3733,11 @@ pub fn build(inputs: Inputs<'_>) -> Report {
         undecided,
         claims,
         findings,
+        lapses: lapses::of(
+            &inputs.set_aside,
+            inputs.verified,
+            sv_check::advisories::Day::today(),
+        ),
         set_aside: inputs.set_aside,
         test_information: inputs.test_information,
         reviews_not_counted: inputs.reviews_not_counted,

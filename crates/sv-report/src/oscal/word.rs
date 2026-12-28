@@ -327,7 +327,7 @@ pub(super) fn set_aside(
             .collect();
         let line = finding["location"]["line"].as_u64().unwrap_or(0) as usize;
         let until =
-            day(entry, "on").and_then(|on| sv_check::review::last_day(verdict, rule, line, on));
+            day(entry, "on").and_then(|on| sv_check::lapses::of_a_verdict(verdict, rule, line, on));
         let word = json!({
             "by": entry["by"],
             "on": entry["on"],

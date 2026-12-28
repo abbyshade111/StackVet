@@ -7,6 +7,7 @@
 
 use super::*;
 use sv_check::hand::{CURRENT_FOR_DAYS, DONE, PROBLEM};
+use sv_check::lapses;
 
 /// The shortest account of a check typed here: enough to say what was done and what it showed.
 const LEAST_HOW_CHARS: usize = sv_check::review::LEAST_WHY_CHARS;
@@ -27,7 +28,7 @@ fn meaning(id: &str, on: Day) -> Meaning {
         ),
         lasts: format!(
             "{CURRENT_FOR_DAYS} days, to {}; then `done` counts for nothing until you check again.",
-            on.plus(CURRENT_FOR_DAYS).show()
+            lapses::of_a_check(on).show()
         ),
     }
 }
@@ -168,20 +169,12 @@ pub(super) fn waiting(
                 && h.on
                     .as_deref()
                     .and_then(Day::parse)
-                    .is_some_and(|on| on.plus(CURRENT_FOR_DAYS) < today))
+                    .is_some_and(|on| lapses::lapsed(lapses::of_a_check(on), today)))
     };
     let report = sealed_report(&app_dir.join(sv_frameworks::names::REPORT_DIR)).ok();
     // An old tick could be on a requirement that does not apply (a question signed the one it decides on), and nobody is
     // to be asked to check a thing the app does not have. With no report to say, each is offered.
-    let applies = |id: &str| {
-        report
-            .as_ref()
-            .and_then(|r| r.get("requirements")?.as_array())
-            .is_none_or(|rows| {
-                rows.iter()
-                    .any(|row| row.get("id").and_then(|i| i.as_str()) == Some(id))
-            })
-    };
+    let applies = |id: &str| renew::applies(report.as_ref(), id);
     let listed: Vec<String> = report
         .as_ref()
         .and_then(|r| {
@@ -220,14 +213,39 @@ pub(super) fn waiting(
 pub(super) fn offer(app_dir: &Path, asking: &mut Asking<'_>) -> Result<()> {
     let asked = Asked::load();
     let mut left = waiting(app_dir, asking.manifest, &asked, asking.today);
-    if left.is_empty() {
-        return Ok(());
+    // Those that count today and are about to stop, which are made again before they do (ADR-180).
+    let ending: Vec<(String, Day)> =
+        renew::due(app_dir, asking.manifest, asking.checker, asking.today)
+            .into_iter()
+            .filter_map(|d| match d.which {
+                Waiting::HandAnswer(id) if !left.contains(&id) && asked.check(&id).is_some() => {
+                    Some((id, d.last))
+                }
+                _ => None,
+            })
+            .collect();
+    if !ending.is_empty() {
+        writeln!(
+            asking.out,
+            "\nChecks by hand to make again: {} about to stop counting.",
+            ending.len()
+        )?;
+        for (id, last) in &ending {
+            let title = asked.check(id).map(|c| c.title.as_str()).unwrap_or("");
+            writeln!(
+                asking.out,
+                "  {id} — {title} (counts until the end of {})",
+                last.show()
+            )?;
+        }
     }
-    writeln!(
-        asking.out,
-        "\nChecks only you can make: {} with none recorded that counts.",
-        left.len()
-    )?;
+    if !left.is_empty() {
+        writeln!(
+            asking.out,
+            "\nChecks only you can make: {} with none recorded that counts.",
+            left.len()
+        )?;
+    }
     for id in &left {
         let title = asked.check(id).map(|c| c.title.as_str()).unwrap_or("");
         let ticked = asking
@@ -245,6 +263,7 @@ pub(super) fn offer(app_dir: &Path, asking: &mut Asking<'_>) -> Result<()> {
             }
         )?;
     }
+    left.splice(0..0, ending.into_iter().map(|(id, _)| id));
     let mut misses = 0;
     while !left.is_empty() && misses < MISSES {
         let Some(typed) = super::ask(
