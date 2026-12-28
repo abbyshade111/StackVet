@@ -31,6 +31,13 @@
       "requirements": ["V9.1.2"],
       "findings_only": true,
       "why": "Backlog 0894, ADR-178. The public key in the app's files may not be the one in use, so a refusal credits nothing."
+    },
+    "ast.ai-tool-acts-unasked": {
+      "tier": "static",
+      "requirements": ["C9.2.1"],
+      "findings_only": true,
+      "described": "a tool the app gives its AI model sends a message, moves money, deletes something, or runs a command, and nothing in the code asks a person first",
+      "why": "Backlog 0895. A pause that is in the code may be skipped or not checked, and a tool in no shape this knows is not seen, so finding nothing credits nothing."
     }
   },
   "mentions": {

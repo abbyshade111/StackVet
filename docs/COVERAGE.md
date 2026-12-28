@@ -54,7 +54,7 @@ What each kind of check needs before it can run:
 | Framework | Requirements | Can settle | Can be credited | Supporting only | The owner answers | No check yet |
 |---|---|---|---|---|---|---|
 | OWASP ASVS 5.0 | 345 | 226 (66%) | 158 (46%) | 11 | 99 | 9 |
-| OWASP AISVS 1.0 | 191 | 46 (24%) | 27 (14%) | 0 | 16 | 129 |
+| OWASP AISVS 1.0 | 191 | 47 (25%) | 27 (14%) | 0 | 15 | 129 |
 | AISVS Appendix C | 68 | 3 (4%) | 2 (3%) | 0 | 3 | 62 |
 | Secure by Design checklist 0.5.0 | 36 | 0 (0%) | 0 (0%) | 12 | 24 | 0 |
 
@@ -78,7 +78,7 @@ With nothing beyond plain `sv check`, 63 ASVS requirements can be settled. 27 ca
 
 | Level | Requirements | Can settle | Can be credited |
 |---|---|---|---|
-| L1 | 51 | 24 | 16 |
+| L1 | 51 | 25 | 16 |
 | L2 | 95 | 20 | 10 |
 | L3 | 45 | 2 | 1 |
 
@@ -415,12 +415,12 @@ does not reach.
 | C6 Supply Chain Security for Models | 7 | 1 | 0 | 0 | 0 | 6 |
 | C7 Model Behavior, Output Control & Safety Assurance | 13 | 6 | 5 | 0 | 4 | 3 |
 | C8 Memory, Embeddings & Vector Database Security | 11 | 1 | 0 | 0 | 0 | 10 |
-| C9 Orchestration & Agentic Security | 34 | 8 | 5 | 0 | 1 | 25 |
+| C9 Orchestration & Agentic Security | 34 | 9 | 5 | 0 | 0 | 25 |
 | C10 Model Context Protocol (MCP) Security | 23 | 10 | 7 | 0 | 3 | 10 |
 | C11 Adversarial Robustness | 17 | 3 | 2 | 0 | 5 | 9 |
 | C12 Monitoring, Logging & Anomaly Detection | 21 | 6 | 6 | 0 | 2 | 13 |
 
-20 of these 49 can only ever be marked *needs attention*: a check can
+21 of these 50 can only ever be marked *needs attention*: a check can
 show the control missing, and finding nothing does not show it present, so a clean run credits
 none of them. Most are `sv`'s own checks: rules that read the code, and questions asked of the
 running app (`--run`, with an `ai` section). The rest are semgrep's, which runs with `sv report` unless `--no-tools`, and CodeQL's, which runs only when stackvet.toml turns it on.
@@ -446,6 +446,7 @@ running app (`--run`, with an `ai` section). The rest are semgrep's, which runs 
 - C8.1.3: found failing by sv's `probe.ai-retrieval-ignores-user`.
 - C9.1.1: checked in part only, by `probe.ai-tool-timeout`.
 - C9.1.2: checked in part only, by `probe.ai-agent-unbounded`; and found failing by semgrep's `agent-unbounded-loop`.
+- C9.2.1: found failing by sv's `ast.ai-tool-acts-unasked`.
 - C9.3.1: found failing by semgrep's `langchain-dangerous-exec`.
 - C9.3.2: checked in part only, by `probe.ai-mcp-output-unvalidated`.
 - C9.3.7: found failing by sv's `probe.ai-output-fetched`.

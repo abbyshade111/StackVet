@@ -636,9 +636,9 @@ decided per app, from its `stackvet.toml` and its code.
 
 ## OWASP AISVS 1.0
 
-191 requirements: 27 can be checked, 19 can only be found failing, 0 where a check helps but a person decides, 16 the owner answers, and 129 with no check yet.
+191 requirements: 27 can be checked, 20 can only be found failing, 0 where a check helps but a person decides, 15 the owner answers, and 129 with no check yet.
 
-### Level 1 (51 requirements, 16 can be checked, 8 can only be found failing)
+### Level 1 (51 requirements, 16 can be checked, 9 can only be found failing)
 
 #### C1 Training Data Integrity & Traceability
 
@@ -706,7 +706,7 @@ decided per app, from its `stackvet.toml` and its code.
 |---|---|---|
 | **C9.1.1** Verify that per-tool quotas and timeouts (e.g., CPU, memory, disk, egress, and execution time) are enforced. | Can be checked | The running app: `probe.ai-tool-timeout`, if it fails: A tool that stops answering holds the message that called it for as long as the tool does, so one stuck tool leaves the person waiting and ties up what is serving them. (credited only, and only ever in part) |
 | **C9.1.2** Verify that per-execution budgets (e.g., max recursion depth, token use, and monetary spend) are configured and enforced by the runtime. | Can be checked | The running app: `probe.ai-agent-unbounded`, if it fails: A model that keeps asking for tools is run for as long as it asks, so one message can cost as much as the model cares to spend, and a model talked into a loop runs the app's tools without end. (only ever in part)<br>Outside tools: semgrep, 1 rule, its rules look for: a model called in a loop with no limit on iterations, token use, or spend (found failing only) |
-| **C9.2.1** Verify that the agent runtime blocks execution of privileged, high-impact, or irreversible actions until explicit human approval is received and verified. | The owner answers | Asked of the owner: a check by hand |
+| **C9.2.1** Verify that the agent runtime blocks execution of privileged, high-impact, or irreversible actions until explicit human approval is received and verified. | Can only be found failing | Reads the code: `ast.ai-tool-acts-unasked`, looks for: a tool the app gives its AI model sends a message, moves money, deletes something, or runs a command, and nothing in the code asks a person first (found failing only) |
 | **C9.3.1** Verify that each tool/plugin executes in a least-privilege sandbox or is otherwise isolated from model operations. | Can only be found failing | Outside tools: semgrep, 1 rule, its rules look for: an agent tool that runs arbitrary code, not isolated in a least-privilege sandbox; dynamic code execution, such as eval, on data that may be untrusted (found failing only) |
 | **C9.3.2** Verify that tool outputs are validated against schemas. | Can be checked | The running app: `probe.ai-mcp-output-unvalidated`, if it fails: A tool's result that does not match the shape the tool promised is passed to the model as if it did, so a broken or hostile MCP server decides what the model is told. (only ever in part) |
 | **C9.6.1** Verify that a manual kill-switch mechanism exists to immediately halt AI model inference and outputs. | Can be checked | The running app: `probe.ai-kill-switch-ignored`, if it fails: A kill switch that does not stop the model is found not to work at the moment it is needed: when the feature is misbehaving and has to stop now. (only ever in part) |

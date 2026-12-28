@@ -17,6 +17,11 @@ const DIRECT: &[(&str, usize, &str)] = &[
         "the line an outside tool's finding points at: a line not read keeps the finding as it is",
     ),
     (
+        "ai_actions.rs",
+        1,
+        "finds only, in code files alone: a code file not read is named by the code scan",
+    ),
+    (
         "ai_tool.rs",
         2,
         "each file not read is named, in the list of AI tool files not read or in a not-assessed line",

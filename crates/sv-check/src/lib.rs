@@ -25,6 +25,7 @@ pub use sv_scan::requirements;
 pub mod adapters;
 pub mod advisories;
 pub mod ai;
+pub mod ai_actions;
 pub mod ai_tool;
 pub mod as_metadata;
 pub mod as_settings;
