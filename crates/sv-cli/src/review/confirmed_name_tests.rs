@@ -138,3 +138,34 @@ fn signed_again_with_a_new_key_the_name_stays_and_none_is_made_up() {
         assert_eq!(named(&s).as_deref(), by);
     }
 }
+
+/// Backlog 1010: through the whole report, a section changed after somebody confirmed it says so, and names nobody.
+#[test]
+fn a_section_changed_after_it_was_confirmed_is_said_to_have_been() {
+    let s = one_of_each("named-changed");
+    sit(&s, false, signs_as("Sam Lee"));
+    assert_eq!(named(&s).as_deref(), Some("Sam Lee"), "the setup");
+    let changed = notes(&s)
+        .1
+        .replace("everyone else only their own", "and so may everyone else");
+    assert!(changed.contains("and so may everyone else"), "the setup");
+    std::fs::write(s.app().join("security-notes.md"), changed).unwrap();
+    trust_review_key(&s);
+    write_report(&s);
+    let report = super::ticks::tests::report_json(&s);
+    let row = report["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == ID)
+        .unwrap();
+    assert_eq!(row["status"], "stated");
+    let row = row.to_string();
+    assert!(
+        row.contains(
+            "it does not count as confirmed, because its seal does not match what it says"
+        ),
+        "{row}"
+    );
+    assert!(!row.contains("Sam Lee"), "{row}");
+}

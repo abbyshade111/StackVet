@@ -128,6 +128,10 @@ When you confirm a section of `security-notes.md` that your AI coding tool wrote
 beside the date and under the seal. The file is part of your app's folder, so anyone who can read the app's code can read the
 name. Sections confirmed before 28 December 2026 say the name was not recorded.
 
+If a section is changed after someone confirmed it, or its date or name is, it counts as your AI coding tool's word again, and
+the report says that its seal does not count and why. `sv` cannot tell when somebody deletes the seal's line altogether: the
+file's history in git shows that.
+
 An `sv` from before that date cannot read the new ones: it stops at the date in `stackvet.toml`, and treats a dated answer in
 `security-notes.md` as not signed. If your pipeline uses a fixed version of `sv`, update it before you sign new answers.
 

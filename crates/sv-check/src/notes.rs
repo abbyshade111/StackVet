@@ -834,6 +834,22 @@ impl Answers {
         crate::seal::owner_recorded(seals, self.seal_of(id).as_deref(), &fields)
     }
 
+    /// The sentence saying that a section counted as the tool's word carries a seal, and why that does not count (backlog
+    /// 1010); nothing where there is no seal. The name and the day beside the seal are left out: nothing vouches for
+    /// them, and they may be what was changed.
+    fn seal_not_counted(&self, id: &str, seals: &crate::seal::Checker) -> String {
+        if self.seal_of(id).is_none() {
+            return String::new();
+        }
+        let why = self.confirmed(id, seals).err().unwrap_or_else(|| {
+            "the line that says who wrote the section was changed or taken out after that"
+                .to_owned()
+        });
+        format!(
+            " It carries a seal, as a section a person confirmed does, but it does not count as confirmed, because {why}."
+        )
+    }
+
     /// Whether the AI coding tool may put its answer under `id` (`file` is the notes file's name,
     /// for the reason given when not): only where nothing is written, or where the section is
     /// marked `Written by: AI coding tool`, the mark `sv` writes on what the tool records.
@@ -1462,14 +1478,15 @@ pub fn evidence(
                 "notes.stated-by-ai",
                 &[id.as_str()],
                 format!(
-                    "{place}: {}. This is the word of the tool that wrote the code, not a decision \
+                    "{place}: {}.{} This is the word of the tool that wrote the code, not a decision \
                      you made; read it against the app, and if you agree, run `sv review` in your \
                      own terminal to confirm it{not_covered}.",
                     if who == Writer::AiTool {
                         "your AI coding tool wrote it"
                     } else {
                         "it does not say who wrote it, so it counts as your AI coding tool's"
-                    }
+                    },
+                    answers.seal_not_counted(&id, seals)
                 ),
             ).resting_on(Tier::Stated)),
             Writer::Unreadable => out.unreadable.push(id),
@@ -1498,6 +1515,9 @@ mod outside_tests;
 
 #[cfg(test)]
 mod prose_changed_tests;
+
+#[cfg(test)]
+mod seal_not_counted_tests;
 
 #[cfg(test)]
 mod tests {
