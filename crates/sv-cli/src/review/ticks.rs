@@ -74,6 +74,18 @@ fn read_lines(report: &serde_json::Value) -> Result<Vec<Offered>, String> {
         .collect())
 }
 
+/// The lines that can be ticked and are not yet, in the report or since.
+pub(super) fn to_tick<'a>(
+    lines: &'a [Offered],
+    manifest: &sv_manifest::Manifest,
+) -> Vec<&'a Offered> {
+    lines
+        .iter()
+        .filter(|line| line.tick && !line.done)
+        .filter(|line| !manifest.checklist_done.iter().any(|e| e.key == line.key))
+        .collect()
+}
+
 /// Goes through the checklist lines that can be ticked and are not, and records each one the owner ticks.
 pub(super) fn tick_checklist(app_dir: &Path, asking: &mut super::Asking<'_>) -> Result<()> {
     let (manifest, manifest_path, today, key, checker) = (
@@ -107,11 +119,7 @@ pub(super) fn tick_checklist(app_dir: &Path, asking: &mut super::Asking<'_>) -> 
             return Ok(());
         }
     };
-    let waiting: Vec<&Offered> = lines
-        .iter()
-        .filter(|line| line.tick && !line.done)
-        .filter(|line| !manifest.checklist_done.iter().any(|e| e.key == line.key))
-        .collect();
+    let waiting = to_tick(&lines, manifest);
     not_offered(&lines, out)?;
     if waiting.is_empty() {
         return Ok(());
@@ -263,4 +271,4 @@ fn push_checklist_done(doc: &mut toml_edit::DocumentMut, entry: &sv_manifest::Ch
 
 #[cfg(test)]
 #[path = "ticks_tests.rs"]
-mod tests;
+pub(super) mod tests;

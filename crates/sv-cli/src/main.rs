@@ -74,6 +74,8 @@ fn more_help(name: &str) -> &'static str {
              your own words; and the things to do before going live, to tick. A tick is a note:\n\
              it credits nothing. Before each question it says what your answer signs, what it does\n\
              not, what it changes, and how long it lasts. `I do not know` records nothing.\n\
+             It ends with everything you signed, to change or take back; `sv review --signed` lists\n\
+             what you signed before, for the same.\n\
              Each is written back with your name, the date, and a seal. It runs only in your own\n\
              terminal. The whole flow: docs/GETTING-STARTED.md, section 5, \"Answer the questions\".\n"
         }
@@ -245,6 +247,7 @@ fn run() -> Result<i32> {
                 .find(|a| !a.starts_with("--"))
                 .map(PathBuf::from),
             rest.iter().any(|a| a == "--no-report"),
+            rest.iter().any(|a| a == "--signed"),
         )),
         "before-live" => {
             print!("{}", sv_cli::before_live::command(rest)?);

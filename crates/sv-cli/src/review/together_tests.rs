@@ -81,8 +81,16 @@ fn a_number_leaves_that_answer_out_and_it_stays_unrecorded() {
     let (result, out) = s.run("2\nowner\n");
     result.unwrap();
     // The list is shown again without the one left out.
-    let again = out.rsplit("To leave some out").nth(1).unwrap_or_default();
-    assert!(out.matches("  2. ").count() == 1, "{out}");
+    let asked = out
+        .split("You signed 2 statements just now:")
+        .next()
+        .unwrap();
+    assert!(
+        asked.len() < out.len(),
+        "the setup: the closing list: {out}"
+    );
+    let again = asked.rsplit("To leave some out").nth(1).unwrap_or_default();
+    assert!(asked.matches("  2. ").count() == 1, "{out}");
     assert!(again.contains("  1. ") && again.contains("  3. "), "{out}");
     assert!(out.contains("Type `owner` to record all 2"), "{out}");
     assert!(out.contains("Recorded 2 of 3"), "{out}");
