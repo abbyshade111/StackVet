@@ -65,6 +65,7 @@ fn outcome(probe_responses: Vec<ProbeResponse>) -> sv_run::RunOutcome {
         suite_timings: Vec::new(),
         request_timings: Vec::new(),
         reached: Vec::new(),
+        answered_last: Vec::new(),
     }
 }
 

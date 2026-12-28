@@ -99,7 +99,7 @@ fn report_after(name: &str, findings: Vec<sv_check::Finding>) -> sv_report::Repo
                 token_fields: None,
                 timings: Vec::new(),
                 request_timings: Vec::new(),
-                reached: None,
+                asked_routes: None,
                 check_timings: Vec::new(),
             },
             tools: Tools {

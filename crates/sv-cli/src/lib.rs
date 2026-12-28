@@ -183,6 +183,7 @@ pub fn probe_the_running_app(
     app_dir: &Path,
     slow: bool,
     private_files: &[sv_check::running::PrivateFile],
+    routes: Vec<sv_check::route_guards::RouteLine>,
 ) -> std::result::Result<(sv_run::RunOutcome, sv_run::RunPlan), (String, sv_report::GapReason)> {
     // Somebody else's project is started only when it says how, and downloads its packages only when the reader
     // allows it (backlog 0670, part 3; ADR-154): asked before the plan, whose own refusal would ask for an answer.
@@ -193,6 +194,7 @@ pub fn probe_the_running_app(
     let mut plan = RunPlan::from_manifest(manifest, app_dir)
         .map_err(|e| (cannot_run_said(&e.explain(), e.kind()), run_gap_reason(&e)))?;
     plan.slow = slow;
+    plan.routes = routes;
     plan.on_step = Some(sv_run::OnStep(assemble::say_step));
     let backend = sv_run::detect()
         .map_err(|e| (cannot_run_said(&e.explain(), e.kind()), run_gap_reason(&e)))?;

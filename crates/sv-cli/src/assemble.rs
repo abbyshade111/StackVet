@@ -246,9 +246,12 @@ pub struct RunningApp {
     /// How long each request to the running app took (backlog 226, part 2, item 13). Empty when the
     /// app was not run.
     pub request_timings: Vec<(String, u64)>,
-    /// What the running app was asked and answered, to set the code's routes beside (backlog 0887). `None` when the app
-    /// was not run.
-    pub reached: Option<Vec<sv_check::unasked_routes::Reached>>,
+    /// What the running app was asked and answered, to set the code's routes beside, and what the routes left were then
+    /// answered (backlog 0887). `None` when the app was not run.
+    pub asked_routes: Option<(
+        Vec<sv_check::unasked_routes::Reached>,
+        Vec<sv_check::unasked_routes::Answered>,
+    )>,
     /// How long each check inside the suites took, and their waiting for the app's limit on requests (backlog 0526).
     /// Empty when the app was not run.
     pub check_timings: Vec<(String, u64)>,
@@ -445,7 +448,7 @@ pub fn assemble_report_saying(
                 token_fields: None,
                 timings: Vec::new(),
                 request_timings: Vec::new(),
-                reached: None,
+                asked_routes: None,
                 check_timings: Vec::new(),
             }
         }
@@ -1248,18 +1251,24 @@ fn running_app(
     let mut run_steps: Vec<String> = Vec::new();
     let mut suite_timings = Vec::new();
     let mut request_timings = Vec::new();
-    let mut reached = None;
+    let mut asked_routes = None;
     let mut check_timings = Vec::new();
     let run_status;
 
     if options.run_the_app {
         // Worked out once, from the static scan's walk of the folder (backlog 0354).
         let private_files = crate::private_files(listing);
-        match probe_the_running_app(manifest, app_dir, options.slow, &private_files) {
+        match probe_the_running_app(
+            manifest,
+            app_dir,
+            options.slow,
+            &private_files,
+            sv_check::route_guards::read_all(listing),
+        ) {
             Ok((outcome, plan)) => {
                 suite_timings.clone_from(&outcome.suite_timings);
                 request_timings.clone_from(&outcome.request_timings);
-                reached = Some(outcome.reached.clone());
+                asked_routes = Some((outcome.reached.clone(), outcome.answered_last.clone()));
                 // Every suite's checks and waits, as `asked` lists the suites (backlog 0526).
                 check_timings = outcome
                     .asked()
@@ -1495,7 +1504,7 @@ fn running_app(
         token_fields,
         timings: suite_timings,
         request_timings,
-        reached,
+        asked_routes,
         check_timings,
     }
 }
@@ -2926,7 +2935,7 @@ fn put_together(scene: &Scene, gathered: Gathered) -> Result<sv_report::Report> 
         tests_examined,
         seen,
         token_fields,
-        reached,
+        asked_routes,
         ..
     } = run;
     let PersonsWord {
@@ -3222,9 +3231,12 @@ fn put_together(scene: &Scene, gathered: Gathered) -> Result<sv_report::Report> 
     crate::code_lines::route_questions(&routes, &mut report);
     // And those no request of the run reached (backlog 0887; ADR-173).
     if !routes.is_empty() {
+        let (reached, answered) = match &asked_routes {
+            Some((reached, answered)) => (Some(&reached[..]), &answered[..]),
+            None => (None, &[][..]),
+        };
         report.unasked_routes = Some(sv_check::unasked_routes::compare(
-            &routes,
-            reached.as_deref(),
+            &routes, reached, answered,
         ));
     }
     // The ways into the app the code shows, beside the sign-in pathway questions (backlog 0491).
