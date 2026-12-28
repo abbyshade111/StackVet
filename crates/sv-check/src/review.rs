@@ -842,8 +842,8 @@ fn judge(
         .is_some_and(|last| crate::lapses::lapsed(last, today))
     {
         return Err(format!(
-            "it was decided on {} and has lapsed after {CURRENT_FOR_DAYS} days{}; look again and \
-             date it anew if it still holds.",
+            "it was decided on {} and has lapsed after {CURRENT_FOR_DAYS} days{}; run \
+             `sv review` to look at it again, and sign it if it still holds.",
             on.show(),
             if watches_a_line {
                 ""

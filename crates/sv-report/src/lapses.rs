@@ -154,7 +154,7 @@ fn heading(n: usize) -> String {
 
 const WHAT_THEN: &str = "`sv review`, in your own terminal, shows each again in full, to sign again or leave. After its last \
     day an accepted risk or a false alarm is an ordinary finding again, and a check by hand or a confirmation no longer \
-    counts for its requirement. Nothing here is a finding yet, and no count changes because of it.";
+    counts for its requirement. A check by hand is made again, not signed again. Being about to end changes no count here.";
 
 /// The section in the Markdown report; nothing when no entry is about to lapse.
 pub(crate) fn markdown(report: &Report) -> String {
