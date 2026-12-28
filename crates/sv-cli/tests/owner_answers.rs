@@ -26,6 +26,7 @@ fn an_owners_answer_is_theirs_only_as_recorded_and_not_changed_since() {
     let key = key.for_app(&sv_check::seal::App::of(&dir).unwrap());
 
     let design = |answer: &str| sv_manifest::DesignAnswer {
+        on: None,
         answer: answer.into(),
         r#where: Some("app.py".into()),
         by: Some("owner".into()),
@@ -144,6 +145,7 @@ fn an_owners_signed_answer_counts_where_sv_trusted_seals_names_its_key() {
     sv_check::signed::trust_here(&config.join(sv_frameworks::names::CONFIG_DIR), &other, &app)
         .unwrap();
     let answer = sv_manifest::DesignAnswer {
+        on: None,
         answer: "yes".into(),
         r#where: Some("app.py".into()),
         by: Some("owner".into()),

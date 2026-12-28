@@ -181,6 +181,7 @@ fn everything_signed_is_listed_and_taken_back_leaves_the_files_as_they_were() {
     let said = sit(&s, false, signs_all(&[""]));
     let signed = held(&s);
     every_kind(&signed);
+    let today = Day::today().unwrap().show();
     // Listed once, each in a sentence, and kept at Enter.
     assert!(
         said.contains(&format!("You signed {} statements just now:", signed.len())),
@@ -189,11 +190,15 @@ fn everything_signed_is_listed_and_taken_back_leaves_the_files_as_they_were() {
     for words in [
         "The finding ast.open-redirect in app.py is a false alarm: \"The next= value",
         "The folder fixtures is left out of the checks: \"Sample files",
-        "Your answer to V8.3.1 is: yes.",
+        &format!("Your answer to V8.3.1, signed on {today}, is: yes."),
         "You checked V2.3.4 by hand on 2026-12-20: done, \"Opened two browsers",
         "owner looked, and your AI coding tool's answer for V8.3.3 is right: \"Opened",
-        "The section on V6.1.1 in security-notes.md is your own answer: \"Five failed",
-        "You read your AI coding tool's section on V8.1.1 in security-notes.md, and it is right: \"Admin",
+        &format!(
+            "The section on V6.1.1 in security-notes.md, signed on {today}, is your own answer: \"Five failed"
+        ),
+        &format!(
+            "You read your AI coding tool's section on V8.1.1 in security-notes.md, on {today}, and it is right: \"Admin"
+        ),
         "Who uses the app (customers) and what it holds (contact).",
         "The app does not offer these account changes: two-factor.",
         "These pages are meant for everybody, signed in or not: /prices.",
@@ -378,6 +383,7 @@ fn one_signed_before_is_taken_back_to_what_claims_least_once_yes_is_typed() {
     // The rest is a proposal again, its words kept.
     assert!(m.finding_review[0].seal.is_none() && m.finding_review[0].why == WHY);
     assert!(m.left_out[0].seal.is_none() && m.design["V8.3.1"].seal.is_none());
+    assert!(m.design["V8.3.1"].on.is_none(), "a day with no signature");
     assert!(!files(&s).1.contains(sv_check::notes::SEALED_BY));
     assert!(files(&s).1.contains("fiften") && s.manifest().contains("# The end of our own file."));
 }

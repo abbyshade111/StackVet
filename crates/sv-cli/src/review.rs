@@ -95,6 +95,9 @@ fn sealed_report(folder: &Path) -> Result<serde_json::Value, String> {
 }
 
 #[cfg(test)]
+#[path = "review/answer_day_tests.rs"]
+mod answer_day_tests;
+#[cfg(test)]
 #[path = "review/exported_tests.rs"]
 mod exported_tests;
 #[cfg(test)]
@@ -803,7 +806,7 @@ fn sitting(
         let mut whats = Vec::new();
         let mut fields = Vec::new();
         for &i in &own {
-            let (what, f) = own_what(&waiting[i], &manifest, &files, &asked)?;
+            let (what, f) = own_what(&waiting[i], &manifest, &files, today, &asked)?;
             whats.push(what);
             fields.push(f);
         }
@@ -814,7 +817,7 @@ fn sitting(
                     .map_err(anyhow::Error::msg)?;
                 apply_own(
                     &waiting[own[c]],
-                    &seal,
+                    (&seal, today),
                     &manifest_path,
                     &mut doc,
                     &files,
@@ -881,7 +884,7 @@ fn sitting(
             }
             Waiting::HandAnswer(id) => {
                 let item = Waiting::HandAnswer(id.clone());
-                let (what, _) = own_what(&item, &manifest, &files, &asked)?;
+                let (what, _) = own_what(&item, &manifest, &files, today, &asked)?;
                 let signed = by_hand::record_given(
                     &id,
                     &manifest.checked_by_hand[&id],
@@ -903,13 +906,20 @@ fn sitting(
                     if let Some(how) = own {
                         set_field(&mut doc, "checked-by-hand", &id, "how", &how)?;
                     }
-                    apply_own(&item, &seal, &manifest_path, &mut doc, &files, &checker)?;
+                    apply_own(
+                        &item,
+                        (&seal, today),
+                        &manifest_path,
+                        &mut doc,
+                        &files,
+                        &checker,
+                    )?;
                     recorded += 1;
                 }
                 None
             }
             item @ (Waiting::DesignAnswer(_) | Waiting::Notes(..)) => loop {
-                let (what, fields) = own_what(&item, &manifest, &files, &asked)?;
+                let (what, fields) = own_what(&item, &manifest, &files, today, &asked)?;
                 let find_out = asked.find_out(&item);
                 match record_own(
                     &what,
@@ -921,7 +931,14 @@ fn sitting(
                     out,
                 )? {
                     Own::Signed(seal) => {
-                        apply_own(&item, &seal, &manifest_path, &mut doc, &files, &checker)?;
+                        apply_own(
+                            &item,
+                            (&seal, today),
+                            &manifest_path,
+                            &mut doc,
+                            &files,
+                            &checker,
+                        )?;
                         recorded += 1;
                     }
                     Own::Edit => {
@@ -962,7 +979,7 @@ fn sitting(
                     catalog.file,
                     shown_prose(&prose)
                 );
-                match record_notes_confirmation(&id, &prose, &what, &key, input, out)? {
+                match record_notes_confirmation((&id, &prose), &what, today, &key, input, out)? {
                     Some(NotesAnswer::Confirmed(seal)) => {
                         let sealed = sv_check::notes::with_seal_in(catalog, &text, &id, &seal)
                             .context("the section is not where it was")?;
@@ -1330,12 +1347,21 @@ fn sign_again(
                 let (catalog, path) = &files[*file];
                 let text =
                     notes_text(path)?.with_context(|| format!("{} is gone", catalog.file))?;
-                let prose = sv_check::notes::read_answers(catalog, &text)
-                    .prose_of(id)
-                    .unwrap_or_default();
-                let seal = sign(&sv_check::seal::notes_fields(id, &prose))?;
-                let resealed = sv_check::notes::with_seal_in(catalog, &text, id, &seal)
-                    .context("the section is not where it was")?;
+                let answers = sv_check::notes::read_answers(catalog, &text);
+                let prose = answers.prose_of(id).unwrap_or_default();
+                // Signed again, not anew: the day it has stays, and one with none gets none.
+                let on = answers.day_of(id);
+                let seal = sign(&sv_check::seal::with_day(
+                    sv_check::seal::notes_fields(id, &prose),
+                    on.as_deref(),
+                ))?;
+                let resealed = sv_check::notes::with_seal_in(
+                    catalog,
+                    &text,
+                    id,
+                    &sv_check::notes::seal_on(&seal, on.as_deref()),
+                )
+                .context("the section is not where it was")?;
                 save_text(path, &resealed, &|| {
                     notes_text(path).ok().flatten().is_some_and(|t| {
                         matches!(
@@ -1350,12 +1376,21 @@ fn sign_again(
                 let (catalog, path) = &files[*file];
                 let text =
                     notes_text(path)?.with_context(|| format!("{} is gone", catalog.file))?;
-                let prose = sv_check::notes::read_answers(catalog, &text)
-                    .prose_of(id)
-                    .unwrap_or_default();
-                let seal = sign(&sv_check::seal::notes_confirmed_fields(id, &prose))?;
-                let resealed = sv_check::notes::with_seal_in(catalog, &text, id, &seal)
-                    .context("the section is not where it was")?;
+                let answers = sv_check::notes::read_answers(catalog, &text);
+                let prose = answers.prose_of(id).unwrap_or_default();
+                // Signed again, not anew: the day it has stays, and one with none gets none.
+                let on = answers.day_of(id);
+                let seal = sign(&sv_check::seal::with_day(
+                    sv_check::seal::notes_confirmed_fields(id, &prose),
+                    on.as_deref(),
+                ))?;
+                let resealed = sv_check::notes::with_seal_in(
+                    catalog,
+                    &text,
+                    id,
+                    &sv_check::notes::seal_on(&seal, on.as_deref()),
+                )
+                .context("the section is not where it was")?;
                 save_text(path, &resealed, &|| {
                     notes_text(path).ok().flatten().is_some_and(|t| {
                         matches!(
@@ -2029,9 +2064,10 @@ fn own_what(
     item: &Waiting,
     manifest: &sv_manifest::Manifest,
     files: &[(sv_check::notes::Catalog, PathBuf)],
+    today: Day,
     asked: &Asked,
 ) -> Result<(String, Vec<String>)> {
-    let (what, fields) = own_answer(item, manifest, files)?;
+    let (what, fields) = own_answer(item, manifest, files, today)?;
     let (id, notes) = match item {
         Waiting::DesignAnswer(id) | Waiting::HandAnswer(id) => (id, None),
         Waiting::Notes(which, id) => (id, Some(&files[*which].0)),
@@ -2040,11 +2076,13 @@ fn own_what(
     Ok((format!("{}\n   {what}", asked.about(id, notes)), fields))
 }
 
-/// The answer as the file gives it, worded as `sv review` always has, and the fields its seal is made over.
+/// The answer as the file gives it, worded as `sv review` always has, and the fields its seal is made over. Signed now, an
+/// answer with no other day of its own is of `today`, whatever day the file holds: `apply_own` writes the same one.
 fn own_answer(
     item: &Waiting,
     manifest: &sv_manifest::Manifest,
     files: &[(sv_check::notes::Catalog, PathBuf)],
+    today: Day,
 ) -> Result<(String, Vec<String>)> {
     Ok(match item {
         Waiting::DesignAnswer(id) => {
@@ -2058,7 +2096,13 @@ fn own_answer(
                         .map(|w| format!(", pointing at {}", shown(w)))
                         .unwrap_or_default()
                 ),
-                sv_check::seal::design_answer_fields(id, a),
+                sv_check::seal::design_answer_fields(
+                    id,
+                    &sv_manifest::DesignAnswer {
+                        on: Some(today.show()),
+                        ..a.clone()
+                    },
+                ),
             )
         }
         Waiting::HandAnswer(id) => {
@@ -2092,17 +2136,21 @@ fn own_answer(
                     catalog.file,
                     shown_prose(&prose)
                 ),
-                sv_check::seal::notes_fields(id, &prose),
+                sv_check::seal::with_day(
+                    sv_check::seal::notes_fields(id, &prose),
+                    Some(&today.show()),
+                ),
             )
         }
         _ => unreachable!("only an answer given as the owner's"),
     })
 }
 
-/// Writes `seal` beside an answer given as the owner's, and saves it only if it then counts as their recorded answer.
+/// Writes `seal`, and the day it was made, beside an answer given as the owner's, and saves it only if it then counts as
+/// their recorded answer. A check by hand has the day it was made in its entry already.
 fn apply_own(
     item: &Waiting,
-    seal: &str,
+    (seal, today): (&str, Day),
     manifest_path: &Path,
     doc: &mut toml_edit::DocumentMut,
     files: &[(sv_check::notes::Catalog, PathBuf)],
@@ -2116,14 +2164,22 @@ fn apply_own(
                 "checked-by-hand"
             };
             set_seal(doc, section, id, seal)?;
+            if matches!(item, Waiting::DesignAnswer(_)) {
+                set_field(doc, section, id, "on", &today.show())?;
+            }
             save(manifest_path, doc, &|m| counts(m, item, checker))
         }
         Waiting::Notes(which, id) => {
             let (catalog, path) = &files[*which];
             // Read again: another answer recorded just before may have changed the file.
             let text = notes_text(path)?.with_context(|| format!("{} is gone", catalog.file))?;
-            let sealed = sv_check::notes::with_seal_in(catalog, &text, id, seal)
-                .context("the section is not where it was")?;
+            let sealed = sv_check::notes::with_seal_in(
+                catalog,
+                &text,
+                id,
+                &sv_check::notes::seal_on(seal, Some(&today.show())),
+            )
+            .context("the section is not where it was")?;
             save_text(path, &sealed, &|| {
                 notes_text(path).ok().flatten().is_some_and(|t| {
                     sv_check::notes::read_answers(catalog, &t)
@@ -2138,7 +2194,7 @@ fn apply_own(
 
 /// What a person said about a security notes section the AI coding tool wrote.
 enum NotesAnswer {
-    /// Confirmed as the tool's word they agree with: the seal over the confirmed fields.
+    /// Confirmed as the tool's word they agree with: the seal over the confirmed fields, with its day.
     Confirmed(String),
     /// The owner's own decision, which the tool only wrote down: the seal over the owner's fields,
     /// to go under a `Written by: owner` line (backlog 0425).
@@ -2159,9 +2215,9 @@ const MINE: &str = "mine";
 /// for the section rewritten as the owner's: what changing its `Written by:` line by hand and
 /// recording it here did before.
 fn record_notes_confirmation(
-    id: &str,
-    prose: &str,
+    (id, prose): (&str, &str),
     what: &str,
+    today: Day,
     key: &Signer,
     input: &mut dyn BufRead,
     out: &mut dyn Write,
@@ -2201,11 +2257,15 @@ fn record_notes_confirmation(
                 out,
                 "  Recorded as your own answer, marked `Written by: owner`."
             )?;
-            let fields = sv_check::seal::notes_fields(id, prose);
-            return Ok(Some(NotesAnswer::Mine(
-                key.seal(&sv_check::seal::as_strs(&fields))
+            let fields = sv_check::seal::with_day(
+                sv_check::seal::notes_fields(id, prose),
+                Some(&today.show()),
+            );
+            return Ok(Some(NotesAnswer::Mine(sv_check::notes::seal_on(
+                &key.seal(&sv_check::seal::as_strs(&fields))
                     .map_err(anyhow::Error::msg)?,
-            )));
+                Some(&today.show()),
+            ))));
         }
         if is_tool(&answer) {
             writeln!(
@@ -2218,11 +2278,15 @@ fn record_notes_confirmation(
             continue;
         };
         writeln!(out, "  Recorded as confirmed by {answer}.")?;
-        let fields = sv_check::seal::notes_confirmed_fields(id, prose);
-        return Ok(Some(NotesAnswer::Confirmed(
-            key.seal(&sv_check::seal::as_strs(&fields))
+        let fields = sv_check::seal::with_day(
+            sv_check::seal::notes_confirmed_fields(id, prose),
+            Some(&today.show()),
+        );
+        return Ok(Some(NotesAnswer::Confirmed(sv_check::notes::seal_on(
+            &key.seal(&sv_check::seal::as_strs(&fields))
                 .map_err(anyhow::Error::msg)?,
-        )));
+            Some(&today.show()),
+        ))));
     }
 }
 

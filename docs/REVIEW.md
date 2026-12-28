@@ -117,7 +117,15 @@ whole requirement, in words `sv` wrote. They no longer count, whoever signed the
  The seal cannot show who was at the keyboard (without a passphrase), or that a trusted key is yours.
 ```
 
-What you record is written back into `stackvet.toml` with the date and a *seal*.
+What you record is written back into `stackvet.toml`, or into `security-notes.md` for an answer there, with the date and a
+*seal*. The seal covers the date, so changing it by hand undoes the signature.
+
+Before 28 December 2026, `sv review` recorded no date for a `[design]` answer or a section of `security-notes.md`. Those you
+signed then still count, and the report says the day was not recorded. To give one a date, run `sv review --signed`, take it
+back, then run `sv review` and sign it again.
+
+An `sv` from before that date cannot read the new ones: it stops at the date in `stackvet.toml`, and treats a dated answer in
+`security-notes.md` as not signed. If your pipeline uses a fixed version of `sv`, update it before you sign new answers.
 
 ## The key, and its passphrase
 

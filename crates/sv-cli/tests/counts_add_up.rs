@@ -113,6 +113,7 @@ fn app_with_every_status(name: &str) -> sv_frameworks::scratch::Scratch {
     // recorded, which is the AI coding tool's word.
     let today = Day::today().expect("a clock after 1970").show();
     let design = sv_manifest::DesignAnswer {
+        on: None,
         answer: "yes".into(),
         r#where: Some("app.py".into()),
         by: Some("owner".into()),

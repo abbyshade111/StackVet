@@ -157,6 +157,7 @@ fn a_folder_with_only_the_list_is_enough_to_count_a_signed_answer() {
     let key = sv_check::signed::SigningKey::make_in(&owners, None).unwrap();
     sv_check::signed::trust_here(&owners, &key, &app).unwrap();
     let answer = sv_manifest::DesignAnswer {
+        on: None,
         answer: "yes".into(),
         r#where: Some("app.py".into()),
         by: Some("owner".into()),

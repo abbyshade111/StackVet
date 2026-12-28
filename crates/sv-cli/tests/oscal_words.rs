@@ -145,13 +145,15 @@ fn a_check_by_hand_has_its_own_day_and_words_and_the_day_it_lapses() {
     assert_eq!(property(e, "signing-key-passphrase"), Some("yes"));
 }
 
-/// A design answer has no day (backlog 1006), and a report from before words were fields has none for any.
+/// A design answer signed before answers had a day (backlog 1006), a report from before words were fields, and a day that
+/// cannot be when it was recorded: none, or one after the run, which a wrong clock where it was signed would give.
 #[test]
 fn a_word_with_no_day_says_the_time_given_is_the_runs() {
     for word in [
         Value::Null,
         json!({ "by": "owner", "said": "yes", "place": "app.py", "sealed": "here" }),
         json!({ "by": "owner", "on": "last week", "said": "yes", "sealed": "here" }),
+        json!({ "by": "owner", "on": "2026-12-29", "said": "yes", "sealed": "here" }),
     ] {
         let document = exported(&by_hand(word.clone()));
         let o = &observations(&document)[0];
