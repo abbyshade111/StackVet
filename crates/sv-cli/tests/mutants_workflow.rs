@@ -1,7 +1,8 @@
 //! The weekly run that changes the code deciding what a report concludes, one line at a time, to see whether a test
 //! notices (backlog 0881; ADR-170): weekly and by hand, never on a pull request or a push, the owner's choice; a
 //! pinned tool; a token that reads and nothing more; and a list that is red when a part of it is missing or a part
-//! changed too few lines to have run.
+//! changed too few lines to have run. Since 28 December 2026 (backlog 0970) it takes in `sv-core`, applicability.rs,
+//! `resolve`, and the seals, each a part with a floor of its own.
 //!
 //! The last two are held by running the workflow's own scripts, with a stand-in for `cargo` that writes the files
 //! `cargo mutants` writes and ends as it is told to. Nothing here runs `cargo mutants` or opens a connection.
@@ -55,6 +56,55 @@ fn script_of(text: &str, name: &str) -> String {
         .map(|l| l.get(key_indent + 2..).unwrap_or(""))
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// Every part of the run, in the order the workflow names them: `status_of`, six parts of `av-record`, and, since
+/// 28 December 2026 (backlog 0970), four parts of `sv-core`, three small pieces, and twelve parts of `sv-check`'s
+/// seals.
+const PARTS: [&str; 26] = [
+    "status-of",
+    "av-record-1",
+    "av-record-2",
+    "av-record-3",
+    "av-record-4",
+    "av-record-5",
+    "av-record-6",
+    "sv-core-1",
+    "sv-core-2",
+    "sv-core-3",
+    "sv-core-4",
+    "applicability",
+    "resolve",
+    "av-cli-seal",
+    "sv-check-seals-1",
+    "sv-check-seals-2",
+    "sv-check-seals-3",
+    "sv-check-seals-4",
+    "sv-check-seals-5",
+    "sv-check-seals-6",
+    "sv-check-seals-7",
+    "sv-check-seals-8",
+    "sv-check-seals-9",
+    "sv-check-seals-10",
+    "sv-check-seals-11",
+    "sv-check-seals-12",
+];
+
+/// The words of `text` from just after `start` to `end`, whatever lines they are on, without commas and without
+/// a shell's line-joining backslash.
+fn words_between<'a>(text: &'a str, start: &str, end: &str) -> Vec<&'a str> {
+    let from = text
+        .find(start)
+        .unwrap_or_else(|| panic!("the setup: no {start:?}"))
+        + start.len();
+    let to = from
+        + text[from..]
+            .find(end)
+            .unwrap_or_else(|| panic!("the setup: no {end:?} after {start:?}"));
+    text[from..to]
+        .split([' ', '\n', ','])
+        .filter(|w| !w.is_empty() && *w != "\\")
+        .collect()
 }
 
 #[test]
@@ -112,9 +162,18 @@ fn the_tool_is_one_version_and_every_action_one_commit() {
     let installs: Vec<&str> = w
         .lines()
         .map(str::trim)
-        .filter(|l| l.contains("cargo install"))
+        .filter(|l| l.contains("cargo install") || l.contains("pip install"))
         .collect();
-    assert_eq!(installs.len(), 1, "{installs:?}");
+    // The other install is the one package two of `sv-check`'s tests need, each file of it pinned to its hash.
+    assert_eq!(
+        installs.len(),
+        2,
+        "the setup: the tool's install and one more: {installs:?}"
+    );
+    assert_eq!(
+        installs[1],
+        "run: python3 -m pip install --require-hashes -r tools/py7zr-requirements.txt"
+    );
     let version = installs[0]
         .strip_prefix("run: cargo install cargo-mutants --locked --version ")
         .unwrap_or_else(|| panic!("not a locked install of one version: {}", installs[0]));
@@ -150,27 +209,105 @@ fn the_tool_is_one_version_and_every_action_one_commit() {
 #[test]
 fn the_list_waits_for_the_parts_the_jobs_run() {
     let w = workflow();
-    let matrix = w
-        .lines()
-        .find_map(|l| l.trim().strip_prefix("part: ["))
-        .expect("the setup: the jobs' parts")
-        .trim_end_matches(']');
-    let run: Vec<&str> = matrix.split(", ").collect();
-    let listed: Vec<&str> = w
-        .lines()
-        .find_map(|l| l.trim().strip_prefix("for part in "))
-        .expect("the setup: the list's parts")
-        .trim_end_matches("; do")
-        .split(' ')
-        .collect();
-    assert_eq!(run, listed);
-    assert_eq!(run.len(), 7, "{run:?}");
-    // Six parts of `av-record`, and the script deals it in six.
+    let run = words_between(&w, "part: [", "]");
+    let listed = words_between(&w, "for part in ", "; do");
+    assert_eq!(run, listed, "the jobs' parts and the list's differ");
+    assert_eq!(run, PARTS, "the parts are not the ones this test holds");
+    // Six parts of `av-record`, four of `sv-core`, and twelve of `sv-check`'s seals, and the script deals each in
+    // as many.
+    assert_eq!(run.iter().filter(|p| p.starts_with("sv-core-")).count(), 4);
+    assert!(w.contains("sv-core-[1-4])") && w.contains("- 1 ))/4\" --sharding round-robin"));
     assert_eq!(
         run.iter().filter(|p| p.starts_with("av-record-")).count(),
         6
     );
+    assert_eq!(
+        run.iter()
+            .filter(|p| p.starts_with("sv-check-seals-"))
+            .count(),
+        12
+    );
     assert!(w.contains("av-record-[1-6])") && w.contains("- 1 ))/6\" --sharding round-robin"));
+    assert!(
+        w.contains("sv-check-seals-[1-9]|sv-check-seals-1[0-2])")
+            && w.contains("- 1 ))/12\" --sharding round-robin")
+    );
+}
+
+#[test]
+fn what_the_tests_of_sv_check_need_is_installed_for_its_parts_before_a_line_is_changed() {
+    let w = workflow();
+    let lines: Vec<&str> = w.lines().map(str::trim).collect();
+    let install = lines
+        .iter()
+        .position(|l| l.ends_with("--require-hashes -r tools/py7zr-requirements.txt"))
+        .expect("the setup: the install");
+    assert_eq!(
+        lines[install - 1],
+        "if: startsWith(matrix.part, 'sv-check-') || startsWith(matrix.part, 'sv-core-')",
+        "the install is not for the parts that run the tests of sv-check, and those alone"
+    );
+    let change = lines
+        .iter()
+        .position(|l| l.starts_with("- name: Change each line of"))
+        .expect("the setup: the step that changes lines");
+    assert!(
+        install < change,
+        "the install comes after the lines are changed"
+    );
+}
+
+/// The tool runs only the changed crate's tests before it starts, and `sv-core` has none. So the tests a change in
+/// `sv-core` is tested by are run unchanged in a step of the workflow's own, or tests that already fail would be
+/// read as every change caught; and the time one run may take is stated, or the tool reckons it from tests that
+/// took no time and calls every change a run past its time (both seen in the trial of 28 December 2026).
+#[test]
+fn the_tests_that_hold_sv_core_are_run_unchanged_first_and_given_a_stated_time() {
+    let w = workflow();
+    let lines: Vec<&str> = w.lines().map(str::trim).collect();
+    let step = lines
+        .iter()
+        .position(|l| l.starts_with("- name: Run the tests that hold sv-core"))
+        .expect("the setup: the step");
+    assert_eq!(lines[step + 1], "if: startsWith(matrix.part, 'sv-core-')");
+    let unchanged = lines[step + 2]
+        .strip_prefix("run: cargo test --locked ")
+        .unwrap_or_else(|| panic!("not a locked run of the tests: {}", lines[step + 2]));
+    let change = lines
+        .iter()
+        .position(|l| l.starts_with("- name: Change each line of"))
+        .expect("the setup: the step that changes lines");
+    let install = lines
+        .iter()
+        .position(|l| l.ends_with("--require-hashes -r tools/py7zr-requirements.txt"))
+        .expect("the setup: the install");
+    assert!(
+        install < step && step < change,
+        "the steps are out of order"
+    );
+
+    // The crates whose tests the tool is handed, other than `sv-core` itself, are the ones run unchanged.
+    let asked = lines
+        .iter()
+        .find(|l| l.starts_with("set -- --package sv-core "))
+        .expect("the setup: what the parts of sv-core ask for");
+    let handed: Vec<&str> = asked
+        .split(" --test-package ")
+        .skip(1)
+        .map(|p| p.split(' ').next().unwrap())
+        .filter(|p| *p != "sv-core")
+        .collect();
+    assert_eq!(handed, ["sv-check", "sv-report"], "{asked}");
+    let run_first: Vec<&str> = unchanged
+        .split("--package ")
+        .skip(1)
+        .map(str::trim)
+        .collect();
+    assert_eq!(run_first, handed, "{unchanged}");
+    assert!(
+        w.contains("--timeout 1200 --shard \"$(( ${PART#sv-core-} - 1 ))/4\""),
+        "the parts of sv-core state no time for a run of the tests"
+    );
 }
 
 /// A folder to stand in for the runner's, with a `cargo` that writes `lists` (name, number of lines) under
@@ -269,6 +406,90 @@ fn a_part_with_survivors_is_a_finished_run_and_asks_for_the_named_code() {
     );
 }
 
+/// What each part added on 28 December 2026 asks the tool for, and the fewest changes it must find.
+#[cfg(unix)]
+const ADDED: [(&str, &str, usize); 8] = [
+    // The first and the last of four are the tool's shards 0 and 3: it counts from 0.
+    (
+        "sv-core-1",
+        "mutants --package sv-core --test-package sv-core --test-package sv-check --test-package sv-report \
+         --timeout 1200 --shard 0/4 --sharding round-robin --cargo-arg=--locked",
+        10,
+    ),
+    (
+        "sv-core-4",
+        "mutants --package sv-core --test-package sv-core --test-package sv-check --test-package sv-report \
+         --timeout 1200 --shard 3/4 --sharding round-robin --cargo-arg=--locked",
+        10,
+    ),
+    (
+        "applicability",
+        "mutants --package sv-frameworks --file crates/sv-frameworks/src/applicability.rs --cargo-arg=--locked",
+        25,
+    ),
+    (
+        "resolve",
+        "mutants --package sv-manifest --file crates/sv-manifest/src/lib.rs --re resolve --cargo-arg=--locked",
+        8,
+    ),
+    (
+        "av-cli-seal",
+        "mutants --package av-cli --file crates/av-cli/src/seal.rs --cargo-arg=--locked",
+        4,
+    ),
+    // The first, the tenth, and the last of twelve are the tool's shards 0, 9, and 11: it counts from 0.
+    (
+        "sv-check-seals-1",
+        "mutants --package sv-check --file crates/sv-check/src/seal.rs --file crates/sv-check/src/report_seal.rs \
+         --file crates/sv-check/src/owner_seals.rs --shard 0/12 --sharding round-robin --cargo-arg=--locked",
+        10,
+    ),
+    (
+        "sv-check-seals-10",
+        "mutants --package sv-check --file crates/sv-check/src/seal.rs --file crates/sv-check/src/report_seal.rs \
+         --file crates/sv-check/src/owner_seals.rs --shard 9/12 --sharding round-robin --cargo-arg=--locked",
+        10,
+    ),
+    (
+        "sv-check-seals-12",
+        "mutants --package sv-check --file crates/sv-check/src/seal.rs --file crates/sv-check/src/report_seal.rs \
+         --file crates/sv-check/src/owner_seals.rs --shard 11/12 --sharding round-robin --cargo-arg=--locked",
+        10,
+    ),
+];
+
+#[test]
+#[cfg(unix)]
+fn each_added_part_asks_for_its_own_code_and_is_red_under_its_floor() {
+    let w = workflow();
+    let script = script_of(&w, CHANGE);
+    for (part, asks, floor) in ADDED {
+        // At its floor the part is a finished run, and asked for the code it is named for.
+        let dir = runner(&[("missed", 1), ("caught", floor - 1)], 2);
+        let (ok, said) = run(dir.path(), &script, part);
+        assert!(ok, "{part}: {said}");
+        let asked = std::fs::read_to_string(dir.path().join("asked.txt")).unwrap();
+        assert!(asked.starts_with(&format!("{asks} ")), "{part}: {asked}");
+        // One change under it, the filter no longer finds the code: red, and no result is kept.
+        let dir = runner(&[("missed", 0), ("caught", floor - 1)], 0);
+        let (ok, said) = run(dir.path(), &script, part);
+        assert!(
+            !ok && said.contains(&format!("fewer than its floor of {floor}")),
+            "{part}: {said}"
+        );
+        assert!(!dir.path().join("part/tried.txt").exists(), "{part}");
+    }
+    // Every part of the seals has the one floor: the tool deals the changes evenly.
+    for n in 1..=12 {
+        let dir = runner(&[("missed", 0), ("caught", 9)], 0);
+        let (ok, said) = run(dir.path(), &script, &format!("sv-check-seals-{n}"));
+        assert!(
+            !ok && said.contains("fewer than its floor of 10"),
+            "part {n}: {said}"
+        );
+    }
+}
+
 #[test]
 #[cfg(unix)]
 fn a_part_that_could_not_do_its_work_is_red() {
@@ -310,7 +531,18 @@ fn a_part_that_could_not_do_its_work_is_red() {
         "{said}"
     );
     // A part nobody named, the tool's empty seventh shard among them, changes nothing and is red.
-    for part in ["av-record-7", "av-record-0", "sv-report"] {
+    for part in [
+        "av-record-7",
+        "av-record-0",
+        "sv-report",
+        "sv-check-seals-0",
+        "sv-check-seals-13",
+        "sv-check-seals-100",
+        "sv-check",
+        "sv-core",
+        "sv-core-0",
+        "sv-core-5",
+    ] {
         let dir = runner(&enough, 0);
         let (ok, said) = run(dir.path(), &script, part);
         assert!(!ok && said.contains("No such part"), "{part}: {said}");
@@ -321,19 +553,11 @@ fn a_part_that_could_not_do_its_work_is_red() {
     }
 }
 
-/// Seven parts' results as the list job fetches them, `missed` survivors in each, without the parts in `leave_out`.
+/// Every part's result as the list job fetches them, `missed` survivors in each, without the parts in `leave_out`.
 #[cfg(unix)]
 fn fetched(missed: usize, leave_out: &[&str]) -> Scratch {
     let dir = scratch("fetched");
-    for part in [
-        "status-of",
-        "av-record-1",
-        "av-record-2",
-        "av-record-3",
-        "av-record-4",
-        "av-record-5",
-        "av-record-6",
-    ] {
+    for part in PARTS {
         if leave_out.contains(&part) {
             continue;
         }
@@ -384,24 +608,25 @@ fn the_list_joins_every_part_and_survivors_do_not_make_it_red() {
     let (green, said, summary) = list(dir.path());
     assert!(green, "{said}");
     assert!(
-        summary.starts_with("## Changed lines no test noticed: 14\n"),
+        summary.starts_with("## Changed lines no test noticed: 52\n"),
         "{summary}"
     );
     assert!(
-        summary.contains("91 changes were tried: 70 were caught by a test,")
-            && summary.contains("14 survived")
-            && summary.contains("and 7 did not compile"),
+        // 26 parts, each with 2 survivors, 10 caught, and 1 that does not compile.
+        summary.contains("338 changes were tried: 260 were caught by a test,")
+            && summary.contains("52 survived")
+            && summary.contains("and 26 did not compile"),
         "{summary}"
     );
     assert!(!summary.contains("not whole"));
-    for part in ["status-of", "av-record-1", "av-record-6"] {
+    for part in PARTS {
         assert!(
             summary.contains(&format!("{part}.rs:1:1: survived")),
             "{part}"
         );
     }
     let kept = std::fs::read_to_string(dir.path().join("mutants/missed.txt")).unwrap();
-    assert_eq!(kept.lines().count(), 14);
+    assert_eq!(kept.lines().count(), 52);
 
     // With nothing surviving, the list says none and shows no empty heading.
     let dir = fetched(0, &[]);
@@ -427,10 +652,13 @@ fn a_list_with_a_part_missing_says_so_and_is_red() {
         "{summary}"
     );
     // What did come is still listed, so a failed part does not hide the others' survivors.
-    assert!(summary.starts_with("## Changed lines no test noticed: 12\n"));
+    assert!(summary.starts_with("## Changed lines no test noticed: 50\n"));
 
     let dir = scratch("nothing-fetched");
     let (green, said, summary) = list(dir.path());
-    assert!(!green && said.contains("status-of av-record-1"), "{said}");
+    assert!(
+        !green && said.contains(&format!("no result from {}", PARTS.join(" "))),
+        "{said}"
+    );
     assert!(summary.contains("**This list is not whole.**"));
 }
