@@ -188,10 +188,14 @@ pub fn credit_in_part(
     let mut out = Vec::with_capacity(verified.len() + 1);
     for mut credit in std::mem::take(verified) {
         if about(&credit) {
-            let mut in_part = credit.clone();
-            in_part.requirement_ids = vec![FUNCTION_ACCESS.to_owned()];
-            in_part.scope = format!("{}; {left} had no question sent to them", credit.scope);
-            out.push(in_part.in_part());
+            // Made as a credit of its own, not copied, so the suite's count of credits made and marked in part
+            // (`tools/coverage.py --credits`) holds one of each for it.
+            let scope = format!("{}; {left} had no question sent to them", credit.scope);
+            out.push(
+                Verified::new(&credit.check_id, &[FUNCTION_ACCESS], scope)
+                    .with_evidence(credit.evidence.clone())
+                    .in_part(),
+            );
             // What else the same check is evidence of is as it was.
             credit.requirement_ids.retain(|id| id != FUNCTION_ACCESS);
             if credit.requirement_ids.is_empty() {
