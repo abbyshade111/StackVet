@@ -90,15 +90,17 @@ fn sealed_the_old_way(name: &str, day: Option<&str>) -> Scratch {
     set_seal(&mut doc, "design", "V8.3.1", &made).unwrap();
     std::fs::write(s.app().join("stackvet.toml"), doc.to_string()).unwrap();
     let (catalog, mut text) = notes(&s);
-    let fields: [(&str, fn(&str, &str) -> Vec<String>); 2] = [
-        ("V6.1.1", sv_check::seal::notes_fields),
-        ("V8.1.1", sv_check::seal::notes_confirmed_fields),
-    ];
-    for (id, fields) in fields {
+    for id in ["V6.1.1", "V8.1.1"] {
         let prose = sv_check::notes::read_answers(&catalog, &text)
             .prose_of(id)
             .unwrap();
-        let made = seal(sv_check::seal::with_day(fields(id, &prose), day));
+        // The owner's own section, then the one a person confirmed.
+        let fields = if id == "V6.1.1" {
+            sv_check::seal::notes_fields(id, &prose)
+        } else {
+            sv_check::seal::notes_confirmed_fields(id, &prose)
+        };
+        let made = seal(sv_check::seal::with_day(fields, day));
         let made = sv_check::notes::seal_on(&made, day);
         text = sv_check::notes::with_seal_in(&catalog, &text, id, &made).unwrap();
     }
