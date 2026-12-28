@@ -79,7 +79,9 @@ pub fn write_report_folder(
     report.tool_behavior = Some(crate::tool_behavior::read(
         app_dir,
         earlier.as_ref(),
-        &report,
+        &report.findings,
+        &report.set_aside,
+        report.hook_record.is_some(),
     ));
     // A manifest read under its old name is said at the terminal as the report says it (ADR-062).
     if let Some(note) = sv_manifest::locate(app_dir)

@@ -146,3 +146,7 @@ pub fn noted_for(app_dir: &Path) -> BTreeMap<String, String> {
 #[cfg(test)]
 #[path = "whose_commit_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "whose_commit_edges_tests.rs"]
+mod edges_tests;

@@ -294,3 +294,7 @@ pub fn parts(command: &str) -> Vec<Part> {
 #[cfg(test)]
 #[path = "shell_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "shell_edges_tests.rs"]
+mod edges_tests;
