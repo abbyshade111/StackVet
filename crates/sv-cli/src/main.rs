@@ -1143,7 +1143,8 @@ fn cmd_run(args: &[String]) -> Result<i32> {
              minutes before using an emailed sign-in code, so it can take as long as they are."
         );
     }
-    match probe_the_running_app(&manifest, &app_dir, slow, &private_files) {
+    // The routes nothing asked about are the report's to list, so none is asked for here (ADR-173).
+    match probe_the_running_app(&manifest, &app_dir, slow, &private_files, Vec::new()) {
         Err((reason, _)) => {
             println!("\nNot assessed.\n\n{reason}");
             // Nothing about the running app was checked, which ADR-029 says with a 2, as `sv check` and

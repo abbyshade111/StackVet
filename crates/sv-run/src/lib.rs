@@ -619,6 +619,9 @@ pub struct RunPlan {
     /// The ASVS level stackvet.toml holds the app to (`target_level`, ADR-130), for the probes that run only at
     /// level 3 (ADR-161).
     pub level: u8,
+    /// The routes read in the app's code: those no question of the run reached are asked for last (backlog 0887;
+    /// ADR-173). Empty asks for none.
+    pub routes: Vec<sv_check::route_guards::RouteLine>,
 }
 
 /// The port the app is told to listen on. Fixed rather than chosen: nothing is published to the
@@ -704,6 +707,7 @@ impl RunPlan {
             },
             install: run.install.unwrap_or(false),
             level: manifest.target_level(),
+            routes: Vec::new(),
         })
     }
 }
@@ -892,6 +896,8 @@ pub struct RunOutcome {
     /// Each method and address the app was sent and answered, with the status, once (backlog 0887): only to be compared
     /// with the routes its code declares. Never written down, since an address may hold a reset link's key.
     pub reached: Vec<sv_check::unasked_routes::Reached>,
+    /// What the routes nothing else had asked for then answered somebody not signed in, not in `reached`.
+    pub answered_last: Vec<sv_check::unasked_routes::Answered>,
 }
 
 impl RunOutcome {
@@ -924,6 +930,7 @@ impl RunOutcome {
             suite_timings: _,
             request_timings: _,
             reached: _,
+            answered_last: _,
         } = self;
         [
             ("as two test users", signed_in),

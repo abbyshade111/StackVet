@@ -7,7 +7,7 @@ use serde_json::Value;
 use sv_frameworks::scratch::Scratch;
 
 /// An app with its routes written as Flask writes them, over Python's own server, so nothing is installed. The two
-/// pages `stackvet.toml` and `sv` know of are `/` and `/notes`; `/export` is the one left out.
+/// page `sv` knows of is `/`; the others are left out, and `/private` has a check written on it that checks nothing.
 const APP: &str = r#"
 import http.server
 
@@ -29,6 +29,18 @@ def home():
 @app.route("/export")
 def export():
     return "everybody's notes"
+
+def login_required(page):
+    return page
+
+@app.route("/private")
+@login_required
+def private():
+    return "somebody's notes"
+
+@app.route("/notes/<id>")
+def note():
+    return "a note"
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
@@ -90,7 +102,7 @@ fn an_app_not_started_has_its_routes_counted_and_an_app_with_none_has_no_section
     let (markdown, html, short, json) = report("static", APP, &[]);
     for text in [&markdown, &html, &short].map(|t| section(t)) {
         assert!(
-            text.contains("read 2 routes in the code. The app was not started"),
+            text.contains("read 4 routes in the code. The app was not started"),
             "{text}"
         );
         assert!(!text.contains("GET /export"), "{text}");
@@ -105,7 +117,7 @@ fn an_app_not_started_has_its_routes_counted_and_an_app_with_none_has_no_section
 fn a_route_nothing_asked_about_is_listed_and_one_that_was_asked_for_is_not() {
     let (markdown, html, short, json) = report("run", APP, &["--run"]);
     let unasked = &json["unasked_routes"];
-    assert_eq!(unasked["read"], 2, "{unasked}");
+    assert_eq!(unasked["read"], 4, "{unasked}");
     if sv_run::detect().is_err() {
         assert_ne!(
             std::env::var("SV_REQUIRE_BACKEND").as_deref(),
@@ -124,15 +136,30 @@ fn a_route_nothing_asked_about_is_listed_and_one_that_was_asked_for_is_not() {
         json["run_status"]
     );
     assert_eq!(unasked["app_ran"], true, "{unasked}");
-    let listed: Vec<&str> = unasked["routes"]
+    let listed: Vec<(&str, Option<u64>, bool)> = unasked["routes"]
         .as_array()
         .expect("routes")
         .iter()
-        .filter_map(|r| r["path"].as_str())
+        .map(|r| {
+            (
+                r["path"].as_str().expect("a path"),
+                r["answered"]["status"].as_u64(),
+                r["look_first"] == true,
+            )
+        })
         .collect();
-    assert_eq!(listed, ["/export"], "{unasked}");
+    assert_eq!(
+        listed,
+        [
+            ("/private", Some(200), true),
+            ("/export", Some(200), false),
+            ("/notes/<id>", None, false)
+        ],
+        "{unasked}"
+    );
     for text in [&markdown, &html, &short].map(|t| section(t)) {
-        assert!(text.contains("1 of the 2 routes read:"), "{text}");
+        assert!(text.contains("3 of the 4 routes read:"), "{text}");
         assert!(text.contains("GET /export"), "{text}");
+        assert!(text.contains("look at this first: a page (200)"), "{text}");
     }
 }

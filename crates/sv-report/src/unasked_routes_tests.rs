@@ -7,6 +7,8 @@ fn route(path: &str, guards: &[&str]) -> Route {
         file: "app.py".to_owned(),
         line: 7,
         guards: guards.iter().map(|g| (*g).to_owned()).collect(),
+        answered: None,
+        look_first: false,
     }
 }
 
@@ -16,6 +18,7 @@ fn each_route_is_a_line_and_the_apps_own_text_is_only_text() {
         app_ran: true,
         read: 9,
         unasked: 3,
+        past_the_limit: 0,
         routes: vec![route("/a|b", &[]), route("/<id>", &["@needs(\"<b>\")"])],
         everywhere: vec![route("/admin/*", &["requireAdmin"])],
     };
@@ -51,6 +54,102 @@ fn each_route_is_a_line_and_the_apps_own_text_is_only_text() {
     // What it is, and what it is not, in both.
     for says in ["None of this is a finding", "counts toward nothing"] {
         assert!(m.contains(says) && h.contains(says), "{says}");
+    }
+}
+
+#[test]
+fn what_each_route_answered_is_said_in_words_and_only_the_one_to_look_at_first_says_so() {
+    let answer = |status: Option<u16>, sent_to: Option<&str>, password_box| {
+        Some(Answer {
+            status,
+            sent_to: sent_to.map(str::to_owned),
+            password_box,
+        })
+    };
+    let said = |answered, look_first| {
+        let route = Route {
+            answered,
+            look_first,
+            ..route("/a", &[])
+        };
+        super::answered(&route, &|to| format!("<{to}>"))
+    };
+    for (given, first, words) in [
+        (None, false, "not asked"),
+        (answer(None, None, false), false, "no answer"),
+        (answer(Some(200), None, false), false, "a page (200)"),
+        (
+            answer(Some(200), None, false),
+            true,
+            "look at this first: a page (200)",
+        ),
+        (
+            answer(Some(200), None, true),
+            false,
+            "a page with a password box (200)",
+        ),
+        (
+            answer(Some(302), Some("/login"), false),
+            false,
+            "sent on to </login> (302)",
+        ),
+        (
+            answer(Some(302), None, false),
+            false,
+            "sent on elsewhere (302)",
+        ),
+        (answer(Some(401), None, false), false, "refused (401)"),
+        (answer(Some(403), None, false), false, "refused (403)"),
+        (
+            answer(Some(404), None, false),
+            false,
+            "no such page, so it may be served under a longer address (404)",
+        ),
+        (
+            answer(Some(405), None, false),
+            false,
+            "takes no such request (405)",
+        ),
+        (
+            answer(Some(429), None, false),
+            false,
+            "stopped by the app's own limit on requests (429)",
+        ),
+        (
+            answer(Some(500), None, false),
+            false,
+            "an error of the app's own (500)",
+        ),
+        (answer(Some(400), None, false), false, "not a page (400)"),
+    ] {
+        assert_eq!(said(given, first), words);
+    }
+    // Beside each route in both, with what was sent on to as only text, and the limit said.
+    let u = UnaskedRoutes {
+        app_ran: true,
+        read: 5,
+        unasked: 1,
+        past_the_limit: 2,
+        routes: vec![Route {
+            answered: answer(Some(302), Some("/<b>|x"), false),
+            ..route("/a", &[])
+        }],
+        ..Default::default()
+    };
+    let (m, h) = (markdown(&u), html(&u));
+    assert!(m.contains("| 7 | sent on to `/<b>\\|x` (302) |"), "{m}");
+    assert!(
+        h.contains("<td>sent on to <code>/&lt;b&gt;|x</code> (302)</td>"),
+        "{h}"
+    );
+    for text in [m, h] {
+        assert!(
+            text.contains(
+                "2 routes a plain request can reach were not asked for: StackVet asks for 30"
+            ),
+            "{text}"
+        );
+        assert!(text.contains("After everything else"), "{text}");
     }
 }
 
