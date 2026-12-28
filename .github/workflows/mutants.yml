@@ -13,6 +13,19 @@
 # on four cores, so `av-record` is dealt between six jobs side by side (round-robin, so each gets a like share of
 # every file), about 563 changes each.
 #
+# Added on 28 December 2026 (backlog 0970; ADR-170, Later): the small pieces `sv`, `cv`, and `av` share, where one
+# wrong line gives a wrong report quietly. The whole `sv-core` crate (82 changes that day), applicability.rs in
+# `sv-frameworks` (52), `resolve` in `sv-manifest` (17), seal.rs in `av-cli` (9), and the three files of `sv-check`
+# that make and check seals (248). A change in `sv-check` costs its crate's whole tests, about five minutes on a
+# runner, so those 248 are dealt between twelve jobs, about 21 each.
+#
+# `sv-core` has no tests of its own: the tests that hold its lines are in `sv-check` and `sv-report`. So a change
+# there is tested by those two crates' tests, in four jobs. The tool checks only the changed crate's tests before it
+# starts, which for `sv-core` is none. Two things it would then get wrong are guarded here: the two crates' tests are
+# run unchanged first, in a step of their own, so tests that already fail are not read as every change caught; and
+# the time a test run may take is stated, since the tool would reckon it from tests that took no time and call
+# every change a run past its time.
+#
 # Weekly and by hand, never on a pull request or a push: the owner's choice, 26 December 2026. It tests `main`, and it
 # is not a required check.
 #
@@ -47,13 +60,22 @@ jobs:
   change:
     name: Change ${{ matrix.part }}
     runs-on: ubuntu-latest
-    # A part of `av-record` took 37 minutes on the four cores it was first tried on; a runner is slower.
-    timeout-minutes: 180
+    # A part of `av-record` took 56 to 76 minutes on a runner. A part of `sv-check`'s seals is reckoned at two
+    # hours and has not been timed on one; a job may run for six.
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
-        # The `list` job below names the same seven parts, and fails when one is missing.
-        part: [status-of, av-record-1, av-record-2, av-record-3, av-record-4, av-record-5, av-record-6]
+        # The `list` job below names the same parts, and fails when one is missing.
+        part: [
+          status-of,
+          av-record-1, av-record-2, av-record-3, av-record-4, av-record-5, av-record-6,
+          sv-core-1, sv-core-2, sv-core-3, sv-core-4,
+          applicability, resolve, av-cli-seal,
+          sv-check-seals-1, sv-check-seals-2, sv-check-seals-3, sv-check-seals-4,
+          sv-check-seals-5, sv-check-seals-6, sv-check-seals-7, sv-check-seals-8,
+          sv-check-seals-9, sv-check-seals-10, sv-check-seals-11, sv-check-seals-12
+        ]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -64,6 +86,19 @@ jobs:
 
       - name: Install cargo-mutants
         run: cargo install cargo-mutants --locked --version 27.1.0
+
+      # Two of `sv-check`'s tests read a 7z file with py7zr, and fail without it rather than pass without reading
+      # (ADR-089). Without this step the tests fail before any line is changed, and the part is red. Pinned to
+      # its files' hashes, as rust.yml installs it.
+      - name: Install what the tests of sv-check need
+        if: startsWith(matrix.part, 'sv-check-') || startsWith(matrix.part, 'sv-core-')
+        run: python3 -m pip install --require-hashes -r tools/py7zr-requirements.txt
+
+      # A change in `sv-core` is tested by these two crates' tests, and the tool does not run them unchanged
+      # first. If they fail as the code stands, every change would be listed as caught; this step is red instead.
+      - name: Run the tests that hold sv-core, before any line is changed
+        if: startsWith(matrix.part, 'sv-core-')
+        run: cargo test --locked --package sv-check --package sv-report
 
       - name: Change each line of ${{ matrix.part }} and run the tests
         env:
@@ -78,6 +113,26 @@ jobs:
             av-record-[1-6])
               set -- --package av-record --shard "$(( ${PART#av-record-} - 1 ))/6" --sharding round-robin
               floor=300 ;;
+            sv-core-[1-4])
+              # Twenty minutes for one run of the tests, which take about five: past that, a loop no longer ends.
+              set -- --package sv-core --test-package sv-core --test-package sv-check --test-package sv-report \
+                --timeout 1200 --shard "$(( ${PART#sv-core-} - 1 ))/4" --sharding round-robin
+              floor=10 ;;
+            applicability)
+              set -- --package sv-frameworks --file crates/sv-frameworks/src/applicability.rs
+              floor=25 ;;
+            resolve)
+              # `resolve` hands its work to `resolve_after_run`; the name finds both.
+              set -- --package sv-manifest --file crates/sv-manifest/src/lib.rs --re 'resolve'
+              floor=8 ;;
+            av-cli-seal)
+              set -- --package av-cli --file crates/av-cli/src/seal.rs
+              floor=4 ;;
+            sv-check-seals-[1-9]|sv-check-seals-1[0-2])
+              set -- --package sv-check --file crates/sv-check/src/seal.rs \
+                --file crates/sv-check/src/report_seal.rs --file crates/sv-check/src/owner_seals.rs \
+                --shard "$(( ${PART#sv-check-seals-} - 1 ))/12" --sharding round-robin
+              floor=10 ;;
             *)
               echo "::error::No such part: $PART"; exit 1 ;;
           esac
@@ -118,7 +173,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # One list from the seven parts. It runs when a part failed too, and says which results it does not have: a list
+  # One list from every part. It runs when a part failed too, and says which results it does not have: a list
   # with a part missing is not the whole list, and the job is red.
   list:
     name: The changes no test noticed
@@ -141,7 +196,13 @@ jobs:
           mkdir -p "$parts" "$all"
           missing=""
           tried=0
-          for part in status-of av-record-1 av-record-2 av-record-3 av-record-4 av-record-5 av-record-6; do
+          for part in status-of \
+              av-record-1 av-record-2 av-record-3 av-record-4 av-record-5 av-record-6 \
+              sv-core-1 sv-core-2 sv-core-3 sv-core-4 \
+              applicability resolve av-cli-seal \
+              sv-check-seals-1 sv-check-seals-2 sv-check-seals-3 sv-check-seals-4 \
+              sv-check-seals-5 sv-check-seals-6 sv-check-seals-7 sv-check-seals-8 \
+              sv-check-seals-9 sv-check-seals-10 sv-check-seals-11 sv-check-seals-12; do
             from="$parts/mutants-part-$part"
             if [ ! -s "$from/tried.txt" ]; then
               missing="$missing $part"
@@ -165,8 +226,8 @@ jobs:
               echo "**This list is not whole.** No result came from:$missing. See those jobs for why."
               echo
             fi
-            echo "Each week one small change at a time is made to \`status_of\` and to the \`av-record\` crate, and the"
-            echo "crate's tests are run. $tried changes were tried: $(count caught) were caught by a test,"
+            echo "Each week one small change at a time is made to the code that decides what a report concludes, and"
+            echo "the tests of the crate it is in are run. $tried changes were tried: $(count caught) were caught by a test,"
             echo "$(count missed) survived (every test still passed), $(count timeout) made the tests run past their"
             echo "time, and $(count unviable) did not compile and say nothing either way."
             echo

@@ -33,3 +33,12 @@ does the same for them:
 
 **The record.** A dated "Later" entry on `docs/adr/ADR-170.md`, proposed with this claim and made accepted in the
 pull request that builds it, with what the trial showed.
+
+**Built, 28 December 2026, not yet done.** The workflow has nineteen more parts, held by
+`crates/sv-cli/tests/mutants_workflow.rs`, and ADR-170's "Later" entry of 28 December 2026 is accepted and says what
+the trial showed. Three things the trial found: `sv-core` has no tests of its own, so its changes are tested by
+`sv-check`'s and `sv-report`'s tests, which are run unchanged first; `sv-check`'s tests need `py7zr`, which the
+workflow now installs pinned; and the tool, handed other crates' tests, reckons its time limit from none, so the
+limit is stated. The workflow is a code-owned file, so the pull request waits for the owner's review. What is left:
+start one run by hand once it is on `main`, read it, file the survivors by file, and write the done note.
+
