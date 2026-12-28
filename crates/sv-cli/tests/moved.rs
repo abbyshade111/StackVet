@@ -48,7 +48,13 @@ fn a_copy_of_sv_reads_the_data_beside_it_and_checks_an_app_with_it() {
     let root = scratch("installed");
     let home = root.join("share/stackvet");
     std::fs::create_dir_all(&home).unwrap();
-    std::fs::copy(env!("CARGO_BIN_EXE_sv"), home.join("sv")).unwrap();
+    // Copied by a child: open for writing here, it could be handed to a program another test starts at that moment, and
+    // running it would fail with "text file busy" (`sv_check::test_support::executable`).
+    let copied = std::process::Command::new("cp")
+        .arg(env!("CARGO_BIN_EXE_sv"))
+        .arg(home.join("sv"))
+        .status();
+    assert!(copied.is_ok_and(|s| s.success()), "the setup: sv is copied");
     copy_tree(&repository_data(), &home.join("data"));
     // Resolved while it is there (backlog 0631): on a Mac the temporary folder is behind `/var`, a link to
     // `/private/var`, and `sv` names the folder it resolved. A fallback to the path as written is how this hid.
