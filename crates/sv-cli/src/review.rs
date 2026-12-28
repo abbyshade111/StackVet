@@ -95,6 +95,9 @@ fn sealed_report(folder: &Path) -> Result<serde_json::Value, String> {
 }
 
 #[cfg(test)]
+#[path = "review/answer_day_tests.rs"]
+mod answer_day_tests;
+#[cfg(test)]
 #[path = "review/exported_tests.rs"]
 mod exported_tests;
 #[cfg(test)]
@@ -2048,8 +2051,8 @@ fn own_what(
     Ok((format!("{}\n   {what}", asked.about(id, notes)), fields))
 }
 
-/// The answer as the file gives it, worded as `sv review` always has, and the fields its seal is made over, with `today` as
-/// the day it is signed where the entry has no day of its own (`apply_own` writes the same one).
+/// The answer as the file gives it, worded as `sv review` always has, and the fields its seal is made over. Signed now, an
+/// answer with no other day of its own is of `today`, whatever day the file holds: `apply_own` writes the same one.
 fn own_answer(
     item: &Waiting,
     manifest: &sv_manifest::Manifest,
@@ -2118,7 +2121,8 @@ fn own_answer(
     })
 }
 
-/// Writes `seal`, and the day it was made, beside an answer given as the owner's, and saves it only if it then counts as their recorded answer.
+/// Writes `seal`, and the day it was made, beside an answer given as the owner's, and saves it only if it then counts as
+/// their recorded answer. A check by hand has the day it was made in its entry already.
 fn apply_own(
     item: &Waiting,
     (seal, today): (&str, Day),

@@ -1441,6 +1441,9 @@ pub fn evidence(
 mod confirmed_tests;
 
 #[cfg(test)]
+mod day_tests;
+
+#[cfg(test)]
 mod outside_tests;
 
 #[cfg(test)]

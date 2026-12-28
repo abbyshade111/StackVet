@@ -76,7 +76,7 @@ fn what_was_signed_is_exported_as_the_persons_word_with_its_day() {
         Some("signature")
     );
 
-    // The confirmation and the time frames, on the day they were signed; the two kinds with no day say so.
+    // The confirmation and the time frames, on the day they were signed, as an answer to a design question and one in the notes are.
     let confirmed = of("V2.2.2: attested");
     assert_eq!(
         confirmed["collected"],
@@ -86,14 +86,18 @@ fn what_was_signed_is_exported_as_the_persons_word_with_its_day() {
         property(of("V15.1.1: documented"), "collected-from"),
         Some("day-recorded")
     );
+    let signed = format!("{}T00:00:00Z", today.show());
     let design = of("V8.3.1: attested");
-    assert_eq!(property(design, "collected-from"), Some("run-start"));
+    assert_eq!(design["collected"], signed.as_str());
+    assert!(design.get("expires").is_none(), "{design}");
+    assert_eq!(property(design, "collected-from"), Some("day-recorded"));
     let says = design["relevant-evidence"][0]["description"]
         .as_str()
         .unwrap();
     assert!(says.contains("\"yes\" (app.py). Signed with"), "{says}");
     let notes = of("V6.1.1: documented");
-    assert_eq!(property(notes, "collected-from"), Some("run-start"));
+    assert_eq!(notes["collected"], signed.as_str());
+    assert_eq!(property(notes, "collected-from"), Some("day-recorded"));
     let says = notes["relevant-evidence"][0]["description"]
         .as_str()
         .unwrap();

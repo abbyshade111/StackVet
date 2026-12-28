@@ -464,6 +464,9 @@ fn never_built(question: &Question, path: &str, who: &Who) -> Finding {
 }
 
 #[cfg(test)]
+#[path = "design_day_tests.rs"]
+mod day_tests;
+#[cfg(test)]
 #[path = "design_owner_written_tests.rs"]
 mod owner_written_tests;
 
