@@ -221,6 +221,7 @@ source files, and in two tests:
 | [ADR-170](ADR-170.md) | Each week, the code that decides what a report concludes has its lines changed one at a time, to see whether a test notices (accepted, 26 December 2026) |
 | [ADR-171](ADR-171.md) | An app that takes who is signed in from a trusted proxy's header says so, and is asked only about what it keeps itself (accepted, 26 December 2026) |
 | [ADR-172](ADR-172.md) | A key committed and later taken out is found, by reading what each commit added (accepted, 28 December 2026) |
+| [ADR-174](ADR-174.md) | What a person signs in `sv review` is what they were shown and said, and a tick signs nothing but itself (proposed, 28 December 2026) |
 
 ## Names in the records
 
