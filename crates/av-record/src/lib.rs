@@ -97,6 +97,8 @@ pub mod whose_commit;
 mod worth_a_look;
 
 #[cfg(test)]
+mod tool_behavior_installs_before_tests;
+#[cfg(test)]
 mod tool_behavior_installs_tests;
 #[cfg(test)]
 mod tool_behavior_markers_tests;
@@ -113,6 +115,8 @@ mod hook_record_runner_tests;
 
 #[cfg(test)]
 mod ask_first_edges_tests;
+#[cfg(test)]
+mod ask_first_redirection_tests;
 #[cfg(test)]
 mod ask_first_tests;
 #[cfg(test)]

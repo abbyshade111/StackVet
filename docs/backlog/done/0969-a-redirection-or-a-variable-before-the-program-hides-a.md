@@ -1,6 +1,6 @@
 # A redirection or a variable before the program hides a delete, a push, or an install
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-28
+**Status:** done, 2026-12-28
 
 Found 28 December 2026 by cloud session funny-thompson, building backlog 0968.
 
@@ -26,3 +26,24 @@ where `rm` is a file's name), or the line is left as it is and the limit is writ
 above, and a redirection after the program stays as it is.
 
 **Size.** Small.
+
+## Done, 28 December 2026 (cloud session funny-thompson)
+
+**A redirection before the program is passed over,** with the file it names, whether the file is in the same word
+(`2>/dev/null`, `2>&1`) or the next (`> out.txt`), for a delete, a push, and an install alike. The file is never
+the program: `> rm old.txt` writes to a file called `rm` and deletes nothing. A redirection after the program is
+read as it was.
+
+**A variable in the program's place is left as it is, and the limit is written down** (ADR-159, "Later, 28
+December 2026, the second"). `$SUDO rm old.txt` is still read as nothing. What the variable holds is not in the
+command's text: it may be `sudo`, nothing, or `echo`, which some scripts use to print a command without running
+it. Reading the word after it as the program would list a delete that may never have run. A test holds the limit,
+so changing it is a decision and not an accident.
+
+**Tests:** `crates/av-record/src/ask_first_redirection_tests.rs`.
+
+**How it was checked.** `cargo mutants` over `program_of`, `commands`, and `redirection`: 9 changes, all caught.
+The whole workspace's tests passed with backlog 0968's.
+
+**Not done.** `>| out.txt rm old.txt` is still read as nothing: the reader that splits a line into commands takes
+the `|` as a pipe. Tried on Linux only.

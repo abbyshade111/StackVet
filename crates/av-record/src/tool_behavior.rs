@@ -261,7 +261,9 @@ pub fn installs_and_secrets(
 /// it, and the words after the word that installs. `pip install`, `npm install`, `cargo add`, and their kin.
 ///
 /// The line is read by `shell::parts`, as every reader of a command here reads it (23 December 2026): split at each
-/// `&`, `|`, and `;` wherever it stood, `git commit -m "fix; pip install is slow"` read as an install.
+/// `&`, `|`, and `;` wherever it stood, `git commit -m "fix; pip install is slow"` read as an install. Each command
+/// is read from its program, by `ask_first::program_of` (backlog 0968): `PIP_INDEX_URL=… pip install`,
+/// `sudo -H pip install`, and `nohup npm install` are installs, and the program is named without its folder.
 fn installs_in(command: &str) -> Vec<(&'static str, Vec<String>)> {
     // A command the hook record cut short ends "… (N more characters)": the word the cut fell in is not a name.
     let whole = command.split('…').next().unwrap_or_default();
@@ -274,10 +276,14 @@ fn installs_in(command: &str) -> Vec<(&'static str, Vec<String>)> {
         if cut && n == last {
             owned.pop();
         }
-        if owned.first().is_some_and(|w| w == "sudo") {
-            owned.remove(0);
-        }
-        let words: Vec<&str> = owned.iter().map(String::as_str).collect();
+        // From the program the command starts on, as the reading of a delete or a push takes it: a setting, a word
+        // of the shell's own, or a word such as `sudo` or `nohup` before the package manager does not hide it.
+        let mut after = owned.iter().map(String::as_str).peekable();
+        let Some(program) = crate::ask_first::program_of(&mut after) else {
+            continue;
+        };
+        let mut words = vec![program.as_str()];
+        words.extend(after);
         let (ecosystem, rest): (&'static str, &[&str]) = match words.as_slice() {
             ["pip" | "pip3", "install", rest @ ..]
             | ["python" | "python3", "-m", "pip", "install", rest @ ..]
