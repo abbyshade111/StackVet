@@ -162,7 +162,7 @@ pub(crate) fn markdown(report: &Report) -> String {
     if soon.is_empty() {
         return String::new();
     }
-    let mut out = format!("### {}\n\n{WHAT_THEN}\n\n", heading(soon.len()));
+    let mut out = format!("## {}\n\n{WHAT_THEN}\n\n", heading(soon.len()));
     for l in soon {
         out.push_str(&format!("- {}\n", inert(&line(l))));
     }
@@ -177,7 +177,7 @@ pub(crate) fn html(report: &Report) -> String {
         return String::new();
     }
     let mut out = format!(
-        "<h3>{}</h3>\n<p>{}</p>\n<ul>\n",
+        "<h2>{}</h2>\n<p>{}</p>\n<ul>\n",
         heading(soon.len()),
         escape(WHAT_THEN).replacen("`sv review`", "<code>sv review</code>", 1)
     );
@@ -188,12 +188,13 @@ pub(crate) fn html(report: &Report) -> String {
     out
 }
 
-/// The line `sv report` prints; `None` when no entry is about to lapse.
-pub fn terminal_line(report: &Report) -> Option<String> {
+/// The one line in the short version and at the end of `sv report`; `None` when no entry is about to lapse. The list comes
+/// after the things to fix, so that it never stands between a reader and them (ADR-110).
+pub fn one_line(report: &Report) -> Option<String> {
     let soon = soon(report);
     let first = soon.first()?;
     Some(format!(
-        "{}, the first after {}: `sv review` shows each, to sign again or leave.",
+        "{}, the first after {}. Run `sv review` in your own terminal to look at each again.",
         heading(soon.len()),
         first.until
     ))

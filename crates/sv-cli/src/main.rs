@@ -3125,7 +3125,7 @@ fn report_command(
             sv_report::threats::count_line(&report.threats)
         );
     }
-    if let Some(line) = sv_report::lapses::terminal_line(&report) {
+    if let Some(line) = sv_report::lapses::one_line(&report) {
         println!("{line}");
     }
     let gaps = report_gaps(&report, &loaded.adapters, run_tools, advisories_given);

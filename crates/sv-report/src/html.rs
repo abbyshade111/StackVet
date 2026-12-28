@@ -374,7 +374,9 @@ pub fn page(report: &Report) -> String {
         }
         b.push_str("</ol>\n");
     }
-    b.push_str(&crate::lapses::html(report));
+    if let Some(line) = crate::lapses::one_line(report) {
+        b.push_str(&format!("<p class=\"note\">{}</p>\n", escape(&line)));
+    }
     b.push_str("</section>\n");
 
     // The report in short pages (backlog 0590): this page leads to each, and says in a line what each is for.
@@ -475,6 +477,8 @@ pub fn page(report: &Report) -> String {
             b.push_str("</ul>\n");
         }
     }
+
+    b.push_str(&crate::lapses::html(report));
 
     b.push_str("<h2>How this report was made</h2>\n");
     if let Some(note) = &report.run_note {

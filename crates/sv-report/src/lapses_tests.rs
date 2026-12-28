@@ -80,6 +80,7 @@ fn every_entry_with_a_last_day_is_listed_and_no_other() {
 #[test]
 fn a_person_is_told_of_those_about_to_end_and_not_of_the_others() {
     let mut r = report(crate::Counts::default());
+    r.findings = vec![a_finding("ast.to-fix")];
     r.lapses = of(
         &[
             aside("advisory.known", FALSE_ALARM, "2026-10-01"),
@@ -88,7 +89,10 @@ fn a_person_is_told_of_those_about_to_end_and_not_of_the_others() {
         &[word("hand.checked", "V1.1.1", Some("2027-01-05"), true)],
         Some(day("2026-12-28")),
     );
-    for page in [crate::markdown::compliance(&r), crate::html::page(&r)] {
+    for (page, fix) in [
+        (crate::markdown::compliance(&r), "\n## 1 thing to fix"),
+        (crate::html::page(&r), "<h2>1 thing to fix"),
+    ] {
         assert!(
             page.contains("2 signed entries stop counting within 30 days"),
             "{page}"
@@ -97,8 +101,12 @@ fn a_person_is_told_of_those_about_to_end_and_not_of_the_others() {
             assert!(page.contains(said), "{said}: {page}");
         }
         assert!(!page.contains("ast.later"), "{page}");
+        // The list never stands between a reader and what there is to fix; the one line above it does the telling.
+        let at = |what: &str| page.find(what).unwrap_or_else(|| panic!("{what}: {page}"));
+        assert!(at(fix) < at("The last day is"), "{page}");
+        assert!(at("the first after 2026-12-30") < at(fix), "{page}");
     }
-    let line = terminal_line(&r).unwrap();
+    let line = one_line(&r).unwrap();
     assert!(
         line.starts_with("2 signed entries") && line.contains("after 2026-12-30"),
         "{line}"
@@ -114,7 +122,7 @@ fn nothing_is_said_when_nothing_is_about_to_end() {
         Some(day("2026-12-28")),
     );
     assert_eq!(r.lapses.len(), 1, "the setup: it is in the list");
-    assert_eq!(terminal_line(&r), None);
+    assert_eq!(one_line(&r), None);
     assert_eq!((markdown(&r), html(&r)), (String::new(), String::new()));
 }
 
@@ -128,5 +136,9 @@ fn a_name_made_to_look_like_markup_stays_text() {
     assert!(!html(&r).contains("<script>"), "{}", html(&r));
     let md = markdown(&r);
     assert!(md.contains("Forged"), "the setup: the name is shown: {md}");
-    assert!(!md.lines().any(|l| l.starts_with("## Forged")), "{md}");
+    assert!(
+        !md.lines()
+            .any(|l| l.starts_with("## Forged") || l.starts_with("Forged")),
+        "{md}"
+    );
 }

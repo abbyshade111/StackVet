@@ -314,7 +314,9 @@ fn compliance_as(report: &Report, pdf: bool) -> String {
         out.push('\n');
     }
 
-    out.push_str(&crate::lapses::markdown(report));
+    if let Some(line) = crate::lapses::one_line(report) {
+        out.push_str(&format!("{line}\n\n"));
+    }
 
     // The things to fix lead, worst first, before how the report was made and what was not examined (ADR-110).
     // Each is set out in full in security.md; here a line each, so the reader of this file meets them first.
@@ -349,6 +351,8 @@ fn compliance_as(report: &Report, pdf: bool) -> String {
         }
         out.push('\n');
     }
+
+    out.push_str(&crate::lapses::markdown(report));
 
     out.push_str("## How this report was made\n\n");
     if let Some(note) = &report.run_note {
