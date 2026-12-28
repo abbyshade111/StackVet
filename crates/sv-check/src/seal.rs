@@ -386,6 +386,24 @@ pub enum Sealed {
     },
 }
 
+impl Sealed {
+    /// The same, as a credit carries it (`crate::verified::Word`).
+    pub fn of_word(&self) -> crate::verified::WordSeal {
+        use crate::verified::WordSeal;
+        match self {
+            Sealed::Here => WordSeal::Here,
+            Sealed::Signed { key, lock, .. } => WordSeal::Signed {
+                key: key.clone(),
+                lock: match lock {
+                    KeyLock::Passphrase => "passphrase",
+                    KeyLock::NoPassphrase => "no-passphrase",
+                    KeyLock::NotHere => "not-here",
+                },
+            },
+        }
+    }
+}
+
 /// Whether the signing key that made a signed seal has a passphrase, as far as this computer can
 /// tell (ADR-043, Later, 9 October 2026). Without one, anything that can run as the owner, the AI
 /// coding tool included, can sign; the seal itself cannot say which, so the entry says it.

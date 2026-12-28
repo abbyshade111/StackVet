@@ -52,6 +52,41 @@ impl Tier {
     }
 }
 
+/// What is known of a person's word behind a credit, as facts a program can read, beside the sentence in `scope` that says
+/// the same to a person (ADR-156, Later, 28 December 2026). What is not known is left out, never filled in.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Word {
+    /// `owner`, or the name of whoever recorded it. Left out when the entry does not name them, or when `sv review` did
+    /// not record it, since anybody can write a name in a file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    /// The day it was recorded, `YYYY-MM-DD`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on: Option<String>,
+    /// The last day it counts, for one that lapses.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub until: Option<String>,
+    /// What they wrote, in their words.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub said: Option<String>,
+    /// Where it is, or what it points at: a file, or a section of one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
+    /// How its seal was checked; left out for a word with none that holds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sealed: Option<WordSeal>,
+}
+
+/// How the seal on a person's word was checked, written as a finding set aside has it in `report.json`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum WordSeal {
+    /// With this computer's own review key.
+    Here,
+    /// A signature, by the key with this fingerprint; `lock` says whether that key has a passphrase.
+    Signed { key: String, lock: &'static str },
+}
+
 #[must_use = "a credit is worked out to be reported"]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Verified {
@@ -77,6 +112,10 @@ pub struct Verified {
     /// requirement's status, which is what a reader is given.
     #[serde(skip)]
     pub tier: Tier,
+    /// The person's word it rests on, when it rests on one. Written into the report beside the requirement it is about
+    /// (`CheckedBy::word`), not here as well.
+    #[serde(skip)]
+    pub word: Option<Word>,
 }
 
 impl Verified {
@@ -91,7 +130,14 @@ impl Verified {
             evidence: Vec::new(),
             in_part: false,
             tier: Tier::Checked,
+            word: None,
         }
+    }
+
+    /// The same credit, with what is known of the person's word it rests on.
+    pub fn in_the_words(mut self, word: Word) -> Self {
+        self.word = Some(word);
+        self
     }
 
     /// The same credit, naming the answers it was read from (ADR-082, backlog 0229, part 1).

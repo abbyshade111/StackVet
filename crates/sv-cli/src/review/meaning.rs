@@ -93,10 +93,13 @@ pub(super) fn finding(entry: &sv_manifest::FindingReview, today: Day) -> Meaning
             saying: "the problem is real, you know what it could do, and you choose to live with it for now, for the \
                      reason above."
                 .to_owned(),
-            not_saying: "that it is fixed, or that it is safe.".to_owned(),
+            not_saying: "that it is fixed, or that it is safe. Nor that the risk is accepted for the system the app is part \
+                         of: where an authorizing official approves that system, as in the U.S. government, only they \
+                         can accept it."
+                .to_owned(),
             changes: "it stays on the list of findings, labeled as a risk you accepted, with that reason under your \
-                      name. It still fails a build set to stop on findings, and a compliance program that reads the \
-                      report may treat it as an approved exception."
+                      name. It still fails a build set to stop on findings. An OSCAL export says it is your word, and \
+                      not an approved exception."
                 .to_owned(),
             lasts: format!("{LAPSE} days, to {lapse}; then it is an ordinary finding again."),
         },

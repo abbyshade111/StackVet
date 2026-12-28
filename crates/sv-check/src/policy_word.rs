@@ -5,7 +5,7 @@
 //! Neither is a check: `sv` cannot see whether the app is fixed that fast, only that the owner says it will be.
 
 use crate::seal::{Checker, as_strs, policy_review_fields, recorded_where};
-use crate::verified::{Tier, Verified};
+use crate::verified::{Tier, Verified, Word};
 
 const REQUIREMENT: &str = "V15.1.1";
 
@@ -48,7 +48,15 @@ pub fn fix_within_days(manifest: &sv_manifest::Manifest, seals: &Checker) -> Opt
                     recorded_where(&sealed)
                 ),
             )
-            .resting_on(Tier::Documented),
+            .resting_on(Tier::Documented)
+            .in_the_words(Word {
+                by: Some(crate::design::OWNER.to_owned()),
+                on: Some(entry.on.clone()),
+                until: None,
+                said: Some(said),
+                place: Some("fix-within-days, in stackvet.toml".to_owned()),
+                sealed: Some(sealed.of_word()),
+            }),
         ),
     }
 }

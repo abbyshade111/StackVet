@@ -1,6 +1,6 @@
 # The OSCAL export dates a person's word by the run, so old evidence looks new
 
-**Status:** claimed by the Claude Code session on the owner's Mac that built 0993, 28 December 2026
+**Status:** done, 28 December 2026
 
 **Found** 28 December 2026, at the owner's word ("work from the perspective of the user and the integration into
 processes like RMF/System Security Plan management"), by running `sv` (`ebe1f6629`) on a throwaway app with a
@@ -16,3 +16,5 @@ The observation also leaves out what the report has: the day, and what the perso
 **What to do.** For *checked by hand*, *attested*, and *documented*, give the day the person recorded it when it is known, and say so in words when it is
 not, never the run's day in silence. Add the person's own words, whether the entry was signed, and the day it lapses (OSCAL's `expires`).
 ADR-156 governs this and gains a Later entry.
+
+**Done** 28 December 2026 (ADR-156, Later). An answer to a design question or in the security notes has no day to give, which the export says; backlog 1006 would record one.

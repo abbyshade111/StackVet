@@ -358,6 +358,11 @@ pub(crate) fn without_sign_in(address: &str) -> String {
 /// dependency checks, and the owner's own answers all give a place that is not a line of code ("the
 /// running app", line 1), and two of them on "the same line" are two different things.
 pub(crate) fn reads_code(f: &Finding) -> bool {
+    on_a_line(&f.rule_id, f.location.line)
+}
+
+/// The same, for a finding known by its rule and line alone, as `report.json` gives it.
+pub(crate) fn on_a_line(rule_id: &str, line: usize) -> bool {
     const ELSEWHERE: &[&str] = &[
         "probe.",
         "live.",
@@ -369,7 +374,7 @@ pub(crate) fn reads_code(f: &Finding) -> bool {
         "sbom.",
         "tests.",
     ];
-    f.location.line > 0 && !ELSEWHERE.iter().any(|p| f.rule_id.starts_with(p))
+    line > 0 && !ELSEWHERE.iter().any(|p| rule_id.starts_with(p))
 }
 
 #[cfg(test)]
