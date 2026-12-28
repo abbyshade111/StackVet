@@ -422,3 +422,45 @@ fn an_entry_that_moved_is_not_written_over() {
     assert_eq!(doc.to_string(), now);
     assert!(path.is_file());
 }
+
+/// The first check by hand of an app that had none: `sv` makes the table for it, and takes that back too.
+#[test]
+fn a_check_made_in_the_sitting_leaves_nothing_behind_when_taken_back() {
+    let (s, _) = ticks::tests::with_report("signed-new-check");
+    let before = s.manifest();
+    assert!(!before.contains("checked-by-hand"), "the setup");
+    let mut left = vec!["V12.2.2", "done", SAW, "owner", ""].into_iter();
+    let mut at_the_checks = false;
+    let mut signed_with = String::new();
+    let said = sit(&s, false, |since| {
+        at_the_checks |= since.contains("Type the id of a check");
+        if since.contains(LIST)
+            || since.contains("Type `edit` to change")
+            || since.contains("Type `yes`")
+        {
+            if signed_with.is_empty() {
+                signed_with = s.manifest();
+            }
+            return Some(
+                if since.contains("Type `yes`") {
+                    "yes"
+                } else {
+                    "all"
+                }
+                .into(),
+            );
+        }
+        Some(if at_the_checks {
+            left.next().unwrap_or("").into()
+        } else if since.contains("Protect the key") {
+            "no".into()
+        } else {
+            String::new()
+        })
+    });
+    assert!(
+        signed_with.contains("[checked-by-hand.\"V12.2.2\"]"),
+        "the setup: the check was signed:\n{said}"
+    );
+    assert_eq!(s.manifest(), before, "{said}");
+}

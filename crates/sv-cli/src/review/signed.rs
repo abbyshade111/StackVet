@@ -608,14 +608,7 @@ fn restore(
             put(doc, was, &[section, id, "confirmed"])
         }
         Held::Entry(Waiting::DesignAnswer(id)) => put(doc, was, &["design", id, "seal"]),
-        Held::Entry(Waiting::HandAnswer(id)) => {
-            put(doc, was, &["checked-by-hand", id])?;
-            // The table `sv` made for the first check goes with it.
-            if was.get("checked-by-hand").is_none() {
-                doc.remove("checked-by-hand");
-            }
-            Ok(())
-        }
+        Held::Entry(Waiting::HandAnswer(id)) => put(doc, was, &["checked-by-hand", id]),
         Held::Entry(which) => put(
             doc,
             was,
@@ -638,7 +631,6 @@ fn withdraw(doc: &mut toml_edit::DocumentMut, held: &Held) -> Result<()> {
             Ok(())
         }
         // Put back as a file that holds nothing has it: gone.
-        Held::Entry(Waiting::HandAnswer(id)) => put(doc, &nothing, &["checked-by-hand", id]),
         other => restore(doc, &nothing, other),
     }
 }
