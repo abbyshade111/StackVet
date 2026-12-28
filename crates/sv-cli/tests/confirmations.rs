@@ -111,6 +111,7 @@ fn the_report_shows_each_confirmation_for_what_it_is() {
         key.seal(&sv_check::seal::as_strs(&sv_check::seal::design_answer_fields(
             "V15.3.1",
             &sv_manifest::DesignAnswer {
+on: None,
                 answer: "yes".into(),
                 r#where: Some("app.py".into()),
                 by: Some("owner".into()),

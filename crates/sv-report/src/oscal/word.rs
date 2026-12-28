@@ -130,6 +130,19 @@ fn day(word: &Value, key: &str) -> Option<Day> {
 /// Dates `observation` by the days `words` were recorded, and shows each as evidence. Where a day is not in the report the
 /// run's start stands, as OSCAL needs a time, and the observation says that is what it is.
 pub(super) fn date(observation: &mut Value, words: &[&Value], started: &str, tool: &str) {
+    // A day after the run's own cannot be when it was recorded, whatever the signing computer's clock said, so it is not
+    // given as one.
+    let ran = started.get(..10).and_then(Day::parse);
+    let words: Vec<Value> = words
+        .iter()
+        .map(|w| {
+            let mut word = (*w).clone();
+            if day(w, "on").is_some_and(|on| ran.is_some_and(|ran| on > ran)) {
+                word["on"] = Value::Null;
+            }
+            word
+        })
+        .collect();
     // The oldest, and the first to lapse: the observation is as old as the oldest word it rests on.
     let first = words.iter().filter_map(|w| day(w, "on")).min();
     let missing = words.is_empty() || words.iter().any(|w| day(w, "on").is_none());
@@ -174,7 +187,7 @@ pub(super) fn date(observation: &mut Value, words: &[&Value], started: &str, too
     let evidence: Vec<Value> = words
         .iter()
         .filter(|w| !w.is_null())
-        .map(|w| evidence(w))
+        .map(evidence)
         .collect();
     if !evidence.is_empty() {
         observation["relevant-evidence"] = Value::Array(evidence);

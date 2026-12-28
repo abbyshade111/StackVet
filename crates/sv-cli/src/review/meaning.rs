@@ -158,7 +158,8 @@ pub(super) fn own(item: &Waiting) -> Meaning {
         saying: "this is your answer about your app, and you know it to be so.".to_owned(),
         not_saying: "that sv, or anybody, checked the code for it.".to_owned(),
         changes: format!(
-            "the report shows it as {shown_as}. A program that reads the report may take it as your signed statement."
+            "the report shows it as {shown_as}, and gives today as the day you signed it. A program that reads the report may \
+             take it as your signed statement."
         ),
         lasts: format!(
             "{TO_CHANGE} It does not lapse on its own, so look again when the app changes."
