@@ -1180,6 +1180,10 @@ fn cmd_run(args: &[String]) -> Result<i32> {
                 &plan,
                 &private_files,
                 &sv_check::route_guards::read_all(&listing),
+                &sv_check::public_word::confirmed(
+                    &manifest,
+                    &sv_check::seal::Checker::for_app(&app_dir),
+                ),
             );
             println!(
                 "\nAsked it {} question{}, as somebody who has not signed in.",

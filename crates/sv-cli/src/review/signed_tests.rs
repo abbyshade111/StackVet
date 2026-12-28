@@ -110,7 +110,7 @@ pub(in crate::review) fn one_of_each(name: &str) -> Scratch {
         "deployment = \"internet\"\naudience = \"customers\"\n",
         1,
     ) + &format!(
-        "[stack.run.users]\nnot-offered = [\"two-factor\"]\n[capabilities]\nauth = true\n[data]\ncategories = \
+        "[stack.run.users]\nnot-offered = [\"two-factor\"]\npublic = [\"/prices\"]\n[capabilities]\nauth = true\n[data]\ncategories = \
          [\"contact\"]\n[policy]\nfix-within-days = {{ critical = 7, high = 30 }}\n{}\n\
          [[left-out]] # ours\nfolder = \"fixtures\"\nwhy = \"Sample files the tests read, never part of the app.\"\nby = \
          \"ai-tool\"\n\n[design]\n# Asked in the chat.\n\"V8.3.1\" = {{ answer = \"yes\", where = \"app.py\", by = \
@@ -165,6 +165,7 @@ fn every_kind(held: &[Held]) {
         ),
         ("scope", has(|w| *w == Waiting::Scope)),
         ("not offered", has(|w| *w == Waiting::NotOffered)),
+        ("public", has(|w| *w == Waiting::Public)),
         ("policy", has(|w| *w == Waiting::Policy)),
         ("capabilities", has(|w| *w == Waiting::Capabilities)),
         ("tick", held.iter().any(|h| matches!(h, Held::Tick(_)))),
@@ -200,6 +201,7 @@ fn everything_signed_is_listed_and_taken_back_leaves_the_files_as_they_were() {
         ),
         "Who uses the app (customers) and what it holds (contact).",
         "The app does not offer these account changes: two-factor.",
+        "These pages are meant for everybody, signed in or not: /prices.",
         "How soon you fix a known vulnerability",
         "What the app does and does not do: ",
         "Done before going live, a note only: ",

@@ -1,6 +1,6 @@
 # A part of av-record in the weekly run of changed lines now takes three to four hours, and two were cancelled
 
-**Status:** claimed by Mac session mutants-wider, 28 December 2026, 28 December 2026
+**Status:** done, 28 December 2026
 
 **Found,** in the run of 28 December 2026 (https://github.com/abbyshade111/StackVet/actions/runs/52213880161), the first after the weekly run was widened (backlog 0970).
 
@@ -61,3 +61,15 @@ here and on ADR-170 and close this. If they still lose their runners, the slow t
 two parts between more jobs on a branch (a part `0/6` is the parts `0/60`, `6/60`, and so on to `54/60`), run that
 branch's workflow by hand, and see which small job dies.
 
+**What the next run showed, 28 December 2026.** The weekly run was started by hand on `main` once the change was
+in, at 16:32 UTC (https://github.com/abbyshade111/StackVet/actions/runs/52337707597). It ended green, with all 26
+parts run. The six parts of `av-record` took 128, 100, 120, 85, 72, and 123 minutes; the first and third, which had
+not finished on any of three runs, both did. In `av-record` 16 changes went unnoticed, none of them in the lines
+that set the 16 MB limit, so the quicker tests hold those lines as the slow ones did. Two of the 16 are new and
+neither is a fault in a test: they are in backlog 1008.
+
+**Not shown.** Why the runners were lost. One green run is one run. The likeliest account is that the slow tests
+lengthened the tool's time limit, and a change that loops without end then ran long enough to starve the runner, but
+that was never seen directly. If a part of `av-record` loses its runner again, open a new item and start from the
+last paragraph of "What is left" above. The parts also still take longer than the 56 to 76 minutes of 26 December,
+with more tests and more lines to change than there were then.

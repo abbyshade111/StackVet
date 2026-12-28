@@ -126,6 +126,8 @@ use meaning::Meaning;
 
 mod opening;
 
+mod public;
+
 mod signed;
 
 mod ticks;
@@ -158,6 +160,8 @@ enum Waiting {
     /// The account changes `[stack.run.users] not-offered` lists, offered for the owner to confirm
     /// (ADR-105).
     NotOffered,
+    /// The pages `[stack.run.users] public` lists as meant for everybody, offered for the owner to confirm (ADR-176).
+    Public,
     /// `[policy] fix-within-days`, offered for the owner to confirm as V15.1.1's documented time
     /// frames (backlog 0498).
     Policy,
@@ -694,6 +698,8 @@ fn sitting(
         .as_ref()
         .is_some_and(|u| !u.not_offered.is_empty())
         && !counts(&manifest, &Waiting::NotOffered, &checker);
+    // The pages meant for everybody, asked about next (ADR-176).
+    let public_waiting = public::waiting(&manifest, &checker);
     // The time frames for fixing a known vulnerability, asked about last (backlog 0498).
     let policy_waiting =
         manifest.policy.fix_within_days.is_some() && !counts(&manifest, &Waiting::Policy, &checker);
@@ -739,6 +745,7 @@ fn sitting(
     let last = Last {
         scope: scope_waiting,
         not_offered: not_offered_waiting,
+        public: public_waiting,
         policy: policy_waiting,
         capabilities: capabilities_waiting,
     };
@@ -944,7 +951,11 @@ fn sitting(
                 }
                 break None;
             },
-            Waiting::Scope | Waiting::NotOffered | Waiting::Policy | Waiting::Capabilities => {
+            Waiting::Scope
+            | Waiting::NotOffered
+            | Waiting::Public
+            | Waiting::Policy
+            | Waiting::Capabilities => {
                 unreachable!("asked after the list, never in it")
             }
             Waiting::LeftOut(i) => {
@@ -1056,21 +1067,28 @@ struct Asking<'a> {
 struct Last {
     scope: bool,
     not_offered: bool,
+    public: bool,
     policy: bool,
     capabilities: bool,
 }
 
 impl Last {
     fn count(&self) -> usize {
-        [self.scope, self.not_offered, self.policy, self.capabilities]
-            .iter()
-            .filter(|w| **w)
-            .count()
+        [
+            self.scope,
+            self.not_offered,
+            self.public,
+            self.policy,
+            self.capabilities,
+        ]
+        .iter()
+        .filter(|w| **w)
+        .count()
     }
 }
 
 /// What `review` asks last, whether or not anything else waited: the answers that set the level, the account changes
-/// listed as not offered, the time frames for fixing a known vulnerability, and the capability answers, each when it
+/// listed as not offered, the pages meant for everybody, the time frames for fixing a known vulnerability, and the capability answers, each when it
 /// waits; then the checks by hand none is recorded for (ADR-174), and the checklist before going live, line by line, from the last sealed report (backlog 0604); and last of all, what was signed (ADR-175). Until 22
 /// October 2026 `review` held this sequence twice, word for word (backlog 0324).
 fn ask_last(
@@ -1096,6 +1114,9 @@ fn ask_last(
     }
     if last.not_offered {
         confirm_not_offered(asking, &at())?;
+    }
+    if last.public {
+        public::confirm(app_dir, asking, &at())?;
     }
     if last.policy {
         confirm_policy(asking, &at())?;
@@ -1310,7 +1331,11 @@ fn sign_again(
                 set_seal(doc, "checked-by-hand", id, &seal)?;
                 in_manifest.push(which);
             }
-            Waiting::Scope | Waiting::NotOffered | Waiting::Policy | Waiting::Capabilities => {
+            Waiting::Scope
+            | Waiting::NotOffered
+            | Waiting::Public
+            | Waiting::Policy
+            | Waiting::Capabilities => {
                 unreachable!("asked after the list, never in it")
             }
             Waiting::LeftOut(i) => {
@@ -2936,6 +2961,11 @@ fn counts(manifest: &sv_manifest::Manifest, which: &Waiting, checker: &Checker) 
                     .check(entry.seal.as_deref(), &sv_check::seal::as_strs(&fields))
                     .is_ok()
         }),
+        Waiting::Public => {
+            let listed = sv_check::public_word::listed(manifest);
+            let confirmed = sv_check::public_word::confirmed(manifest, checker);
+            !listed.is_empty() && listed.iter().all(|page| confirmed.contains(page))
+        }
         Waiting::NotOffered => manifest
             .account_changes_review
             .as_ref()

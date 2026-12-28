@@ -269,6 +269,18 @@ fn statements(
             }),
         ),
         (
+            Waiting::Public,
+            // Those of its pages still listed: one added to the list since is not among what was signed.
+            manifest.public_review.as_ref().map(|r| {
+                let pages = sv_check::public_word::confirmed(manifest, checker);
+                let said = format!(
+                    "These pages are meant for everybody, signed in or not: {}.",
+                    shown(&pages.join(", "))
+                );
+                (r.seal.as_ref(), said)
+            }),
+        ),
+        (
             Waiting::Policy,
             manifest.policy_review.as_ref().map(|r| {
                 (
@@ -290,8 +302,13 @@ fn statements(
         ),
     ];
     for (which, entry) in whole {
+        // A page listed since leaves the list waiting, and what was signed for the others still counts.
+        let holds = match which {
+            Waiting::Public => !sv_check::public_word::confirmed(manifest, checker).is_empty(),
+            _ => holds(&which),
+        };
         if let Some((seal, said)) = entry
-            && holds(&which)
+            && holds
         {
             add(Held::Entry(which), seal, said);
         }
@@ -596,6 +613,7 @@ fn whole_key(which: &Waiting) -> Option<&'static str> {
     Some(match which {
         Waiting::Scope => "scope-review",
         Waiting::NotOffered => "account-changes-review",
+        Waiting::Public => "public-review",
         Waiting::Policy => "policy-review",
         Waiting::Capabilities => "capabilities-review",
         _ => return None,

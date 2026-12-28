@@ -9,6 +9,7 @@ fn route(path: &str, guards: &[&str]) -> Route {
         guards: guards.iter().map(|g| (*g).to_owned()).collect(),
         answered: None,
         look_first: false,
+        public: None,
     }
 }
 
@@ -20,6 +21,7 @@ fn each_route_is_a_line_and_the_apps_own_text_is_only_text() {
         unasked: 3,
         past_the_limit: 0,
         routes: vec![route("/a|b", &[]), route("/<id>", &["@needs(\"<b>\")"])],
+        everybody: Vec::new(),
         everywhere: vec![route("/admin/*", &["requireAdmin"])],
     };
     let m = markdown(&u);
@@ -55,7 +57,7 @@ fn each_route_is_a_line_and_the_apps_own_text_is_only_text() {
     for says in [
         "None of this is a finding",
         "checked in part at most",
-        "a page meant for everybody",
+        "when it is meant for everybody",
     ] {
         assert!(m.contains(says) && h.contains(says), "{says}");
     }
@@ -190,5 +192,92 @@ fn nothing_left_and_nothing_started_are_said_apart() {
             "{text}"
         );
         assert!(!text.contains("reached each"), "{text}");
+    }
+}
+
+#[test]
+fn a_page_meant_for_everybody_is_said_to_be_so_on_the_owners_word_and_one_nobody_confirmed_is_not()
+{
+    let page = |path: &str, confirmed: bool| Route {
+        answered: Some(Answer {
+            status: Some(200),
+            ..Answer::default()
+        }),
+        public: Some(sv_check::unasked_routes::PublicPage {
+            page: path.to_owned(),
+            confirmed,
+        }),
+        ..route(path, &[])
+    };
+    let mut u = UnaskedRoutes {
+        app_ran: true,
+        read: 3,
+        unasked: 1,
+        routes: vec![page("/about", false)],
+        everybody: vec![page("/prices", true)],
+        ..UnaskedRoutes::default()
+    };
+    for text in [markdown(&u), html(&u)] {
+        let (left, everybody) = text
+            .split_once("These are meant for everybody, on the word of the app")
+            .expect("both parts");
+        assert!(
+            left.contains("/about") && !left.contains("GET /prices"),
+            "{left}"
+        );
+        assert!(
+            left.contains(
+                "listed as meant for everybody, and not confirmed by the owner: a page (200)"
+            ),
+            "{left}"
+        );
+        assert!(
+            everybody.contains("GET /prices") && !everybody.contains("/about"),
+            "{everybody}"
+        );
+        assert!(
+            everybody.contains("What they show was not judged"),
+            "{everybody}"
+        );
+    }
+    // With nothing left, the count says why, and they are still named.
+    u.routes.clear();
+    u.unasked = 0;
+    for text in [markdown(&u), html(&u)] {
+        assert!(
+            text.contains("reached each, or it is a page meant for everybody."),
+            "{text}"
+        );
+        assert!(text.contains("GET /prices"), "{text}");
+        assert!(!text.contains("None of this is a finding"), "{text}");
+    }
+}
+
+/// Confirmed is not enough: the page is still one left, and its line says why.
+#[test]
+fn a_page_the_owner_confirmed_that_refused_a_stranger_says_both() {
+    let u = UnaskedRoutes {
+        app_ran: true,
+        read: 1,
+        unasked: 1,
+        routes: vec![Route {
+            answered: Some(Answer {
+                status: Some(403),
+                ..Answer::default()
+            }),
+            public: Some(sv_check::unasked_routes::PublicPage {
+                page: "/prices".to_owned(),
+                confirmed: true,
+            }),
+            ..route("/prices", &[])
+        }],
+        ..UnaskedRoutes::default()
+    };
+    for text in [markdown(&u), html(&u)] {
+        assert!(
+            text.contains(", confirmed as meant for everybody: refused (403)"),
+            "{text}"
+        );
+        assert!(!text.contains("not confirmed by the owner"), "{text}");
     }
 }

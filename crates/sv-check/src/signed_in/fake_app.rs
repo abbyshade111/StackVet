@@ -4103,6 +4103,7 @@ pub(super) fn users() -> UsersSection {
         change_two_factor: None,
         change_recovery: None,
         not_offered: Vec::new(),
+        public: Vec::new(),
         once: Some(sv_manifest::OnceAction {
             method: "POST".into(),
             path: "/book".into(),

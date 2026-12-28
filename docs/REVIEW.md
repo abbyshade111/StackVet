@@ -27,6 +27,11 @@ could write that line too.
   (`[data] categories`). Your AI coding tool usually writes both. Once you confirm them, the report says the level
   rests on answers you confirmed, and when; change either later and they are unconfirmed again until you run
   `sv review` once more. Confirming them never changes the level: it says whose word the level rests on.
+- **The pages meant for everybody,** which `public` under `[stack.run.users]` in `stackvet.toml` lists, such as a price
+  list. Your AI coding tool usually writes this too, and it may have left the sign-in check off a page by mistake, so for
+  each page `sv review` shows which part of the code serves it, and any check written there on who may use it. Open each
+  in a private browser window before you confirm. A page added to the list later is asked about again, and a page you
+  confirmed counts only in a run that showed it to somebody not signed in.
 - **A check only you can make,** such as whether the live site's certificate is the right one. `sv review` lists the
   ones with none recorded; type the id of one, and it shows the requirement and how to make the check, asks what the
   check showed, and asks you to type what you did and what you saw. It never writes that sentence for you.

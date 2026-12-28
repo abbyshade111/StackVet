@@ -953,6 +953,20 @@ pub fn capabilities_review_fields(entry: &sv_manifest::CapabilitiesReview) -> Ve
     fields
 }
 
+/// The fields `[public-review]` is sealed over: who confirmed it and when, then each page, in one order (ADR-176).
+pub fn public_review_fields(entry: &sv_manifest::PublicReview) -> Vec<String> {
+    let mut pages: Vec<String> = entry.pages.iter().map(|p| p.trim().to_owned()).collect();
+    pages.sort();
+    pages.dedup();
+    let mut fields = vec![
+        "public-review".to_owned(),
+        entry.by.trim().to_owned(),
+        entry.on.trim().to_owned(),
+    ];
+    fields.append(&mut pages);
+    fields
+}
+
 /// The fields `[policy-review]` is sealed over: who confirmed it and when, then each severity's time frame in a fixed
 /// order, a severity with none as `none`, so a time frame left out never seals the same as one written (backlog 0498).
 pub fn policy_review_fields(entry: &sv_manifest::PolicyReview) -> Vec<String> {

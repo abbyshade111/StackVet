@@ -20,11 +20,19 @@ fn asked(method: &str, path: &str, status: u16) -> Reached {
     }
 }
 
+/// A run whose questions reached `reached`, and nothing more.
+pub(super) fn having(reached: &[Reached]) -> Shown<'_> {
+    Shown {
+        reached,
+        ..Shown::default()
+    }
+}
+
 /// The routes left, as `METHOD path`, when `requests` were answered.
 fn left(routes: &[(&str, &str)], requests: &[(&str, &str, u16)]) -> Vec<String> {
     let routes: Vec<RouteLine> = routes.iter().map(|(m, p)| route(m, p)).collect();
     let requests: Vec<Reached> = requests.iter().map(|(m, p, s)| asked(m, p, *s)).collect();
-    let found = compare(&routes, Some(&requests), &[]);
+    let found = compare(&routes, Some(having(&requests)));
     assert!(found.app_ran);
     assert_eq!(found.unasked, found.routes.len());
     let said = |r: &Route| format!("{} {}", r.method, r.path);
@@ -223,7 +231,7 @@ fn what_is_listed_is_ordered_and_counted_and_checks_on_every_route_are_apart() {
         .collect();
     routes[0].guards = vec!["@login_required".to_owned()];
     routes.push(route(EVERY_ROUTE, "/admin/*"));
-    let found = compare(&routes, Some(&[asked("GET", "/p1", 200)]), &[]);
+    let found = compare(&routes, Some(having(&[asked("GET", "/p1", 200)])));
     assert_eq!(
         (found.read, found.unasked),
         (MOST_LISTED + 5, MOST_LISTED + 4)
@@ -243,7 +251,7 @@ fn an_app_that_was_not_started_has_its_routes_counted_and_none_listed() {
         route("GET", "/b"),
         route(EVERY_ROUTE, "*"),
     ];
-    let found = compare(&routes, None, &[]);
+    let found = compare(&routes, None);
     assert_eq!(
         found,
         UnaskedRoutes {
@@ -256,7 +264,7 @@ fn an_app_that_was_not_started_has_its_routes_counted_and_none_listed() {
         serde_json::json!({ "app_ran": false, "read": 2, "unasked": 0 })
     );
     // Started and asked nothing is another thing.
-    assert_eq!(compare(&routes, Some(&[]), &[]).unasked, 2);
+    assert_eq!(compare(&routes, Some(having(&[]))).unasked, 2);
 }
 
 #[test]

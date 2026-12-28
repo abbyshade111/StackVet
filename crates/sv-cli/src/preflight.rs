@@ -448,6 +448,12 @@ pub fn preflight(manifest: &Manifest, source: &Source) -> Vec<Item> {
     }
     paths.extend(users.private.iter().map(|p| ("private page", p.clone())));
     paths.extend(users.admin.iter().map(|p| ("admin page", p.clone())));
+    paths.extend(
+        users
+            .public
+            .iter()
+            .map(|p| ("page meant for everybody", p.clone())),
+    );
     for action in &users.admin_actions {
         paths.push(("admin action", action.path.clone()));
         if let Some(check) = &action.check {
