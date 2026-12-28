@@ -52,9 +52,19 @@ fn each_route_is_a_line_and_the_apps_own_text_is_only_text() {
         "{h}"
     );
     // What it is, and what it is not, in both.
-    for says in ["None of this is a finding", "counts toward nothing"] {
+    for says in [
+        "None of this is a finding",
+        "checked in part at most",
+        "a page meant for everybody",
+    ] {
         assert!(m.contains(says) && h.contains(says), "{says}");
     }
+    // The setting names are code in both, never backticks on the page.
+    assert!(m.contains("under `[stack.run.users]`"), "{m}");
+    assert!(
+        h.contains("under <code>[stack.run.users]</code>") && !h.contains('`'),
+        "{h}"
+    );
 }
 
 #[test]

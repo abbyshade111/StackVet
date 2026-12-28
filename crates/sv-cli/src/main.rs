@@ -1137,7 +1137,8 @@ fn cmd_run(args: &[String]) -> Result<i32> {
 
     println!("Starting {} behind the network fence…", manifest.app.name);
     // One walk of the folder for the whole run (backlog 0354).
-    let private_files = private_files(&sv_scan::files::Listing::of(&app_dir));
+    let listing = sv_scan::files::Listing::of(&app_dir);
+    let private_files = private_files(&listing);
     let requests = RunPlan::from_manifest(&manifest, &app_dir)
         .map(|plan| anonymous_requests(&plan, &private_files))
         .unwrap_or_default();
@@ -1171,8 +1172,12 @@ fn cmd_run(args: &[String]) -> Result<i32> {
                 "\n{}",
                 sv_run::resources::sentence(outcome.resources.as_ref())
             );
-            let (findings, verified, signed_in_not_assessed) =
-                running_app_evidence(&outcome, &plan, &private_files);
+            let (findings, verified, signed_in_not_assessed) = running_app_evidence(
+                &outcome,
+                &plan,
+                &private_files,
+                &sv_check::route_guards::read_all(&listing),
+            );
             println!(
                 "\nAsked it {} question{}, as somebody who has not signed in.",
                 outcome.probe_responses.len(),

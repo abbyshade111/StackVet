@@ -575,7 +575,7 @@ fn label(app: &App) -> String {
 }
 
 /// Escapes `text`, and shows what the reports put between backticks as code.
-fn prose(text: &str) -> String {
+pub(crate) fn prose(text: &str) -> String {
     escape(text)
         .split('`')
         .enumerate()

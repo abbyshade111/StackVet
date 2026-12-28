@@ -1258,12 +1258,13 @@ fn running_app(
     if options.run_the_app {
         // Worked out once, from the static scan's walk of the folder (backlog 0354).
         let private_files = crate::private_files(listing);
+        let routes = sv_check::route_guards::read_all(listing);
         match probe_the_running_app(
             manifest,
             app_dir,
             options.slow,
             &private_files,
-            sv_check::route_guards::read_all(listing),
+            routes.clone(),
         ) {
             Ok((outcome, plan)) => {
                 suite_timings.clone_from(&outcome.suite_timings);
@@ -1295,7 +1296,7 @@ fn running_app(
                     .to_owned(),
                 };
                 let (mut running_findings, mut running_verified, signed_in_not_assessed) =
-                    running_app_evidence(&outcome, &plan, &private_files);
+                    running_app_evidence(&outcome, &plan, &private_files, &routes);
                 limits_set_for_the_run(&mut running_findings, &plan.start);
                 let (loosened, settings_files) = loosened_for_the_copy(
                     &mut running_findings,
