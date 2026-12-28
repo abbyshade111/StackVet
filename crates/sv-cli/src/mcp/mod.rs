@@ -209,8 +209,8 @@ pub(crate) const INSTRUCTIONS: &str = "StackVet checks an app against OWASP ASVS
     it with `sv review`; stackvet_explain gives a \
     requirement in its framework's own words. When the report is written, offer the person a zip of the whole result to keep or hand on \
     (stackvet_bundle), only if they want one. This server does not start \
-    the app, compare the app's packages with known vulnerabilities, or run other security tools; \
-    for those, ask the person to run ";
+    the app or run other security tools, and compares the app's packages with known vulnerabilities \
+    only when the person has named a default folder of downloaded data; for those, ask the person to run ";
 
 /// Where the prompts shown to work are, said at the end of the instructions in their place.
 pub(crate) const PROMPTS_ARE_IN_THE_SPEC: &str = "\n\nThe prompts shown to work, each given to an AI \
@@ -849,7 +849,7 @@ impl Server {
     fn instructions(&self) -> String {
         format!(
             "{INSTRUCTIONS}{}, adding `--advisories` and a folder of OSV advisories they have \
-             downloaded to compare the packages.{PROMPTS_ARE_IN_THE_SPEC}",
+             downloaded.{PROMPTS_ARE_IN_THE_SPEC}",
             at_a_terminal("<the app's folder>", "--run --tools"),
         )
     }
@@ -1002,6 +1002,12 @@ fn assemble(
     loaded: &crate::Loaded,
     starting: &dyn Fn(usize, &'static str),
 ) -> Result<sv_report::Report> {
+    let (advisories, why_no_advisories) =
+        crate::advisory_folder::choose(app_dir, None).or_say(&format!(
+            "The MCP server compares the packages only when the person has named a default folder of downloaded \
+             vulnerability data; they can also name one for a run, with {}.",
+            at_a_terminal(&app_dir.to_string_lossy(), "--advisories DIR")
+        ));
     crate::assemble_report_saying(
         app_dir,
         &crate::ReportOptions {
@@ -1013,10 +1019,8 @@ fn assemble(
                 "The MCP server never runs other people's tools; the person can, with {}.",
                 at_a_terminal(&app_dir.to_string_lossy(), "--tools")
             ),
-            why_no_advisories: format!(
-                "The MCP server does not read an advisory database; the person can, with {}.",
-                at_a_terminal(&app_dir.to_string_lossy(), "--advisories DIR")
-            ),
+            advisories,
+            why_no_advisories,
             ..crate::ReportOptions::reading_only("The MCP server")
         },
         loaded,

@@ -37,6 +37,7 @@ macro_rules! eprintln {
     ($($arg:tt)*) => { ::std::eprintln!("{}", ::sv_report::visible(&::std::format!($($arg)*))) };
 }
 
+pub mod advisory_folder;
 pub mod assemble;
 pub mod audit_out;
 // One copy, in the library: the report's stages catch a panic through it, and the binary's hook records into it (0234).
@@ -473,7 +474,7 @@ pub struct ReportOptions {
     /// Said in the report when the tools were not run.
     pub why_no_tools: String,
     /// A local advisory database to compare the bill of materials with. `sv` never fetches one.
-    pub advisories: Option<PathBuf>,
+    pub advisories: Option<advisory_folder::AdvisoryFolder>,
     /// Said in the report when there was no database to compare with.
     pub why_no_advisories: String,
     /// With `run_tools`: keep each tool's own report, redacted, in `seen.json` (ADR-082, backlog
@@ -512,8 +513,12 @@ impl ReportOptions {
         run_the_app: bool,
         slow: bool,
         run_tools: bool,
-        advisories: Option<PathBuf>,
+        advisories: advisory_folder::Chosen,
     ) -> Self {
+        let (advisories, why_no_advisories) = advisories.or_say(&format!(
+            "{caller} compares against known vulnerabilities only when you pass --advisories DIR, or have named a default \
+             folder."
+        ));
         Self {
             run_the_app,
             slow,
@@ -523,10 +528,7 @@ impl ReportOptions {
                 "{caller} ran none of the outside tools, because --no-tools was given; without it they run."
             ),
             advisories,
-            why_no_advisories: format!(
-                "{caller} compares against known vulnerabilities only when you pass --advisories \
-                 DIR."
-            ),
+            why_no_advisories,
             keep_tool_output: false,
             codeql_results: None,
         }

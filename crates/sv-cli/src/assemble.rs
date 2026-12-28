@@ -712,7 +712,7 @@ fn timings(
 /// so: a report silent about known vulnerabilities reads as a report that found none.
 fn advisories(scene: &Scene, examined: &mut Vec<sv_report::Examined>) -> Result<Advisories> {
     let part = advisory_part(
-        scene.options.advisories.as_deref(),
+        scene.options.advisories.as_ref(),
         &scene.static_scan.bill_of_materials,
         scene.manifest.policy.fix_within_days.as_ref(),
         &scene.options.why_no_advisories,
@@ -735,10 +735,31 @@ pub struct AdvisoryPart {
     pub gaps: Vec<sv_report::Gap>,
 }
 
-/// Compares `bill_of_materials` with the database in `database_dir`, held to `time_frames`. No database is said as
-/// not run, with `why_no_advisories` before how to get one; a database with nothing `sv` can read, likewise.
+/// Which kinds of package a default folder holds nothing recent about, in words.
+pub fn old_said(old: &[advisories::GrownOld]) -> String {
+    old.iter()
+        .map(|o| match o.newest {
+            Some(day) => format!(
+                "the newest record about {} packages was published {}, more than {} days ago",
+                o.ecosystem,
+                day.show(),
+                advisories::OLD_AFTER_DAYS
+            ),
+            None => format!(
+                "no record about {} packages says when it was published",
+                o.ecosystem
+            ),
+        })
+        .collect::<Vec<_>>()
+        .join(", and ")
+}
+
+/// Compares `bill_of_materials` with the database in `folder`, held to `time_frames`. No database is said as not run,
+/// with `why_no_advisories` before how to get one; a database with nothing `sv` can read, likewise. A default folder that
+/// cannot be read is said too, where one named for the run is an error, and one that has grown old credits nothing
+/// (ADR-179).
 pub fn advisory_part(
-    database_dir: Option<&Path>,
+    folder: Option<&crate::advisory_folder::AdvisoryFolder>,
     bill_of_materials: &sv_check::sbom::Sbom,
     time_frames: Option<&sv_manifest::FixWithinDays>,
     why_no_advisories: &str,
@@ -751,19 +772,20 @@ pub fn advisory_part(
     // so: a report silent about known vulnerabilities reads as a report that found none.
     let mut advisory_verified = Vec::new();
     let mut advisory_gaps = Vec::new();
-    match database_dir {
+    match folder {
         None => {
             examined.push(sv_report::Examined::not_run(
                 "advisory.",
-                "no advisory database was given (--advisories)",
+                "no advisory database was given (--advisories, or a default folder that can be used)",
             ));
             advisory_gaps.push(sv_report::Gap {
                 what: "known vulnerabilities in the packages this app ships".to_owned(),
                 why: format!(
                     "{} `sv` does not fetch anything, because the list of packages an app depends \
                      on is yours: download an OSV export for this app's ecosystems, unpack it, and \
-                     pass its folder with --advisories.{}",
+                     pass its folder with --advisories. {}{}",
                     why_no_advisories,
+                    crate::advisory_folder::how_to_set(),
                     {
                         let mut names: Vec<&str> = bill_of_materials
                             .components
@@ -786,12 +808,22 @@ pub fn advisory_part(
                 paths: Vec::new(),
             })
         }
-        Some(dir) => {
+        Some(folder) => {
+            let dir = folder.path.as_path();
+            let mut not_opened = String::new();
+            let read = match advisories::read_database(dir) {
+                Err(e) if folder.by_default => {
+                    not_opened = format!("Your default folder could not be read ({e}). ");
+                    advisories::Database::default()
+                }
+                read => read.with_context(|| {
+                    format!("reading the advisory database at {}", dir.display())
+                })?,
+            };
             let advisories::Database {
                 records: database,
                 unread,
-            } = advisories::read_database(dir)
-                .with_context(|| format!("reading the advisory database at {}", dir.display()))?;
+            } = read;
             if database.is_empty() {
                 examined.push(sv_report::Examined::not_run(
                     "advisory.",
@@ -800,7 +832,7 @@ pub fn advisory_part(
                 advisory_gaps.push(sv_report::Gap {
                     what: "known vulnerabilities in the packages this app ships".to_owned(),
                     why: format!(
-                        "{} holds no advisory records `sv` could read, so nothing was compared. \
+                        "{not_opened}{} holds no advisory records `sv` could read, so nothing was compared. \
                          An empty database and a healthy app look the same from here.",
                         dir.display()
                     ),
@@ -844,6 +876,36 @@ pub fn advisory_part(
                         "{} package version(s) could not be compared",
                         result.uncomparable.len()
                     ));
+                }
+                // Named once and perhaps not looked at since: what it finds stands, and it credits nothing (ADR-179).
+                let old = if folder.by_default {
+                    advisories::grown_old(bill_of_materials, &database, advisories::Day::today())
+                } else {
+                    Vec::new()
+                };
+                if !old.is_empty() {
+                    result.verified.clear();
+                    let said = old_said(&old);
+                    short.push(said.clone());
+                    advisory_gaps.push(sv_report::Gap {
+                        what: "vulnerabilities published since the advisory data was downloaded"
+                            .to_owned(),
+                        why: format!(
+                            "In the default folder {}, {said}. What it holds was compared, and anything published \
+                             since is not in it, so nothing is credited. Download it again and unpack it there:{}",
+                            dir.display(),
+                            old.iter()
+                                .filter_map(|o| {
+                                    advisories::osv_download(&o.ecosystem)
+                                        .map(|url| format!(" {}: {url}.", o.ecosystem))
+                                })
+                                .collect::<String>()
+                        ),
+                        reason: sv_report::GapReason::Partial,
+                        requirements: Vec::new(),
+                        kind: None,
+                        paths: Vec::new(),
+                    });
                 }
                 if !bill_of_materials.is_complete() {
                     short.push("the list of packages is incomplete".to_owned());

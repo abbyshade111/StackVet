@@ -2077,8 +2077,7 @@ fn cmd_sbom(path: Option<PathBuf>) -> Result<()> {
 /// Ends with its exit status: 0, 1 or 2 as `exit` says for audit; an error is 3, from `main`.
 fn cmd_audit(args: &[String]) -> Result<i32> {
     let mut app_dir = PathBuf::from(".");
-    let mut advisories_dir: Option<PathBuf> =
-        std::env::var("SV_ADVISORY_DIR").ok().map(PathBuf::from);
+    let mut advisories_dir: Option<PathBuf> = None;
     let mut out_dir: Option<PathBuf> = None;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
@@ -2098,6 +2097,10 @@ fn cmd_audit(args: &[String]) -> Result<i32> {
     if !app_dir.is_dir() {
         bail!("{} is not a folder", app_dir.display());
     }
+    let chosen = sv_cli::advisory_folder::choose(&app_dir, advisories_dir);
+    let unusable = matches!(chosen, sv_cli::advisory_folder::Chosen::Unusable(_));
+    let (folder, why_none) = chosen
+        .or_say("`sv audit` was given no advisory database (--advisories, or a default folder).");
 
     // What stackvet.toml says is not the app (examples, test fixtures) is compared too, listed apart,
     // and still counted, as every finding in those folders is (DESIGN, "Folders the manifest says are
@@ -2129,7 +2132,8 @@ fn cmd_audit(args: &[String]) -> Result<i32> {
             out,
             &app_dir,
             &listing,
-            advisories_dir.as_deref(),
+            folder.as_ref(),
+            &why_none,
             manifest
                 .as_ref()
                 .and_then(|m| m.policy.fix_within_days.as_ref()),
@@ -2138,7 +2142,10 @@ fn cmd_audit(args: &[String]) -> Result<i32> {
     }
 
     // No database is not a clean result, and must never be printed as one.
-    let Some(dir) = advisories_dir else {
+    let Some(folder) = folder else {
+        if unusable {
+            println!("{why_none}\n");
+        }
         let mut names: Vec<&str> = sbom
             .components
             .iter()
@@ -2152,8 +2159,10 @@ fn cmd_audit(args: &[String]) -> Result<i32> {
              check that quietly phones out is one you did not agree to. Download the OSV export for\n\
              each ecosystem below, unpack it, and point at it:\n\n  \
              sv audit {} --advisories ./osv\n\n\
+             {}\n\n\
              Ecosystems in this app: {}\n\n{}",
             app_dir.display(),
+            sv_cli::advisory_folder::how_to_set(),
             if names.is_empty() {
                 "none found".to_owned()
             } else {
@@ -2168,11 +2177,26 @@ fn cmd_audit(args: &[String]) -> Result<i32> {
         return Ok(exit::NOT_ASSESSED);
     };
 
+    let dir = folder.path.as_path();
+    if folder.by_default {
+        println!("Comparing with your default folder, {}.\n", dir.display());
+    }
     let advisories::Database {
         records: database,
         unread,
-    } = advisories::read_database(&dir)
-        .with_context(|| format!("reading the advisory database at {}", dir.display()))?;
+    } = match advisories::read_database(dir) {
+        Err(e) if folder.by_default => {
+            println!(
+                "Not assessed: the default folder of downloaded vulnerability data, {}, could not be read ({e}), so \
+                 nothing was compared.",
+                dir.display()
+            );
+            return Ok(exit::NOT_ASSESSED);
+        }
+        read => {
+            read.with_context(|| format!("reading the advisory database at {}", dir.display()))?
+        }
+    };
     if database.is_empty() {
         println!(
             "Not assessed: {} holds no advisory records `sv` could read, so nothing was compared.\n\
@@ -2196,6 +2220,15 @@ fn cmd_audit(args: &[String]) -> Result<i32> {
     // A file of the database that could not be read is a record nothing compared: the comparison did not
     // cover the database, so it makes no claim that nothing was missed (the deep review's improvement 4).
     if !unread.is_empty() {
+        result.verified.clear();
+    }
+    // Nor does a default folder that has grown old, since nobody named it for this run (ADR-179).
+    let old = if folder.by_default {
+        advisories::grown_old(&sbom, &database, advisories::Day::today())
+    } else {
+        Vec::new()
+    };
+    if !old.is_empty() {
         result.verified.clear();
     }
     println!(
@@ -2228,6 +2261,18 @@ fn cmd_audit(args: &[String]) -> Result<i32> {
         }
         if unread.len() > 8 {
             println!("  and {} more", unread.len() - 8);
+        }
+    }
+    if !old.is_empty() {
+        println!(
+            "\nNot assessed — {}. What was published since is not in it: download it again and unpack it there.",
+            sv_cli::assemble::old_said(&old)
+        );
+        for url in old
+            .iter()
+            .filter_map(|o| advisories::osv_download(&o.ecosystem))
+        {
+            println!("  {url}");
         }
     }
     if !result.uncovered.is_empty() {
@@ -2293,7 +2338,13 @@ fn cmd_audit(args: &[String]) -> Result<i32> {
                  clean bill: the lines above say what this comparison could not reach."
             ),
         }
-        let theirs = not_the_app_audit(&elsewhere, &database, &folders, time_frames.as_ref());
+        let theirs = not_the_app_audit(
+            &elsewhere,
+            &database,
+            &folders,
+            time_frames.as_ref(),
+            folder.by_default,
+        );
         let whole = !result.verified.is_empty() && sbom.is_complete();
         return Ok(exit::worse(
             if whole {
@@ -2364,7 +2415,13 @@ fn cmd_audit(args: &[String]) -> Result<i32> {
         );
         on_time.iter().for_each(|f| print(f));
     }
-    not_the_app_audit(&elsewhere, &database, &folders, time_frames.as_ref());
+    not_the_app_audit(
+        &elsewhere,
+        &database,
+        &folders,
+        time_frames.as_ref(),
+        folder.by_default,
+    );
     Ok(exit::ATTENTION)
 }
 
@@ -2375,6 +2432,7 @@ fn not_the_app_audit(
     database: &[advisories::Advisory],
     folders: &[String],
     time_frames: Option<&sv_manifest::FixWithinDays>,
+    by_default: bool,
 ) -> i32 {
     if folders.is_empty() || (elsewhere.components.is_empty() && elsewhere.is_complete()) {
         return 0;
@@ -2405,6 +2463,16 @@ fn not_the_app_audit(
             result.uncomparable.len()
         );
         status = exit::NOT_ASSESSED;
+    }
+    if by_default {
+        let old = advisories::grown_old(elsewhere, database, advisories::Day::today());
+        if !old.is_empty() {
+            println!(
+                "  What was published since the data was downloaded is not in it: {}.",
+                sv_cli::assemble::old_said(&old)
+            );
+            status = exit::NOT_ASSESSED;
+        }
     }
     if !elsewhere.is_complete() {
         println!("  The list of packages there is incomplete; `sv sbom` says what is missing.");
@@ -2492,7 +2560,13 @@ fn cmd_bundle(args: &[String]) -> Result<()> {
 
     let report = assemble_report(
         &app_abs,
-        &ReportOptions::asked_of("`sv bundle`", run_the_app, slow, run_tools, advisories_dir),
+        &ReportOptions::asked_of(
+            "`sv bundle`",
+            run_the_app,
+            slow,
+            run_tools,
+            sv_cli::advisory_folder::choose(&app_abs, advisories_dir),
+        ),
         &Loaded::load()?,
     )?;
     let command = format!("sv bundle {}", args.join(" "));
@@ -2818,7 +2892,9 @@ fn report_command(
             )
         }));
     }
-    let advisories_given = advisories_dir.is_some();
+    let advisories = sv_cli::advisory_folder::choose(&app_dir, advisories_dir.clone());
+    // A default is asked for as much as a folder named for the run is: one that cannot be used is a check that did not run.
+    let advisories_given = advisories != sv_cli::advisory_folder::Chosen::None;
     // Loaded before the report and kept after it, so the exit status is decided from the same
     // reading of `adapters.json` the report was made from.
     let loaded = Loaded::load()?;
@@ -2874,7 +2950,7 @@ fn report_command(
                         run_the_app,
                         slow,
                         run_tools,
-                        advisories_dir,
+                        advisories,
                     )
                 },
                 &loaded,

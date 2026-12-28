@@ -38,7 +38,7 @@ cargo run -p sv-cli -- check ./my-app    # credentials, configuration, and rules
 cargo run -p sv-cli -- sbom ./my-app     # what the app ships, as CycloneDX JSON
 cargo run -p sv-cli -- audit ./my-app --advisories ./osv   # against known vulnerabilities
 cargo run -p sv-cli -- report ./my-app   # the whole thing, written out to read and to keep
-cargo run -p sv-cli -- report ./my-app --advisories ./osv  # …with known vulnerabilities in it too
+cargo run -p sv-cli -- report ./my-app --advisories ./osv  # …with known vulnerabilities in it too (or name the folder once: docs/KNOWN-VULNERABILITIES.md)
 cargo run -p sv-cli -- before-live ./my-app  # the checklist before going live, from the last report
 cargo run -p sv-cli -- bundle ./my-app   # the app, its report and a SHA-256 for every file, in one zip beside the app
 cargo run -p sv-cli -- dashboard ./app-one ./app-two --out ~/sv-dashboard.html  # one page for several apps, from their reports

@@ -21,6 +21,36 @@ the app, unpack each download into a folder of its own inside it (for example `o
 The list grows every day, so download it again before a check you rely on; a copy from last month says
 nothing about what was found since. A kind of package with no download here is reported as not assessed.
 
+## Naming the folder once
+
+You can keep one folder for all your apps and name it once, so that `sv audit`, `sv report`, `sv bundle`, and StackVet's tools
+in your AI coding tool all use it without being told. Keep it outside your apps, for example a folder called `osv` in your home
+folder. Then write its whole path as the first line of a file called `advisory-folder`, in the folder where StackVet keeps your
+keys. On a Mac or Linux:
+
+```bash
+mkdir -p ~/.config/stackvet && echo "$HOME/osv" > ~/.config/stackvet/advisory-folder
+```
+
+On Windows, in PowerShell:
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.config\stackvet"; Set-Content -Encoding utf8 "$HOME\.config\stackvet\advisory-folder" "$HOME\osv"
+```
+
+Two things are different about a folder named this way, because nobody looks at it before each check:
+
+- **It has to be recent.** When the newest record about a kind of package your app uses was published more than 30 days ago, what
+  the data finds is still reported, and nothing is counted as checked. The report says so, with what to download again.
+- **It has to be outside the app being checked.** The tool that writes your app can write any file in there, a made-up list of
+  vulnerabilities included.
+
+`--advisories` still names a folder for one run, and comes first. So does the setting `SV_ADVISORY_DIR`, for a pipeline, which
+the two rules above hold for as well. StackVet run in Docker cannot see your home folder, so this is for StackVet installed on
+your computer.
+
+## For a program to read
+
 For a program to read, such as a pipeline that checks each of a repository's lockfiles and keeps track of
 what it finds from one run to the next, add `--out` and a folder: `sv audit . --advisories ./osv --out
 ./audit` also writes `audit/audit.json`. It holds the same findings as `report.json` would, each with the

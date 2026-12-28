@@ -39,18 +39,15 @@ pub fn write(
     out: &Path,
     app_dir: &Path,
     listing: &sv_scan::files::Listing,
-    database_dir: Option<&Path>,
+    folder: Option<&crate::advisory_folder::AdvisoryFolder>,
+    why_no_advisories: &str,
     time_frames: Option<&sv_manifest::FixWithinDays>,
 ) -> Result<PathBuf> {
     // The same list of packages `sv report` compares: the whole app, folders set apart included, since naming a folder
     // there changes where a finding is listed, never whether it counts.
     let bill_of_materials = sv_check::sbom::build_in(listing);
-    let part = crate::assemble::advisory_part(
-        database_dir,
-        &bill_of_materials,
-        time_frames,
-        "`sv audit` was given no advisory database (--advisories, or the folder SV_ADVISORY_DIR names).",
-    )?;
+    let part =
+        crate::assemble::advisory_part(folder, &bill_of_materials, time_frames, why_no_advisories)?;
     let mut text =
         serde_json::to_string_pretty(&value(app_dir, part)).expect("an audit serializes");
     text.push('\n');

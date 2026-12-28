@@ -340,7 +340,7 @@ have recorded it with `sv review`.
 
 With the steps above, StackVet reads the code, the settings, and the list of packages the app uses,
 and asks you the questions. It lists those packages but does not compare them with known vulnerabilities:
-that needs a downloaded copy of the list of known ones, at a terminal ([Checking the packages against known
+that needs a downloaded copy of the list of known ones ([Checking the packages against known
 vulnerabilities](KNOWN-VULNERABILITIES.md)). **It does not start the app.** The checks that need a running app, such
 as what it sends to a browser, whether signing out really ends the session, and whether one person
 can see another's data, are reported as *not assessed*, and so are your app's own tests, which run only when
