@@ -94,7 +94,7 @@ const THE_OWNER_S: &[&str] = &[
     "`sv questions` prints them for its chat",
     "**For:** You or your AI coding tool",
     "**For:** Whoever fixes the code",
-    "Tick a line in `sv review`",
+    "Tick a line you have done in `sv review`",
     "set it aside in `sv review` as a risk you accept",
 ];
 
@@ -157,7 +157,7 @@ fn no_page_of_a_fetched_project_s_report_speaks_to_its_owner() {
         "given to your AI coding tool as a rule",
         "tell your AI coding tool your answer",
         "**For:** You or your AI coding tool",
-        "Tick a line in `sv review`",
+        "Tick a line you have done in `sv review`",
     ] {
         assert!(
             all.contains(owners),

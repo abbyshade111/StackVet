@@ -165,8 +165,20 @@ fn waiting(
                     .and_then(Day::parse)
                     .is_some_and(|on| on.plus(CURRENT_FOR_DAYS) < today))
     };
-    let listed: Vec<String> = sealed_report(&app_dir.join(sv_frameworks::names::REPORT_DIR))
-        .ok()
+    let report = sealed_report(&app_dir.join(sv_frameworks::names::REPORT_DIR)).ok();
+    // An old tick could be on a requirement that does not apply (a question signed the one it decides on), and nobody is
+    // to be asked to check a thing the app does not have. With no report to say, each is offered.
+    let applies = |id: &str| {
+        report
+            .as_ref()
+            .and_then(|r| r.get("requirements")?.as_array())
+            .is_none_or(|rows| {
+                rows.iter()
+                    .any(|row| row.get("id").and_then(|i| i.as_str()) == Some(id))
+            })
+    };
+    let listed: Vec<String> = report
+        .as_ref()
         .and_then(|r| {
             // The ids, or the entries themselves where one differs from its question (`sv_report::json`).
             let listed = r
@@ -185,7 +197,7 @@ fn waiting(
     let mut ids: Vec<String> = manifest
         .checked_by_hand
         .iter()
-        .filter(|(_, h)| stale(h))
+        .filter(|(id, h)| stale(h) && applies(id))
         .map(|(id, _)| id.clone())
         .chain(
             listed

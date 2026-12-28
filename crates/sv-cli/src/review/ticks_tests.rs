@@ -229,6 +229,21 @@ fn a_sealed_check_from_an_old_tick_credits_nothing_and_the_report_says_why() {
         gaps.contains("1 check by hand recorded from a tick on the checklist") && gaps.contains(ID),
         "{gaps}"
     );
+    // A tick on a question signed the requirement it decides on. Where that one does not apply, there is nothing to check.
+    const JAVA: &str = "V1.3.8";
+    assert!(
+        !report["requirements"]
+            .to_string()
+            .contains(&format!("\"{JAVA}\"")),
+        "the setup: {JAVA} does not apply to this app"
+    );
+    let text = std::fs::read_to_string(&manifest).unwrap();
+    let both = sealed_by_hand(&s, JAVA, tick);
+    let other = &both[both.find("[checked-by-hand").expect("the setup: an entry")..];
+    std::fs::write(&manifest, format!("{text}\n{other}")).unwrap();
+    let held = sv_manifest::Manifest::load(&manifest).expect("the setup: it reads");
+    assert_eq!(held.checked_by_hand.len(), 2, "the setup: two old ticks");
+    write_report(&s);
     // The check itself is offered in its place, saying why, and never as an answer already given.
     let (result, said) = s.run("");
     result.unwrap();
@@ -237,6 +252,8 @@ fn a_sealed_check_from_an_old_tick_credits_nothing_and_the_report_says_why() {
         said.contains("(recorded from a tick before 28 December 2026, which no longer counts)"),
         "{said}"
     );
+    assert!(said.contains(&format!("\n  {ID} ")), "{said}");
+    assert!(!said.contains(JAVA), "{said}");
 }
 
 /// A line about something the report found is settled by the next report, so it is never offered, and a note written for

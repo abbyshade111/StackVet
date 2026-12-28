@@ -339,7 +339,8 @@ pub(super) fn words(
                 // As Ctrl-C at any other question: `sv` stops, and what was not signed is not recorded.
                 // SAFETY: raises this process's own signal, with the terminal already put back.
                 unsafe { libc::raise(libc::SIGINT) };
-                None
+                // Still here, so whatever started `sv` had it ignore the signal. The person pressed it all the same.
+                bail!("Stopped by Ctrl-C. What you had not signed is not recorded.");
             }
         });
     }

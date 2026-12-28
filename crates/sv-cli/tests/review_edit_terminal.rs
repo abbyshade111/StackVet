@@ -10,12 +10,14 @@ const TYPO: &str = "The next= value is loked up in a fixed list of our own paths
 /// Runs `sv` on a terminal 60 columns wide, typing each of `typed` once `sv` waits at a question; then says how it ended
 /// and whether the terminal shows what is typed, and reads it a line at a time, as before.
 const PTY: &str = r#"
-import fcntl, json, os, pty, select, struct, subprocess, sys, termios, time
+import fcntl, json, os, pty, select, signal, struct, subprocess, sys, termios, time
 answers = json.loads(sys.argv[1])
 main, child = pty.openpty()
 fcntl.ioctl(child, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 60, 0, 0))
 before = termios.tcgetattr(child)
-p = subprocess.Popen(sys.argv[2:], stdin=child, stdout=child, stderr=child)
+p = subprocess.Popen(sys.argv[2:], stdin=child, stdout=child, stderr=child,
+    # What starts a program can have it ignore Ctrl-C, as a shell does for one it puts in the background.
+    preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_IGN if os.environ.get("IGNORED") else signal.SIG_DFL))
 out = b""; last = started = time.monotonic()
 while p.poll() is None and time.monotonic() - started < 60:
     if select.select([main], [], [], 0.1)[0]:
@@ -44,7 +46,7 @@ print("ENDED", p.wait(), "SAME" if after & kept == before[3] & kept == kept else
 "#;
 
 /// What `sv review` said when `typed` was typed into it, about one finding whose reason has a typo; and stackvet.toml.
-fn review(name: &str, typed: &[&str]) -> (String, String) {
+fn review(name: &str, typed: &[&str], ignored: bool) -> (String, String) {
     let dir = sv_frameworks::scratch::Scratch::new(format!(
         "sv-review-edit-{name}-{}",
         std::process::id()
@@ -74,6 +76,7 @@ fn review(name: &str, typed: &[&str]) -> (String, String) {
         .arg(&app)
         .env("XDG_CONFIG_HOME", dir.join("config"))
         .env("TERM", "xterm-256color")
+        .env("IGNORED", if ignored { "1" } else { "" })
         .env_remove(sv_check::signed::TRUSTED_VARIABLE)
         .output()
         .expect("python3 runs");
@@ -89,7 +92,7 @@ fn review(name: &str, typed: &[&str]) -> (String, String) {
 #[test]
 fn an_arrow_key_goes_back_to_the_typo_and_what_is_signed_is_what_the_line_says() {
     let back = "\x1b[D".repeat(TYPO.len() - TYPO.find("loked").unwrap() - 2);
-    let (said, manifest) = review("typo", &["edit\n", &format!("{back}o\r"), "owner\n"]);
+    let (said, manifest) = review("typo", &["edit\n", &format!("{back}o\r"), "owner\n"], false);
     let right = TYPO.replace("loked", "looked");
     assert!(
         said.contains(&format!("The reason now: \"{right}\"")),
@@ -108,11 +111,15 @@ fn an_arrow_key_goes_back_to_the_typo_and_what_is_signed_is_what_the_line_says()
 
 #[test]
 fn ctrl_c_while_editing_stops_signs_nothing_and_puts_the_terminal_back() {
-    let (said, manifest) = review("stopped", &["edit\n", "more words\x03"]);
-    // Stopped by the signal, as Ctrl-C at any other question stops it.
-    assert!(said.contains("ENDED -2 SAME"), "{said}");
-    assert!(
-        manifest.contains(TYPO) && !manifest.contains("seal"),
-        "{manifest}"
-    );
+    // Stopped by the signal, as Ctrl-C at any other question stops it; and stopped the same where `sv` was started with
+    // the signal ignored, when it once went on to the next question.
+    for (ignored, ended) in [(false, "ENDED -2 SAME"), (true, "ENDED 3 SAME")] {
+        let (said, manifest) = review("stopped", &["edit\n", "more words\x03"], ignored);
+        assert!(said.contains(ended), "{ignored}: {said}");
+        assert!(!said.contains("One more question"), "{ignored}: {said}");
+        assert!(
+            manifest.contains(TYPO) && !manifest.contains("seal"),
+            "{manifest}"
+        );
+    }
 }
