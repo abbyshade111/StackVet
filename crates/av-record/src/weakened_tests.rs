@@ -188,3 +188,7 @@ fn is_runner_settings(path: &str) -> bool {
 #[cfg(test)]
 #[path = "weakened_tests_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "weakened_tests_edges_tests.rs"]
+mod edges_tests;

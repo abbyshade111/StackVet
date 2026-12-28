@@ -104,18 +104,14 @@ pub fn remote_note(command: &str) -> Option<&'static str> {
         let by_name = words
             .iter()
             .position(|w| matches!(*w, "update-ref" | "symbolic-ref"))
-            .is_some_and(|at| {
-                words[at + 1..]
-                    .iter()
-                    .any(|w| w.starts_with("refs/remotes/"))
-            });
+            .is_some_and(|at| words[at..].iter().any(|w| w.starts_with("refs/remotes/")));
         // `git push . HEAD:refs/remotes/origin/main`, and `git fetch .` the same: the folder's own git, asked to
         // write the note as a push to a remote would.
         let by_itself = words
             .iter()
             .position(|w| matches!(*w, "push" | "fetch"))
             .is_some_and(|at| {
-                let rest = &words[at + 1..];
+                let rest = &words[at..];
                 rest.contains(&".") && rest.iter().any(|w| w.contains(":refs/remotes/"))
             });
         if by_name || by_itself {

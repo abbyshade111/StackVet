@@ -329,3 +329,7 @@ impl Envelope {
 #[cfg(test)]
 #[path = "envelope_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "envelope_edges_tests.rs"]
+mod edges_tests;

@@ -174,4 +174,8 @@ mod hook_record_test_run_tests;
 #[cfg(test)]
 mod kept_claims_tests;
 #[cfg(test)]
+mod record_read_for_more_tests;
+#[cfg(test)]
 mod record_read_for_tests;
+#[cfg(test)]
+mod task_word_tests;

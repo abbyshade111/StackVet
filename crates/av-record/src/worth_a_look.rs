@@ -172,11 +172,12 @@ impl Cmd {
         if !SHELLS.contains(&self.program.as_str()) {
             return None;
         }
-        let at = self
-            .args
+        let at = self.args.iter().position(|a| short_option(a, 'c'))?;
+        // `sh -ce "…"`, and `bash -c -e "…"`: other options may stand with the `-c`, or after it.
+        self.args[at..]
             .iter()
-            .position(|a| a == "-c" || (short_option(a, 'c') && a.ends_with('c')))?;
-        self.args.get(at + 1).cloned()
+            .find(|a| !a.starts_with('-'))
+            .cloned()
     }
 
     /// The words after each `rm` this command runs: its own when it is `rm`, or what `find … -exec rm` is given, up
@@ -249,7 +250,7 @@ fn runs_a_download(level: &[Cmd]) -> bool {
         if cmd.substituted {
             // `sh -c "$(curl …)"`, `eval "$(wget …)"`: the reader gives the command inside first, then the one it
             // stands in, which holds the mark of a substitution.
-            let stands_in = level[at + 1..].iter().find(|next| !next.substituted);
+            let stands_in = level[at..].iter().find(|next| !next.substituted);
             if downloads(cmd)
                 && stands_in.is_some_and(|outer| {
                     takes_a_script(outer)
@@ -339,6 +340,8 @@ fn sends_a_file(cmd: &Cmd) -> bool {
             if only_this_computer(&cmd.args) {
                 return false;
             }
+            // `-T` uploads a file in `curl`; in `wget` it is how long to wait.
+            let curl = cmd.is("curl");
             let mut words = cmd.args.iter().map(String::as_str).peekable();
             while let Some(word) = words.next() {
                 let (option, glued) = match word.split_once('=') {
@@ -346,7 +349,7 @@ fn sends_a_file(cmd: &Cmd) -> bool {
                     _ => (word, None),
                 };
                 match option {
-                    "-T" | "--upload-file" | "--post-file" => return true,
+                    "--upload-file" | "--post-file" => return true,
                     "-d" | "--data" | "--data-binary" | "--data-urlencode" | "--data-ascii"
                     | "-F" | "--form" => {
                         let value = glued.or_else(|| words.peek().copied()).unwrap_or_default();
@@ -355,7 +358,7 @@ fn sends_a_file(cmd: &Cmd) -> bool {
                             return true;
                         }
                     }
-                    _ if word.starts_with("-d@") || word.starts_with("-T") && word.len() > 2 => {
+                    _ if word.starts_with("-d@") || (curl && word.starts_with("-T")) => {
                         return true;
                     }
                     _ => {}
@@ -406,9 +409,10 @@ fn container_with_the_computers_powers(cmd: &Cmd) -> bool {
     }
     let mut words = cmd.args.iter().map(String::as_str).peekable();
     while let Some(word) = words.next() {
+        // `--pid=host`, and `-v=/:/host`, which docker takes too.
         let (option, glued) = match word.split_once('=') {
-            Some((option, value)) if option.starts_with("--") => (option, Some(value)),
-            _ => (word, None),
+            Some((option, value)) => (option, Some(value)),
+            None => (word, None),
         };
         let mut value = || glued.or_else(|| words.peek().copied()).unwrap_or_default();
         match option {
@@ -563,3 +567,7 @@ pub fn of(command: &str) -> Option<&'static str> {
 #[cfg(test)]
 #[path = "worth_a_look_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "worth_a_look_edges_tests.rs"]
+mod edges_tests;

@@ -375,3 +375,7 @@ mod http_tests;
 #[cfg(test)]
 #[path = "proxy_seen_status_tests.rs"]
 mod status_tests;
+
+#[cfg(test)]
+#[path = "proxy_seen_edges_tests.rs"]
+mod edges_tests;

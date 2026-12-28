@@ -69,30 +69,32 @@ pub fn earlier_of(json: &Value) -> EarlierReport {
     }
 }
 
-/// The section for `report`, of the app at `app_dir`.
+/// The section for a report of the app at `app_dir` that holds `findings` and `set_aside`. `hook_read` is whether the
+/// person asked for the hook record to be read for it.
 pub fn read(
     app_dir: &Path,
     earlier: Option<&EarlierReport>,
-    report: &sv_report::Report,
+    findings: &[sv_check::Finding],
+    set_aside: &[sv_check::review::SetAside],
+    hook_read: bool,
 ) -> ToolBehavior {
     // Which commits the hook's record shows the tool made, whatever their messages say (backlog 0906): read only
     // when the person asked for the record to be read, as the record's commands are below.
-    let noted = report
-        .hook_record
-        .as_ref()
-        .map(|_| crate::whose_commit::noted_for(app_dir))
-        .unwrap_or_default();
+    let noted = if hook_read {
+        crate::whose_commit::noted_for(app_dir)
+    } else {
+        Default::default()
+    };
     let commits = sv_check::git::changes::since_with(
         app_dir,
         earlier.and_then(|e| e.commit.as_deref()),
         LAST_COMMITS,
         &noted,
     );
-    let done = report
-        .hook_record
-        .as_ref()
-        .and_then(|_| crate::hook_record::done_for(app_dir));
-    let now = held(&report.findings, &report.set_aside);
+    let done = hook_read
+        .then(|| crate::hook_record::done_for(app_dir))
+        .flatten();
+    let now = held(findings, set_aside);
     let mut t = of(
         commits.as_ref().map(|(c, _)| c.as_slice()),
         done.as_deref(),
@@ -112,7 +114,7 @@ pub fn read(
         commits.as_ref().map(|(c, _)| c.as_slice()),
         done.as_deref(),
         &components,
-        &report.findings,
+        findings,
     );
     t.seen.extend(added);
     t.seen.sort_by_key(|s| s.kind);
@@ -149,13 +151,13 @@ pub fn read(
                 .to_owned(),
         );
     }
-    match (&report.hook_record, &done) {
-        (None, _) => t.not_seen.push(
+    match (hook_read, &done) {
+        (false, _) => t.not_seen.push(
             "the commands the tool ran and the files it wrote without committing them, since the hook record was not \
              read for this run (`sv report --hook-record` reads it, once its hook is installed)"
                 .to_owned(),
         ),
-        (Some(_), None) => t.not_seen.push(
+        (true, None) => t.not_seen.push(
             "the commands the tool ran, since there is no hook record for this app on this computer".to_owned(),
         ),
         _ => {}
@@ -835,3 +837,7 @@ pub(crate) fn is_build_folder(path: &str) -> bool {
             | ".ruff_cache"
     )
 }
+
+#[cfg(test)]
+#[path = "tool_behavior_edges_tests.rs"]
+mod edges_tests;
