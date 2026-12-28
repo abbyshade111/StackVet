@@ -1139,6 +1139,47 @@ pub fn with_seal_in(catalog: &Catalog, text: &str, id: &str, seal: &str) -> Opti
     Some(joined)
 }
 
+/// Where the section for `id` is in `lines`: its heading, and one past its last line.
+fn section_at(catalog: &Catalog, lines: &[&str], id: &str) -> Option<(usize, usize)> {
+    let start = lines
+        .iter()
+        .position(|l| catalog.section_of(l).as_deref() == Some(id))?;
+    let end = lines[start + 1..]
+        .iter()
+        .position(|l| ends_section(l))
+        .map_or(lines.len(), |i| start + 1 + i);
+    Some((start, end))
+}
+
+/// The notes file with the section for `id` as `was`, the file at an earlier time, has it: how `sv review` takes back an
+/// answer signed a moment ago (ADR-175). `None` where either has no such section. Nothing else changes.
+pub fn with_section_from(catalog: &Catalog, text: &str, was: &str, id: &str) -> Option<String> {
+    let lines: Vec<&str> = text.split('\n').collect();
+    let before: Vec<&str> = was.split('\n').collect();
+    let (start, end) = section_at(catalog, &lines, id)?;
+    let (from, to) = section_at(catalog, &before, id)?;
+    let mut out = lines[..start].to_vec();
+    out.extend(&before[from..to]);
+    out.extend(&lines[end..]);
+    Some(out.join("\n"))
+}
+
+/// The notes file with the seal of the section for `id` taken out, its words left as they are: how `sv review` takes back
+/// an answer signed before (ADR-175). `None` where there is no such section, or no seal in it.
+pub fn without_seal_in(catalog: &Catalog, text: &str, id: &str) -> Option<String> {
+    let lines: Vec<&str> = text.split('\n').collect();
+    let (start, end) = section_at(catalog, &lines, id)?;
+    let out: Vec<&str> = lines
+        .iter()
+        .enumerate()
+        .filter(|(i, line)| {
+            !(*i > start && *i < end && sealed_by(line).is_some_and(|seal| is_seal(&seal)))
+        })
+        .map(|(_, line)| *line)
+        .collect();
+    (out.len() < lines.len()).then(|| out.join("\n"))
+}
+
 /// The notes file with the words of the section for `id` changed: `lines` in place of the lines of its prose that are
 /// not blank, in order, an empty one taken out. What `sv review` writes when a person puts an answer right before
 /// signing it (backlog 0992). `None` when that cannot be done and read back as exactly those words: a line made to look

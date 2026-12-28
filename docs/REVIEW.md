@@ -52,6 +52,26 @@ arrow keys move in them, Backspace deletes, and Enter keeps the line as it is sh
 sign. This works for a finding's reason, for what you looked at, for a check made by hand, and for an answer in
 `security-notes.md`. If you sign with your name rather than `owner`, you see the name as you typed it first.
 
+## What it will ask, what you signed, and how to take it back
+
+`sv review` starts by counting what there is to go through. It also says what it will **not** ask about: findings that
+have no `[[finding-review]]` entry yet, and anything the last report did not look for.
+
+It ends with a numbered list of everything you signed just now. Type a number, then:
+
+- `edit` to change the words and sign it again. If you do not sign it again, it stays as you signed it.
+- `back` to take it back. The file is then as it was before you started.
+
+`all` takes back every one, after you type `yes`. Enter keeps them.
+
+**To change something you signed another day,** run `sv review --signed`. It lists what you have signed that counts on
+this computer. `sv` cannot know what such an entry was before, so taking it back leaves what claims least: a check by
+hand, a tick, or a confirmation is removed, and a finding or an answer stays as a proposal with no signature. It says
+which before it asks.
+
+Taking something back changes your files and the next report. It does not reach a report or an export you have already
+handed on: send a new one.
+
 **If you ticked the checklist before 28 December 2026,** some of those ticks were recorded as checks made by hand of a
 whole requirement, in words `sv` wrote. They no longer count, whoever signed them. The report lists them, and
 `sv review` offers each check itself in its place.

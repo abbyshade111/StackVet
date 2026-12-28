@@ -249,26 +249,28 @@ pub(super) fn left_out() -> Meaning {
     }
 }
 
+/// Whether `entry` is about the finding `f` of a report.
+pub(super) fn is_about(entry: &sv_manifest::FindingReview, f: &serde_json::Value) -> bool {
+    let named = |k: &str| f.get(k).and_then(|v| v.as_str());
+    named("rule_id") == Some(entry.rule.as_str())
+        && f.pointer("/location/file").and_then(|v| v.as_str()) == Some(entry.file.as_str())
+        && (named("fingerprint") == Some(entry.fingerprint.as_str())
+            || f.get("earlier_fingerprints")
+                .and_then(|e| e.as_array())
+                .is_some_and(|e| e.iter().any(|p| p == entry.fingerprint.as_str())))
+}
+
 /// What the last sealed report says a finding is and could do, for the person setting it aside: its entry names it only
 /// by a rule, a file, and a fingerprint. Nothing when there is no such report, or it no longer holds the finding.
 pub(super) fn what_was_found(app_dir: &Path, entry: &sv_manifest::FindingReview) -> Vec<String> {
     let Ok(report) = sealed_report(&app_dir.join(sv_frameworks::names::REPORT_DIR)) else {
         return Vec::new();
     };
-    let is_it = |f: &&serde_json::Value| {
-        let named = |k: &str| f.get(k).and_then(|v| v.as_str());
-        named("rule_id") == Some(entry.rule.as_str())
-            && f.pointer("/location/file").and_then(|v| v.as_str()) == Some(entry.file.as_str())
-            && (named("fingerprint") == Some(entry.fingerprint.as_str())
-                || f.get("earlier_fingerprints")
-                    .and_then(|e| e.as_array())
-                    .is_some_and(|e| e.iter().any(|p| p == entry.fingerprint.as_str())))
-    };
     let Some(found) = ["findings", "test_information"]
         .iter()
         .filter_map(|k| report.get(k)?.as_array())
         .flatten()
-        .find(is_it)
+        .find(|f| is_about(entry, f))
     else {
         return Vec::new();
     };
