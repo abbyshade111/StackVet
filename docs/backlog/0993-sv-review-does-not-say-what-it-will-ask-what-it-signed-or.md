@@ -1,6 +1,6 @@
 # sv review does not say what it will ask, what it signed, or how to take it back
 
-**Status:** open
+**Status:** claimed by sv review session, 28 December, 28 December 2026
 
 **Found** 28 December 2026, at the owner's word ("work from the perspective of the user and the integration into
 processes like RMF/System Security Plan management"), by running `sv` (`ebe1f6629`) on a throwaway app with a
