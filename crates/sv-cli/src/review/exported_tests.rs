@@ -4,7 +4,6 @@
 use super::signed::tests::{one_of_each, signs_all, sit};
 use super::tests::{LINE, WHY};
 use super::ticks::tests::{report_json, trust_review_key, write_report};
-use super::*;
 use serde_json::Value;
 
 fn property<'a>(of: &'a Value, name: &str) -> Option<&'a str> {
