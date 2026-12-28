@@ -291,6 +291,11 @@ pub struct RunSection {
     /// sets itself, is refused before the run.
     #[serde(default)]
     pub env: std::collections::BTreeMap<String, String>,
+    /// The databases the app needs to start, from `sv`'s own short list: `postgres` and `redis` (ADR-177, backlog 0889).
+    /// `sv` starts each beside the app, on the same fenced network, empty and thrown away when the run ends, and tells the
+    /// app where it is (`DATABASE_URL`, `REDIS_URL`). Absent means none, and nothing more is downloaded.
+    #[serde(default)]
+    pub services: Vec<String>,
     /// How to sign in, so the probes can ask what a signed-in user can do and not only what
     /// somebody who has not signed in can. Absent means authorization and sessions are reported as
     /// not assessed, which is what they always were.

@@ -43,6 +43,47 @@ impl DockerBackend {
         matches!(self.docker(&mail_args(network, name)), Ok((0, _)))
     }
 
+    /// Starts a database beside the app and waits until it answers, at most `DATABASE_WAIT_SECONDS`.
+    pub(super) fn start_database(
+        &self,
+        network: &str,
+        database: &crate::services::Started,
+    ) -> Result<(), CannotRun> {
+        let failed = |detail: String| CannotRun::ServiceNotReady {
+            service: database.service,
+            detail,
+        };
+        let (args, secrets) = database.start_args(network);
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        match self.docker_with_secrets(&args, &secrets) {
+            Ok((0, _)) => {}
+            Ok((_, out)) => return Err(failed(format!("{}.", first_line(&out)))),
+            Err(e) => return Err(failed(format!("{e}."))),
+        }
+        let mut asked = vec!["exec", database.host.as_str()];
+        asked.extend(database.service.ready_command());
+        let began = std::time::Instant::now();
+        while began.elapsed().as_secs() < DATABASE_WAIT_SECONDS {
+            if matches!(self.docker(&asked), Ok((0, _))) {
+                return Ok(());
+            }
+            // One that stopped will not answer, however long it is asked.
+            let running = self.docker(&["inspect", "-f", "{{.State.Running}}", &database.host]);
+            if matches!(&running, Ok((0, said)) if said.trim() == "false") {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(250));
+        }
+        let last = self
+            .docker(&["logs", "--tail", "5", &database.host])
+            .map(|(_, out)| last_line(&out))
+            .unwrap_or_default();
+        Err(failed(format!(
+            "it was asked for {}s, and last said: {last}.",
+            began.elapsed().as_secs()
+        )))
+    }
+
     pub(super) fn start_browser(&self, network: &str, name: &str) -> bool {
         matches!(self.docker(&browser_args(network, name)), Ok((0, _)))
     }

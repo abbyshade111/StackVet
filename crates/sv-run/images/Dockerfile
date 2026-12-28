@@ -3,7 +3,7 @@
 # they are named: `crates/sv-run/src/docker.rs` reads it when `sv` is compiled, each line by its name after `AS`;
 # CI fetches what it lists before the tests (`.github/workflows/rust.yml`); and Dependabot proposes a new fingerprint
 # here each week (`.github/dependabot.yml`), which CI then runs the whole suite against before it can merge.
-# Keep each line as `FROM <image> AS <name>`, with the four names below; a missing one stops `sv` compiling.
+# Keep each line as `FROM <image> AS <name>`, with the six names below; a missing one stops `sv` compiling.
 
 # The probes, and the health check: tiny.
 FROM docker.io/library/busybox:1.38@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5 AS probe
@@ -13,3 +13,6 @@ FROM docker.io/axllent/mailpit:v1.35@sha256:1f1a10999bb1ff72519f4d2693b1e08d878d
 FROM docker.io/library/node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS provider
 # The headless browser. Its version is read from the tag, so a change of tag is a change of browser.
 FROM docker.io/chromedp/headless-shell:160.0.8195.19@sha256:d37e2e4618c3c2616e71c17a22df2689c5c22ce526972fb759b60d009251832b AS browser
+# The databases an app may ask for with `services` under `[stack.run]`, each started only when it is named (ADR-177).
+FROM docker.io/library/postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5 AS postgres
+FROM docker.io/library/redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2 AS redis

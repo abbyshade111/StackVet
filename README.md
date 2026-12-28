@@ -86,6 +86,12 @@ package list, never the app's code or its `.env`: from `requirements.txt` with e
 from `package.json` with its `package-lock.json`. It runs none of the packages' own install code, so a Python package
 with no ready-made download cannot be installed this way (ADR-052).
 
+For the same reason it cannot reach a database, and an app that needs one stops as it starts. Put `services =
+["postgres"]` under `[stack.run]` (`"redis"`, or both) and `sv` starts an empty one beside the app for the run, on the
+same closed network, tells the app where it is (`DATABASE_URL`, `REDIS_URL`), and throws it away afterwards. The app
+makes its own tables, as it would on a new computer. No other database can be started yet, and how your real one is set
+up is not checked (ADR-177).
+
 ### The network
 
 `sv` opens no network connection of its own, with four exceptions, drawn and listed in [the

@@ -225,7 +225,7 @@ source files, and in two tests:
 | [ADR-174](ADR-174.md) | What a person signs in `sv review` is what they were shown and said, and a tick signs nothing but itself (accepted, 28 December 2026) |
 | [ADR-175](ADR-175.md) | `sv review` says what it will ask and what was signed, and a signed entry can be changed or taken back there (accepted, 28 December 2026) |
 | [ADR-176](ADR-176.md) | A page meant for everybody is named in stackvet.toml, and counts only when the owner confirmed it and a stranger was shown it (accepted, 28 December 2026) |
-| [ADR-177](ADR-177.md) | `sv` starts a throwaway PostgreSQL or Redis beside the app, when stackvet.toml names one (proposed, 28 December 2026) |
+| [ADR-177](ADR-177.md) | `sv` starts a throwaway PostgreSQL or Redis beside the app, when stackvet.toml names one (accepted, 28 December 2026) |
 
 ## Names in the records
 
