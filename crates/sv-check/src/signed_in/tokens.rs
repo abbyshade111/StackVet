@@ -311,7 +311,18 @@ fn swapped_key_check(
         let token = hs256(&words, secret).map(|signature| format!("{words}.{signature}"));
         token.is_some_and(|token| ok(&http.send(&get(id, confirm, &jwt.session_with(token)))))
     };
-    if opened("token-made-up-password", "sv made this password up") {
+    // Made up for this run, so no app can hold it. Without it there is nothing to tell a swapped key by.
+    let Ok(made_up) = crate::signed::random(32) else {
+        out.steps.push(
+            "a token signed with a public key was not tried: the system gave no randomness to make up a password from"
+                .to_owned(),
+        );
+        return;
+    };
+    if opened(
+        "token-made-up-password",
+        &crate::encoding::token_part(&made_up),
+    ) {
         out.steps.push(
             "signed the app's own sign-in token with a made-up password: opened, so a swapped key would show nothing more"
                 .to_owned(),
