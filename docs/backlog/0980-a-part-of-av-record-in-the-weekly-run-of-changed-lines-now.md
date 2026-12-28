@@ -1,6 +1,6 @@
 # A part of av-record in the weekly run of changed lines now takes three to four hours, and two were cancelled
 
-**Status:** open
+**Status:** claimed by Mac session mutants-wider, 28 December 2026, 28 December 2026
 
 **Found,** in the run of 28 December 2026 (https://github.com/abbyshade111/StackVet/actions/runs/52213880161), the first after the weekly run was widened (backlog 0970).
 
