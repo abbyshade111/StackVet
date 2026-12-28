@@ -1,6 +1,6 @@
 # Nothing checks that a risky action by an AI needs a person's yes
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-28
+**Status:** done, 2026-12-28
 
 **Found,** by reading, in the deep review the owner asked for on 23 December 2026 (pass 3, StackVet 9). The owner's
 word was to fix what the review found in its order; this one is filed, not built, because it is a new family of checks

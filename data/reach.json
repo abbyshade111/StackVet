@@ -4497,6 +4497,14 @@
     "finding_only": true
    }
   ],
+  "C9.2.1": [
+   {
+    "id": "ast.ai-tool-acts-unasked",
+    "run": "Reads the code",
+    "looks_for": "a tool the app gives its AI model sends a message, moves money, deletes something, or runs a command, and nothing in the code asks a person first",
+    "finding_only": true
+   }
+  ],
   "C9.3.1": [
    {
     "id": "semgrep",
