@@ -605,8 +605,8 @@ report folder kept with the run as an artifact.
   satisfied; NIST SP 800-53 controls are named as related, never as assessed (ADR-156).
 - **The app needs its `stackvet.toml` committed.** Without one, the Action stops and says how to make it.
 - **It sees only the history the checkout fetched.** `actions/checkout` fetches one commit unless told
-  otherwise (`fetch-depth: 0` for all of it), and the check for secrets files committed in the past reads
-  that history.
+  otherwise (`fetch-depth: 0` for all of it), and the checks for a secrets file, or a key since taken
+  out, committed in the past read that history.
 
 ### For a compliance pipeline: OSCAL
 

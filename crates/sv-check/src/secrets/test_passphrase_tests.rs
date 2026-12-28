@@ -16,7 +16,7 @@ fn random_looking() -> String {
 fn one(relative: &str, line: &str) -> Finding {
     let found = assignment_findings(relative, line, 1, &(0..usize::MAX));
     assert_eq!(found.len(), 1, "the setup reports the line: {found:?}");
-    found.into_iter().next().unwrap()
+    found.into_iter().next().unwrap().0
 }
 
 #[test]

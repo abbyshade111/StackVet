@@ -3703,6 +3703,12 @@
     "finding_only": true
    },
    {
+    "id": "config.key-in-history",
+    "run": "Reads the code",
+    "looks_for": "Still in git's history: a key or password a commit added and a later one took out",
+    "finding_only": true
+   },
+   {
     "id": "bandit",
     "run": "Outside tools",
     "looks_for": "a password or secret as a hard-coded default argument; a password or secret passed as a hard-coded function argument; a password or secret written into the source as a string",

@@ -110,6 +110,21 @@ fn a_name_with_a_space_is_read_as_the_file_s_own() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// Git puts such a name in quotes and ends the line with a tab as well, and the reader took the tab to mean the quotes
+/// were part of the name, so the file's lines were kept under no name (backlog 0890).
+#[test]
+fn a_name_with_an_accent_and_a_space_is_read_as_the_file_s_own() {
+    let name = "donn\u{e9}es du jour.py";
+    let dir = planted("accent-and-space", name);
+    assert!(
+        shown(&dir).contains("es du jour.py\"\t"),
+        "the setup: git puts the name in quotes and ends the line with a tab: {:?}",
+        shown(&dir)
+    );
+    read_under_its_own_name(&dir, name);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// Names Windows does not allow in a file, so planted only elsewhere: a quote, a backslash, a tab, and the character
 /// that starts a terminal's escape sequences.
 #[cfg(unix)]

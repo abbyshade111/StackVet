@@ -158,6 +158,14 @@ fn reading_a_commit_that_moves_a_submodule_runs_nothing_the_submodule_names() {
         !mark.exists(),
         "reading the commit ran the program the submodule's settings name"
     );
+
+    // And `history::added_lines`, which has git show every commit's changes (backlog 0890).
+    let read = history::added_lines(&app, history::LIMITS, &|_| true, &mut |_| ());
+    assert!(read.is_some_and(|r| r.commits == 3 && !r.cut), "{read:?}");
+    assert!(
+        !mark.exists(),
+        "reading the history ran the program the submodule's settings name"
+    );
 }
 
 /// The same `git show`, started by an outside tool under `ENV_OVERRIDES`, runs nothing either.

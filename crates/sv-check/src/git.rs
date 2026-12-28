@@ -127,6 +127,9 @@ pub fn ever_added(app_dir: &Path, only: &[String]) -> Option<Vec<String>> {
         .args([
             "log",
             "--all",
+            // Without it git, told which files to look at, passes over a side branch that left them as they were: a
+            // file added and taken out again before the merge was in no list (backlog 0890).
+            "--full-history",
             "--no-show-signature",
             "--no-ext-diff",
             "--no-textconv",
@@ -164,6 +167,9 @@ pub fn every_version(app_dir: &Path, path: &str) -> Option<Vec<Option<Vec<u8>>>>
         .args([
             "log",
             "--all",
+            // Without it git, told which files to look at, passes over a side branch that left them as they were: a
+            // file added and taken out again before the merge was in no list (backlog 0890).
+            "--full-history",
             "--no-show-signature",
             "--no-ext-diff",
             "--no-textconv",
@@ -552,6 +558,9 @@ fn records_by_hash(text: &str, hashes: &[String]) -> Vec<AiCommit> {
 #[path = "git_changes.rs"]
 pub mod changes;
 
+#[path = "git_history.rs"]
+pub mod history;
+
 #[cfg(test)]
 #[path = "git_ai_tests.rs"]
 mod ai_tests;
@@ -754,9 +763,15 @@ mod tests {
         let shallow = is_shallow(&dir);
         // `every_version`'s `git log --raw` and `git cat-file blob`, in the same planted repository (backlog 0614).
         let versions = every_version(&dir, ".env").expect("git answers");
+        // `history::added_lines`, which has git show each change (backlog 0890).
+        let mut lines = String::new();
+        let read = history::added_lines(&dir, history::LIMITS, &|_| true, &mut |added| {
+            lines += &added.text
+        });
         let ran = mark.exists();
         std::fs::remove_dir_all(&dir).ok();
         assert!(!ran, "git log ran the program the app's repository named");
+        assert!(read.is_some_and(|r| r.commits > 0 && !r.cut) && !lines.is_empty());
         assert!(
             !versions.is_empty() && versions.iter().all(Option::is_some),
             "{versions:?}"

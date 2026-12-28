@@ -119,6 +119,7 @@ fn read_everything(dir: &Path) {
     let _ = ls_files(dir);
     let _ = ever_added(dir, &[]);
     let _ = every_version(dir, "app.py");
+    let _ = history::added_lines(dir, history::LIMITS, &|_| true, &mut |_| ());
     let _ = is_shallow(dir);
     let _ = head_commit(dir);
     let _ = has_uncommitted_changes(dir);

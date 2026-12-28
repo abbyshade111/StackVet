@@ -44,6 +44,12 @@ const DIRECT: &[(&str, usize, &str)] = &[
         "a list for a person to read, of code files only: a code file not read is named by the code scan",
     ),
     (
+        "key_in_history.rs",
+        1,
+        "asks only whether a key from the history is in a file still: a file not read is named by the credential scan, \
+         and the finding says it speaks of the files `sv` read",
+    ),
+    (
         "last_resort.rs",
         1,
         "credits only what it finds, so a file not read credits nothing",

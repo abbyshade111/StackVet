@@ -287,15 +287,11 @@ fn unquoted(written: &str) -> String {
 }
 
 /// The file a patch's `--- ` or `+++ ` header names, without the `a/` or `b/` git puts before it: `None` for
-/// `/dev/null`, which stands for no file. Git ends a name it did not put in quotes with a tab when the name holds a
-/// space, so the tab is not part of the name.
-fn header_name(written: &str, side: &str) -> Option<String> {
-    let name = if written.starts_with('"') {
-        unquoted(written)
-    } else {
-        written.strip_suffix('\t').unwrap_or(written).to_owned()
-    };
-    name.strip_prefix(side).map(str::to_owned)
+/// `/dev/null`, which stands for no file. Git ends the line with a tab when the name holds a space, in quotes or not
+/// (backlog 0890), so the tab is not part of the name.
+pub(super) fn header_name(written: &str, side: &str) -> Option<String> {
+    let written = written.strip_suffix('\t').unwrap_or(written);
+    unquoted(written).strip_prefix(side).map(str::to_owned)
 }
 
 fn cut(text: &str) -> String {
