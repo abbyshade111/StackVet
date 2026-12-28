@@ -180,17 +180,25 @@ fn scratch(name: &str) -> sv_frameworks::scratch::Scratch {
     ))
 }
 
+/// `len` bytes that hold nothing: one line of spaces, ended by a line break. A record of blank lines alone would do
+/// as well and takes ten times as long to read, a line at a time, sixteen million times over (backlog 0980).
+fn blank(len: usize) -> Vec<u8> {
+    let mut bytes = vec![b' '; len];
+    *bytes.last_mut().unwrap() = b'\n';
+    bytes
+}
+
 #[test]
 fn a_record_of_the_most_bytes_is_read_and_one_byte_more_is_not() {
     let dir = scratch("size");
     let most = usize::try_from(hook_record::MAX_BYTES).unwrap();
     let path = dir.join("record.jsonl");
 
-    std::fs::write(&path, vec![b'\n'; most]).unwrap();
+    std::fs::write(&path, blank(most)).unwrap();
     let read = record_at(&path);
     assert_eq!(read.not_read, None, "exactly the most is read");
 
-    std::fs::write(&path, vec![b'\n'; most + 1]).unwrap();
+    std::fs::write(&path, blank(most + 1)).unwrap();
     assert_eq!(
         record_at(&path).not_read.as_deref(),
         Some("it is larger than av reads")

@@ -240,7 +240,10 @@ fn a_key_written_beside_a_route_or_in_its_address_is_cut_short_wherever_it_is_sh
     let way = crate::sign_in_paths::from_route(&routes[1]).expect("a way in");
     let shown = [
         format!("{:?}", super::table(routes.clone())),
-        format!("{:?}", crate::unasked_routes::compare(&routes, Some(&[]))),
+        format!(
+            "{:?}",
+            crate::unasked_routes::compare(&routes, Some(&[]), &[])
+        ),
         way.what,
     ];
     for text in shown {
@@ -257,7 +260,7 @@ fn a_key_written_beside_a_route_or_in_its_address_is_cut_short_wherever_it_is_sh
         status: 200,
     };
     assert_eq!(
-        crate::unasked_routes::compare(&routes, Some(&[asked])).unasked,
+        crate::unasked_routes::compare(&routes, Some(&[asked]), &[]).unasked,
         1
     );
 }

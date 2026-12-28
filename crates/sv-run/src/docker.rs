@@ -1172,6 +1172,34 @@ impl DockerBackend {
         } else {
             content_length_line(&self.app_log(&app))
         };
+        // The routes in the code that nothing above asked for (backlog 0887; ADR-173), once each as somebody not signed
+        // in. Last of everything, the app's own tests included, and what is judged is taken before it: a route nobody
+        // named may change what the app holds, or stop it. From a container of its own, since the sidecar is gone.
+        let sidecar_lost = self.sidecar_lost();
+        let reached = self.take_reached();
+        let asking_last = std::time::Instant::now();
+        let answered_last = sv_check::unasked_routes::ask(
+            &mut DockerHttp {
+                backend: self,
+                via: &Via::FreshContainer(&network),
+                app: &app,
+                port: plan.port,
+                mail: None,
+                provider: None,
+                browser: None,
+                model: None,
+                on_step: None,
+            },
+            &plan.routes,
+            &reached,
+        );
+        if !answered_last.is_empty() {
+            let took = asking_last.elapsed().as_millis();
+            suite_timings.push((
+                "the routes in the code that nothing else asked for",
+                u64::try_from(took).unwrap_or(u64::MAX),
+            ));
+        }
         for left in guard.finish() {
             if !container.not_removed.contains(&left) {
                 container.not_removed.push(left);
@@ -1191,7 +1219,7 @@ impl DockerBackend {
             left_over_removed,
             liveness,
             installed,
-            sidecar_lost: self.sidecar_lost(),
+            sidecar_lost,
             short_answers,
             short_answers_log,
             container,
@@ -1199,7 +1227,8 @@ impl DockerBackend {
             resources,
             suite_timings,
             request_timings: self.take_request_times(),
-            reached: self.take_reached(),
+            reached,
+            answered_last,
         })
     }
 }

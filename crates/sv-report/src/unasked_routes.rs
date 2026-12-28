@@ -4,17 +4,22 @@
 use crate::html::escape;
 use crate::markdown::{cell, code};
 use sv_check::route_guards::NONE_FOUND;
-use sv_check::unasked_routes::{Route, UnaskedRoutes};
+use sv_check::unasked_routes::{Answer, MOST_ASKED, Route, UnaskedRoutes};
 
 /// The section's heading, by which `pages::not_examined` picks it.
 pub const HEADING: &str = "Routes in the code that nothing asked about";
 
 /// What the list is, and what it rests on.
 pub const WHAT_IT_IS: &str = "StackVet asked the running app for the pages stackvet.toml names, and the ones it finds \
-     for itself. No request it sent reached the routes below, so nothing in this report says who can use them, and a \
-     requirement about who may see what, such as V8.2.1, was credited, if it was, from the pages that were asked \
-     for. None of this is a finding, and it counts toward nothing: a route here may be guarded well, or meant for \
+     for itself. None of its questions reached the routes below, so a requirement about who may see what, such as \
+     V8.2.1, was credited, if it was, from other pages. None of this is a finding, and it counts toward nothing: a route here may be guarded well, or meant for \
      everybody. Look first at any that shows or changes somebody's data. To have one tried, name it in stackvet.toml.";
+
+/// What was then asked, and of which.
+pub const THEN_ASKED: &str = "After everything else, StackVet asked once for each that a plain request can reach, as \
+     somebody not signed in, and the table says what it answered. A route whose address has a part to fill in, such as a \
+     note's number, or that takes only requests that change something, was not asked for. One marked \"look at this \
+     first\" has a check written on it in the code, and gave somebody not signed in a page all the same.";
 
 /// How the list may be wrong.
 pub const HOW_READ: &str = "The routes are read from the code, as written beside each, so one in a group that adds \
@@ -40,15 +45,54 @@ fn how_many(u: &UnaskedRoutes) -> String {
     format!("{} of the {} {routes} read:", u.unasked, u.read)
 }
 
-/// The routes past the most listed.
+/// The routes past the most listed, and those past the most asked for.
 fn more(u: &UnaskedRoutes) -> Option<String> {
+    let routes = |n: usize| if n == 1 { "route" } else { "routes" };
     let more = u.unasked - u.routes.len();
-    (more > 0).then(|| {
-        format!(
-            "And {more} more {}, not listed.",
-            if more == 1 { "route" } else { "routes" }
-        )
-    })
+    let mut out = Vec::new();
+    if more > 0 {
+        out.push(format!("And {more} more {}, not listed.", routes(more)));
+    }
+    if u.past_the_limit > 0 {
+        out.push(format!(
+            "{} {} a plain request can reach {} not asked for: StackVet asks for {MOST_ASKED} at most.",
+            u.past_the_limit,
+            routes(u.past_the_limit),
+            if u.past_the_limit == 1 { "was" } else { "were" }
+        ));
+    }
+    (!out.is_empty()).then(|| out.join(" "))
+}
+
+/// What somebody not signed in was answered, in words; the address sent on to is the app's text, through `quote`.
+fn answered(route: &Route, quote: &dyn Fn(&str) -> String) -> String {
+    let Some(Answer {
+        status,
+        sent_to,
+        password_box,
+    }) = &route.answered
+    else {
+        return "not asked".to_owned();
+    };
+    let Some(status) = status else {
+        return "no answer".to_owned();
+    };
+    let what = match status {
+        200..300 if *password_box => "a page with a password box".to_owned(),
+        200..300 if route.look_first => "look at this first: a page".to_owned(),
+        200..300 => "a page".to_owned(),
+        300..=399 => sent_to.as_ref().map_or_else(
+            || "sent on elsewhere".to_owned(),
+            |to| format!("sent on to {}", quote(to)),
+        ),
+        401 | 403 => "refused".to_owned(),
+        404 => "no such page, so it may be served under a longer address".to_owned(),
+        405 => "takes no such request".to_owned(),
+        429 => "stopped by the app's own limit on requests".to_owned(),
+        500.. => "an error of the app's own".to_owned(),
+        _ => "not a page".to_owned(),
+    };
+    format!("{what} ({status})")
 }
 
 fn everywhere(u: &UnaskedRoutes) -> Option<&'static str> {
@@ -64,7 +108,7 @@ pub fn markdown(u: &UnaskedRoutes) -> String {
         return out;
     }
     out.push_str(&format!(
-        "{WHAT_IT_IS}\n\n{HOW_READ}\n\n{}\n\n",
+        "{WHAT_IT_IS}\n\n{THEN_ASKED}\n\n{HOW_READ}\n\n{}\n\n",
         how_many(u)
     ));
     let guards = |r: &Route| {
@@ -77,23 +121,29 @@ pub fn markdown(u: &UnaskedRoutes) -> String {
     };
     let row = |r: &Route| {
         format!(
-            "| {} | {} | {} | {} |\n",
+            "| {} | {} | {} | {} |",
             cell(&code(&format!("{} {}", r.method, r.path))),
             cell(&guards(r)),
             cell(&code(&r.file)),
             r.line
         )
     };
-    let head = "| route | who may use it, as the code says | file | line |\n|---|---|---|---:|\n";
-    out.push_str(head);
-    out.extend(u.routes.iter().map(row));
+    let head = "| route | who may use it, as the code says | file | line |";
+    out.push_str(&format!(
+        "{head} what it answered somebody not signed in |\n|---|---|---|---:|---|\n"
+    ));
+    for r in &u.routes {
+        out.push_str(&format!("{} {} |\n", row(r), cell(&answered(r, &code))));
+    }
     out.push('\n');
     if let Some(more) = more(u) {
         out.push_str(&format!("{more}\n\n"));
     }
     if let Some(says) = everywhere(u) {
-        out.push_str(&format!("{says}\n\n{head}"));
-        out.extend(u.everywhere.iter().map(row));
+        out.push_str(&format!("{says}\n\n{head}\n|---|---|---|---:|\n"));
+        for r in &u.everywhere {
+            out.push_str(&format!("{}\n", row(r)));
+        }
         out.push('\n');
     }
     out
@@ -105,12 +155,17 @@ pub fn html(u: &UnaskedRoutes) -> String {
         b.push_str(&format!("<p>{}</p>\n", escape(&how_many(u))));
         return b;
     }
-    for says in [WHAT_IT_IS, HOW_READ, &how_many(u)] {
+    for says in [WHAT_IT_IS, THEN_ASKED, HOW_READ, &how_many(u)] {
         b.push_str(&format!("<p>{}</p>\n", escape(says)));
     }
-    let table = |routes: &[Route]| {
-        let mut b = String::from(
-            "<table>\n<tr><th>route</th><th>who may use it, as the code says</th><th>file</th><th class=\"n\">line</th></tr>\n",
+    let table = |routes: &[Route], with_answers: bool| {
+        let mut b = format!(
+            "<table>\n<tr><th>route</th><th>who may use it, as the code says</th><th>file</th><th class=\"n\">line</th>{}</tr>\n",
+            if with_answers {
+                "<th>what it answered somebody not signed in</th>"
+            } else {
+                ""
+            }
         );
         for r in routes {
             let guards: Vec<String> = r
@@ -119,7 +174,7 @@ pub fn html(u: &UnaskedRoutes) -> String {
                 .map(|g| format!("<code>{}</code>", escape(g)))
                 .collect();
             b.push_str(&format!(
-                "<tr><td><code>{} {}</code></td><td>{}</td><td><code>{}</code></td><td class=\"n\">{}</td></tr>\n",
+                "<tr><td><code>{} {}</code></td><td>{}</td><td><code>{}</code></td><td class=\"n\">{}</td>{}</tr>\n",
                 escape(&r.method),
                 escape(&r.path),
                 if guards.is_empty() {
@@ -128,18 +183,24 @@ pub fn html(u: &UnaskedRoutes) -> String {
                     guards.join(", ")
                 },
                 escape(&r.file),
-                r.line
+                r.line,
+                if with_answers {
+                    let quote = |to: &str| format!("<code>{}</code>", escape(to));
+                    format!("<td>{}</td>", answered(r, &quote))
+                } else {
+                    String::new()
+                }
             ));
         }
         b.push_str("</table>\n");
         b
     };
-    b.push_str(&table(&u.routes));
+    b.push_str(&table(&u.routes, true));
     if let Some(more) = more(u) {
         b.push_str(&format!("<p>{more}</p>\n"));
     }
     if let Some(says) = everywhere(u) {
-        b.push_str(&format!("<p>{says}</p>\n{}", table(&u.everywhere)));
+        b.push_str(&format!("<p>{says}</p>\n{}", table(&u.everywhere, false)));
     }
     b
 }

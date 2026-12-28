@@ -2,7 +2,7 @@
 //!
 //! The checks of who may see what ask for the pages `stackvet.toml` lists, and the AI coding tool writes that list, so a
 //! page it left out was never tried and nothing said so. This sets the routes `route_guards` reads beside the requests
-//! that were sent to the running app and answered. It makes no finding and credits nothing: a route here may be meant
+//! that were sent to the running app and answered, and asks for the rest once, after everything else. It makes no finding and credits nothing: a route here may be meant
 //! for everybody, and only the owner knows which are.
 //!
 //! # When a route was asked about
@@ -20,7 +20,9 @@
 //! takes any address at all. From `/notes/<id>` it may be, for a note that is not there.
 
 use crate::route_guards::{EVERY_ROUTE, RouteLine, shown_path};
+use regex::Regex;
 use serde::Serialize;
+use std::sync::LazyLock;
 
 /// A request that was sent to the running app and answered.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -44,9 +46,13 @@ pub struct UnaskedRoutes {
     pub read: usize,
     /// How many of them, or some method of them, no request reached.
     pub unasked: usize,
-    /// Those, the ones with no check written on them first, and then in file and line order; each with the methods nothing was sent with.
+    /// Those: the ones to look at first, then the ones with no check written on them, and then in file and line order.
+    /// Each has the methods nothing was sent with.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub routes: Vec<Route>,
+    /// How many of them a plain request could have reached and were not asked for, past `MOST_ASKED`.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub past_the_limit: usize,
     /// The checks written on every route at once, which may cover any of these.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub everywhere: Vec<Route>,
@@ -61,6 +67,16 @@ pub struct Route {
     pub line: usize,
     /// What is written on it to decide who may use it; empty when nothing was found.
     pub guards: Vec<String>,
+    /// What it answered when it was asked for after everything else, as somebody not signed in; `None` when it was not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answered: Option<Answer>,
+    /// The code writes a check on it, and somebody not signed in got a page all the same.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub look_first: bool,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 /// The pages a browser opened, from what it was told to do and what it answered: each address asked for, and the one it
@@ -88,8 +104,13 @@ pub fn opened(actions: &[crate::browser::Action], answers: &[serde_json::Value])
     out
 }
 
-/// Sets `routes` beside what was `reached`: `None` when the app was not started.
-pub fn compare(routes: &[RouteLine], reached: Option<&[Reached]>) -> UnaskedRoutes {
+/// Sets `routes` beside what was `reached`, `None` when the app was not started, and what those a plain request can
+/// reach then answered (`ask`).
+pub fn compare(
+    routes: &[RouteLine],
+    reached: Option<&[Reached]>,
+    answered: &[Answered],
+) -> UnaskedRoutes {
     let Some(reached) = reached else {
         return UnaskedRoutes {
             read: routes.iter().filter(|r| r.method != EVERY_ROUTE).count(),
@@ -102,12 +123,48 @@ pub fn compare(routes: &[RouteLine], reached: Option<&[Reached]>) -> UnaskedRout
         file: r.file.clone(),
         line: r.line,
         guards: r.guards.clone(),
+        answered: None,
+        look_first: false,
     };
-    let everywhere = routes
-        .iter()
-        .filter(|r| r.method == EVERY_ROUTE)
-        .map(|r| as_said(r, r.method.clone()))
-        .collect();
+    let (read, left) = unreached(routes, reached);
+    let mut out = UnaskedRoutes {
+        app_ran: true,
+        read,
+        unasked: left.len(),
+        everywhere: routes
+            .iter()
+            .filter(|r| r.method == EVERY_ROUTE)
+            .map(|r| as_said(r, r.method.clone()))
+            .collect(),
+        ..UnaskedRoutes::default()
+    };
+    for (route, methods) in left {
+        let mut said = as_said(route, methods.join(", "));
+        if let Some(address) = plain_address(route, &methods) {
+            said.answered = answered
+                .iter()
+                .find(|a| a.address == address)
+                .map(|a| a.answer.clone());
+            out.past_the_limit += usize::from(said.answered.is_none());
+        }
+        // The code writes a check on it, and somebody not signed in got a page that does not ask for a password.
+        said.look_first = !said.guards.is_empty()
+            && said.answered.as_ref().is_some_and(|a| {
+                a.status.is_some_and(|s| (200..300).contains(&s)) && !a.password_box
+            });
+        out.routes.push(said);
+    }
+    out.routes.sort_by_key(|r| !r.look_first);
+    out.routes.truncate(MOST_LISTED);
+    out
+}
+
+/// A route no request reached, with the methods nothing was sent with.
+type Unreached<'r> = (&'r RouteLine, Vec<&'r str>);
+
+/// How many of `routes` are routes and not checks on all of them, and those no request reached: the ones with no check
+/// written on them first, and then in the order given.
+fn unreached<'r>(routes: &'r [RouteLine], reached: &[Reached]) -> (usize, Vec<Unreached<'r>>) {
     let routes: Vec<(&RouteLine, Pattern, Vec<&str>)> = routes
         .iter()
         .filter(|r| r.method != EVERY_ROUTE)
@@ -138,28 +195,118 @@ pub fn compare(routes: &[RouteLine], reached: Option<&[Reached]>) -> UnaskedRout
             }
         }
     }
-    let mut out = UnaskedRoutes {
-        app_ran: true,
-        read: routes.len(),
-        everywhere,
-        ..UnaskedRoutes::default()
-    };
-    for ((route, _, methods), asked) in routes.iter().zip(&asked) {
-        let left: Vec<&str> = methods
-            .iter()
-            .zip(asked)
-            .filter(|(_, asked)| !**asked)
-            .map(|(m, _)| *m)
-            .collect();
-        if left.is_empty() {
-            continue;
-        }
-        out.routes.push(as_said(route, left.join(", ")));
+    let read = routes.len();
+    let mut left: Vec<Unreached> = routes
+        .into_iter()
+        .zip(asked)
+        .map(|((route, _, methods), asked)| {
+            let left = methods.into_iter().zip(asked).filter(|(_, asked)| !asked);
+            (route, left.map(|(m, _)| m).collect())
+        })
+        .filter(|(_, left): &Unreached| !left.is_empty())
+        .collect();
+    left.sort_by_key(|(r, _)| !r.guards.is_empty());
+    (read, left)
+}
+
+/// The most routes asked for, each once.
+pub const MOST_ASKED: usize = 30;
+
+/// What a route's address came back with, when it was asked for as somebody not signed in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Answered {
+    /// The address asked for, which is written in no file: it may hold a key.
+    address: String,
+    answer: Answer,
+}
+
+/// What somebody not signed in was answered.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Answer {
+    /// `None` when there was no answer.
+    pub status: Option<u16>,
+    /// Where it sent them on to, without any query.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sent_to: Option<String>,
+    /// Whether the page has a box to type a password in, as a sign-in page does.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub password_box: bool,
+}
+
+/// The address a plain `GET` can be sent to for a route: `None` for one not left for `GET`, and for one whose address has
+/// a part to fill in.
+fn plain_address(route: &RouteLine, left: &[&str]) -> Option<String> {
+    let pattern = Pattern::of(route);
+    if !left.iter().any(|m| matches!(*m, "GET" | "ANY" | "ALL"))
+        || pattern.words() < pattern.0.len()
+    {
+        return None;
     }
-    out.unasked = out.routes.len();
-    out.routes.sort_by_key(|r| !r.guards.is_empty());
-    out.routes.truncate(MOST_LISTED);
-    out
+    let path = route.path.trim_end_matches("{$}").trim_end_matches('$');
+    let plain = path
+        .chars()
+        .all(|c| c.is_ascii_graphic() && !"?#\\^\"'<>".contains(c));
+    plain.then(|| format!("/{}", path.trim_start_matches('/')))
+}
+
+/// Asks once for each route no request reached and a plain `GET` can, at most `MOST_ASKED`, as somebody not signed in.
+/// For after everything else the run does: a route nobody named may change what the app holds, or stop it. Sent in one go
+/// and not waited for when the app's limiter says no, since nothing rests on the answers.
+pub fn ask(
+    http: &mut dyn crate::signed_in::Http,
+    routes: &[RouteLine],
+    reached: &[Reached],
+) -> Vec<Answered> {
+    let mut addresses: Vec<String> = Vec::new();
+    for (route, methods) in unreached(routes, reached).1 {
+        if let Some(address) = plain_address(route, &methods)
+            && !addresses.contains(&address)
+        {
+            addresses.push(address);
+        }
+    }
+    addresses.truncate(MOST_ASKED);
+    if addresses.is_empty() {
+        return Vec::new();
+    }
+    let requests: Vec<crate::probes::ProbeRequest> = addresses
+        .iter()
+        .enumerate()
+        .map(|(n, address)| crate::probes::ProbeRequest {
+            id: format!("unasked-route:{}", n + 1),
+            method: "GET".to_owned(),
+            path: address.clone(),
+            headers: Vec::new(),
+            body: None,
+        })
+        .collect();
+    let mut answers = http.send_in_turn(&requests).unwrap_or_default().into_iter();
+    addresses
+        .into_iter()
+        .map(|address| Answered {
+            address,
+            answer: answers
+                .next()
+                .flatten()
+                .map(|a| read(&a))
+                .unwrap_or_default(),
+        })
+        .collect()
+}
+
+fn read(response: &crate::probes::ProbeResponse) -> Answer {
+    static PASSWORD_BOX: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?i)<input\b[^>]*\btype\s*=\s*["']?password\b"#).expect("a fixed pattern")
+    });
+    let sent_to = (300..400).contains(&response.status).then(|| {
+        let location = response.header("location").unwrap_or("");
+        shown_path(location.split(['?', '#']).next().unwrap_or(""))
+    });
+    Answer {
+        status: Some(response.status),
+        sent_to: sent_to.filter(|to| !to.is_empty()),
+        password_box: PASSWORD_BOX.is_match(&response.body),
+    }
 }
 
 /// What Rails calls the routes `resources :notes` makes: `/notes`, and those under it.
@@ -292,3 +439,7 @@ fn part(written: &str) -> Option<Part> {
 #[cfg(test)]
 #[path = "unasked_routes_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "unasked_routes_asked_tests.rs"]
+mod asked_tests;

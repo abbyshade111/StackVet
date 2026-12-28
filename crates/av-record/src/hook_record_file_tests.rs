@@ -201,9 +201,17 @@ fn the_hook_reads_one_megabyte_of_what_it_is_handed_and_no_more() {
     assert_eq!(lines_of(&app).len(), 1);
 }
 
-/// A file at `path` of `len` bytes that ends in `line` with no line break after it, and blank lines before.
+/// `len` bytes that hold nothing: one line of spaces, ended by a line break. A record of blank lines alone would do
+/// as well and takes ten times as long to read, a line at a time, sixteen million times over (backlog 0980).
+fn blank(len: usize) -> Vec<u8> {
+    let mut bytes = vec![b' '; len];
+    *bytes.last_mut().unwrap() = b'\n';
+    bytes
+}
+
+/// A file at `path` of `len` bytes that ends in `line` with no line break after it, and a line of spaces before.
 fn filled(path: &Path, len: usize, line: &str) {
-    let mut bytes = vec![b'\n'; len - line.len()];
+    let mut bytes = blank(len - line.len());
     bytes.extend_from_slice(line.as_bytes());
     assert_eq!(bytes.len(), len);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -222,11 +230,11 @@ fn first_line(state: &StateHome, value: Value) -> String {
 fn a_record_is_written_to_until_it_holds_sixteen_megabytes() {
     let state = StateHome::new("hook-append");
     let path = state.root.join("record.jsonl");
-    std::fs::write(&path, vec![b'\n'; SIXTEEN_MB - 1]).unwrap();
+    std::fs::write(&path, blank(SIXTEEN_MB - 1)).unwrap();
     append(&path, json!({ "event": "Stop" })).expect("one byte short of the most is written to");
     assert!(std::fs::metadata(&path).unwrap().len() > MAX_BYTES);
 
-    std::fs::write(&path, vec![b'\n'; SIXTEEN_MB]).unwrap();
+    std::fs::write(&path, blank(SIXTEEN_MB)).unwrap();
     let why = append(&path, json!({ "event": "Stop" }))
         .unwrap_err()
         .to_string();

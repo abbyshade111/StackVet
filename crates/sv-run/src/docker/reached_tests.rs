@@ -102,3 +102,34 @@ fn every_way_of_asking_the_app_writes_down_what_it_answered() {
     );
     assert!(backend.take_reached().is_empty(), "taken once");
 }
+
+#[test]
+fn the_routes_nothing_asked_about_are_asked_for_after_everything_that_is_judged() {
+    // Read from the source, as `level_tests` reads its own: a run is a Docker run, which a test without Docker cannot
+    // reach. A route nobody named may stop the app, so the app's own tests and each thing kept of the run come first.
+    let source = include_str!("../docker.rs");
+    let at = |what: &str| {
+        let mut found = source.match_indices(what);
+        let first = found
+            .next()
+            .unwrap_or_else(|| panic!("`{what}` is there"))
+            .0;
+        assert!(found.next().is_none(), "`{what}` is there once");
+        first
+    };
+    let asked = at("sv_check::unasked_routes::ask(");
+    for before in [
+        "} = sv_check::script::run(",
+        "let resources = self.resource_readings(&app);",
+        "let tests = plan.test.as_ref()",
+        "let short_answers_log = if short_answers.is_empty()",
+        "let sidecar_lost = self.sidecar_lost();",
+        "let reached = self.take_reached();",
+    ] {
+        assert!(at(before) < asked, "`{before}` comes first");
+    }
+    assert!(
+        asked < at("for left in guard.finish()"),
+        "while the app is there"
+    );
+}

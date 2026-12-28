@@ -16,6 +16,6 @@ What was not established: which checkout wrote that library, and how often this 
 known to be wrong because of it.
 
 What to do: give each checkout that builds a target folder of its own, and make it small enough to afford (with
-`CARGO_PROFILE_DEV_DEBUG=0` and `CARGO_INCREMENTAL=0`, measure what one takes), or have the shared folder used by one
+`CARGO_PROFILE_DEV_DEBUG=0` and `CARGO_INCREMENTAL=0`, every test and the linter took 4.3 GB that day), or have the shared folder used by one
 checkout at a time. Then change the two places in `CLAUDE.md` that say to share one. Clearing the shared folder is the
 owner's to say.
