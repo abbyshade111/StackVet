@@ -252,3 +252,32 @@ fn a_page_meant_for_everybody_is_said_to_be_so_on_the_owners_word_and_one_nobody
         assert!(!text.contains("None of this is a finding"), "{text}");
     }
 }
+
+/// Confirmed is not enough: the page is still one left, and its line says why.
+#[test]
+fn a_page_the_owner_confirmed_that_refused_a_stranger_says_both() {
+    let u = UnaskedRoutes {
+        app_ran: true,
+        read: 1,
+        unasked: 1,
+        routes: vec![Route {
+            answered: Some(Answer {
+                status: Some(403),
+                ..Answer::default()
+            }),
+            public: Some(sv_check::unasked_routes::PublicPage {
+                page: "/prices".to_owned(),
+                confirmed: true,
+            }),
+            ..route("/prices", &[])
+        }],
+        ..UnaskedRoutes::default()
+    };
+    for text in [markdown(&u), html(&u)] {
+        assert!(
+            text.contains(", confirmed as meant for everybody: refused (403)"),
+            "{text}"
+        );
+        assert!(!text.contains("not confirmed by the owner"), "{text}");
+    }
+}
