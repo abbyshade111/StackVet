@@ -98,6 +98,9 @@ fn sealed_report(folder: &Path) -> Result<serde_json::Value, String> {
 #[path = "review/answer_day_tests.rs"]
 mod answer_day_tests;
 #[cfg(test)]
+#[path = "review/confirmed_name_tests.rs"]
+mod confirmed_name_tests;
+#[cfg(test)]
 #[path = "review/exported_tests.rs"]
 mod exported_tests;
 #[cfg(test)]
@@ -1349,17 +1352,20 @@ fn sign_again(
                     notes_text(path)?.with_context(|| format!("{} is gone", catalog.file))?;
                 let answers = sv_check::notes::read_answers(catalog, &text);
                 let prose = answers.prose_of(id).unwrap_or_default();
-                // Signed again, not anew: the day it has stays, and one with none gets none.
-                let on = answers.day_of(id);
-                let seal = sign(&sv_check::seal::with_day(
-                    sv_check::seal::notes_fields(id, &prose),
-                    on.as_deref(),
+                // Signed again, not anew: the day and the name it has stay, and one with none gets none.
+                let (on, by) = (answers.day_of(id), answers.name_of(id));
+                let seal = sign(&sv_check::seal::with_name(
+                    sv_check::seal::with_day(
+                        sv_check::seal::notes_fields(id, &prose),
+                        on.as_deref(),
+                    ),
+                    by.as_deref(),
                 ))?;
                 let resealed = sv_check::notes::with_seal_in(
                     catalog,
                     &text,
                     id,
-                    &sv_check::notes::seal_on(&seal, on.as_deref()),
+                    &sv_check::notes::seal_on(&seal, on.as_deref(), by.as_deref()),
                 )
                 .context("the section is not where it was")?;
                 save_text(path, &resealed, &|| {
@@ -1378,17 +1384,20 @@ fn sign_again(
                     notes_text(path)?.with_context(|| format!("{} is gone", catalog.file))?;
                 let answers = sv_check::notes::read_answers(catalog, &text);
                 let prose = answers.prose_of(id).unwrap_or_default();
-                // Signed again, not anew: the day it has stays, and one with none gets none.
-                let on = answers.day_of(id);
-                let seal = sign(&sv_check::seal::with_day(
-                    sv_check::seal::notes_confirmed_fields(id, &prose),
-                    on.as_deref(),
+                // Signed again, not anew: the day and the name it has stay, and one with none gets none.
+                let (on, by) = (answers.day_of(id), answers.name_of(id));
+                let seal = sign(&sv_check::seal::with_name(
+                    sv_check::seal::with_day(
+                        sv_check::seal::notes_confirmed_fields(id, &prose),
+                        on.as_deref(),
+                    ),
+                    by.as_deref(),
                 ))?;
                 let resealed = sv_check::notes::with_seal_in(
                     catalog,
                     &text,
                     id,
-                    &sv_check::notes::seal_on(&seal, on.as_deref()),
+                    &sv_check::notes::seal_on(&seal, on.as_deref(), by.as_deref()),
                 )
                 .context("the section is not where it was")?;
                 save_text(path, &resealed, &|| {
@@ -2177,7 +2186,7 @@ fn apply_own(
                 catalog,
                 &text,
                 id,
-                &sv_check::notes::seal_on(seal, Some(&today.show())),
+                &sv_check::notes::seal_on(seal, Some(&today.show()), None),
             )
             .context("the section is not where it was")?;
             save_text(path, &sealed, &|| {
@@ -2194,7 +2203,8 @@ fn apply_own(
 
 /// What a person said about a security notes section the AI coding tool wrote.
 enum NotesAnswer {
-    /// Confirmed as the tool's word they agree with: the seal over the confirmed fields, with its day.
+    /// Confirmed as the tool's word they agree with: the seal over the confirmed fields, with its day and
+    /// their name.
     Confirmed(String),
     /// The owner's own decision, which the tool only wrote down: the seal over the owner's fields,
     /// to go under a `Written by: owner` line (backlog 0425).
@@ -2265,6 +2275,7 @@ fn record_notes_confirmation(
                 &key.seal(&sv_check::seal::as_strs(&fields))
                     .map_err(anyhow::Error::msg)?,
                 Some(&today.show()),
+                None,
             ))));
         }
         if is_tool(&answer) {
@@ -2278,14 +2289,24 @@ fn record_notes_confirmation(
             continue;
         };
         writeln!(out, "  Recorded as confirmed by {answer}.")?;
-        let fields = sv_check::seal::with_day(
-            sv_check::seal::notes_confirmed_fields(id, prose),
-            Some(&today.show()),
+        // However `owner` was typed, it is the one word every reader of an entry takes for the owner.
+        let by = if answer.eq_ignore_ascii_case(sv_check::design::OWNER) {
+            sv_check::design::OWNER
+        } else {
+            answer.trim()
+        };
+        let fields = sv_check::seal::with_name(
+            sv_check::seal::with_day(
+                sv_check::seal::notes_confirmed_fields(id, prose),
+                Some(&today.show()),
+            ),
+            Some(by),
         );
         return Ok(Some(NotesAnswer::Confirmed(sv_check::notes::seal_on(
             &key.seal(&sv_check::seal::as_strs(&fields))
                 .map_err(anyhow::Error::msg)?,
             Some(&today.show()),
+            Some(by),
         ))));
     }
 }

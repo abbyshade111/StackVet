@@ -101,7 +101,7 @@ fn sealed_the_old_way(name: &str, day: Option<&str>) -> Scratch {
             sv_check::seal::notes_confirmed_fields(id, &prose)
         };
         let made = seal(sv_check::seal::with_day(fields, day));
-        let made = sv_check::notes::seal_on(&made, day);
+        let made = sv_check::notes::seal_on(&made, day, None);
         text = sv_check::notes::with_seal_in(&catalog, &text, id, &made).unwrap();
     }
     std::fs::write(s.app().join("security-notes.md"), text).unwrap();

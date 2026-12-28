@@ -859,6 +859,15 @@ pub fn with_day(mut fields: Vec<String>, on: Option<&str>) -> Vec<String> {
     fields
 }
 
+/// `fields` with the name of whoever confirmed a section of the security notes (ADR-022, Later, 28 December 2026), as
+/// `with_day` adds the day: with none, nothing, so a seal made before the name was kept still holds.
+pub fn with_name(mut fields: Vec<String>, by: Option<&str>) -> Vec<String> {
+    if let Some(by) = by {
+        fields.push(format!("by={}", by.trim()));
+    }
+    fields
+}
+
 /// What the reports add after how an answer was recorded: the day, or that there is none.
 pub fn signed_on(on: Option<&str>) -> String {
     match on {

@@ -64,8 +64,9 @@ fn a_tool_section_a_person_confirmed_is_documented_as_confirmed() {
     assert_eq!(v.check_id, CONFIRMED);
     assert_eq!(v.requirement_ids, ["V8.1.1"]);
     assert!(
-        v.scope
-            .contains("written by your AI coding tool and confirmed by a person"),
+        v.scope.contains(
+            "written by your AI coding tool and confirmed by a person whose name was not recorded"
+        ),
         "{}",
         v.scope
     );

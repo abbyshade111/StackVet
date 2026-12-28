@@ -187,7 +187,7 @@ pub(super) fn notes() -> Meaning {
             .to_owned(),
         not_saying: "that sv checked the app does what the words say.".to_owned(),
         changes: "the report shows it as documented by the owner, or as confirmed by the person named, in place of \
-                  your AI coding tool's word."
+                  your AI coding tool's word. A name you type is written into the notes file, beside the signature."
             .to_owned(),
         lasts: "until the section's words change; then it counts as the tool's word again.".to_owned(),
     }

@@ -43,7 +43,7 @@ fn file(writer: &str, sealed: Option<&str>, shown: Option<&str>) -> String {
     )));
     format!(
         "# Security notes\n\n## V8.1.1 — Who may do what\n\n{WRITTEN_BY} {writer}\n{SEALED_BY} {}\n\n{ANSWER}\n",
-        seal_on(&seal, shown)
+        seal_on(&seal, shown, None)
     )
 }
 
