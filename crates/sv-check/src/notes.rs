@@ -89,23 +89,51 @@ fn sealed_by(line: &str) -> Option<String> {
         .map(|rest| rest.trim().to_owned())
 }
 
-/// The seal on such a line, and the day after it when it has one: `v3:... on 2026-12-28`. `None` for a line that holds
-/// anything else, which is part of the answer.
-fn seal_line(line: &str) -> Option<(String, Option<String>)> {
-    let held = sealed_by(line)?;
-    if is_seal(&held) {
-        return Some((held, None));
-    }
-    let (seal, on) = held.rsplit_once(" on ")?;
-    (is_seal(seal) && on.len() == 10 && crate::advisories::Day::parse(on).is_some())
-        .then(|| (seal.to_owned(), Some(on.to_owned())))
+/// What a `Sealed by sv review:` line holds: the seal, the day it was made, and, on a section a person confirmed, who.
+struct SealLine {
+    seal: String,
+    on: Option<String>,
+    by: Option<String>,
 }
 
-/// `seal` as its line holds it with the day it was made, for `with_seal_in` and `as_owners_in` to write.
-pub fn seal_on(seal: &str, on: Option<&str>) -> String {
-    match on {
-        Some(on) => format!("{seal} on {on}"),
-        None => seal.to_owned(),
+/// Such a line read: `v3:...`, `v3:... on 2026-12-28`, or `v3:... on 2026-12-28 by Sam Lee`. `None` for a line that
+/// holds anything else, which is part of the answer. All of it is under the seal (`Answers::under_the_seal`), so words
+/// put after a seal by hand sign nothing.
+fn seal_line(line: &str) -> Option<SealLine> {
+    let held = sealed_by(line)?;
+    let (seal, rest) = match held.split_once(" on ") {
+        Some((seal, rest)) => (seal, Some(rest)),
+        None => (held.as_str(), None),
+    };
+    if !is_seal(seal) {
+        return None;
+    }
+    let (on, by) = match rest {
+        None => (None, None),
+        Some(rest) => {
+            let on = rest.get(..10)?;
+            crate::advisories::Day::parse(on)?;
+            let by = match &rest[10..] {
+                "" => None,
+                after => Some(after.strip_prefix(" by ")?.trim()).filter(|by| !by.is_empty()),
+            };
+            (Some(on.to_owned()), by.map(str::to_owned))
+        }
+    };
+    Some(SealLine {
+        seal: seal.to_owned(),
+        on,
+        by,
+    })
+}
+
+/// `seal` as its line holds it, with the day it was made and who confirmed the section, for `with_seal_in` and
+/// `as_owners_in` to write. A name is only ever written after a day.
+pub fn seal_on(seal: &str, on: Option<&str>, by: Option<&str>) -> String {
+    match (on, by) {
+        (Some(on), Some(by)) => format!("{seal} on {on} by {by}"),
+        (Some(on), None) => format!("{seal} on {on}"),
+        (None, _) => seal.to_owned(),
     }
 }
 
@@ -754,15 +782,27 @@ impl Answers {
     /// The seal `sv review` put on a section, if it has one (the last, if several). A
     /// `Sealed by sv review:` line holding anything but a seal is part of the answer, not a seal.
     pub fn seal_of(&self, id: &str) -> Option<String> {
-        self.sealed_line_of(id).map(|(seal, _)| seal)
+        self.sealed_line_of(id).map(|line| line.seal)
     }
 
     /// The day `sv review` signed a section, from beside its seal; `None` for one signed before sections had a day.
     pub fn day_of(&self, id: &str) -> Option<String> {
-        self.sealed_line_of(id).and_then(|(_, on)| on)
+        self.sealed_line_of(id).and_then(|line| line.on)
     }
 
-    fn sealed_line_of(&self, id: &str) -> Option<(String, Option<String>)> {
+    /// Who confirmed a section, from beside its seal; `None` for one confirmed before the name was kept, and for the
+    /// owner's own, whose `Written by:` line says it.
+    pub fn name_of(&self, id: &str) -> Option<String> {
+        self.sealed_line_of(id).and_then(|line| line.by)
+    }
+
+    /// `fields` with everything else the seal's line says, so nothing on it can be changed and still count.
+    fn under_the_seal(&self, id: &str, fields: Vec<String>) -> Vec<String> {
+        let (on, by) = (self.day_of(id), self.name_of(id));
+        crate::seal::with_name(crate::seal::with_day(fields, on.as_deref()), by.as_deref())
+    }
+
+    fn sealed_line_of(&self, id: &str) -> Option<SealLine> {
         self.get_answer(id)
             .and_then(|body| body.lines().filter_map(seal_line).next_back())
     }
@@ -773,9 +813,9 @@ impl Answers {
         id: &str,
         seals: &crate::seal::Checker,
     ) -> Result<crate::seal::Sealed, String> {
-        let fields = crate::seal::with_day(
+        let fields = self.under_the_seal(
+            id,
             crate::seal::notes_fields(id, &self.prose_of(id).unwrap_or_default()),
-            self.day_of(id).as_deref(),
         );
         crate::seal::owner_recorded(seals, self.seal_of(id).as_deref(), &fields)
     }
@@ -787,9 +827,9 @@ impl Answers {
         id: &str,
         seals: &crate::seal::Checker,
     ) -> Result<crate::seal::Sealed, String> {
-        let fields = crate::seal::with_day(
+        let fields = self.under_the_seal(
+            id,
             crate::seal::notes_confirmed_fields(id, &self.prose_of(id).unwrap_or_default()),
-            self.day_of(id).as_deref(),
         );
         crate::seal::owner_recorded(seals, self.seal_of(id).as_deref(), &fields)
     }
@@ -1355,7 +1395,7 @@ pub fn evidence(
             continue;
         };
         let place = format!("{file}, under \"{}\"", catalog.place(section));
-        let on = answers.day_of(&id);
+        let (on, by) = (answers.day_of(&id), answers.name_of(&id));
         // The report holds where the answer is, never its text.
         let by_place = |sealed: &crate::seal::Sealed| Word {
             on: on.clone(),
@@ -1401,14 +1441,21 @@ pub fn evidence(
                         CONFIRMED,
                         &[id.as_str()],
                         format!(
-                            "{place}: written by your AI coding tool and confirmed by a person{}{}{not_covered}",
+                            "{place}: written by your AI coding tool and confirmed by {}{}{}{not_covered}",
+                            match by.as_deref() {
+                                Some(crate::design::OWNER) => "you",
+                                Some(name) => name,
+                                None => "a person whose name was not recorded",
+                            },
                             crate::seal::recorded_where(&sealed),
                             crate::seal::signed_on(on.as_deref())
                         ),
                     )
                     .resting_on(Tier::Documented)
-                    // Its seal says a person confirmed it, not who.
-                    .in_the_words(by_place(&sealed)),
+                    .in_the_words(Word {
+                        by: by.clone(),
+                        ..by_place(&sealed)
+                    }),
                 );
             }
             Writer::AiTool | Writer::Unmarked => out.stated.push(Verified::new(
@@ -1442,6 +1489,9 @@ mod confirmed_tests;
 
 #[cfg(test)]
 mod day_tests;
+
+#[cfg(test)]
+mod name_tests;
 
 #[cfg(test)]
 mod outside_tests;

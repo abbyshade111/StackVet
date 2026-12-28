@@ -216,6 +216,11 @@ fn statements(
                 }
             };
             let (seal, on) = (answers.seal_of(&id), answers.day_of(&id));
+            let by = match answers.name_of(&id) {
+                Some(by) if by == sv_check::design::OWNER => "You".to_owned(),
+                Some(by) => shown(&by),
+                None => "A person whose name was not recorded".to_owned(),
+            };
             match who {
                 sv_check::notes::Writer::Owner if answers.recorded(&id, checker).is_ok() => add(
                     Held::Entry(Waiting::Notes(which, id.clone())),
@@ -231,7 +236,8 @@ fn statements(
                     Held::Entry(Waiting::NotesConfirm(which, id.clone())),
                     seal.as_ref(),
                     format!(
-                        "You read your AI coding tool's section on {id} in {}, on {}, and it is right: {}",
+                        "{} read your AI coding tool's section on {id} in {}, on {}, and it is right: {}",
+                        by,
                         catalog.file,
                         signed(on.as_deref()),
                         quoted(Some(&begins))

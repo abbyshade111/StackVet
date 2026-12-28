@@ -124,6 +124,10 @@ Before 28 December 2026, `sv review` recorded no date for a `[design]` answer or
 signed then still count, and the report says the day was not recorded. To give one a date, run `sv review --signed`, take it
 back, then run `sv review` and sign it again.
 
+When you confirm a section of `security-notes.md` that your AI coding tool wrote, the name you type is written there too,
+beside the date and under the seal. The file is part of your app's folder, so anyone who can read the app's code can read the
+name. Sections confirmed before 28 December 2026 say the name was not recorded.
+
 An `sv` from before that date cannot read the new ones: it stops at the date in `stackvet.toml`, and treats a dated answer in
 `security-notes.md` as not signed. If your pipeline uses a fixed version of `sv`, update it before you sign new answers.
 

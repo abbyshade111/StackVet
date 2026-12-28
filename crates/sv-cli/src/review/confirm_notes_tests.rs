@@ -29,6 +29,11 @@ fn a_person_confirms_the_tools_section_and_it_still_says_the_tool_wrote_it() {
     assert!(out.contains("Recorded as confirmed by Sam Lee."), "{out}");
     let (after, answers) = answers(&s);
     assert!(answers.confirmed("V8.1.1", &s.checker()).is_ok(), "{after}");
+    assert_eq!(answers.name_of("V8.1.1").as_deref(), Some("Sam Lee"));
+    assert!(
+        out.contains("A name you type is written into the notes file"),
+        "{out}"
+    );
     // Still the tool's section, and not the owner's: the owner's seal does not hold for it.
     assert_eq!(
         answers.writer("V8.1.1"),
