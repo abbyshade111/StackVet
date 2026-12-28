@@ -1,0 +1,21 @@
+# Two checkouts sharing one cargo target folder can be tested with each other's code
+
+**Status:** open
+
+Found on the owner's Mac on 28 December 2026, while testing backlog 0991. `CLAUDE.md` says to reuse one `cargo` target
+folder rather than keep one per branch, since each is 1 to 7 GB, so several sessions, each in a checkout of its own,
+build into the same one. `sv-run` then failed to compile, five times over, for want of `sv_check::unasked_routes`, a
+module that was in the checkout being built: the `sv-check` library in the shared folder, written minutes before, did not
+have it, so it was not made from that checkout.
+
+That one was loud. The quiet kind is worse: where both checkouts' code compiles, a test run can pass or fail on code that
+is not in the checkout it names, and nothing says so. `cargo` tells what is out of date by the files' times, and takes
+two checkouts of one workspace for the same packages.
+
+What was not established: which checkout wrote that library, and how often this has happened before. No past result is
+known to be wrong because of it.
+
+What to do: give each checkout that builds a target folder of its own, and make it small enough to afford (with
+`CARGO_PROFILE_DEV_DEBUG=0` and `CARGO_INCREMENTAL=0`, measure what one takes), or have the shared folder used by one
+checkout at a time. Then change the two places in `CLAUDE.md` that say to share one. Clearing the shared folder is the
+owner's to say.
