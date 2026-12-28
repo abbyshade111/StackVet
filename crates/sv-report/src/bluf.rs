@@ -528,6 +528,7 @@ pub(crate) mod tests {
             claims: Vec::new(),
             findings: Vec::new(),
             set_aside: Vec::new(),
+            lapses: Vec::new(),
             test_information: Vec::new(),
             reviews_not_counted: Vec::new(),
             out_of_scope: Vec::new(),

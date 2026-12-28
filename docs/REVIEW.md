@@ -81,6 +81,35 @@ handed on: send a new one.
 whole requirement, in words `sv` wrote. They no longer count, whoever signed them. The report lists them, and
 `sv review` offers each check itself in its place.
 
+## When what you signed stops counting
+
+Three things you sign stop counting 90 days later, so that somebody looks again:
+
+- a risk you accepted, and a false alarm that is not about a line of code, such as one about a package or a setting;
+- a check you made by hand;
+- your confirmation of something your AI coding tool answered or checked. If you confirmed a check the tool made, it ends
+  when that check does, if that is sooner.
+
+After that day, a false alarm is a finding again and can stop a build set to stop on findings. An accepted risk is no longer
+shown as accepted. A check or a confirmation no longer counts for its requirement.
+
+**You are told 30 days before.** The report lists each one that is about to end, with its last day, and `sv review` says
+the same when it starts. It then shows you each again in full, one at a time. Sign it only if you have looked again and it
+still holds: it then counts for another 90 days. Press Enter, and it keeps the day it had. A check by hand is not signed
+again: `sv review` shows how to make it, and asks what you saw this time.
+
+`sv review` also offers the ones that have already ended.
+
+**For a pipeline,** `lapses` in `report.json` lists everything signed that has a last day (`until`), and `soon` is true for
+one with 30 days or fewer left. Being about to end is not a finding, and does not change how `sv` exits. To see them:
+
+```bash
+jq '.lapses[] | select(.soon)' report.json
+```
+
+A false alarm about a line of code ends when that line changes, which no date can say. An answer to a design question, and a
+section of `security-notes.md`, have no last day.
+
 ## How it goes
 
 ```text

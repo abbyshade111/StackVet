@@ -228,7 +228,7 @@ source files, and in two tests:
 | [ADR-177](ADR-177.md) | `sv` starts a throwaway PostgreSQL or Redis beside the app, when stackvet.toml names one (accepted, 28 December 2026) |
 | [ADR-178](ADR-178.md) | The running app is asked about three more injections and a swapped token key, with requests that only read, and only ever finds (accepted, 28 December 2026) |
 | [ADR-179](ADR-179.md) | The folder of downloaded vulnerability data is named once, and what it can credit ends when it is a month old (accepted, 28 December 2026) |
-| [ADR-180](ADR-180.md) | What a person signed that lapses is said 30 days before, and looked at again one at a time (proposed, 28 December 2026) |
+| [ADR-180](ADR-180.md) | What a person signed that lapses is said 30 days before, and looked at again one at a time (accepted, 28 December 2026) |
 
 ## Names in the records
 

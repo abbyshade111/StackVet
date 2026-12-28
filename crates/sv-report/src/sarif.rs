@@ -443,6 +443,7 @@ mod tests {
             claims: vec![],
             findings: vec![],
             set_aside: Vec::new(),
+            lapses: Vec::new(),
             test_information: Vec::new(),
             reviews_not_counted: Vec::new(),
             out_of_scope: vec![],

@@ -195,7 +195,7 @@ pub fn evaluate(
             out.findings.push(problem(check, how, on, who));
             continue;
         }
-        if on.plus(CURRENT_FOR_DAYS) < today {
+        if crate::lapses::lapsed(crate::lapses::of_a_check(on), today) {
             out.out_of_date.push((id.clone(), on.show()));
             continue;
         }
@@ -222,7 +222,7 @@ pub fn evaluate(
         let word = Word {
             by: by_owner.then(|| crate::design::OWNER.to_owned()),
             on: Some(on.show()),
-            until: Some(on.plus(CURRENT_FOR_DAYS).show()),
+            until: Some(crate::lapses::of_a_check(on).show()),
             said: Some(how.to_owned()),
             place: None,
             sealed: answer

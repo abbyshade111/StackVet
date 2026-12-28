@@ -758,13 +758,6 @@ fn and_list(items: &[String]) -> String {
     }
 }
 
-/// The last day a verdict given on `on` counts, for a finding of `rule_id` at `line`; `None` for one that ends when the
-/// flagged line changes, not by the calendar. The export of a report reads it too (ADR-156), so the two cannot differ.
-pub fn last_day(verdict: &str, rule_id: &str, line: usize, on: Day) -> Option<Day> {
-    (verdict == ACCEPTED_RISK || !crate::finding::on_a_line(rule_id, line))
-        .then(|| on.plus(CURRENT_FOR_DAYS))
-}
-
 /// Whether an entry counts, and why not when it does not.
 fn judge(
     entry: &FindingReview,
@@ -845,12 +838,12 @@ fn judge(
         });
     }
     let watches_a_line = crate::finding::reads_code(finding);
-    if last_day(&entry.verdict, &finding.rule_id, finding.location.line, on)
-        .is_some_and(|last| last < today)
+    if crate::lapses::of_a_verdict(&entry.verdict, &finding.rule_id, finding.location.line, on)
+        .is_some_and(|last| crate::lapses::lapsed(last, today))
     {
         return Err(format!(
-            "it was decided on {} and has lapsed after {CURRENT_FOR_DAYS} days{}; look again and \
-             date it anew if it still holds.",
+            "it was decided on {} and has lapsed after {CURRENT_FOR_DAYS} days{}; run \
+             `sv review` to look at it again, and sign it if it still holds.",
             on.show(),
             if watches_a_line {
                 ""

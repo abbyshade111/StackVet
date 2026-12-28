@@ -2915,7 +2915,7 @@ fn hand_gaps(hand: &sv_check::hand::Outcome, gaps: &mut Vec<sv_report::Gap>) {
             ),
             why: format!(
                 "Certificates expire and apps change, so an old check counts for nothing. Make \
-                 {} again and record the new date: {}.",
+                 {} again and record it with `sv review`: {}.",
                 if hand.out_of_date.len() == 1 {
                     "it"
                 } else {

@@ -764,12 +764,7 @@ fn remove_tick(doc: &mut toml_edit::DocumentMut, key: &str) -> Result<()> {
 fn change(app_dir: &Path, held: &Held, files: &Files, asking: &mut Asking<'_>) -> Result<bool> {
     let manifest = sv_manifest::Manifest::load(asking.manifest_path)?;
     let mut doc = parsed(&read(asking.manifest_path)?, asking.manifest_path)?;
-    let (path, today, key, checker) = (
-        asking.manifest_path,
-        asking.today,
-        asking.key,
-        asking.checker,
-    );
+    let (path, today, checker) = (asking.manifest_path, asking.today, asking.checker);
     let Held::Entry(which) = held else {
         return Ok(false);
     };
@@ -795,9 +790,7 @@ fn change(app_dir: &Path, held: &Held, files: &Files, asking: &mut Asking<'_>) -
                 ..entry.clone()
             };
             let rules = sv_check::secrets::SecretRules::shared().map_err(anyhow::Error::msg)?;
-            let Some(recorded) =
-                record_finding(app_dir, &entry, rules, today, key, asking.input, asking.out)?
-            else {
+            let Some(recorded) = record_finding(app_dir, &entry, rules, true, asking)? else {
                 return Ok(false);
             };
             set_finding(&mut doc, *i, &recorded)?;
@@ -838,7 +831,8 @@ fn change(app_dir: &Path, held: &Held, files: &Files, asking: &mut Asking<'_>) -
             }
             confirmed.how = words;
             confirmed.seal = None;
-            let Some(c) = record_confirmation(section, id, &confirmed, &current, asking)? else {
+            let Some(c) = record_confirmation((section, id), &confirmed, &current, true, asking)?
+            else {
                 return Ok(false);
             };
             set_confirmation(&mut doc, section, id, &c)?;
