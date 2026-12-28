@@ -1,6 +1,6 @@
 # Changed lines in av-record's passthrough.rs that no test noticed, from the first weekly run
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-28
+**Status:** done, 2026-12-28
 
 **Found,** 26 December 2026, by the first run of the weekly Mutants workflow (backlog 0881; ADR-170), started by hand
 on `main` at commit `5d52ec71d`: https://github.com/abbyshade111/StackVet/actions/runs/52000916887. The list was read
@@ -29,3 +29,19 @@ what the code does. A survivor is evidence that a test is missing, not that the 
 crates/av-record/src/passthrough.rs`, and see that no test goes red. Then either write the test that does, in a
 sibling test file, or say here why the change makes no difference. Start with the lines that decide what a record says
 of a claim. The next weekly run shows what is left.
+
+## Done, 28 December 2026 (cloud session funny-thompson)
+
+Seven of the eight changes are now noticed by a test, in `crates/av-record/src/passthrough_edges_tests.rs`: the
+records are kept beside the hook's in a folder of their own, one file for each app named by a hash of its path;
+and a line of exactly four megabytes is read and one byte more is not.
+
+The eighth made no difference and could not: `id_of` had a case for `null` that the case after it already
+covered. The two are now one, so there is nothing left to change, and a test holds that `null`, a list, and a
+yes-or-no are no id.
+
+**How it was checked.** The changed-lines run (`cargo mutants`, the tool behind the weekly run, ADR-170) over this
+file and the three done with it (backlog 0957, 0959, 0960, 0961) left 35 changes unnoticed before and none after:
+246 caught, 21 that do not compile. The record is ADR-159, "Later, 28 December 2026".
+
+**Not done.** Tried on Linux only.

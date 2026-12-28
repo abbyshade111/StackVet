@@ -82,8 +82,8 @@ impl Answer {
 /// A message's id, as a key: a call and its answer carry the same one.
 fn id_of(message: &Value) -> Option<String> {
     match message.get("id")? {
-        Value::Null => None,
         id @ (Value::String(_) | Value::Number(_)) => Some(id.to_string()),
+        // `null`, and anything that is not a text or a number, is no id.
         _ => None,
     }
 }
@@ -332,3 +332,7 @@ pub fn append(path: &Path, line: Value) -> anyhow::Result<()> {
 #[cfg(test)]
 #[path = "passthrough_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "passthrough_edges_tests.rs"]
+mod edges_tests;

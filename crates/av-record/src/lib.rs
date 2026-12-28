@@ -112,6 +112,8 @@ mod hook_record_tests;
 mod hook_record_runner_tests;
 
 #[cfg(test)]
+mod ask_first_edges_tests;
+#[cfg(test)]
 mod ask_first_tests;
 #[cfg(test)]
 mod held_ask_first_tests;
@@ -167,3 +169,5 @@ mod hook_record_some_tests;
 mod hook_record_test_run_tests;
 #[cfg(test)]
 mod kept_claims_tests;
+#[cfg(test)]
+mod record_read_for_tests;
