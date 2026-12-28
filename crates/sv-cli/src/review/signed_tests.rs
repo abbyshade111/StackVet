@@ -55,7 +55,11 @@ impl Write for Screen {
 }
 
 /// One sitting whose questions are answered by `answer`, which is given what the screen said since the last answer.
-fn sit(s: &Scratch, signed: bool, answer: impl FnMut(&str) -> Option<String>) -> String {
+pub(in crate::review) fn sit(
+    s: &Scratch,
+    signed: bool,
+    answer: impl FnMut(&str) -> Option<String>,
+) -> String {
     let screen = Rc::new(RefCell::new(Vec::new()));
     let mut person = Person {
         screen: screen.clone(),
@@ -79,7 +83,7 @@ fn sit(s: &Scratch, signed: bool, answer: impl FnMut(&str) -> Option<String>) ->
 const LIST: &str = "Type a number to change it or take it back";
 
 /// Signs whatever is asked, and gives `closing` as the answers from the closing list on.
-fn signs_all(closing: &[&str]) -> impl FnMut(&str) -> Option<String> + use<> {
+pub(in crate::review) fn signs_all(closing: &[&str]) -> impl FnMut(&str) -> Option<String> + use<> {
     let mut closing: std::collections::VecDeque<String> =
         closing.iter().map(|c| (*c).to_owned()).collect();
     let mut at_the_list = false;
@@ -99,7 +103,7 @@ fn signs_all(closing: &[&str]) -> impl FnMut(&str) -> Option<String> + use<> {
 
 /// An app with one of every kind of entry `sv review` asks about, each a proposal, and a sealed report with things to
 /// tick. Comments and spacing of the person's own are among them.
-fn one_of_each(name: &str) -> Scratch {
+pub(in crate::review) fn one_of_each(name: &str) -> Scratch {
     let (s, _) = ticks::tests::with_report(name);
     let manifest = s.manifest().replacen(
         "deployment = \"internet\"\n",

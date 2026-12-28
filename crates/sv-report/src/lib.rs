@@ -366,6 +366,10 @@ pub struct CheckedBy {
     /// 226, part 2, item 17). `None` for a check or a test.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub whose: Option<&'static str>,
+    /// What is known of that word, as fields: who, the day, the last day it counts, what they wrote, and its seal
+    /// (ADR-156, Later, 28 December 2026). The OSCAL export reads it from here, never out of `scope`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub word: Option<sv_check::verified::Word>,
 }
 
 /// Whose word one credit of a person's word rests on: the owner's own record, the AI coding tool's
@@ -3260,6 +3264,7 @@ pub fn build(inputs: Inputs<'_>) -> Report {
             scope: v.scope.clone(),
             in_part: v.in_part,
             whose: None,
+            word: None,
         };
         let tested: Vec<CheckedBy> = about(&checks_about, id, checks)
             .filter(|v| v.tier == sv_check::Tier::AppTested)
@@ -3309,6 +3314,7 @@ pub fn build(inputs: Inputs<'_>) -> Report {
                         scope: format!("{}, as evidence about {counterpart}", v.scope),
                         in_part: false,
                         whose: None,
+                        word: None,
                     });
                 }
             }
@@ -3325,6 +3331,7 @@ pub fn build(inputs: Inputs<'_>) -> Report {
                             scope: v.scope.clone(),
                             in_part: false,
                             whose: Some(credit_from_whom(v.tier, &v.check_id)),
+                            word: v.word.clone(),
                         },
                     )
                 })

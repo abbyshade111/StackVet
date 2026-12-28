@@ -870,4 +870,4 @@ fn change_notes(
 
 #[cfg(test)]
 #[path = "signed_tests.rs"]
-mod tests;
+pub(super) mod tests;

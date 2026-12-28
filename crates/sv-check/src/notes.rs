@@ -56,7 +56,7 @@
 //! italic lines `sv` itself writes, so a person's bold or italic line survives a rewrite as well.
 
 use crate::Verified;
-use crate::verified::Tier;
+use crate::verified::{Tier, Word};
 use anyhow::Result;
 use serde::Deserialize;
 use std::collections::BTreeSet;
@@ -1326,6 +1326,12 @@ pub fn evidence(
             continue;
         };
         let place = format!("{file}, under \"{}\"", catalog.place(section));
+        // The report holds where the answer is, never its text, and no day: the file has none (backlog 1006).
+        let by_place = |sealed: &crate::seal::Sealed| Word {
+            place: Some(place.clone()),
+            sealed: Some(sealed.of_word()),
+            ..Default::default()
+        };
         // What the answer does not show, after the credit as its own sentence.
         let not_covered = section
             .not_covered
@@ -1340,7 +1346,10 @@ pub fn evidence(
                         "{place}{}{not_covered}",
                         crate::seal::recorded_where(&sealed)
                     ),
-                ).resting_on(Tier::Documented)),
+                ).resting_on(Tier::Documented).in_the_words(Word {
+                    by: Some(crate::design::OWNER.to_owned()),
+                    ..by_place(&sealed)
+                })),
                 Err(why) => out.stated.push(Verified::new(
                     "notes.stated-by-ai",
                     &[id.as_str()],
@@ -1364,7 +1373,9 @@ pub fn evidence(
                             crate::seal::recorded_where(&sealed)
                         ),
                     )
-                    .resting_on(Tier::Documented),
+                    .resting_on(Tier::Documented)
+                    // Its seal says a person confirmed it, not who.
+                    .in_the_words(by_place(&sealed)),
                 );
             }
             Writer::AiTool | Writer::Unmarked => out.stated.push(Verified::new(

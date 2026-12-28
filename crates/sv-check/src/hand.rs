@@ -40,7 +40,7 @@
 
 use crate::advisories::Day;
 use crate::human::HumanChecks;
-use crate::verified::Tier;
+use crate::verified::{Tier, Word};
 use crate::{Confidence, Finding, Location, Severity, Verified};
 use std::collections::BTreeMap;
 
@@ -219,13 +219,30 @@ pub fn evaluate(
                 on.show()
             ),
         };
+        let word = Word {
+            by: by_owner.then(|| crate::design::OWNER.to_owned()),
+            on: Some(on.show()),
+            until: Some(on.plus(CURRENT_FOR_DAYS).show()),
+            said: Some(how.to_owned()),
+            place: None,
+            sealed: answer
+                .recorded
+                .as_ref()
+                .ok()
+                .filter(|_| by_owner)
+                .map(|s| s.of_word()),
+        };
         if by_owner {
             out.by_owner.push(
-                Verified::new("hand.checked", &[id.as_str()], scope).resting_on(Tier::ByHand),
+                Verified::new("hand.checked", &[id.as_str()], scope)
+                    .resting_on(Tier::ByHand)
+                    .in_the_words(word),
             );
         } else {
             out.stated.push(
-                Verified::new("hand.stated-by-ai", &[id.as_str()], scope).resting_on(Tier::Stated),
+                Verified::new("hand.stated-by-ai", &[id.as_str()], scope)
+                    .resting_on(Tier::Stated)
+                    .in_the_words(word),
             );
         }
     }
