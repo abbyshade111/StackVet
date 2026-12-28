@@ -850,16 +850,34 @@ pub fn manifest_confirmation_fields(
     )
 }
 
-/// The fields an answer under `[design]` is sealed over.
+/// `fields` with the day an answer was signed (ADR-026, Later, 28 December 2026). With none, nothing is added, so a seal
+/// made before answers had a day still holds, and adding a day to one afterwards breaks it.
+pub fn with_day(mut fields: Vec<String>, on: Option<&str>) -> Vec<String> {
+    if let Some(on) = on {
+        fields.push(format!("on={}", on.trim()));
+    }
+    fields
+}
+
+/// What the reports add after how an answer was recorded: the day, or that there is none.
+pub fn signed_on(on: Option<&str>) -> String {
+    match on {
+        Some(on) => format!(", on {on}"),
+        None => ", on a day that was not recorded".to_owned(),
+    }
+}
+
+/// The fields an answer under `[design]` is sealed over: the day last, when it has one.
 pub fn design_answer_fields(requirement: &str, a: &sv_manifest::DesignAnswer) -> Vec<String> {
     let field = |v: Option<&str>| v.unwrap_or("").trim().to_owned();
-    vec![
+    let fields = vec![
         "design-answer".to_owned(),
         requirement.trim().to_owned(),
         a.answer.trim().to_owned(),
         field(a.r#where.as_deref()),
         field(a.by.as_deref()),
-    ]
+    ];
+    with_day(fields, a.on.as_deref())
 }
 
 /// The fields a `[[checklist-done]]` entry is sealed over (backlog 0604): the line's key and words, who, and when.
@@ -971,7 +989,7 @@ pub fn account_changes_review_fields(entry: &sv_manifest::AccountChangesReview) 
 }
 
 /// The fields a section of the security notes is sealed over: its requirement and its answer, as
-/// the report reads it.
+/// the report reads it. The day it was signed goes after them (`with_day`), when its seal's line has one.
 pub fn notes_fields(requirement: &str, prose: &str) -> Vec<String> {
     vec![
         "security-notes".to_owned(),
@@ -1281,6 +1299,7 @@ mod tests {
     #[test]
     fn every_field_of_an_owners_answer_is_sealed() {
         let design = sv_manifest::DesignAnswer {
+            on: None,
             answer: "no".into(),
             r#where: Some("app.py".into()),
             by: Some("owner".into()),
@@ -1292,6 +1311,7 @@ mod tests {
             design_answer_fields(
                 "V8.3.1",
                 &sv_manifest::DesignAnswer {
+                    on: None,
                     answer: "yes".into(),
                     ..design.clone()
                 },
@@ -1299,6 +1319,7 @@ mod tests {
             design_answer_fields(
                 "V8.3.1",
                 &sv_manifest::DesignAnswer {
+                    on: None,
                     r#where: Some("auth.py".into()),
                     ..design.clone()
                 },
@@ -1306,6 +1327,7 @@ mod tests {
             design_answer_fields(
                 "V8.3.1",
                 &sv_manifest::DesignAnswer {
+                    on: None,
                     by: Some("ai-tool".into()),
                     ..design.clone()
                 },

@@ -140,6 +140,8 @@ pub struct Answer {
     /// For an answer `by = "owner"`: whether `sv review` recorded it, as its seal is checked where
     /// this runs, or why not. Not read for anyone else's answer.
     pub recorded: Result<crate::seal::Sealed, String>,
+    /// The day `sv review` recorded it, under its seal; `None` for one signed before answers had a day.
+    pub on: Option<String>,
 }
 
 /// What the answers came to.
@@ -247,15 +249,16 @@ pub fn evaluate(
                                 "design.attested",
                                 &id,
                                 format!(
-                                    "stackvet.toml: you answered yes, and {named}{}. This is \
+                                    "stackvet.toml: you answered yes, and {named}{}{}. This is \
                                      your word about the app, not a check of it.",
-                                    crate::seal::recorded_where(sealed)
+                                    crate::seal::recorded_where(sealed),
+                                    crate::seal::signed_on(answer.on.as_deref())
                                 ),
                             )
                             .resting_on(Tier::Attested)
-                            // No day: the answer has none (backlog 1006).
                             .in_the_words(crate::verified::Word {
                                 by: Some(OWNER.to_owned()),
+                                on: answer.on.clone(),
                                 said: Some(YES.to_owned()),
                                 place: location.clone(),
                                 sealed: Some(sealed.of_word()),
@@ -505,6 +508,7 @@ mod tests {
                 (
                     (*id).to_owned(),
                     Answer {
+                        on: None,
                         answer: (*answer).to_owned(),
                         location: location.map(|l| l.to_owned()),
                         by: Some(OWNER.to_owned()),

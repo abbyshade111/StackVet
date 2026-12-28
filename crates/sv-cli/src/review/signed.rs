@@ -109,6 +109,7 @@ fn statements(
         }
     };
     let holds = |which: &Waiting| counts(manifest, which, checker);
+    let signed = |on: Option<&str>| shown(on.unwrap_or("a day that was not recorded"));
     let quoted = |words: Option<&str>| format!("\"{}\"", shown(words.unwrap_or("")));
     for (i, e) in manifest.finding_review.iter().enumerate() {
         let which = Waiting::Finding(i);
@@ -142,7 +143,11 @@ fn statements(
     for (id, a) in &manifest.design {
         let which = Waiting::DesignAnswer(id.clone());
         if a.by.as_deref() == Some(sv_check::design::OWNER) && holds(&which) {
-            let said = format!("Your answer to {id} is: {}.", shown(&a.answer));
+            let said = format!(
+                "Your answer to {id}, signed on {}, is: {}.",
+                signed(a.on.as_deref()),
+                shown(&a.answer)
+            );
             add(Held::Entry(which), a.seal.as_ref(), said);
         }
     }
@@ -210,14 +215,15 @@ fn statements(
                     short
                 }
             };
-            let seal = answers.seal_of(&id);
+            let (seal, on) = (answers.seal_of(&id), answers.day_of(&id));
             match who {
                 sv_check::notes::Writer::Owner if answers.recorded(&id, checker).is_ok() => add(
                     Held::Entry(Waiting::Notes(which, id.clone())),
                     seal.as_ref(),
                     format!(
-                        "The section on {id} in {} is your own answer: {}",
+                        "The section on {id} in {}, signed on {}, is your own answer: {}",
                         catalog.file,
+                        signed(on.as_deref()),
                         quoted(Some(&begins))
                     ),
                 ),
@@ -225,8 +231,9 @@ fn statements(
                     Held::Entry(Waiting::NotesConfirm(which, id.clone())),
                     seal.as_ref(),
                     format!(
-                        "You read your AI coding tool's section on {id} in {}, and it is right: {}",
+                        "You read your AI coding tool's section on {id} in {}, on {}, and it is right: {}",
                         catalog.file,
+                        signed(on.as_deref()),
                         quoted(Some(&begins))
                     ),
                 ),
@@ -607,7 +614,10 @@ fn restore(
         Held::Entry(Waiting::Confirmation { section, id }) => {
             put(doc, was, &[section, id, "confirmed"])
         }
-        Held::Entry(Waiting::DesignAnswer(id)) => put(doc, was, &["design", id, "seal"]),
+        Held::Entry(Waiting::DesignAnswer(id)) => {
+            put(doc, was, &["design", id, "seal"])?;
+            put(doc, was, &["design", id, "on"])
+        }
         Held::Entry(Waiting::HandAnswer(id)) => put(doc, was, &["checked-by-hand", id]),
         Held::Entry(which) => put(
             doc,
@@ -780,7 +790,7 @@ fn change(app_dir: &Path, held: &Held, files: &Files, asking: &mut Asking<'_>) -
                 h.seal = None;
             }
             let asked = Asked::load();
-            let (what, _) = own_what(which, &now, files, &asked)?;
+            let (what, _) = own_what(which, &now, files, today, &asked)?;
             let Some((own, seal)) =
                 by_hand::record_given(id, &now.checked_by_hand[id], &what, true, &asked, asking)?
             else {
@@ -834,7 +844,7 @@ fn change_notes(
             if notes_text(path)?.as_deref() == Some(before.as_str()) {
                 return Ok(false);
             }
-            let (what, fields) = own_what(&which, manifest, files, &asked)?;
+            let (what, fields) = own_what(&which, manifest, files, asking.today, &asked)?;
             match record_own(
                 &what,
                 &fields,
@@ -847,7 +857,7 @@ fn change_notes(
                 Own::Signed(seal) => {
                     apply_own(
                         &which,
-                        &seal,
+                        (&seal, asking.today),
                         asking.manifest_path,
                         asking.doc,
                         files,

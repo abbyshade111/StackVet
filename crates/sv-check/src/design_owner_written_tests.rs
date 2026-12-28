@@ -19,6 +19,7 @@ fn an_unrecorded_owners_answer_says_the_tool_can_write_it_too() {
     let answers = BTreeMap::from([(
         "V8.3.1".to_owned(),
         Answer {
+            on: None,
             answer: YES.into(),
             location: Some("auth.py".into()),
             by: Some(OWNER.into()),

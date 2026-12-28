@@ -21,6 +21,7 @@ fn one_missing_file_named_for_two_questions_is_two_findings_with_a_title_each() 
         questions: vec![question("V8.3.1"), question("V2.2.2")],
     };
     let answer = || Answer {
+        on: None,
         answer: YES.into(),
         location: Some("old/auth.py".into()),
         by: Some(OWNER.into()),

@@ -2323,6 +2323,7 @@ fn the_owners_word(
                         a.seal.as_deref(),
                         &sv_check::seal::design_answer_fields(id, a),
                     ),
+                    on: a.on.clone(),
                 },
             )
         })

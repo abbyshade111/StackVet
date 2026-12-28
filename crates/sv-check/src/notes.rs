@@ -89,6 +89,26 @@ fn sealed_by(line: &str) -> Option<String> {
         .map(|rest| rest.trim().to_owned())
 }
 
+/// The seal on such a line, and the day after it when it has one: `v3:... on 2026-12-28`. `None` for a line that holds
+/// anything else, which is part of the answer.
+fn seal_line(line: &str) -> Option<(String, Option<String>)> {
+    let held = sealed_by(line)?;
+    if is_seal(&held) {
+        return Some((held, None));
+    }
+    let (seal, on) = held.rsplit_once(" on ")?;
+    (is_seal(seal) && on.len() == 10 && crate::advisories::Day::parse(on).is_some())
+        .then(|| (seal.to_owned(), Some(on.to_owned())))
+}
+
+/// `seal` as its line holds it with the day it was made, for `with_seal_in` and `as_owners_in` to write.
+pub fn seal_on(seal: &str, on: Option<&str>) -> String {
+    match on {
+        Some(on) => format!("{seal} on {on}"),
+        None => seal.to_owned(),
+    }
+}
+
 /// Who wrote a section, from its `Written by:` line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Writer {
@@ -181,7 +201,7 @@ fn says_who(line: &str) -> bool {
         who.eq_ignore_ascii_case(BY_OWNER)
             || who.eq_ignore_ascii_case(BY_AI_TOOL)
             || who.eq_ignore_ascii_case("ai-tool")
-    }) || sealed_by(line).is_some_and(|seal| is_seal(&seal))
+    }) || seal_line(line).is_some()
 }
 
 /// Text in the form of a seal `sv review` writes: `v`, a version, and parts of hex, with no room
@@ -734,11 +754,17 @@ impl Answers {
     /// The seal `sv review` put on a section, if it has one (the last, if several). A
     /// `Sealed by sv review:` line holding anything but a seal is part of the answer, not a seal.
     pub fn seal_of(&self, id: &str) -> Option<String> {
-        self.get_answer(id).and_then(|body| {
-            body.lines()
-                .filter_map(sealed_by)
-                .rfind(|seal| is_seal(seal))
-        })
+        self.sealed_line_of(id).map(|(seal, _)| seal)
+    }
+
+    /// The day `sv review` signed a section, from beside its seal; `None` for one signed before sections had a day.
+    pub fn day_of(&self, id: &str) -> Option<String> {
+        self.sealed_line_of(id).and_then(|(_, on)| on)
+    }
+
+    fn sealed_line_of(&self, id: &str) -> Option<(String, Option<String>)> {
+        self.get_answer(id)
+            .and_then(|body| body.lines().filter_map(seal_line).next_back())
     }
 
     /// Whether the owner's section counts as theirs where this runs: its seal, or why not.
@@ -747,7 +773,10 @@ impl Answers {
         id: &str,
         seals: &crate::seal::Checker,
     ) -> Result<crate::seal::Sealed, String> {
-        let fields = crate::seal::notes_fields(id, &self.prose_of(id).unwrap_or_default());
+        let fields = crate::seal::with_day(
+            crate::seal::notes_fields(id, &self.prose_of(id).unwrap_or_default()),
+            self.day_of(id).as_deref(),
+        );
         crate::seal::owner_recorded(seals, self.seal_of(id).as_deref(), &fields)
     }
 
@@ -758,8 +787,10 @@ impl Answers {
         id: &str,
         seals: &crate::seal::Checker,
     ) -> Result<crate::seal::Sealed, String> {
-        let fields =
-            crate::seal::notes_confirmed_fields(id, &self.prose_of(id).unwrap_or_default());
+        let fields = crate::seal::with_day(
+            crate::seal::notes_confirmed_fields(id, &self.prose_of(id).unwrap_or_default()),
+            self.day_of(id).as_deref(),
+        );
         crate::seal::owner_recorded(seals, self.seal_of(id).as_deref(), &fields)
     }
 
@@ -1120,7 +1151,7 @@ pub fn with_seal_in(catalog: &Catalog, text: &str, id: &str, seal: &str) -> Opti
         let inside = i > start && i < end;
         // Only a seal is taken out: a line that merely begins the same way is part of the answer
         // the new seal is made over.
-        if inside && sealed_by(line).is_some_and(|seal| is_seal(&seal)) {
+        if inside && seal_line(line).is_some() {
             continue;
         }
         out.push((*line).to_owned());
@@ -1172,9 +1203,7 @@ pub fn without_seal_in(catalog: &Catalog, text: &str, id: &str) -> Option<String
     let out: Vec<&str> = lines
         .iter()
         .enumerate()
-        .filter(|(i, line)| {
-            !(*i > start && *i < end && sealed_by(line).is_some_and(|seal| is_seal(&seal)))
-        })
+        .filter(|(i, line)| !(*i > start && *i < end && seal_line(line).is_some()))
         .map(|(_, line)| *line)
         .collect();
     (out.len() < lines.len()).then(|| out.join("\n"))
@@ -1326,8 +1355,10 @@ pub fn evidence(
             continue;
         };
         let place = format!("{file}, under \"{}\"", catalog.place(section));
-        // The report holds where the answer is, never its text, and no day: the file has none (backlog 1006).
+        let on = answers.day_of(&id);
+        // The report holds where the answer is, never its text.
         let by_place = |sealed: &crate::seal::Sealed| Word {
+            on: on.clone(),
             place: Some(place.clone()),
             sealed: Some(sealed.of_word()),
             ..Default::default()
@@ -1343,8 +1374,9 @@ pub fn evidence(
                     "notes.documented",
                     &[id.as_str()],
                     format!(
-                        "{place}{}{not_covered}",
-                        crate::seal::recorded_where(&sealed)
+                        "{place}{}{}{not_covered}",
+                        crate::seal::recorded_where(&sealed),
+                        crate::seal::signed_on(on.as_deref())
                     ),
                 ).resting_on(Tier::Documented).in_the_words(Word {
                     by: Some(crate::design::OWNER.to_owned()),
@@ -1369,8 +1401,9 @@ pub fn evidence(
                         CONFIRMED,
                         &[id.as_str()],
                         format!(
-                            "{place}: written by your AI coding tool and confirmed by a person{}{not_covered}",
-                            crate::seal::recorded_where(&sealed)
+                            "{place}: written by your AI coding tool and confirmed by a person{}{}{not_covered}",
+                            crate::seal::recorded_where(&sealed),
+                            crate::seal::signed_on(on.as_deref())
                         ),
                     )
                     .resting_on(Tier::Documented)

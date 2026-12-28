@@ -1768,6 +1768,10 @@ pub struct DesignAnswer {
     /// A person confirming the AI tool's answer, with what they looked at. See `sv-check::confirm`.
     #[serde(default)]
     pub confirmed: Option<Confirmed>,
+    /// The day the owner signed it, `YYYY-MM-DD`, which `sv review` writes and its seal covers (backlog 1006). Left out
+    /// of an answer signed before 28 December 2026, whose seal holds without it.
+    #[serde(default)]
+    pub on: Option<String>,
     /// What `sv review` writes when the owner records the answer as theirs. Without one that holds,
     /// `by = "owner"` counts as the AI tool's word. See `sv-check::seal`.
     #[serde(default)]
