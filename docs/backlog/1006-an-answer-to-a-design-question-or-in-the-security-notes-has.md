@@ -1,6 +1,6 @@
 # An answer to a design question, or in the security notes, has no day
 
-**Status:** open
+**Status:** claimed by the Claude Code session on the owner's Mac that built 0995 and 0996, 28 December 2026
 
 **Found** 28 December 2026, while planning backlog 0995 (the OSCAL export dates a person's word by the run).
 
