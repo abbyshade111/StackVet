@@ -503,6 +503,49 @@ pub(super) const SQL_INJECTION: Rule = Rule {
           the text of the query.",
 };
 
+pub(super) const TEMPLATE_INJECTION: Rule = Rule {
+    rule_id: "probe.template-injection",
+    requirement_ids: &["V1.3.7"],
+    cwe: &["CWE-1336"],
+    impact: "The app puts part of a web address into a template before the template is run, so what a visitor sends is run \
+             as part of it. In most template languages that is enough to read the app's keys and to run programs on its \
+             server.",
+    fix: "Write the template once, in the code, and hand it what the request sends as a value to show (for example \
+          `render_template('page.html', name=name)`). Never build a template's text out of what somebody sent.",
+};
+
+pub(super) const COMMAND_INJECTION: Rule = Rule {
+    rule_id: "probe.command-injection",
+    requirement_ids: &["V1.2.5"],
+    cwe: &["CWE-78"],
+    impact: "The app puts part of a web address into a command line, and the server ran what was added to it. Anybody can \
+             run programs of their own there: read every file the app can, or take the server over.",
+    fix: "Use a library in place of the command where there is one. Where there is not, start the program with a list of \
+          arguments and no shell (`subprocess.run(['ping', host])`, `execFile('ping', [host])`), and accept only values of \
+          the form you expect.",
+};
+
+pub(super) const FILE_OUTSIDE_FOLDER: Rule = Rule {
+    rule_id: "probe.file-outside-folder",
+    requirement_ids: &["V5.3.2"],
+    cwe: &["CWE-22"],
+    impact: "The app builds a file's path from part of a web address and opens whatever it points to. Anybody can read any \
+             file the app can: its settings, its keys, its database.",
+    fix: "Keep a list of the files that may be asked for, by an id of the app's own, and look the path up in it. Where a \
+          name must be taken, resolve the whole path and refuse it unless it is still inside the folder meant.",
+};
+
+pub(super) const APP_TOKEN_KEY_SWAPPED: Rule = Rule {
+    rule_id: "probe.app-token-key-swapped",
+    requirement_ids: &["V9.1.2"],
+    cwe: &["CWE-347"],
+    impact: "The app checks its sign-in tokens with a public key, which is no secret, and lets the token say how it was \
+             signed. A token signed with that public key as if it were a password opened a private page, so anybody who has \
+             the public key can sign in as anyone.",
+    fix: "Tell the token library the one signing method the app uses (for example `algorithms: ['RS256']`), so it refuses \
+          every other whatever the token says.",
+};
+
 pub(super) const APP_TOKEN_UNSIGNED: Rule = Rule {
     rule_id: "probe.app-token-signature-not-checked",
     requirement_ids: &["V9.1.1"],

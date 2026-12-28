@@ -1102,6 +1102,7 @@ impl DockerBackend {
                 accounts: accounts.as_ref(),
                 mcp_token: mcp_token.as_deref(),
                 level: plan.level,
+                public_keys: &plan.public_keys,
             },
             probes,
         );

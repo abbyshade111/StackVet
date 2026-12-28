@@ -74,6 +74,7 @@ fn run_with(users: &UsersSection) -> (With, Vec<String>) {
         accounts: None,
         mcp_token: None,
         level: 2,
+        public_keys: &[],
     };
     let out = run(&services, &plan, &[]);
     let provider = *services

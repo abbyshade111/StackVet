@@ -671,6 +671,9 @@ pub struct RunPlan {
     /// The routes read in the app's code: those no question of the run reached are asked for last (backlog 0887;
     /// ADR-173). Empty asks for none.
     pub routes: Vec<sv_check::route_guards::RouteLine>,
+    /// The public keys written in the app's own files (`sv_check::public_key_files`, ADR-178); empty until the caller
+    /// reads them.
+    pub public_keys: Vec<String>,
 }
 
 /// The port the app is told to listen on. Fixed rather than chosen: nothing is published to the
@@ -760,6 +763,7 @@ impl RunPlan {
             install: run.install.unwrap_or(false),
             level: manifest.target_level(),
             routes: Vec::new(),
+            public_keys: Vec::new(),
         })
     }
 }

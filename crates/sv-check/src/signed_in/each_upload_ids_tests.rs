@@ -407,7 +407,12 @@ fn run_two_routes(flaws: Flaws, crash: Option<&'static str>) -> (Outcome, Vec<(S
         &users,
         &acc,
         true,
-        (&Default::default(), false, 2),
+        super::super::Terms {
+            policy: &Default::default(),
+            slow: false,
+            level: 2,
+            public_keys: &[],
+        },
         &std::cell::Cell::new(0),
         None,
     );
