@@ -1118,3 +1118,7 @@ mod transcript_tests;
 #[cfg(test)]
 #[path = "groups_kept_tests.rs"]
 mod kept_tests;
+
+#[cfg(test)]
+#[path = "groups_edges_tests.rs"]
+mod edges_tests;

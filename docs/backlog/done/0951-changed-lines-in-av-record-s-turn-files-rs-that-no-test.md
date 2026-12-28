@@ -1,6 +1,6 @@
 # Changed lines in av-record's turn_files.rs that no test noticed, from the first weekly run
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-28
+**Status:** done, 2026-12-28
 
 **Found,** 26 December 2026, by the first run of the weekly Mutants workflow (backlog 0881; ADR-170), started by hand
 on `main` at commit `5d52ec71d`: https://github.com/abbyshade111/StackVet/actions/runs/52000916887. The list was read
@@ -46,3 +46,16 @@ what the code does. A survivor is evidence that a test is missing, not that the 
 crates/av-record/src/turn_files.rs`, and see that no test goes red. Then either write the test that does, in a sibling
 test file, or say here why the change makes no difference. Start with the lines that decide what a record says of a
 claim. The next weekly run shows what is left.
+
+## Done, 28 December 2026 (cloud session funny-thompson)
+
+Every change is now noticed by a test, in `crates/av-record/src/turn_files_edges_tests.rs`: a change past the first
+piece of a file, a note at its limit and one byte past it, which old notes are cleared, a line that says nothing of more
+files or of any gone when there are none, and each reason a turn was not compared in its own words.
+
+Two comparisons in the reader of a file's pieces could make no difference to a fingerprint, and are gone.
+
+**How it was checked.** `cargo mutants` over the functions this item and the two done with it name (backlog 0949, 0950,
+and 0951): 285 changes, 274 caught, 10 that do not compile, and 1 that makes no difference (0949 says which). The record is ADR-159, "Later, 28 December 2026, the fourth".
+
+**Not done.** Tried on Linux only.

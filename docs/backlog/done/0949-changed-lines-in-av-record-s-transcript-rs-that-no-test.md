@@ -1,6 +1,6 @@
 # Changed lines in av-record's transcript.rs that no test noticed, from the first weekly run
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-28
+**Status:** done, 2026-12-28
 
 **Found,** 26 December 2026, by the first run of the weekly Mutants workflow (backlog 0881; ADR-170), started by hand
 on `main` at commit `5d52ec71d`: https://github.com/abbyshade111/StackVet/actions/runs/52000916887. The list was read
@@ -53,3 +53,19 @@ what the code does. A survivor is evidence that a test is missing, not that the 
 crates/av-record/src/transcript.rs`, and see that no test goes red. Then either write the test that does, in a sibling
 test file, or say here why the change makes no difference. Start with the lines that decide what a record says of a
 claim. The next weekly run shows what is left.
+
+## Done, 28 December 2026 (cloud session funny-thompson)
+
+The tests are in `crates/av-record/src/transcript_edges_tests.rs`: each limit at the last size allowed and the
+first one not, whose lines begin a turn or name a helper, which names a mark can be tied by, and what is written out.
+
+**A fault found and fixed.** A transcript of exactly the most `av` reads was read whole, and the report then said that
+reading had stopped because the file had grown. `av` now looks for anything past the most before it says so.
+
+**One change is left, and makes no difference:** `|` made `^` where the file is opened. The two flags share no bit, so
+both give the same number, and no test could tell them apart.
+
+**How it was checked.** `cargo mutants` over the functions this item and the two done with it name (backlog 0949, 0950,
+and 0951): 285 changes, 274 caught, 10 that do not compile, and 1 that makes no difference (0949 says which). The record is ADR-159, "Later, 28 December 2026, the fourth".
+
+**Not done.** Tried on Linux only.
