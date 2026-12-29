@@ -189,7 +189,7 @@ fn a_finding_that_is_gone_says_whether_it_was_looked_for() {
     ]);
     newer["findings"] = json!([finding("ast.new")]);
     newer["examined"] = json!([
-        {"rules": "ast.", "state": "ran"}, {"rules": "ast.slow.", "state": "partly"},
+        {"rules": "ast.slow.", "state": "partly"}, {"rules": "ast.", "state": "ran"},
         {"rules": "bandit.", "state": "not-run"}, {"rules": "", "state": "ran"},
     ]);
     let said = compared(older.clone(), newer.clone());

@@ -37,3 +37,26 @@ that went away), the findings that came or went, and the counts. It writes nothi
 that a report is one StackVet wrote on this computer, or when the two runs were not alike (a different kind of run,
 level, `stackvet.toml`, security notes, or version of StackVet), since a requirement can then move for that reason
 alone.
+
+### For a program: when to look at the security plan again
+
+A system security plan describes an app as it was when the plan was written. A new way to sign in, a new kind of data, or a new outside service can make part of it out of date. `sv compare --json` prints the
+same comparison for a program, so a pipeline can open a review of the plan when one of those changes:
+
+```bash
+sv compare ~/report-before stackvet-report --json > what-changed.json
+```
+
+| Field | What it holds |
+|---|---|
+| `what_the_app_is` | The answers in `stackvet.toml` that changed, with what the code shows; and the kinds of data and the outside services that are `new` or `gone`, by name |
+| `requirements` | Each requirement that `began-to-apply`, `stopped-applying`, or `moved`, with its status in each report and what it gained or lost |
+| `read_again` | The NIST SP 800-53 controls those requirements relate to, each with the requirements that are why |
+| `findings` | The findings that are `new` or `gone`. One that is gone was fixed only if its `looked_for` is `ran` |
+| `cautions`, `alike` | What could make the comparison mislead. `alike` is false whenever `stackvet.toml` changed, which is the usual case here |
+| `not_known` | What could not be compared, and why |
+
+A control under `read_again` is one to read the plan's part on again. It is never said to be met or unmet, and StackVet does not say a change is significant: a person decides that. A field that is `null` is not
+known, and an empty list means nothing changed. The kinds of data and the outside services are compared only between reports written by a StackVet that keeps them (since 29 December 2026).
+
+The controls come from StackVet's own reading of ASVS against the NIST catalog. It covers ASVS alone, so a requirement about AI has none, and `not_known` says how many there are.
