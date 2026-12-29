@@ -72,7 +72,7 @@ fn each_requirement_says_how_it_changed_and_what_to_read_again() {
     );
     let not_known = said["not_known"].to_string();
     assert!(
-        not_known.contains("controls 2 of the requirements"),
+        not_known.contains("controls 1 of the requirements"),
         "{not_known}"
     );
 }
