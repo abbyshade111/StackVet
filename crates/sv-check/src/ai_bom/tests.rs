@@ -172,3 +172,34 @@ fn an_app_with_no_model_gets_a_list_that_does_not_say_there_is_none() {
     assert_eq!(list["compositions"][0]["aggregate"], "unknown");
     assert_eq!(said(&list["metadata"], "stackvet:never-seen"), [NEVER_SEEN]);
 }
+
+#[test]
+fn a_code_file_that_cannot_be_read_is_named_and_makes_the_list_incomplete() {
+    let whole = app("read", &[("app.py", HOSTED)]);
+    assert!(
+        !list(&whole, &[full("gpt-4o")])
+            .to_string()
+            .contains("broken.py")
+    );
+    let dir = app(
+        "unread",
+        &[
+            ("app.py", HOSTED),
+            (
+                "broken.py",
+                b"c.create(model=\"gpt-5\")\n\xff\xfe\x00\xc3\x28",
+            ),
+        ],
+    );
+    let list = list(&dir, &[full("gpt-4o")]);
+    assert!(
+        !(list["components"].to_string()).contains("gpt-5"),
+        "the setup: the file was not read"
+    );
+    assert_eq!(list["compositions"][0]["aggregate"], "incomplete");
+    assert!(
+        list["metadata"].to_string().contains("broken.py"),
+        "{:#}",
+        list["metadata"]
+    );
+}
