@@ -39,6 +39,7 @@ pub use build_loop::*;
 pub mod chapters;
 pub mod checklist;
 pub mod dashboard;
+pub mod declared;
 pub mod fence;
 // A report on somebody else's project, fetched from its address (backlog 0670, ADR-154).
 pub mod fetched;
@@ -1376,6 +1377,10 @@ pub struct Report {
     /// before going live (`checklist`, backlog 0589) has its steps at the host and at the live address.
     #[serde(default)]
     pub on_the_internet: bool,
+    /// The kinds of data and the outside services `stackvet.toml` names, for a later report to be set against
+    /// (`declared`, backlog 0999).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declared: Option<declared::Declared>,
     /// What the hook record showed (backlog 0566, ADR-122), only when the person asked for it to be read for this run
     /// (`sv report --hook-record`). Its own section, apart from every count; credits nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3789,6 +3794,7 @@ pub fn build(inputs: Inputs<'_>) -> Report {
         tests_to_write,
         before_going_live,
         on_the_internet: inputs.on_the_internet,
+        declared: None,
         hook_record: None,
         tool_behavior: None,
         unasked_routes: None,

@@ -2,7 +2,7 @@
 //!
 //! It reads each report's `report.json` and lists each requirement whose status changed, with what
 //! credited it or was found against it on one side and not the other, the findings that appeared
-//! or went away, and the counts. It writes nothing, credits nothing, and works whether history is
+//! or went away, and the counts, in words or, with `--json`, for a program (`for_programs`). It writes nothing, credits nothing, and works whether history is
 //! on or not.
 //!
 //! # What it cannot say
@@ -16,7 +16,9 @@
 use anyhow::{Context, Result};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use sv_report::dashboard::Run;
+use sv_report::dashboard::{KeptFinding, Run};
+
+pub mod for_programs;
 
 /// One report, as read.
 pub struct Side {
@@ -148,6 +150,48 @@ fn evidence_moved(older: &Value, newer: &Value) -> Vec<String> {
     out
 }
 
+/// What could make a comparison of the two mislead, each in a sentence or two.
+fn cautions(older: &Side, newer: &Side, then: &Run, now: &Run) -> Vec<String> {
+    let mut out = Vec::new();
+    for (which, side) in [("older", older), ("newer", newer)] {
+        if let Err(why) = &side.sealed {
+            out.push(format!(
+                "sv cannot show it wrote the {which} report: {why}. It is compared as it stands, and \
+                 may have been changed."
+            ));
+        }
+    }
+    if then.app_name != now.app_name {
+        out.push(format!(
+            "The two reports name different apps ({} and {}).",
+            then.app_name, now.app_name
+        ));
+    }
+    if let Some(why) = now.not_comparable_with(then) {
+        out.push(format!(
+            "These two runs were not alike: {why}. A requirement below can have moved for that \
+             reason, not because the app changed."
+        ));
+    } else if then.inputs.is_none() || now.inputs.is_none() {
+        out.push(
+            "Whether the security notes, the design decisions, or sv's data changed between them is \
+             not known: one report was written by an older sv, which did not record them."
+                .to_owned(),
+        );
+    }
+    out
+}
+
+/// The findings only the newer run has, then those only the older one has.
+fn findings_moved<'a>(then: &'a Run, now: &'a Run) -> (Vec<&'a KeptFinding>, Vec<&'a KeptFinding>) {
+    let only_in = |of: &'a Run, not_in: &Run| -> Vec<&'a KeptFinding> {
+        (of.findings.iter())
+            .filter(|f| !(not_in.findings.iter()).any(|g| g.fingerprint == f.fingerprint))
+            .collect()
+    };
+    (only_in(now, then), only_in(then, now))
+}
+
 /// What `sv compare` prints.
 pub fn text(older: &Side, newer: &Side) -> String {
     let (then, now) = (run_of(&older.json), run_of(&newer.json));
@@ -177,30 +221,9 @@ pub fn text(older: &Side, newer: &Side) -> String {
     out.push('\n');
 
     // What could make this comparison mislead, first.
-    for (which, side) in [("older", older), ("newer", newer)] {
-        if let Err(why) = &side.sealed {
-            out.push_str(&format!(
-                "sv cannot show it wrote the {which} report: {why}. It is compared as it stands, and \
-                 may have been changed.\n"
-            ));
-        }
-    }
-    if then.app_name != now.app_name {
-        out.push_str(&format!(
-            "The two reports name different apps ({} and {}).\n",
-            then.app_name, now.app_name
-        ));
-    }
-    if let Some(why) = now.not_comparable_with(&then) {
-        out.push_str(&format!(
-            "These two runs were not alike: {why}. A requirement below can have moved for that \
-             reason, not because the app changed.\n"
-        ));
-    } else if then.inputs.is_none() || now.inputs.is_none() {
-        out.push_str(
-            "Whether the security notes, the design decisions, or sv's data changed between them is \
-             not known: one report was written by an older sv, which did not record them.\n",
-        );
+    for caution in cautions(older, newer, &then, &now) {
+        out.push_str(&caution);
+        out.push('\n');
     }
     if !out.ends_with("\n\n") {
         out.push('\n');
@@ -231,19 +254,7 @@ pub fn text(older: &Side, newer: &Side) -> String {
     }
 
     // The findings that appeared or went away, and the counts.
-    let fingerprints =
-        |r: &Run| -> Vec<String> { r.findings.iter().map(|f| f.fingerprint.clone()).collect() };
-    let (was, is) = (fingerprints(&then), fingerprints(&now));
-    let new: Vec<_> = now
-        .findings
-        .iter()
-        .filter(|f| !was.contains(&f.fingerprint))
-        .collect();
-    let gone: Vec<_> = then
-        .findings
-        .iter()
-        .filter(|f| !is.contains(&f.fingerprint))
-        .collect();
+    let (new, gone) = findings_moved(&then, &now);
     out.push('\n');
     if new.is_empty() && gone.is_empty() {
         out.push_str("No finding appeared or went away.\n");
@@ -270,9 +281,14 @@ pub fn text(older: &Side, newer: &Side) -> String {
     out
 }
 
-/// `sv compare OLDER [NEWER]`, NEWER being this folder's report when it is not given.
+/// `sv compare OLDER [NEWER] [--json]`, NEWER being this folder's report when it is not given.
 pub fn command(args: &[String]) -> Result<()> {
-    let (older, newer) = match args {
+    let (options, folders): (Vec<&String>, Vec<&String>) =
+        args.iter().partition(|a| a.starts_with("--"));
+    if let Some(unknown) = options.iter().find(|o| **o != "--json") {
+        anyhow::bail!("unknown option: {unknown}. `sv compare` takes --json");
+    }
+    let (older, newer) = match folders[..] {
         [older] => (PathBuf::from(older), PathBuf::from(".")),
         [older, newer] => (PathBuf::from(older), PathBuf::from(newer)),
         _ => anyhow::bail!(
@@ -281,7 +297,16 @@ pub fn command(args: &[String]) -> Result<()> {
         ),
     };
     let (older, newer) = (read(&older)?, read(&newer)?);
-    print!("{}", text(&older, &newer));
+    if options.is_empty() {
+        print!("{}", text(&older, &newer));
+    } else {
+        let document = serde_json::to_string_pretty(&for_programs::json(
+            &older,
+            &newer,
+            &for_programs::crosswalk()?,
+        ))?;
+        println!("{}", sv_report::visible_json(&document));
+    }
     Ok(())
 }
 

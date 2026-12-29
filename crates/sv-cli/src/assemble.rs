@@ -3271,6 +3271,14 @@ fn put_together(scene: &Scene, gathered: Gathered) -> Result<sv_report::Report> 
     let file_gaps = static_scan.file_gaps();
     report.could_not_run = file_gaps.could_not_run;
     report.partly_read = file_gaps.partly;
+    // By name, so a later report can be set against this one (backlog 0999).
+    let services = manifest.capabilities.external_apis.as_deref();
+    let services = services.map(sv_check::service_list::hosts_given);
+    report.declared = Some(sv_report::declared::Declared {
+        data_categories: manifest.data.categories.clone(),
+        outside_services_not_named: services.as_ref().map_or(0, |(_, not_hosts)| *not_hosts),
+        outside_services: services.map(|(hosts, _)| hosts),
+    });
     // What else this run read that can move a requirement, so a later run can say why it differs
     // (ADR-083, decision 3).
     let dated = crate::dated_list::at(app_dir, run_record.started.clone())?;
