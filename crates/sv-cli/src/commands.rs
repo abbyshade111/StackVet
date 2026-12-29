@@ -221,8 +221,8 @@ pub(crate) const COMMANDS: &[Command] = &[
     Command {
         name: "mcp",
         word: None,
-        flags: &[],
+        flags: &["--tools"],
         valued: &["--root", "--time-limit"],
-        help: "  sv mcp [--root DIR] [--time-limit SECONDS]\n                     serve the checks to an AI coding tool over MCP, for the apps under DIR\n                     (the current folder when none is given);\n                     a check that takes longer than SECONDS (50) is reported as not finished\n",
+        help: "  sv mcp [--root DIR] [--time-limit SECONDS] [--tools]\n                     serve the checks to an AI coding tool over MCP, for the apps under DIR\n                     (the current folder when none is given);\n                     a check that takes longer than SECONDS (50) is reported as not finished;\n                     --tools also runs the outside tools you have installed, such as Semgrep\n",
     },
 ];

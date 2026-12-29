@@ -211,8 +211,9 @@ commands (`stackvet_check`, `stackvet_write_report`, `stackvet_plan`, `stackvet_
 so what the tool is told is what the report says. Three rules hold everywhere in it: every path stays below the folder
 the server was started for (`confine.rs`); the app's own text is fenced as data before it reaches the tool, since the
 app can write anything (`sv_report::fence`); and a report is offered as a resource only when its seal shows `sv` wrote
-it (`resources.rs`, ADR-034). The server never starts the app and never runs outside tools; it says so and names the
-terminal command the person can run.
+it (`resources.rs`, ADR-034). The server never starts the app, and runs the outside tools only when the person started it
+with `--tools`, which no call can ask for (ADR-182); it says what it did not run and names the terminal command the person
+can run.
 
 ## The rules that hold everywhere
 
@@ -274,13 +275,13 @@ name; the outside tools are on unless they turn them off. The app being checked 
 |---|---|---|---|
 | 1 | `sv probe <address>`, typed by the person: **off** until asked for | At most four read-only requests through `curl` to the public address typed (five with `--api`), and one question to this computer's own DNS resolver about that name | ADR-027 |
 | 2 | `install = true` under `[stack.run]`: **off** until asked for | The app's packages, downloaded from PyPI or npm before the run, in a container of its own that sees only the dependency files, never the app's code or its `.env`, and runs none of the packages' own install code; the report says when it did. For a project fetched from its address (4), its author's `install = true` is not enough: only with the reader's `--install` | ADR-052, ADR-154 |
-| 3 | The outside tools, which `sv report` and `sv bundle` run: **on** unless `--no-tools` | Semgrep (or Opengrep in its place) fetches its rule packs from semgrep.dev every time it runs, with its usage reporting off; nothing of the app's is sent. gosec is started so that it cannot download the app's modules | ADR-111 |
+| 3 | The outside tools, which `sv report` and `sv bundle` run: **on** unless `--no-tools`. `sv mcp` runs them only when the person starts it with `--tools` | Semgrep (or Opengrep in its place) fetches its rule packs from semgrep.dev every time it runs, with its usage reporting off; nothing of the app's is sent. Nothing at all when `SV_SEMGREP_RULES` names a folder the person downloaded the packs to. gosec is started so that it cannot download the app's modules | ADR-111, ADR-182 |
 | 4 | `sv report <address>`, typed by the person with a public project's `https://github.com/...` or `https://gitlab.com/...` address in place of a folder: **off** until asked for | One download through `curl` of that host's archive of one commit: HTTPS only, to github.com, gitlab.com, and codeload.github.com (where GitHub sends its archives), each redirect checked before it is followed, at most three, 500 MB, and ten minutes. Nothing is sent but the request for the archive. Nothing in it runs as it is unpacked and read: `sv` unpacks it itself, as files only, into `stackvet-fetched` in the folder it was started in, and leaves out links and any name that would land outside it. Started only with `--run`, after every check that reads its code, only when it carries its own `stackvet.toml`, inside the fence below as any app is, and every page then says that code nobody vetted was run | ADR-154 |
 
 Two more things are worth knowing, though neither is `sv` opening a connection. `sv run` (and `sv report --run`)
 starts containers, and Docker itself downloads any image it does not have yet (PostgreSQL's or Redis's only when `services` under `[stack.run]` names it, ADR-177). And the advisory data is something the
-person downloads and points `sv` at; `sv` never fetches it. The MCP server opens no connection and runs none of the
-outside tools.
+person downloads and points `sv` at; `sv` never fetches it. The MCP server opens no connection, and runs none of the
+outside tools unless the person started it with `--tools`.
 
 AgentVet's `av` (ADR-159) opens no network connection, but for one on this computer alone, `av proxy --to` below. `av report` reads records and git's history on this computer,
 and writes nothing but, when asked with `--out`, a sealed report folder outside the app's folder (backlog 0783). When a claim found in a transcript names a commit, it also asks the app's own git whether that commit is there and which branches hold it, fetching nothing and asking no remote (ADR-159, Later, 10 December 2026; ADR-032). `sv hook-record`, the command the hook runs, opens no connection either: before and after a command that commits it asks the app's own git which commit the folder stands at, the same way, and keeps that name on the command's lines (ADR-122, Later, 10 and 24 December 2026); and after a `git push` written so that its command ends without an error whatever the push did, it asks the same git whether one of the folder's notes of a remote's branch holds that commit, fetching nothing and asking no remote (ADR-122, Later, 26 December 2026). Only with `--transcript` does it read a file outside the app's folder that `sv` does not keep: the one transcript the owner names, for that run, never through a link. With `--transcript` and no file, at a terminal, it looks at the names, times, and sizes in the one folder where Claude Code keeps that app's transcripts, lists them, and opens only the one the owner picks (ADR-159, decision 7; backlog 0768). Without `--transcript` it looks at neither. `av proxy`, the pass-through, starts one program, the tool server named on its command line,
