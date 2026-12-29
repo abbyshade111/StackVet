@@ -7,6 +7,7 @@
 use crate::Report;
 use crate::html::escape;
 use crate::markdown::inert;
+use crate::written::{Section, Written};
 use serde::Serialize;
 use sv_check::advisories::Day;
 use sv_check::lapses;
@@ -157,17 +158,17 @@ const WHAT_THEN: &str = "`sv review`, in your own terminal, shows each again in 
     counts for its requirement. A check by hand is made again, not signed again. Being about to end changes no count here.";
 
 /// The section in the Markdown report; nothing when no entry is about to lapse.
-pub(crate) fn markdown(report: &Report) -> String {
+pub(crate) fn markdown(out: &mut Written, report: &Report) {
     let soon = soon(report);
     if soon.is_empty() {
-        return String::new();
+        return;
     }
-    let mut out = format!("## {}\n\n{WHAT_THEN}\n\n", heading(soon.len()));
+    out.begin(Section::AboutToLapse, &heading(soon.len()));
+    out.push_str(&format!("{WHAT_THEN}\n\n"));
     for l in soon {
         out.push_str(&format!("- {}\n", inert(&line(l))));
     }
     out.push('\n');
-    out
 }
 
 /// The same in `report.html`.

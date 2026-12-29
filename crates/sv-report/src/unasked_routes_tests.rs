@@ -13,6 +13,13 @@ fn route(path: &str, guards: &[&str]) -> Route {
     }
 }
 
+/// The section as it reads in the Markdown report.
+fn markdown(u: &UnaskedRoutes) -> String {
+    let mut out = Written::default();
+    super::markdown(&mut out, u);
+    out.text()
+}
+
 #[test]
 fn each_route_is_a_line_and_the_apps_own_text_is_only_text() {
     let u = UnaskedRoutes {

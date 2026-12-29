@@ -12,7 +12,7 @@ fn the_starter_names_the_reports_own_table_and_sv_review() {
     // The report's heading, as the code that writes it has it: renamed there, this fails.
     let report = include_str!("../../sv-report/src/markdown.rs");
     assert!(
-        report.contains(&format!("\"## {table}\\n")),
+        report.contains(&format!("begin(Section::Claims, \"{table}\")")),
         "the report has no such table"
     );
 }
