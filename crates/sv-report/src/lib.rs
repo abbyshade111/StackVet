@@ -1844,6 +1844,18 @@ pub fn one_line(text: &str) -> String {
 /// character there can move the cursor, rewrite what is on screen, retitle the window, or on some
 /// terminals set the clipboard (the deep review's improvement 5). `sv` prints no colors of its own.
 pub fn visible(text: &str) -> std::borrow::Cow<'_, str> {
+    written_out(text, |c| format!("\\u{{{:04x}}}", u32::from(c)))
+}
+
+/// The same for a JSON document, whose own way of writing such a character is used (`\u202e`), so that what a terminal
+/// shows safely is still JSON to a program. Through `visible` a package whose name holds an invisible character made
+/// `sv sbom` print a document no program could read (backlog 0879).
+pub fn visible_json(document: &str) -> std::borrow::Cow<'_, str> {
+    // Every character `written_out` picks is below U+10000, so one escape writes it.
+    written_out(document, |c| format!("\\u{:04x}", u32::from(c)))
+}
+
+fn written_out(text: &str, escape: impl Fn(char) -> String) -> std::borrow::Cow<'_, str> {
     let unsafe_char = |c: char| (c.is_control() && c != '\n' && c != '\t') || hides_or_reorders(c);
     if !text.chars().any(unsafe_char) {
         return std::borrow::Cow::Borrowed(text);
@@ -1851,7 +1863,7 @@ pub fn visible(text: &str) -> std::borrow::Cow<'_, str> {
     let mut out = String::with_capacity(text.len() + 16);
     for c in text.chars() {
         if unsafe_char(c) {
-            out.push_str(&format!("\\u{{{:04x}}}", u32::from(c)));
+            out.push_str(&escape(c));
         } else {
             out.push(c);
         }
@@ -3791,7 +3803,16 @@ pub fn build(inputs: Inputs<'_>) -> Report {
         threats,
         threat_parts,
         threat_atlas_release,
-        gaps: inputs.gaps,
+        // Each is one line of a list or a table, whatever a file's name in it holds (backlog 0879).
+        gaps: inputs
+            .gaps
+            .into_iter()
+            .map(|gap| Gap {
+                what: sv_check::finding::breaks_written_out(&gap.what),
+                why: sv_check::finding::breaks_written_out(&gap.why),
+                ..gap
+            })
+            .collect(),
         examined: Vec::new(),
         could_not_run: Vec::new(),
         partly_read: Vec::new(),

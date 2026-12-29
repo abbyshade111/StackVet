@@ -19,6 +19,20 @@ pub struct ReportFile {
     pub render: fn(&sv_report::Report) -> String,
 }
 
+impl ReportFile {
+    /// The report as this file is written. In a page a person reads, a character that moves a terminal's cursor, or
+    /// hides or reorders text, is written out as it is on the screen: a file's name can hold one, and a page is often
+    /// read with `cat` (backlog 0879). The JSON files and the PDF have their own way of writing such a character.
+    pub fn written(&self, report: &sv_report::Report) -> String {
+        let text = (self.render)(report);
+        if matches!(self.mime, "text/html" | "text/markdown") {
+            sv_report::visible(&text).into_owned()
+        } else {
+            text
+        }
+    }
+}
+
 /// The fourteen files, in the order they are written and sealed.
 pub const REPORT_FILES: [ReportFile; 14] = [
     ReportFile {

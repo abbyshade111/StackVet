@@ -22,6 +22,19 @@
 // No `unsafe` in this crate, and none can be added without taking this line out (backlog 0925).
 #![forbid(unsafe_code)]
 
+// `println!`, `eprintln!`, and `print!` for this program, in place of the standard ones: a file name can hold characters
+// that move a terminal's cursor or rewrite what it shows, so every control character is written out, as `sv` and `av` do.
+macro_rules! println {
+    () => { ::std::println!() };
+    ($($arg:tt)*) => { ::std::println!("{}", ::sv_report::visible(&::std::format!($($arg)*))) };
+}
+macro_rules! eprintln {
+    ($($arg:tt)*) => { ::std::eprintln!("{}", ::sv_report::visible(&::std::format!($($arg)*))) };
+}
+macro_rules! print {
+    ($($arg:tt)*) => { ::std::print!("{}", ::sv_report::visible(&::std::format!($($arg)*))) };
+}
+
 mod live;
 mod mcp;
 mod pages;
@@ -571,35 +584,53 @@ impl NotTheApp {
     }
 }
 
+/// One line of what `cv check` prints. A line break in a file's name is written out, so that no name can begin a line of
+/// its own and read as `cv`'s words (backlog 0879).
+fn line(out: &mut String, text: &str) {
+    out.push_str(&sv_report::one_line(text));
+    out.push('\n');
+}
+
 /// What a person reads on the terminal: what was read, then each setting with its outcome.
 fn listing(folder: &Path, checked: &Checked) -> String {
     let mut out = format!("cv check {}\n", folder.display());
     if checked.read.is_empty() {
-        out.push_str(
+        out.push_str(if checked.unread.is_empty() {
             "No Dockerfile, compose file, Kubernetes manifest, or Terraform plan was found, so no deployment setting \
-             was assessed.\n",
-        );
+             was assessed.\n"
+        } else {
+            "No deployment setting was assessed: no Dockerfile, compose file, Kubernetes manifest, or Terraform plan was \
+             read. What is here and was not read is named below.\n"
+        });
     } else {
-        out.push_str(&format!("Read {} deployment files:\n", checked.read.len()));
+        line(
+            &mut out,
+            &format!("Read {} deployment files:", checked.read.len()),
+        );
         for (layer, file) in &checked.read {
-            out.push_str(&format!("  {file} ({})\n", layer.name()));
+            line(&mut out, &format!("  {file} ({})", layer.name()));
         }
     }
     for part in &checked.in_part {
-        out.push_str(&format!(
-            "Read {} in part: {} (line {}) not read: {}\n",
-            part.file, part.part, part.line, part.why
-        ));
+        line(
+            &mut out,
+            &format!(
+                "Read {} in part: {} (line {}) not read: {}",
+                part.file, part.part, part.line, part.why
+            ),
+        );
     }
     for unread in &checked.unread {
-        out.push_str(&format!("Could not read {}: {}\n", unread.file, unread.why));
+        line(
+            &mut out,
+            &format!("Could not read {}: {}", unread.file, unread.why),
+        );
     }
     for past in &checked.read_past {
-        out.push_str(&format!(
-            "Read past in {}: {}\n",
-            past.file,
-            read_past_said(past)
-        ));
+        line(
+            &mut out,
+            &format!("Read past in {}: {}", past.file, read_past_said(past)),
+        );
     }
     let mut last_rule = "";
     for one in &checked.assessed {
@@ -622,13 +653,15 @@ fn listing(folder: &Path, checked: &Checked) -> String {
                 format!("{said} ({} line {})", at.file, at.line)
             }
         };
-        out.push_str(&format!(
-            "  {:<24} {}: {detail}\n",
-            one.outcome.name(),
-            one.unit
-        ));
+        line(
+            &mut out,
+            &format!("  {:<24} {}: {detail}", one.outcome.name(), one.unit),
+        );
         if let Some(by) = one.reported_by {
-            out.push_str(&format!("  {:<24} `sv check` reports this as {by}\n", ""));
+            line(
+                &mut out,
+                &format!("  {:<24} `sv check` reports this as {by}", ""),
+            );
         }
     }
     let apart = checked
@@ -743,7 +776,7 @@ fn export_oscal(folder: &Path, file: Option<&Path>) -> u8 {
     };
     match file {
         None => {
-            print!("{text}");
+            print!("{}", sv_report::visible_json(&text));
             CLEAN
         }
         Some(file) => match std::fs::write(file, text) {

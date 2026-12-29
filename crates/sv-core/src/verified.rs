@@ -126,7 +126,8 @@ impl Verified {
         Verified {
             check_id: check_id.to_owned(),
             requirement_ids: requirement_ids.iter().map(|s| (*s).to_owned()).collect(),
-            scope,
+            // Printed on a line of its own beside the claim, so a file's name in it cannot begin another (backlog 0879).
+            scope: crate::finding::breaks_written_out(&scope),
             evidence: Vec::new(),
             in_part: false,
             tier: Tier::Checked,

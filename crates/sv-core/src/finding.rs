@@ -340,11 +340,33 @@ pub fn quoted(value: &str) -> String {
 /// check's id and the place in the code that made it, the caller's when the maker is a helper marked
 /// `#[track_caller]`. `tools/coverage.py --withheld` reads it beside the credits, to tell which checks
 /// the suite saw credit and never saw withhold (backlog item 32). In a release build it does nothing.
+///
+/// A line break in the name of the file it is about is written out wherever its words repeat that name, so that no
+/// name can begin a line of its own on a page and read as the program's words (backlog 0879). `location` keeps the
+/// name as it is, for whatever opens the file.
 #[track_caller]
-pub fn found(finding: Finding) -> Finding {
+pub fn found(mut finding: Finding) -> Finding {
     #[cfg(debug_assertions)]
     withheld_census(&finding.rule_id, std::panic::Location::caller());
+    // A title is one line, whatever file it names.
+    finding.title = breaks_written_out(&finding.title);
+    let name = finding.location.file.clone();
+    if name.contains(['\n', '\r']) {
+        let written = breaks_written_out(&name);
+        for words in [
+            &mut finding.description,
+            &mut finding.impact,
+            &mut finding.fix,
+        ] {
+            *words = words.replace(&name, &written);
+        }
+    }
     finding
+}
+
+/// `text` on one line: each line break in it written out as `\n` or `\r`.
+pub fn breaks_written_out(text: &str) -> String {
+    text.replace('\n', "\\n").replace('\r', "\\r")
 }
 
 #[cfg(debug_assertions)]

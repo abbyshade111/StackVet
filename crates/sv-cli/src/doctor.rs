@@ -138,6 +138,11 @@ pub fn answers(app_dir: &std::path::Path, asked: &Asked) -> Vec<Line> {
                 if files.len() == 1 { "" } else { "s" }
             ),
         ),
+        None if let Some(why) = sv_check::git::not_asked(app_dir) => line(
+            "git",
+            State::NotReady,
+            format!("The folder is in git, and {why}. Checks that read its history say so."),
+        ),
         None => line(
             "git",
             State::NotReady,

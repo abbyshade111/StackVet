@@ -98,7 +98,7 @@ pub fn parse(text: &str) -> Result<Vec<Directive>, String> {
         }]);
     }
     let mut at = 0;
-    block(&lines, &mut at, None)
+    block(&lines, &mut at, None, 0)
 }
 
 fn flat(line: usize, words: &[String]) -> Directive {
@@ -115,7 +115,11 @@ fn block(
     lines: &[(usize, Vec<String>)],
     at: &mut usize,
     opened: Option<usize>,
+    depth: usize,
 ) -> Result<Vec<Directive>, String> {
+    if depth > crate::nginx::MOST_INSIDE {
+        return Err(crate::nginx::too_deep(opened));
+    }
     let mut out = Vec::new();
     while *at < lines.len() {
         let (line, words) = &lines[*at];
@@ -133,7 +137,7 @@ fn block(
         }
         if words.last().is_some_and(|w| w == "{") {
             let head = &words[..words.len() - 1];
-            let inner = block(lines, at, Some(*line))?;
+            let inner = block(lines, at, Some(*line), depth + 1)?;
             let (name, args) = match head.split_first() {
                 Some((name, args)) => (
                     name.trim_end_matches(',').to_owned(),

@@ -1992,7 +1992,7 @@ pub fn write_report(report: &sv_report::Report, out_dir: &Path) -> Result<Writte
     );
     let written: Vec<(&'static str, String)> = report_files::REPORT_FILES
         .iter()
-        .map(|file| (file.name, (file.render)(report)))
+        .map(|file| (file.name, file.written(report)))
         .collect();
     // Every name is looked at before any is written, so a refusal leaves the folder as it was.
     for (name, _) in std::iter::once(&marker).chain(&written) {
