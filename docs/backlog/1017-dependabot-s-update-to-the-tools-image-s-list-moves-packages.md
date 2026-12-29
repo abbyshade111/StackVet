@@ -1,6 +1,6 @@
 # Dependabot's update to the tools image's list moves packages apart that must move together
 
-**Status:** open
+**Status:** claimed by confident-feynman, 29 December 2026
 
 **Found,** building backlog 1015 on 29 December 2026. `tools-image/requirements.txt` lists Semgrep, Bandit, and every package
 they pull in, chosen together by `uv pip compile`. Dependabot reads it as a list of packages with nothing to do with each

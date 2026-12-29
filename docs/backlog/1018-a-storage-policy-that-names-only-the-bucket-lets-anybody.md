@@ -1,6 +1,6 @@
 # A storage policy that names only the bucket lets anybody reach everybody's files
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-29
 
 **Found,** in the trial for backlog 0888 on 29 December 2026, on 70 published packages that carry Supabase migrations or
 Firebase rules.
