@@ -34,6 +34,7 @@ use std::sync::LazyLock;
 use sv_manifest::FixWithinDays;
 
 mod facts;
+mod malicious;
 
 /// One OSV record, cut down to the fields a match needs.
 #[derive(Debug, Deserialize)]
@@ -53,6 +54,9 @@ pub struct Advisory {
     /// that, never after, so an age counted from here is the shortest it can be.
     #[serde(default)]
     pub published: Option<String>,
+    /// What the database that wrote the record says besides, cut down to the kinds of weakness it names.
+    #[serde(default)]
+    pub database_specific: malicious::Besides,
 }
 
 #[derive(Debug, Deserialize)]
@@ -741,7 +745,11 @@ pub fn audit_against(
                 .copied()
                 .min_by_key(|a| (seriousness(a), a.id.clone()))
                 .expect("a group is never empty");
-            let due = due_for(advisory, time_frames, today);
+            let due = if malicious::says_so(&twins) {
+                Due::Malicious
+            } else {
+                due_for(advisory, time_frames, today)
+            };
             let mut finding = finding_for(component, advisory, &twins, &due);
             let others: Vec<&str> = twins
                 .iter()
@@ -870,6 +878,10 @@ fn finding_for(
     due: &Due,
 ) -> Finding {
     let facts = facts::of(component, advisory, records, due);
+    if facts.malicious {
+        let said = malicious::said(component, advisory, records, &facts);
+        return build(component, advisory, facts, said);
+    }
     let fix = facts::advice(&facts);
     // The advisory's own rating, computed from its CVSS vector rather than guessed from the words in
     // it. Where there is no vector this can score, the seriousness shown is a placeholder and the
@@ -891,11 +903,61 @@ fn finding_for(
                 .to_owned(),
         ),
     };
-    let names = if advisory.aliases.is_empty() {
-        advisory.id.clone()
+    let names = names_of(advisory);
+    let what = if advisory.summary.is_empty() {
+        format!(
+            "{names} affects {} {}. {rating}",
+            component.name, component.version
+        )
     } else {
-        format!("{} ({})", advisory.id, advisory.aliases.join(", "))
+        format!("{} {rating}", advisory.summary)
     };
+    let said = Said {
+        title: format!(
+            "{} {} has a known vulnerability: {names}",
+            component.name, component.version
+        ),
+        severity,
+        cwe: Vec::new(),
+        // V15.2.1 asks that the application only contains components which have not breached
+        // the documented update and remediation time frames. A component with a published
+        // advisory against the version being shipped is the evidence that bears on it. This cited
+        // V1.3.5 — user-supplied template content — until 24 September 2026.
+        //
+        // Inside the owner's time frame it is still a known vulnerability, and still a finding,
+        // but it is not a breach of the time frame, which is what V15.2.1 asks about. Anything
+        // that cannot be shown to be inside it — no time frame, no date — is counted as a breach,
+        // because that is what this said before there were time frames to compare with.
+        counts: !due.is_within(),
+        description: format!("{what} {}", due.sentence()),
+        impact:
+            "A known vulnerability in something this app ships is a problem somebody has already \
+                 written down, which means it is also written down for anyone looking for a way in."
+                .into(),
+        fix,
+    };
+    build(component, advisory, facts, said)
+}
+
+/// What a finding made from an advisory says of its own.
+struct Said {
+    title: String,
+    severity: Severity,
+    cwe: Vec<String>,
+    /// Whether it counts against V15.2.1.
+    counts: bool,
+    description: String,
+    impact: String,
+    fix: String,
+}
+
+#[track_caller]
+fn build(
+    component: &Component,
+    advisory: &Advisory,
+    facts: crate::finding::KnownVulnerability,
+    said: Said,
+) -> Finding {
     crate::finding::found(Finding {
         evidence: Vec::new(),
         also_reported_by: Vec::new(),
@@ -908,11 +970,8 @@ fn finding_for(
         vulnerability: Some(facts),
         help_uri: None,
         rule_id: format!("advisory.{}", advisory.id),
-        title: format!(
-            "{} {} has a known vulnerability: {names}",
-            component.name, component.version
-        ),
-        severity,
+        title: said.title,
+        severity: said.severity,
         confidence: if component.source == crate::sbom::VersionSource::Locked {
             Confidence::High
         } else {
@@ -924,38 +983,49 @@ fn finding_for(
             line: 1,
         },
         secret: None,
-        // V15.2.1 asks that the application only contains components which have not breached
-        // the documented update and remediation time frames. A component with a published
-        // advisory against the version being shipped is the evidence that bears on it. This cited
-        // V1.3.5 — user-supplied template content — until 24 September 2026.
-        //
-        // Inside the owner's time frame it is still a known vulnerability, and still a finding,
-        // but it is not a breach of the time frame, which is what V15.2.1 asks about. Anything
-        // that cannot be shown to be inside it — no time frame, no date — is counted as a breach,
-        // because that is what this said before there were time frames to compare with.
-        requirement_ids: if due.is_within() {
-            Vec::new()
-        } else {
+        requirement_ids: if said.counts {
             vec![COMPONENTS_REQUIREMENT.into()]
+        } else {
+            Vec::new()
         },
-        cwe: vec![],
-        description: {
-            let what = if advisory.summary.is_empty() {
-                format!(
-                    "{names} affects {} {}. {rating}",
-                    component.name, component.version
-                )
-            } else {
-                format!("{} {rating}", advisory.summary)
-            };
-            format!("{what} {}", due.sentence())
-        },
-        impact:
-            "A known vulnerability in something this app ships is a problem somebody has already \
-                 written down, which means it is also written down for anyone looking for a way in."
-                .into(),
-        fix,
+        cwe: said.cwe,
+        description: said.description,
+        impact: said.impact,
+        fix: said.fix,
     })
+}
+
+/// How many of an audit's findings are what: "1 record of a malicious package and 3 known vulnerabilities".
+pub fn how_many(findings: &[Finding]) -> String {
+    let malicious = findings
+        .iter()
+        .filter(|f| f.vulnerability.as_ref().is_some_and(|v| v.malicious))
+        .count();
+    let count = crate::sbom::count;
+    let bad = count(
+        malicious,
+        "record of a malicious package",
+        "records of malicious packages",
+    );
+    let others = count(
+        findings.len() - malicious,
+        "known vulnerability",
+        "known vulnerabilities",
+    );
+    match (malicious, findings.len() - malicious) {
+        (0, _) => others,
+        (_, 0) => bad,
+        _ => format!("{bad} and {others}"),
+    }
+}
+
+/// An advisory's id, with its other names after it.
+fn names_of(advisory: &Advisory) -> String {
+    if advisory.aliases.is_empty() {
+        advisory.id.clone()
+    } else {
+        format!("{} ({})", advisory.id, advisory.aliases.join(", "))
+    }
 }
 
 /// A calendar day, counted from 1 January 1970. Enough date arithmetic for a deadline and no more.
@@ -1099,6 +1169,9 @@ pub enum Due {
     },
     /// Nothing to judge it by, so it counts against V15.2.1 as it always did. Says why.
     Unjudged(String),
+    /// The package is recorded as malicious. A time frame is for fixing a mistake, and there is none here to fix: it
+    /// counts against V15.2.1 from the day it is in the app.
+    Malicious,
 }
 
 impl Due {
@@ -1134,6 +1207,10 @@ impl Due {
                 time_frame_words(*allowed, *unrated),
                 by.show()
             ),
+            Due::Malicious => {
+                "No time frame of yours applies to it: a time frame is for fixing a mistake, and this is taken out now."
+                    .to_owned()
+            }
             // Said in the finding itself, so every place that shows it — `sv audit`, the report,
             // SARIF — carries the reason rather than only the terminal.
             Due::Unjudged(why) => {
