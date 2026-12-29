@@ -35,6 +35,7 @@ fn libraries(service: Service) -> &'static [&'static str] {
             "pgx",
             "pq",
         ],
+        Service::Pgvector => &["pgvector", "pgvector-go"],
         Service::Redis => &["redis", "ioredis", "aioredis", "go-redis"],
         Service::Mysql => &[
             "mysql",
@@ -107,18 +108,29 @@ pub(super) fn items(manifest: &Manifest, listing: &Listing) -> Vec<Item> {
         }
     };
     let files = dependency_files(listing);
-    Service::ALL
+    let needed: Vec<_> = Service::ALL
         .into_iter()
-        .filter(|service| !asked.contains(service))
-        .filter_map(|service| {
-            let (file, library) = named_in(service, &files)?;
+        .filter(|service| !asked.iter().any(|had| had.serves_as(*service)))
+        .filter_map(|service| Some((service, named_in(service, &files)?)))
+        .collect();
+    needed
+        .iter()
+        // An app that needs pgvector needs PostgreSQL too, and the one is both: only it is named.
+        .filter(|(service, _)| {
+            !needed
+                .iter()
+                .any(|(other, _)| other != service && other.serves_as(*service))
+        })
+        .map(|(service, (file, library))| {
             // MariaDB is not on the list: an app written for it is served by MySQL, which it grew out of.
             let instead = if library.starts_with("mariadb") {
                 " MySQL stands in for MariaDB here."
+            } else if *service == Service::Pgvector && asked.contains(&Service::Postgres) {
+                " It takes the place of `postgres` there."
             } else {
                 ""
             };
-            Some(Item::new(
+            Item::new(
                 "services",
                 Answer::Look,
                 vec![sv(format!(
@@ -126,7 +138,7 @@ pub(super) fn items(manifest: &Manifest, listing: &Listing) -> Vec<Item> {
                     service.shown(),
                     service.name(),
                 ))],
-            ))
+            )
         })
         .collect()
 }

@@ -134,7 +134,8 @@ fn a_name_sv_cannot_start_is_said_before_the_run_stops_on_it() {
     let found = said("services = [\"mariadb\"]\n", &[]);
     assert!(
         found.len() == 1
-            && found[0].contains("can start `postgres`, `redis`, `mysql`, and `mongodb`"),
+            && found[0]
+                .contains("can start `postgres`, `pgvector`, `redis`, `mysql`, and `mongodb`"),
         "{found:?}"
     );
 }
@@ -159,4 +160,23 @@ fn an_app_for_mariadb_is_told_that_mysql_stands_in_for_it() {
         plain.len() == 1 && !plain[0].contains("MariaDB"),
         "{plain:?}"
     );
+}
+
+#[test]
+fn an_app_for_pgvector_is_told_of_it_and_not_of_postgresql_as_well() {
+    let files = [("requirements.txt", "psycopg==3.2\npgvector==0.4\n")];
+    let found = said("", &files);
+    assert!(
+        found.len() == 1
+            && found[0].contains("names `pgvector`")
+            && found[0].contains("`services = [\\\"pgvector\\\"]`")
+            && !found[0].contains("takes the place"),
+        "{found:?}"
+    );
+    let named = said("services = [\"postgres\"]\n", &files);
+    assert!(
+        named.len() == 1 && named[0].contains("It takes the place of `postgres` there."),
+        "{named:?}"
+    );
+    assert!(said("services = [\"pgvector\"]\n", &files).is_empty());
 }

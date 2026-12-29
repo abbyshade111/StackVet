@@ -590,8 +590,9 @@ image again whenever the list of packages changes, since StackVet runs whatever 
 ## If your app needs a database to start
 
 The app runs with no way to reach a database, so one that needs a database stops as it starts. Add this line under
-`[stack.run]` in `stackvet.toml`, naming each one it needs. StackVet can start PostgreSQL (`postgres`), Redis (`redis`), MySQL
-(`mysql`, for an app on MariaDB too), and MongoDB (`mongodb`). The last two are in the repository and in no release yet.
+`[stack.run]` in `stackvet.toml`, naming each one it needs. StackVet can start PostgreSQL (`postgres`), PostgreSQL with the pgvector
+extension (`pgvector`, in place of `postgres`), Redis (`redis`), MySQL (`mysql`, for an app on MariaDB too), and MongoDB
+(`mongodb`). pgvector, MySQL, and MongoDB are in the repository and in no release yet.
 
 ```toml
 services = ["postgres", "redis"]

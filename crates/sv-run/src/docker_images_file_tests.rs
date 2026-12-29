@@ -46,7 +46,7 @@ fn the_file_lists_the_helper_images_and_nothing_else() {
     let mut listed = listed();
     let mut helpers = HELPER_IMAGES.to_vec();
     // The setup: the file was read, and each helper was found in it by its own stage.
-    assert_eq!(listed.len(), 8, "{listed:?}");
+    assert_eq!(listed.len(), 9, "{listed:?}");
     assert_eq!(PROBE_IMAGE, helper_image("probe"));
     assert!(
         PROBE_IMAGE.starts_with("docker.io/library/busybox:"),
@@ -66,6 +66,20 @@ fn the_file_lists_the_helper_images_and_nothing_else() {
     );
     // The databases are Docker's own official images, not a namesake's (ADR-177).
     for service in crate::services::Service::ALL {
+        // But pgvector, which has none of Docker's own: its own project's, on the same PostgreSQL as the plain one.
+        if service == crate::services::Service::Pgvector {
+            let version = |image: &str, before: &str| {
+                let rest = image.split_once(before).expect("its version").1;
+                rest.chars()
+                    .take_while(char::is_ascii_digit)
+                    .collect::<String>()
+            };
+            assert_eq!(
+                version(service.image(), "docker.io/pgvector/pgvector:pg"),
+                version(POSTGRES_IMAGE, "docker.io/library/postgres:")
+            );
+            continue;
+        }
         // MongoDB's is called `mongo` there.
         let called = service.name().trim_end_matches("db");
         let official = format!("docker.io/library/{called}:");
@@ -108,7 +122,7 @@ fn ci_fetches_the_helper_images_from_the_file_and_names_none_by_tag() {
 /// browser's in the measurement of 0508.
 #[test]
 fn every_helper_image_names_its_registry() {
-    assert_eq!(HELPER_IMAGES.len(), 8);
+    assert_eq!(HELPER_IMAGES.len(), 9);
     for image in HELPER_IMAGES {
         let host = image.split('/').next().unwrap_or_default();
         assert!(

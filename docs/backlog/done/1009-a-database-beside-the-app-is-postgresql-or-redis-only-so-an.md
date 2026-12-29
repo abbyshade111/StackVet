@@ -1,6 +1,6 @@
 # A database beside the app is PostgreSQL or Redis only, so an app on MySQL, MongoDB, or pgvector still cannot be started
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-29
+**Status:** done, 2026-12-29
 
 **Found,** by cloud session funny-thompson, building 0889, 28 December 2026.
 

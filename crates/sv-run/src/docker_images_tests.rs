@@ -6,7 +6,7 @@ use super::*;
 #[test]
 fn every_helper_image_is_named_by_a_tag_and_a_sha256_digest() {
     // The setup: the list has every helper the constants name.
-    assert_eq!(HELPER_IMAGES.len(), 8, "{HELPER_IMAGES:?}");
+    assert_eq!(HELPER_IMAGES.len(), 9, "{HELPER_IMAGES:?}");
     for image in HELPER_IMAGES {
         let (named, digest) = image
             .split_once("@sha256:")

@@ -166,6 +166,7 @@ const BROWSER_IMAGE: &str = helper_image("browser");
 /// Every helper image `sv` runs, by name and digest, in the run record so a report says what ran (backlog 0238).
 /// The databases `services` may name (`crate::services`, ADR-177).
 pub(crate) const POSTGRES_IMAGE: &str = helper_image("postgres");
+pub(crate) const PGVECTOR_IMAGE: &str = helper_image("pgvector");
 pub(crate) const REDIS_IMAGE: &str = helper_image("redis");
 pub(crate) const MYSQL_IMAGE: &str = helper_image("mysql");
 pub(crate) const MONGODB_IMAGE: &str = helper_image("mongodb");
@@ -176,6 +177,7 @@ pub const HELPER_IMAGES: &[&str] = &[
     PROVIDER_IMAGE,
     BROWSER_IMAGE,
     POSTGRES_IMAGE,
+    PGVECTOR_IMAGE,
     REDIS_IMAGE,
     MYSQL_IMAGE,
     MONGODB_IMAGE,
