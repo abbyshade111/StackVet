@@ -191,3 +191,19 @@ fn a_package_not_known_for_cryptography_is_listed_only_at_the_version_in_use() {
         "{list:#}"
     );
 }
+
+#[test]
+fn a_folder_whose_name_starts_with_a_crate_s_is_not_in_that_crate() {
+    let locked = lock(&[("app", "", "\"sha2 0.10.9\""), ("a", "", "\"sha2 0.11.3\"")]);
+    let list = listed(
+        &[
+            ("Cargo.toml", &crate_named("app")),
+            ("Cargo.lock", &locked),
+            ("a/Cargo.toml", &crate_named("a")),
+            ("a/src/lib.rs", "fn a() {}\n"),
+            ("ab/hash.rs", SOURCE),
+        ],
+        "locked-prefix",
+    );
+    assert_eq!(provides(&list, OLD), ["crypto:algorithm:SHA-256"]);
+}
