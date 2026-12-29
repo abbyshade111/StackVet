@@ -1,6 +1,6 @@
 # Publish the image that carries the outside tools, and let the GitHub Action use it
 
-**Status:** claimed by confident-feynman, 29 December 2026
+**Status:** done, 29 December 2026
 
 **Found,** building backlog 0896 on 29 December 2026: the half that is the owner's, or changes files a cloud session may not
 open a pull request for (`.github/workflows/rust.yml`, `action.yml`, and `tools/image_smoke.py`). A session on the owner's Mac
@@ -24,6 +24,6 @@ them, and Semgrep reads its rules from the folder `SV_SEMGREP_RULES` names, with
 - Take "It is not published yet, so you build it yourself" out of the README.
 
 **Built,** 29 December 2026: the workflows, the smoke test, and the Action's option, in one pull request; the release workflow
-too, which gives each release's image a tag of its own and now does it for both. **Left:** the owner makes the package
-`stackvet-sv-tools` public once `main` has published it; then `sv connect --tools`, and the README's two sentences that say
-the image cannot be fetched yet (under "Without installing Rust: the container" and in the Action's list).
+too, which gives each release's image a tag of its own and now does it for both. **Then,** the same day,
+once `main` had published the image and anyone could fetch it: `sv connect --tools`, and the README's two sentences (ADR-101 and
+ADR-182, Later).
