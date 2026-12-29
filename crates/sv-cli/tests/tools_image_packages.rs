@@ -29,7 +29,7 @@ fn pinned(package: &str) -> (u32, u32) {
 #[test]
 fn the_list_keeps_the_versions_without_the_known_vulnerabilities() {
     let mcp = pinned("mcp");
-    assert!(mcp >= (1, 30) && mcp < (2, 0), "mcp {mcp:?}");
+    assert!(((1, 30)..(2, 0)).contains(&mcp), "mcp {mcp:?}");
     let wcmatch = pinned("wcmatch");
     assert!(wcmatch >= (13, 0), "wcmatch {wcmatch:?}");
 }
