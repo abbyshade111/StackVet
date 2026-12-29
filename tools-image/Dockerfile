@@ -16,12 +16,18 @@ USER root
 COPY requirements.txt /opt/outside-tools/requirements.txt
 # Ready-built packages only (`--only-binary`): none of a package's own install code runs, here or in CI. Both programs
 # are asked their version, so an image whose tools cannot start is never made.
+#
+# `--no-deps`, because the list holds a newer `mcp` and `wcmatch` than Semgrep asks for: the ones it asks for have known
+# vulnerabilities, and pip would refuse the list (backlog 1019). `pip check` then looks at what pip was told not to, and
+# those two are the only thing it may say: a package missing, or any other version that does not fit, stops the build.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 python3-venv \
  && rm -rf /var/lib/apt/lists/* \
  && python3 -m venv /opt/outside-tools/venv \
  && /opt/outside-tools/venv/bin/pip install --no-cache-dir --disable-pip-version-check --require-hashes \
-      --only-binary :all: -r /opt/outside-tools/requirements.txt \
+      --only-binary :all: --no-deps -r /opt/outside-tools/requirements.txt \
+ && ! /opt/outside-tools/venv/bin/pip check --disable-pip-version-check \
+      | grep -vE '^(No broken requirements found\.|semgrep [0-9.]+ has requirement (mcp|wcmatch)[=~])' \
  && SEMGREP_ENABLE_VERSION_CHECK=0 /opt/outside-tools/venv/bin/semgrep --version \
  && /opt/outside-tools/venv/bin/bandit --version \
  && mkdir /semgrep-rules

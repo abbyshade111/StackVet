@@ -1,6 +1,6 @@
 # The tools image carries seven known vulnerabilities, in packages Semgrep pins
 
-**Status:** claimed by confident-feynman, 29 December 2026
+**Status:** done, 29 December 2026
 
 **Found,** 29 December 2026: the owner saw seven vulnerabilities on GitHub's Security page. By PyPI's records, all seven are in
 `tools-image/requirements.txt`. The session's access cannot read GitHub's own list, so that these are the same seven is taken
