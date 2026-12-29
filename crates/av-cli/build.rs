@@ -23,6 +23,8 @@ fn given_commit() -> Option<String> {
 
 fn main() {
     println!("cargo:rerun-if-env-changed=SV_GIT_COMMIT");
+    // Another checkout sharing this target folder is at a commit of its own (`.cargo/config.toml`, backlog 1004).
+    println!("cargo:rerun-if-env-changed=SV_CHECKOUT");
     let commit = given_commit()
         .or_else(|| git(&["rev-parse", "HEAD"]))
         .unwrap_or_else(|| "unknown".to_owned());

@@ -13,6 +13,10 @@
     )
 )]
 
+// Read so that `cargo` builds this crate, and every one that rests on it, again for another checkout sharing its target
+// folder (`.cargo/config.toml`, backlog 1004). Nothing uses the value, and a build without it is as good.
+const _: Option<&str> = option_env!("SV_CHECKOUT");
+
 pub mod applicability;
 pub mod condition;
 pub mod data;

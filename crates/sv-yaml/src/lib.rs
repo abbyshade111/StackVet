@@ -22,6 +22,10 @@
 // No `unsafe` in this crate, and none can be added without taking this line out (backlog 0925).
 #![forbid(unsafe_code)]
 
+// Read so that `cargo` builds this crate, and every one that rests on it, again for another checkout sharing its target
+// folder (`.cargo/config.toml`, backlog 1004). Nothing uses the value, and a build without it is as good.
+const _: Option<&str> = option_env!("SV_CHECKOUT");
+
 use tree_sitter::{Node, Parser};
 
 pub mod depth;
