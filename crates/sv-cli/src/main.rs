@@ -1545,7 +1545,7 @@ fn say_what_was_not_read(static_scan: &static_scan::StaticScan) {
             }
         );
         for (file, why) in secrets.coverage.skipped.iter().take(10) {
-            println!("  {file} — {why}");
+            println!("  {} — {why}", sv_report::one_line(file));
         }
         if secrets.coverage.skipped.len() > 10 {
             println!("  … and {} more", secrets.coverage.skipped.len() - 10);
@@ -1561,7 +1561,7 @@ fn say_what_was_not_read(static_scan: &static_scan::StaticScan) {
             if n == 1 { "s" } else { "" }
         );
         for (file, what) in secrets.coverage.no_written_text.iter().take(10) {
-            println!("  {file} — {what}");
+            println!("  {} — {what}", sv_report::one_line(file));
         }
         if n > 10 {
             println!("  … and {} more", n - 10);
@@ -1585,7 +1585,7 @@ fn say_what_was_not_read(static_scan: &static_scan::StaticScan) {
             if listing.links.len() == 1 { "s" } else { "" }
         );
         for link in listing.links.iter().take(10) {
-            println!("  {link}");
+            println!("  {}", sv_report::one_line(link));
         }
         if listing.links.len() > 10 {
             println!("  … and {} more", listing.links.len() - 10);
@@ -1607,7 +1607,7 @@ fn say_what_was_not_read(static_scan: &static_scan::StaticScan) {
             }
         );
         for name in listing.special.iter().take(10) {
-            println!("  {name}");
+            println!("  {}", sv_report::one_line(name));
         }
         if listing.special.len() > 10 {
             println!("  … and {} more", listing.special.len() - 10);
@@ -1623,7 +1623,7 @@ fn say_what_was_not_read(static_scan: &static_scan::StaticScan) {
             }
         );
         for (dir, why) in listing.skipped.iter().take(10) {
-            println!("  {dir}/ ({why})");
+            println!("  {}/ ({why})", sv_report::one_line(dir));
         }
         if listing.skipped.len() > 10 {
             println!("  … and {} more", listing.skipped.len() - 10);
@@ -1635,7 +1635,8 @@ fn say_what_was_not_read(static_scan: &static_scan::StaticScan) {
         );
         for (dir, n) in listing.skipped_tracked.iter().take(10) {
             println!(
-                "  {dir}/ ({n} tracked file{})",
+                "  {}/ ({n} tracked file{})",
+                sv_report::one_line(dir),
                 if *n == 1 { "" } else { "s" }
             );
         }
@@ -1648,7 +1649,7 @@ fn say_what_was_not_read(static_scan: &static_scan::StaticScan) {
             "\nMarked as a report of `sv`'s but holding other files, so read as the app's own code:"
         );
         for dir in listing.refused_markers.iter().take(10) {
-            println!("  {dir}/");
+            println!("  {}/", sv_report::one_line(dir));
         }
     }
 
@@ -1668,7 +1669,7 @@ fn say_what_was_not_read(static_scan: &static_scan::StaticScan) {
             }
         );
         for (file, why) in code.unread_files.iter().take(10) {
-            println!("  {file} — {why}");
+            println!("  {} — {why}", sv_report::one_line(file));
         }
         if code.unread_files.len() > 10 {
             println!("  … and {} more", code.unread_files.len() - 10);
@@ -1750,7 +1751,7 @@ fn say_what_was_not_read(static_scan: &static_scan::StaticScan) {
             }
         );
         for file in code.unparsed_files.iter().take(10) {
-            println!("  {file}");
+            println!("  {}", sv_report::one_line(file));
         }
         if code.unparsed_files.len() > 10 {
             println!("  … and {} more", code.unparsed_files.len() - 10);
@@ -2057,7 +2058,9 @@ fn cmd_sbom(args: &[String]) -> Result<()> {
     );
     println!(
         "{}",
-        serde_json::to_string_pretty(&sbom::to_cyclonedx_with(&sbom, &runs_on))?
+        sv_report::visible_json(&serde_json::to_string_pretty(&sbom::to_cyclonedx_with(
+            &sbom, &runs_on
+        ))?)
     );
 
     eprintln!(
@@ -3051,7 +3054,7 @@ fn report_command(
     let c = &report.counts;
     println!("Wrote {} files to {}:", written.len(), out_dir.display());
     for name in &written {
-        println!("  {name}");
+        println!("  {}", sv_report::one_line(name));
     }
     // A pipeline that asked for the OSCAL file and did not get it has failed, whatever the report holds: the report is
     // written either way, and the exit status says the file is missing.
@@ -3217,7 +3220,7 @@ fn report_command(
         // Not "asked for": the outside tools run without being asked since ADR-111.
         println!("\nNot everything this run tried could run (the reports say the same):");
         for gap in unsaid {
-            println!("  {gap}");
+            println!("  {}", sv_report::one_line(gap));
         }
     }
     println!(

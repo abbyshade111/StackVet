@@ -124,7 +124,7 @@ pub fn command(args: &[String]) -> Result<()> {
                 .with_context(|| format!("writing {}", file.display()))?;
             eprintln!("Wrote the OSCAL assessment results to {}.", file.display());
         }
-        None => print!("{document}"),
+        None => print!("{}", sv_report::visible_json(&document)),
     }
     Ok(())
 }

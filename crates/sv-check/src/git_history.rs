@@ -6,7 +6,6 @@ use super::changes::header_name;
 use super::{LOG_OVERRIDES, git};
 use std::io::{BufRead, BufReader};
 use std::path::Path;
-use std::process::Stdio;
 
 /// How much of a history is read: a run is made again and again while an app is built, so it is bounded, and what was
 /// not reached is said (`Read::cut`).
@@ -73,7 +72,7 @@ pub fn added_lines(
     wanted: &dyn Fn(&str) -> bool,
     each: &mut dyn FnMut(&Added),
 ) -> Option<Read> {
-    let mut child = git(app_dir)
+    let mut asked = git(app_dir)
         .arg("--no-replace-objects")
         .args(LOG_OVERRIDES)
         .args(["-c", "log.showRoot=true"])
@@ -100,17 +99,12 @@ pub fn added_lines(
         // One more than are read, to know whether there are more.
         .arg(format!("--max-count={}", limits.commits + 1))
         .args(["--", "."])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let out = child.stdout.take()?;
+        .read()?;
+    let out = asked.as_it_comes()?;
     let read = read(BufReader::with_capacity(1 << 16, out), limits, wanted, each);
-    if !matches!(read, Ok(Read { cut: false, .. })) {
-        // Git is still writing, or the pipe broke; either way nothing more is wanted of it.
-        child.kill().ok();
-    }
-    let ended = child.wait().ok()?;
+    // When a limit was met git is still writing, and when the pipe broke nothing more will come: either way nothing
+    // more is wanted of it.
+    let ended = asked.end(!matches!(read, Ok(Read { cut: false, .. })))?;
     read.ok().filter(|r| r.cut || ended.success())
 }
 

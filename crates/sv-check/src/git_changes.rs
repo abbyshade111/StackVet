@@ -56,8 +56,8 @@ pub fn since_with(
             && f.bytes().all(|b| b.is_ascii_hexdigit())
             && git(app_dir)
                 .args(["merge-base", "--is-ancestor", f, &head])
-                .output()
-                .is_ok_and(|o| o.status.success())
+                .answer()
+                .is_some_and(|o| o.status.success())
     });
     let range = match from {
         Some(f) => format!("{f}..{head}"),
@@ -70,7 +70,7 @@ pub fn since_with(
     if from.is_none() {
         log.arg(&limit);
     }
-    let out = log.args([range.as_str(), "--"]).output().ok()?;
+    let out = log.args([range.as_str(), "--"]).answer()?;
     if !out.status.success() {
         return None;
     }
@@ -115,8 +115,7 @@ fn first_parent(app_dir: &Path, hash: &str) -> Option<Option<String>> {
             hash,
             "--",
         ])
-        .output()
-        .ok()
+        .answer()
         .filter(|o| o.status.success())?;
     Some(
         String::from_utf8_lossy(&out.stdout)
@@ -161,8 +160,7 @@ fn read(app_dir: &Path, hash: String, before: Option<&str>) -> Option<Commit> {
             .args(args)
             .arg(hash_for_show.as_str())
             .arg("--")
-            .output()
-            .ok()
+            .answer()
             .filter(|o| o.status.success())
             .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
     };

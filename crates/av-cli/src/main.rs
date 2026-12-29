@@ -2284,7 +2284,7 @@ fn run(options: &Options) -> u8 {
         }
     };
     if options.json {
-        println!("{data}");
+        println!("{}", sv_report::visible_json(&data));
     } else {
         println!("{}", text.trim_end_matches('\n'));
     }

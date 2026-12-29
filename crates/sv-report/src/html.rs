@@ -1184,7 +1184,7 @@ fn finding_block(b: &mut String, report: Option<&Report>, f: &sv_check::Finding)
     ));
     b.push_str(&format!(
         "<p class=\"note\"><code>{}</code> line {}</p>\n",
-        escape(&f.location.file),
+        escape(&crate::one_line(&f.location.file)),
         f.location.line
     ));
     if let Some(accepted) = report.and_then(|r| crate::accepted_note(r, f)) {

@@ -370,6 +370,12 @@ fn secrets_file_committed(app_dir: &Path) -> Outcome {
             );
         }
         Err(NoHistory::Unreadable) => {
+            if let Some(why) = crate::git::not_asked(app_dir) {
+                return Outcome::NotAssessed(format!(
+                    "This folder has a git repository, and {why}. So `sv` cannot say whether a secrets file was ever \
+                     committed."
+                ));
+            }
             return Outcome::NotAssessed(
                 "This folder has a git repository that git could not read (git may not be \
                  installed, or the repository is damaged or belongs to another user), so `sv` \
