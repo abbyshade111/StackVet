@@ -196,12 +196,19 @@ pub(crate) const UNDECLARED_OUTSIDE_SERVICE: Rule = Rule {
     impact: "A page of the app reaches another site that the app's list of the services it talks to does not name, so \
              that list is not the whole of what the app communicates with, and whatever the page sends there goes \
              somewhere nobody wrote down.",
-    fix: "Add each of these sites to `external-apis` under `[stack]` in stackvet.toml, and say in the security notes \
+    fix: "Add each of these sites to `external-apis` under `[capabilities]` in stackvet.toml, and say in the security notes \
           what the app uses it for. If a site should not be reached at all, take out of the page whatever loads it.",
 };
 
+/// Whether `declared`, a host name the owner's list gives, stands for `host`: the same name, or one under it.
+pub(crate) fn names_site(declared: &str, host: &str) -> bool {
+    let host = host.to_ascii_lowercase();
+    let declared = declared.trim().trim_end_matches('.').to_ascii_lowercase();
+    !declared.is_empty() && (host == declared || host.ends_with(&format!(".{declared}")))
+}
+
 /// V13.1.1 (backlog 0496): the other sites the signed-in pages tried to reach, as the run saw them, compared with the
-/// sites `[stack] external-apis` names. A site named there counts for itself and for every site under it
+/// sites `[capabilities] external-apis` names. A site named there counts for itself and for every site under it
 /// (`stripe.com` counts for `js.stripe.com`). Only ever a finding: the browser sees what the pages ask for, never what
 /// the server asks for, so a clean comparison says nothing about the whole list. Returns what was found and a line
 /// for the run's steps, which says why nothing was compared when nothing was; the line is `None` when the browser
@@ -218,18 +225,12 @@ pub fn undeclared_outside_services(
             Vec::new(),
             Some(format!(
                 "the signed-in pages tried to reach {}; not compared with the app's list of outside services, because \
-                 stackvet.toml's `external-apis` under `[stack]` is not filled in",
+                 stackvet.toml's `external-apis` under `[capabilities]` is not filled in",
                 seen.join(", ")
             )),
         );
     };
-    let named = |host: &str| {
-        let host = host.to_ascii_lowercase();
-        declared.iter().any(|d| {
-            let d = d.trim().trim_end_matches('.').to_ascii_lowercase();
-            !d.is_empty() && (host == d || host.ends_with(&format!(".{d}")))
-        })
-    };
+    let named = |host: &str| declared.iter().any(|d| names_site(d, host));
     let undeclared: Vec<&str> = seen
         .iter()
         .map(String::as_str)
@@ -251,7 +252,7 @@ pub fn undeclared_outside_services(
         Severity::Low,
         format!(
             "In a real browser, signed in as the first test user, the app's pages tried to reach {list}, which \
-             stackvet.toml's `external-apis` under `[stack]` does not name. The fence stopped each request, so \
+             stackvet.toml's `external-apis` under `[capabilities]` does not name. The fence stopped each request, so \
              nothing reached it; the app as it runs elsewhere would."
         ),
     );

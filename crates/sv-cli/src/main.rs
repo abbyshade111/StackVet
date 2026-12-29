@@ -2039,6 +2039,55 @@ fn print_models(
     Ok(())
 }
 
+/// `sv sbom --services` (ADR-185): the list on the screen, and beside it what does not agree and what is not in it.
+fn print_services(
+    list: &sv_check::service_list::ServiceList,
+    app: Option<&str>,
+    made: &sv_check::list_file::Made,
+) -> Result<()> {
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&list.to_cyclonedx(app, made))?
+    );
+    let n = list.used.len();
+    eprintln!(
+        "{n} outside service{} seen in the app's files, by host name alone.",
+        if n == 1 { "" } else { "s" }
+    );
+    if let Some(not_declared) = list.not_declared().filter(|d| !d.is_empty()) {
+        eprintln!(
+            "Seen, and not named by `external-apis` in stackvet.toml: {}",
+            not_declared.join(", ")
+        );
+    }
+    let not_seen = list.not_seen();
+    if !not_seen.is_empty() {
+        eprintln!(
+            "Named by `external-apis`, and not seen: {}",
+            not_seen.join(", ")
+        );
+    }
+    let mentioned = list.only_mentioned();
+    if !mentioned.is_empty() {
+        eprintln!(
+            "In the app's text, with nothing that says what for, so not listed: {}",
+            mentioned.join(", ")
+        );
+    }
+    let missing = list.missing();
+    if !missing.is_empty() {
+        eprintln!("Known to be missing from this list:");
+        for line in &missing {
+            eprintln!("  {line}");
+        }
+    }
+    eprintln!(
+        "It cannot be known to be the whole. StackVet never sees {}.",
+        sv_check::service_list::NEVER_SEEN
+    );
+    Ok(())
+}
+
 /// Writes the list of what the app ships.
 ///
 /// The document goes to standard output and everything else to standard error, so
@@ -2069,21 +2118,33 @@ fn cmd_sbom(args: &[String]) -> Result<()> {
         .unwrap_or_default();
     let (folders, _, _) = sv_scan::not_the_app_in(&listing, &set_apart);
     let asked = |flag: &str| args.iter().any(|a| a == flag);
-    if asked("--crypto") && asked("--models") {
+    let lists = ["--crypto", "--models", "--services"];
+    if lists.iter().filter(|flag| asked(flag)).count() > 1 {
         bail!(
-            "`--crypto` and `--models` each print a list of their own. Run `sv sbom` once for each."
+            "`--crypto`, `--models`, and `--services` each print a list of their own. Run `sv sbom` once for each."
         );
+    }
+    // Without this a list would say nobody gave what somebody did.
+    let settings_unread = (manifest.is_none()
+        && !matches!(sv_manifest::locate(&app_dir), Ok(None)))
+    .then(|| {
+        "everything stackvet.toml gives, as it could not be read: `sv check` says what is wrong with it".to_owned()
+    });
+    if asked("--services") {
+        let mut list = sv_check::service_list::read(
+            &listing,
+            &folders,
+            (manifest.as_ref()).and_then(|m| m.capabilities.external_apis.as_deref()),
+            (manifest.as_ref()).map_or(&[][..], |m| m.outside_service.as_slice()),
+        );
+        list.also_missing.extend(settings_unread);
+        let name = manifest.as_ref().map(|m| m.app.name.as_str());
+        return print_services(&list, name, &list_made(&app_dir)?);
     }
     if asked("--models") {
         let given = manifest.as_ref().map_or(&[][..], |m| m.model.as_slice());
         let mut bom = sv_check::ai_bom::read(&listing, &folders, given);
-        // Without this the list would say nobody gave a license that somebody did.
-        if manifest.is_none() && !matches!(sv_manifest::locate(&app_dir), Ok(None)) {
-            bom.also_missing.push(
-                "everything stackvet.toml gives, as it could not be read: `sv check` says what is wrong with it"
-                    .to_owned(),
-            );
-        }
+        bom.also_missing.extend(settings_unread);
         let name = manifest.as_ref().map(|m| m.app.name.as_str());
         return print_models(&bom, name, &list_made(&app_dir)?);
     }

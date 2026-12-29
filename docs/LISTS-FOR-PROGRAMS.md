@@ -8,6 +8,7 @@ programs read. Each is printed to the screen, so send it to a file to keep it.
 | The packages the app installs, with their versions | `sv sbom . > sbom.cdx.json` | A software bill of materials (SBOM) |
 | The cryptography its code uses | `sv sbom . --crypto > cbom.cdx.json` | A cryptography bill of materials (CBOM) |
 | The AI models it uses | `sv sbom . --models > aibom.cdx.json` | An AI bill of materials (AI BOM) |
+| The outside services it depends on | `sv sbom . --services > services.cdx.json` | External services, in a system security plan |
 
 `sv report` writes the first one beside every report. The others are made only when you ask for them. None of them starts the app or uses the network.
 
@@ -71,6 +72,35 @@ tool can make up a license that sounds right.
 
 **What it cannot tell you.** It never sees a model chosen by a setting at your host, or which model a service really answers with. Like the cryptography list, it never says it is complete, and
 having it meets no requirement by itself.
+
+## The outside services list
+
+**What it is for.** A system security plan has a section on the outside services a system depends on, and ASVS V13.1.1 asks that they are written down. This is a start on both.
+
+**What is in it.** Each service once, by its host name, with what shows it:
+
+- **The code uses it:** it sends a request there, holds the address in a setting, or loads something from it. Every file and line is given.
+- **A package made for it is installed,** such as `stripe`. That does not show the service is called.
+- **`external-apis` in `stackvet.toml` names it.**
+
+**Only the host name is ever written.** The rest of an address can hold a password or a key, and all of a webhook's address is one.
+
+**Where the two do not agree,** the list says so both ways: what the app uses that `external-apis` does not name, and what it names that nothing in the app shows. Look at each. When they do
+agree, it does not mean a person approved the services: an AI coding tool often writes both the code and that file.
+
+**What you can add.** What a service is for, and what you send to it, are not in the code. Put them in `stackvet.toml`, once for each service:
+
+```toml
+[[outside-service]]
+name = "api.example.com"          # its host name alone, never a whole address
+purpose = "takes card payments"
+sends = ["email addresses", "order details"]
+```
+
+The list then shows them "as stackvet.toml gives it, not checked".
+
+**What it cannot tell you.** It never sees an address set at your host or in a settings file, a service that a package calls by itself, or whom a service passes your data on to. Sites that a page
+reaches in a browser are compared in the report of a run, not here. It never says it is complete, and having it meets no requirement by itself.
 
 ## Reading the cryptography list in a pipeline
 

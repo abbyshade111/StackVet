@@ -1,6 +1,6 @@
 # Nothing lists the outside services an app depends on in one place
 
-**Status:** claimed by funny-user-view (216226f2), 29 December 2026
+**Status:** done, 29 December 2026
 
 **Found** 28 December 2026: the owner asked whether `sv` should write other bills of materials, such as one for cryptography or for hardware, and after hearing what each
 would take, said to add this one ("the outside services idea I like a lot as well").
@@ -22,3 +22,6 @@ running app reaches (`probe.undeclared-outside-service`), the sign-in providers,
 for a document somebody keeps, and the second for a limit that is enforced.
 
 **See also** 0999: a new outside service is the kind of change that reopens a security plan.
+
+**Done** 29 December 2026: `sv sbom --services`, as ADR-185 records, in CycloneDX's own form for services. Two things asked for above are not in it, by that record: the sites a running app reached,
+which the report of a run compares, and a place in the OSCAL export, which holds assessment results.

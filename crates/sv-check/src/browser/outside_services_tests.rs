@@ -1,4 +1,4 @@
-//! Backlog 0496: the sites the signed-in pages tried to reach, compared with `[stack] external-apis` (V13.1.1). Only
+//! Backlog 0496: the sites the signed-in pages tried to reach, compared with `[capabilities] external-apis` (V13.1.1). Only
 //! ever a finding, and nothing compared when the owner has not filled the list in.
 
 use super::*;
@@ -129,4 +129,30 @@ fn logging_services_among_the_sites_seen_are_named_for_the_log_inventory() {
     assert!(!line.contains("notsentry.io"), "{line}");
     assert!(log_services_seen(Some(&hosts(&["cdn.example.net"]))).is_none());
     assert!(log_services_seen(None).is_none());
+}
+
+/// The advice said `[stack]` until 29 December 2026, where stackvet.toml refuses the name, so doing as it said broke the file.
+#[test]
+fn doing_as_the_advice_says_leaves_a_stackvet_toml_that_can_be_read() {
+    let under = |section: &str| {
+        let text = format!(
+            "manifest-version = 1\n[app]\nname = \"a\"\n{section}\nexternal-apis = [\"a.io\"]\n"
+        );
+        sv_manifest::Manifest::parse(&text, std::path::Path::new("stackvet.toml"))
+    };
+    assert!(
+        under("[stack]").is_err(),
+        "the setup: only one section takes it"
+    );
+    let (_, not_filled_in) = undeclared_outside_services(Some(&["a.io".to_owned()]), None);
+    for advice in [UNDECLARED_OUTSIDE_SERVICE.fix, &not_filled_in.unwrap()] {
+        let section = (advice.split("`external-apis` under `").nth(1))
+            .and_then(|rest| rest.split('`').next())
+            .unwrap_or_else(|| panic!("names no section: {advice}"));
+        let read = under(section).expect("the section the advice names takes it");
+        assert_eq!(
+            read.capabilities.external_apis,
+            Some(vec!["a.io".to_owned()])
+        );
+    }
 }

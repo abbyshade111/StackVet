@@ -300,7 +300,7 @@ pub struct Outcome {
     /// Names only, never the values.
     pub token_fields: Option<crate::personal_fields::TokenFields>,
     /// The other sites the signed-in pages tried to reach in a real browser, which the fence stopped, by host name
-    /// (backlog 0496). `None` when the browser did not list them; compared with `[stack] external-apis` by
+    /// (backlog 0496). `None` when the browser did not list them; compared with `[capabilities] external-apis` by
     /// `crate::browser::undeclared_outside_services`.
     pub outside_hosts: Option<Vec<String>>,
     /// The sign-in codes and tokens the app's own authorization server issued to the test client (ADR-151), blanked
