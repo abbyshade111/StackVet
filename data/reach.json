@@ -2731,6 +2731,30 @@
     "finding_only": true
    },
    {
+    "id": "config.firebase-rules-any-signed-in",
+    "run": "Reads the code",
+    "looks_for": "A Firebase rule that asks only that somebody has signed in, so every account can read, or change, every record it covers",
+    "finding_only": true
+   },
+   {
+    "id": "config.supabase-bucket-public",
+    "run": "Reads the code",
+    "looks_for": "A Supabase storage bucket that is public and whose name says it holds private files",
+    "finding_only": true
+   },
+   {
+    "id": "config.supabase-policy-any-signed-in",
+    "run": "Reads the code",
+    "looks_for": "A Supabase policy that lets anybody who has signed in change every row of a table, or read every row of one whose columns are about people",
+    "finding_only": true
+   },
+   {
+    "id": "config.supabase-policy-reads-all",
+    "run": "Reads the code",
+    "looks_for": "A Supabase policy that lets anybody, signed in or not, read every row of a table whose columns are about people",
+    "finding_only": true
+   },
+   {
     "id": "probe.owner-field-trusted",
     "run": "Signed in",
     "looks_for": "Anybody signed in can put a record into somebody else's account by adding one field to the request that creates it: a note, a message, or an order the other person never wrote shows as theirs.",

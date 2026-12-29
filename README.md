@@ -585,15 +585,19 @@ could have written them too.
 Semgrep is the slow one, more so with its rules in files: about 20 seconds on a small app. If a check says it was stopped,
 give the server more time with `--time-limit 120`.
 
-If you run `sv` in its container, the outside tools are not in it. `tools-image/Dockerfile` adds Semgrep and Bandit, and
-still runs with no network. It is not published yet, so you build it yourself:
+If you run `sv` in its container, the outside tools are not in it. A second image,
+`ghcr.io/abbyshade111/stackvet-sv-tools`, adds Semgrep and Bandit, and still runs with no network. Download the rules as
+above, then have StackVet print settings that use it. In your app's folder, with Docker's full path (`which docker` prints
+it), and `claude`, `vscode`, or `cursor` for your tool:
 
 ```bash
-docker build -t stackvet-sv-tools "https://github.com/abbyshade111/StackVet.git#main:tools-image"
+docker run --rm --network none -v "$PWD":"$PWD" -w "$PWD" ghcr.io/abbyshade111/stackvet-sv connect claude --docker /usr/local/bin/docker --tools --rules "$HOME/semgrep-rules"
 ```
 
-Then make three changes to the command that starts the server: `stackvet-sv-tools` in place of the image's name, `-v
-"$HOME/semgrep-rules:/semgrep-rules:ro"` before it, and `--tools` at the end.
+Add `--keys` and `--user` as `docs/GETTING-STARTED.md` says, in section 3. With `sv` installed on your computer, `sv
+connect claude --docker /usr/local/bin/docker --tools` prints the same: it finds `~/semgrep-rules` itself, and stops if a
+file of rules is missing. The settings give the container that folder to read and never to change. The second image is
+signed as the first is; to check it, put its name in the `gh attestation verify` command above.
 
 ## On each pull request: the GitHub Action
 
@@ -638,8 +642,7 @@ report folder kept with the run as an artifact.
   signature is checked the same way. The Action downloads Semgrep's rules from semgrep.dev before `sv` reads your
   app. Nothing of your app's is sent, and `sv` and the tools still run with no network. The rules are under the Semgrep
   Rules License, which allows them for your own work and not for resale. If they cannot be downloaded, the report
-  says Semgrep did not run. It takes about half a minute more on a small app. The second image is new: until anyone can
-  fetch it, a run with this option stops and says so.
+  says Semgrep did not run. It takes about half a minute more on a small app.
 - **For a compliance pipeline, `oscal: 'true'`** also writes the results as OSCAL assessment results, NIST's format,
   kept with the run as a second artifact. Only *checked* is concluded as satisfied and only *needs attention* as not
   satisfied; NIST SP 800-53 controls are named as related, never as assessed (ADR-156).

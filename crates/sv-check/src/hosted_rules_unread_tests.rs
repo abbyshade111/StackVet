@@ -10,7 +10,7 @@ const PROTECTED: &str = "alter table public.notes enable row level security;\n";
 const FIRST: &str = "supabase/migrations/1_notes.sql";
 const SECOND: &str = "supabase/migrations/2_protect.sql";
 
-fn report_of(files: &[(&str, &str)]) -> ConfigReport {
+pub(super) fn report_of(files: &[(&str, &str)]) -> ConfigReport {
     let dir = scratch("");
     for (name, text) in files {
         let path = dir.join(name);
@@ -22,7 +22,7 @@ fn report_of(files: &[(&str, &str)]) -> ConfigReport {
     report
 }
 
-fn found(report: &ConfigReport) -> Vec<&str> {
+pub(super) fn found(report: &ConfigReport) -> Vec<&str> {
     report.findings.iter().map(|f| f.rule_id.as_str()).collect()
 }
 
