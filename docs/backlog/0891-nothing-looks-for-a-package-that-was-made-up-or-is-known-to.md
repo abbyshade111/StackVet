@@ -1,6 +1,6 @@
 # Nothing looks for a package that was made up or is known to be malicious
 
-**Status:** partly done: a look at names one letter from a well-known package's, against a list whose source the owner is to choose
+**Status:** claimed by cloud session funny-thompson, 2026-12-29
 
 **Found,** by reading, in the deep review the owner asked for on 23 December 2026 (pass 3, StackVet 5). The owner's
 word was to fix what the review found in its order; this one is filed, not built, because the first half reads data
