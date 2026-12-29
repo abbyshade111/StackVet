@@ -350,6 +350,10 @@ fn read_listing(listing: &sv_scan::files::Listing, leave_out: &dyn Fn(&str) -> b
         sbom.unread
             .push((unread.name.to_owned(), unread_reason(&unread)));
     }
+    // Each names a file, and a folder's name can hold a line break: it would start a line of its own in a report.
+    for (_, why) in &mut sbom.unread {
+        *why = crate::text::invisible_written_out(why);
+    }
     sbom.components.sort_by(|a, b| {
         a.ecosystem
             .cmp(&b.ecosystem)

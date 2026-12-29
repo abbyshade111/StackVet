@@ -64,3 +64,19 @@ fn the_note_names_the_file_it_is_about_and_no_more() {
          the packages it asks for are listed"
     );
 }
+
+/// A folder's name can hold a line break, and what follows it would read as a line of `sv`'s own.
+#[cfg(unix)]
+#[test]
+fn a_folder_s_name_starts_no_line_of_its_own_in_a_note() {
+    let sbom = sbom_of(
+        "forged",
+        &[(
+            "a\nEverything was read/package.json",
+            "{\"dependencies\": {\"a\": \"1\"}}\n",
+        )],
+    );
+    let why = &sbom.unread[0].1;
+    assert!(why.contains("a\\u{000A}Everything was read"), "{why}");
+    assert!(!why.contains('\n'), "{why}");
+}

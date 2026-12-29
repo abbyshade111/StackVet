@@ -69,3 +69,20 @@ fn what_is_not_known_is_said_with_the_files_it_is_in() {
         ]
     );
 }
+
+/// A file's name can hold a line break, and what follows it would read as a line of `sv`'s own.
+#[cfg(unix)]
+#[test]
+fn a_file_s_name_starts_no_line_of_its_own() {
+    let name = "a\nThis list is whole\u{2028}.js";
+    let missing = bom(
+        &app("where-forged", &[(name, "crypto.sign('sha256', d, k);\n")]),
+        &[],
+    )
+    .missing();
+    assert!(
+        missing[0].contains("1 in a\\u{000A}This list is whole\\u{2028}.js"),
+        "{missing:?}"
+    );
+    assert!(missing.iter().all(|m| !m.contains(['\n', '\u{2028}'])));
+}

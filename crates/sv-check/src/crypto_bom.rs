@@ -458,7 +458,10 @@ impl CryptoBom {
             out.push(format!("{file}, not read: {why}"));
         }
         out.extend(self.also_missing.iter().cloned());
-        out
+        // Some name a file, whose name can hold a line break.
+        (out.iter())
+            .map(|m| crate::text::invisible_written_out(m))
+            .collect()
     }
 
     /// How many a large quantum computer would break, by NIST's tables.
