@@ -162,6 +162,63 @@ pub fn ever_added(app_dir: &Path, only: &[String]) -> Option<Vec<String>> {
     Some(names)
 }
 
+/// `files` as pathspecs that mean those files and nothing else, whatever characters are in their names.
+fn literally(files: &[String]) -> impl Iterator<Item = String> + '_ {
+    files.iter().map(|file| format!(":(literal){file}"))
+}
+
+/// Names git printed with a zero byte after each (`-z`).
+fn names(printed: &[u8]) -> Vec<String> {
+    printed
+        .split(|b| *b == 0 || *b == b'\n')
+        .filter(|name| !name.is_empty())
+        .map(|name| String::from_utf8_lossy(name).into_owned())
+        .collect()
+}
+
+/// Which of `files` (named from `app_dir`) git ignores and does not track, so that `git add` leaves them where they
+/// are: `None` when git could not say. A file put in with `git add -f` is tracked, and is not among them.
+pub fn ignored(app_dir: &Path, files: &[String]) -> Option<Vec<String>> {
+    let out = git(app_dir)
+        .args([
+            "ls-files",
+            "-z",
+            "--others",
+            "--ignored",
+            "--exclude-standard",
+            "--",
+        ])
+        .args(literally(files))
+        .answer()?;
+    out.status.success().then(|| names(&out.stdout))
+}
+
+/// Which of `files` (named from `app_dir`) any commit here added, changed, or took out, on any branch or tag: `None`
+/// when git could not say. Each merge is read against each of its parents (`-m`), since git otherwise shows nothing of
+/// a file only the merge itself added.
+pub fn in_some_commit(app_dir: &Path, files: &[String]) -> Option<Vec<String>> {
+    let out = git(app_dir)
+        .args(LOG_OVERRIDES)
+        .args([
+            "log",
+            NOT_A_STASH,
+            "--all",
+            "--full-history",
+            "-m",
+            "--no-show-signature",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--name-only",
+            "--format=",
+            "--relative",
+            "-z",
+            "--",
+        ])
+        .args(literally(files))
+        .answer()?;
+    out.status.success().then(|| names(&out.stdout))
+}
+
 /// The contents of every version of `path` (named from `app_dir`) ever committed, on any branch, each once:
 /// `None` when git could not list them, and `None` in the list for a version git could not read (backlog 0614).
 /// Listed with `git log --raw`, under the same overrides as `ever_added`, and read with `git cat-file blob`, which

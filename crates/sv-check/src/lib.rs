@@ -60,6 +60,7 @@ pub mod hosted_rules;
 pub mod human;
 pub mod junit;
 pub mod key_in_history;
+pub mod key_not_committed;
 pub mod lapses;
 pub mod last_resort;
 pub mod launch;

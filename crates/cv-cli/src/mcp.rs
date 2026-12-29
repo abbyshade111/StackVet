@@ -356,6 +356,7 @@ impl Server {
     fn check(&self, folder: &Path) -> Value {
         let (not_the_app, declared) = super::NotTheApp::with_declared(folder);
         let mut checked = check_declared(folder, &self.table, declared);
+        not_the_app.mark_left_out(&mut checked);
         sv_check::finding::mark_not_the_app(&not_the_app.folders, &mut checked.evidence.findings);
         let name = folder
             .strip_prefix(&self.root)
@@ -374,7 +375,7 @@ impl Server {
                 "needAttention": checked.evidence.findings.len(),
                 "notAssessed": checked.evidence.not_assessed.len(),
                 "readSafe": checked.evidence.verified.len(),
-                "notExamined": checked.unread.len() + checked.in_part.len() + checked.read_past.len(),
+                "notExamined": checked.unread.len() + checked.in_part.len() + checked.left_out.len() + checked.read_past.len(),
                 "outsideToolsRun": false,
                 "reportWritten": false,
             },
@@ -400,7 +401,12 @@ fn initialize(params: &Value) -> Value {
 /// `fence`: a file's path, a unit's name, a value, and the words `cv` made from them.
 fn said(fence: &Fence, name: &str, checked: &Checked, not_the_app: &super::NotTheApp) -> String {
     let mut out = format!("ConfigVet checked {}.\n", fence.wrap(name));
-    if checked.read.is_empty() {
+    if checked.read.is_empty() && !checked.left_out.is_empty() {
+        out.push_str(
+            "Every deployment file it found was left out, being where test code is kept, so no deployment setting was \
+             assessed. That is not a pass: they are named below.\n",
+        );
+    } else if checked.read.is_empty() {
         out.push_str(
             "It found no Dockerfile, compose file, Kubernetes manifest, or Terraform plan there, so no deployment \
              setting was assessed. That is not a pass: nothing was looked at.\n",
@@ -493,6 +499,18 @@ fn said(fence: &Fence, name: &str, checked: &Checked, not_the_app: &super::NotTh
             ))
         ));
     }
+    for left in checked.left_out.iter().take(MOST_SHOWN) {
+        out.push_str(&format!(
+            "- left out: {}\n",
+            fence.wrap(&super::left_out_said(left))
+        ));
+    }
+    if checked.left_out.len() > MOST_SHOWN {
+        out.push_str(&format!(
+            "- {} more deployment files were left out the same way and are not shown here.\n",
+            checked.left_out.len() - MOST_SHOWN
+        ));
+    }
     for past in &checked.read_past {
         out.push_str(&format!(
             "- in {}: {}\n",
@@ -538,6 +556,9 @@ fn said(fence: &Fence, name: &str, checked: &Checked, not_the_app: &super::NotTh
 #[cfg(test)]
 #[path = "mcp_fence_tests.rs"]
 mod fence_tests;
+#[cfg(test)]
+#[path = "mcp_left_out_tests.rs"]
+mod left_out_tests;
 #[cfg(test)]
 #[path = "mcp_tests.rs"]
 mod tests;

@@ -96,7 +96,13 @@ impl StaticScan {
         });
         starting(3);
         let secrets = keep(&mut crashed, "secrets", || {
-            sv_check::secrets::scan_listing(loaded.secret_rules, &listing)
+            let mut secrets = sv_check::secrets::scan_listing(loaded.secret_rules, &listing);
+            sv_check::key_not_committed::say_so(
+                app_dir,
+                loaded.secret_rules,
+                &mut secrets.findings,
+            );
+            secrets
         });
         starting(4);
         let config = keep(&mut crashed, "config", || {

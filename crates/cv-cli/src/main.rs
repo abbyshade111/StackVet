@@ -266,6 +266,7 @@ fn run(options: &Options) -> u8 {
     };
     let (not_the_app, declared) = NotTheApp::with_declared(&options.folder);
     let mut checked = check_declared(&options.folder, &table, declared);
+    not_the_app.mark_left_out(&mut checked);
     let mut tools = if options.tools {
         match (tools::load(), sv_check::secrets::SecretRules::shared()) {
             (Ok(adapters), Ok(rules)) => Some(tools::run(
@@ -348,9 +349,16 @@ fn exit_code(checked: &Checked, tools: Option<&tools::Tools>, fail_on: &FailOn) 
     // A setting read past, with no rule for it, was not assessed either (backlog 0848): listed with what was not
     // examined, so it counts as the rest of that list does.
     let read_past = !checked.read_past.is_empty();
+    // Nor was a deployment file left out for being where test code is kept, unless the owner has said that the folder is
+    // not the app (backlog 1005; ADR-157, Later, 29 December 2026).
+    let left_out = checked.left_out.iter().any(|l| !l.named_not_the_app);
     if gaps
         || (*fail_on == FailOn::NotAssessed
-            && (!checked.evidence.not_assessed.is_empty() || tool_gaps || in_part || read_past))
+            && (!checked.evidence.not_assessed.is_empty()
+                || tool_gaps
+                || in_part
+                || read_past
+                || left_out))
     {
         return NOT_ASSESSED;
     }
@@ -447,8 +455,12 @@ fn examined(checked: &Checked, tools: Option<&tools::Tools>) -> Vec<Examined> {
             rules: "cv.".to_owned(),
             state: "nothing-to-examine",
             why: Some(
-                "no Dockerfile, compose file, Kubernetes manifest, or Terraform plan was found"
-                    .to_owned(),
+                if checked.left_out.is_empty() {
+                    "no Dockerfile, compose file, Kubernetes manifest, or Terraform plan was found"
+                } else {
+                    "every deployment file found was left out, being where test code is kept"
+                }
+                .to_owned(),
             ),
         }
     } else if !checked.unread.is_empty() || !checked.in_part.is_empty() {
@@ -456,6 +468,12 @@ fn examined(checked: &Checked, tools: Option<&tools::Tools>) -> Vec<Examined> {
             rules: "cv.".to_owned(),
             state: "partly",
             why: Some("a deployment file, or part of one, could not be read".to_owned()),
+        }
+    } else if checked.left_out.iter().any(|l| !l.named_not_the_app) {
+        Examined {
+            rules: "cv.".to_owned(),
+            state: "partly",
+            why: Some("a deployment file was left out, being where test code is kept".to_owned()),
         }
     } else {
         Examined {
@@ -562,6 +580,13 @@ impl NotTheApp {
         (read, declared)
     }
 
+    /// Marks the deployment files left out in the folders named here, by the match that marks findings.
+    fn mark_left_out(&self, checked: &mut Checked) {
+        for left in &mut checked.left_out {
+            left.named_not_the_app = sv_scan::under_any(&left.file, &self.folders);
+        }
+    }
+
     /// What the terminal says of it: nothing when there is no `stackvet.toml` and nothing to say.
     fn listing(&self) -> String {
         let mut out = String::new();
@@ -571,10 +596,23 @@ impl NotTheApp {
                  it says of how people sign in was not used.\n"
             ));
         }
-        if !self.folders.is_empty() {
+        // A folder also named like test code is not read at all, so no finding there can count (backlog 1005).
+        let (left_out, read): (Vec<&str>, Vec<&str>) = self
+            .folders
+            .iter()
+            .map(String::as_str)
+            .partition(|f| sv_scan::files::is_test_path(&format!("{f}/x")));
+        if !read.is_empty() {
             out.push_str(&format!(
                 "\nstackvet.toml names as not the app: {}. Findings there still count, and are listed apart.\n",
-                self.folders.join(", ")
+                read.join(", ")
+            ));
+        }
+        if !left_out.is_empty() {
+            out.push_str(&format!(
+                "\nstackvet.toml names as not the app: {}. cv reads nothing there, as in every folder named like test \
+                 code; each deployment file it left out is named above.\n",
+                left_out.join(", ")
             ));
         }
         for refused in &self.refused {
@@ -595,7 +633,7 @@ fn line(out: &mut String, text: &str) {
 fn listing(folder: &Path, checked: &Checked) -> String {
     let mut out = format!("cv check {}\n", folder.display());
     if checked.read.is_empty() {
-        out.push_str(if checked.unread.is_empty() {
+        out.push_str(if checked.unread.is_empty() && checked.left_out.is_empty() {
             "No Dockerfile, compose file, Kubernetes manifest, or Terraform plan was found, so no deployment setting \
              was assessed.\n"
         } else {
@@ -625,6 +663,9 @@ fn listing(folder: &Path, checked: &Checked) -> String {
             &mut out,
             &format!("Could not read {}: {}", unread.file, unread.why),
         );
+    }
+    for left in &checked.left_out {
+        line(&mut out, &format!("Left out {}", left_out_said(left)));
     }
     for past in &checked.read_past {
         line(
@@ -896,6 +937,7 @@ fn not_examined(checked: &Checked, tools: Option<&tools::Tools>) -> Vec<String> 
             .iter()
             .map(|p| format!("{} line {}, {}: {}", p.file, p.line, p.part, p.why)),
     );
+    out.extend(checked.left_out.iter().map(left_out_said));
     out.extend(
         checked
             .read_past
@@ -903,6 +945,21 @@ fn not_examined(checked: &Checked, tools: Option<&tools::Tools>) -> Vec<String> 
             .map(|p| format!("{}: {}", p.file, read_past_said(p))),
     );
     out
+}
+
+/// What is said of a deployment file left out for where it is: neither a finding nor a credit (backlog 1005).
+pub(crate) fn left_out_said(left: &cv_rules::LeftOut) -> String {
+    format!(
+        "{} ({}): {}{}, so nothing in it was assessed",
+        left.file,
+        left.kind,
+        left.why,
+        if left.named_not_the_app {
+            ", and stackvet.toml names it as not the app"
+        } else {
+            ""
+        },
+    )
 }
 
 /// What `cv` read past in one part of a file, in a person's words (backlog 0820): neither a finding nor a credit.

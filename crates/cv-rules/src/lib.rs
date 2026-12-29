@@ -90,6 +90,19 @@ pub struct Unread {
     pub why: String,
 }
 
+/// A deployment file that was not read because of where it is: in a folder named like test code (`tests`, `fixtures`,
+/// `examples`, and the like), or under a test file's name (backlog 1005). It may be the app's real one, kept under
+/// `examples/`, so it is named and never passed over in silence.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LeftOut {
+    pub file: String,
+    /// The kind of deployment file it is, in the words the files read are listed in.
+    pub kind: &'static str,
+    pub why: String,
+    /// `stackvet.toml` names the folder as not the app, so the owner has said the same: said, and no gap.
+    pub named_not_the_app: bool,
+}
+
 /// What `stackvet.toml` says of the app that a rule here joins to a deployment file. Whoever calls reads the file, as
 /// `sv` reads it (`cv-cli` does, through `sv-manifest`), so this crate holds no second reader of it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -193,10 +206,57 @@ fn read_under_its_own_name(listing: &Listing, link: &str) -> bool {
     })
 }
 
+/// The deployment files `Folder::of` left out for being where test code is kept. Read by the same reader, since a
+/// Kubernetes manifest and a Terraform plan are known by what they hold and not by their names, and nothing read here
+/// is judged or credited: only the file's name and kind are kept.
+fn left_out(listing: &Listing) -> Vec<LeftOut> {
+    let mut aside = Folder::default();
+    for entry in listing.app_files() {
+        if listing.is_test_code(&entry.relative) {
+            aside.take(entry);
+        }
+    }
+    let one = |file: String, kind: &'static str| LeftOut {
+        why: where_test_code_is(&file),
+        file,
+        kind,
+        named_not_the_app: false,
+    };
+    let mut out: Vec<LeftOut> = aside
+        .read
+        .into_iter()
+        .map(|(layer, file)| one(file, layer.name()))
+        .collect();
+    out.extend(aside.unread.into_iter().map(|u| {
+        let kind = named_as(&u.file).unwrap_or("a deployment file, by its name or what it holds");
+        one(u.file, kind)
+    }));
+    out.sort_by(|a, b| a.file.cmp(&b.file));
+    out
+}
+
+/// Why `file` was taken for test code: the first folder on the way to it that is named like it, or its own name.
+fn where_test_code_is(file: &str) -> String {
+    let folder = file
+        .match_indices('/')
+        .map(|(at, _)| &file[..at])
+        .find(|folder| sv_scan::files::is_test_path(&format!("{folder}/x")));
+    match folder {
+        Some(folder) => {
+            format!("it is in a folder named like test code (`{folder}`), which cv leaves out")
+        }
+        None => "it is named like a test file, which cv leaves out".to_owned(),
+    }
+}
+
 impl Folder {
-    /// Reads every file of the folder the rules use. Test code is left out, as `sv` leaves it out.
+    /// Reads every file of the folder the rules use. Test code is left out, as `sv` leaves it out, and a deployment file
+    /// among it is named by `left_out`.
     pub fn read(root: &Path) -> Folder {
-        let listing = Listing::of(root);
+        Folder::of(&Listing::of(root))
+    }
+
+    fn of(listing: &Listing) -> Folder {
         let mut folder = Folder::default();
         for entry in listing.app_files() {
             if listing.is_test_code(&entry.relative) {
@@ -220,7 +280,7 @@ impl Folder {
                 if named_as(path).is_some()
                     && !path.starts_with(".github/")
                     && !listing.is_test_code(path)
-                    && !read_under_its_own_name(&listing, path)
+                    && !read_under_its_own_name(listing, path)
                 {
                     folder.unread(path, why.to_owned());
                 }
@@ -397,6 +457,8 @@ pub struct Checked {
     pub in_part: Vec<InPart>,
     /// The settings read past, with no rule for them (backlog 0820).
     pub read_past: Vec<ReadPast>,
+    /// The deployment files left out for being where test code is kept (backlog 1005).
+    pub left_out: Vec<LeftOut>,
     /// Every rule that was run, whether or not it found anything to settle: what the requirement rows of the OSCAL
     /// export are made from (backlog 0735). Each rule's id and citations are in `report.json` already, through what it
     /// settled.
@@ -411,7 +473,8 @@ pub fn check(root: &Path, table: &defaults::Table) -> Checked {
 
 /// The same, with what `stackvet.toml` says of the app, for the rules that join it to a deployment file.
 pub fn check_declared(root: &Path, table: &defaults::Table, declared: Declared) -> Checked {
-    let mut folder = Folder::read(root);
+    let listing = Listing::of(root);
+    let mut folder = Folder::of(&listing);
     folder.declared = declared;
     let mut assessed = Vec::new();
     let mut evidence = outcome::Evidence::default();
@@ -430,6 +493,7 @@ pub fn check_declared(root: &Path, table: &defaults::Table, declared: Declared) 
         unread: folder.unread,
         in_part: folder.in_part,
         read_past: folder.read_past,
+        left_out: left_out(&listing),
         rules: ran,
     }
 }

@@ -390,7 +390,18 @@ pub(crate) fn withheld_census(check_id: &str, at: &std::panic::Location) {
     }
 }
 
+/// How the advice of a finding about a key opens when git ignores the file the key is in and no commit holds that file
+/// (backlog 0994). The go-live checklist knows such a finding by it: its other words, "take the key out of the code",
+/// are not true of a file that is in no copy of the code.
+pub const KEY_ONLY_ON_THIS_COMPUTER: &str =
+    "Keep this file out of every copy of the app that leaves this computer";
+
 impl Finding {
+    /// Whether this is a key in a file git ignores and no commit holds, as `sv_check::key_not_committed` found.
+    pub fn key_only_on_this_computer(&self) -> bool {
+        self.rule_id.starts_with("secrets.") && self.fix.starts_with(KEY_ONLY_ON_THIS_COMPUTER)
+    }
+
     /// How sure `sv` is that this is a real problem, in the owner's words: "confirmed" when the rule
     /// is sure (or the running app was seen doing it), "likely" when it usually is, and "possible"
     /// when it is worth a look before any code is changed. Every one of them still needs attention;
