@@ -425,6 +425,14 @@ tls = "terminated-upstream"   # off | self | terminated-upstream
 # [tools]
 # codeql = true
 
+# What is known of each AI model the app uses, for the list `sv sbom --models` prints. `sv` lists it as this file gives it, not
+# checked, so write only what a person or the model's own page says, and leave out what is not known. It credits nothing.
+# [[model]]
+# name = "gpt-4o-2024-08-06"        # as the code has it, or a model file's path from this folder
+# license = "..."
+# datasets = ["..."]                # what it was trained on, by name
+# data-origin = "..."               # where that data came from
+
 # A folder the owner leaves out of the checks, with the reason the report prints beside it. It
 # counts only once the owner confirms it in `sv review` in their own terminal; until then it is
 # read as `not-the-app`. Once confirmed, no finding there counts except a key or password, which

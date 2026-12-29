@@ -22,6 +22,11 @@ const DIRECT: &[(&str, usize, &str)] = &[
         "finds only, in code files alone: a code file not read is named by the code scan",
     ),
     (
+        "ai_bom.rs",
+        1,
+        "each code file not read is named in the list, which then says it is known not to be whole",
+    ),
+    (
         "ai_tool.rs",
         2,
         "each file not read is named, in the list of AI tool files not read or in a not-assessed line",

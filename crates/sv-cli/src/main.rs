@@ -1960,10 +1960,6 @@ fn cmd_dashboard(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Writes the list of what the app ships.
-///
-/// The document goes to standard output and everything else to standard error, so
-/// `sv sbom ./app > sbom.cdx.json` gives a clean file and still tells the person what it is worth.
 /// The time now, a new serial number, and the commit, for a list `sv sbom` prints as CycloneDX 1.6.
 fn list_made(app_dir: &Path) -> Result<sv_check::list_file::Made> {
     let seconds = std::time::SystemTime::now()
@@ -2013,6 +2009,40 @@ fn print_crypto(
     Ok(())
 }
 
+/// `sv sbom --models` (ADR-184): the list on the screen, and what is not in it beside it.
+fn print_models(
+    bom: &sv_check::ai_bom::ModelBom,
+    app: Option<&str>,
+    made: &sv_check::list_file::Made,
+) -> Result<()> {
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&bom.to_cyclonedx(app, made))?
+    );
+    let count = |n: usize, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
+    eprintln!(
+        "{} named in the code, and {} listed by name, not loaded.",
+        count(bom.named.len(), "model"),
+        count(bom.files.len(), "model file")
+    );
+    let missing = bom.missing();
+    if !missing.is_empty() {
+        eprintln!("Known to be missing from this list:");
+        for line in &missing {
+            eprintln!("  {line}");
+        }
+    }
+    eprintln!(
+        "It cannot be known to be the whole. StackVet never sees {}.",
+        sv_check::ai_bom::NEVER_SEEN
+    );
+    Ok(())
+}
+
+/// Writes the list of what the app ships.
+///
+/// The document goes to standard output and everything else to standard error, so
+/// `sv sbom ./app > sbom.cdx.json` gives a clean file and still tells the person what it is worth.
 fn cmd_sbom(args: &[String]) -> Result<()> {
     let app_dir = args
         .iter()
@@ -2038,7 +2068,26 @@ fn cmd_sbom(args: &[String]) -> Result<()> {
         .map(sv_manifest::Manifest::set_apart)
         .unwrap_or_default();
     let (folders, _, _) = sv_scan::not_the_app_in(&listing, &set_apart);
-    if args.iter().any(|a| a == "--crypto") {
+    let asked = |flag: &str| args.iter().any(|a| a == flag);
+    if asked("--crypto") && asked("--models") {
+        bail!(
+            "`--crypto` and `--models` each print a list of their own. Run `sv sbom` once for each."
+        );
+    }
+    if asked("--models") {
+        let given = manifest.as_ref().map_or(&[][..], |m| m.model.as_slice());
+        let mut bom = sv_check::ai_bom::read(&listing, &folders, given);
+        // Without this the list would say nobody gave a license that somebody did.
+        if manifest.is_none() && !matches!(sv_manifest::locate(&app_dir), Ok(None)) {
+            bom.also_missing.push(
+                "everything stackvet.toml gives, as it could not be read: `sv check` says what is wrong with it"
+                    .to_owned(),
+            );
+        }
+        let name = manifest.as_ref().map(|m| m.app.name.as_str());
+        return print_models(&bom, name, &list_made(&app_dir)?);
+    }
+    if asked("--crypto") {
         let name = manifest.as_ref().map(|m| m.app.name.as_str());
         return print_crypto(
             &sv_check::crypto_bom::read(&listing, &folders),

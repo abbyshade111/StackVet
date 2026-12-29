@@ -1928,6 +1928,26 @@ pub struct Manifest {
     /// each a sealed note that the line is done. They credit nothing.
     #[serde(default)]
     pub checklist_done: Vec<ChecklistDone>,
+    /// What is known of each AI model the app uses, for `sv sbom --models` alone (ADR-184). It answers nothing else: whether
+    /// the app uses AI, or hosts or trains a model, is `[capabilities.ai]`'s to say.
+    #[serde(default)]
+    pub model: Vec<ModelEntry>,
+}
+
+/// One AI model, as `[[model]]` in stackvet.toml (ADR-184). Listed as this file gives it, and never as checked.
+#[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct ModelEntry {
+    /// The model's name as the code has it, or a model file's path from the app's folder.
+    pub name: String,
+    #[serde(default)]
+    pub license: Option<String>,
+    /// What it was trained on, by name.
+    #[serde(default)]
+    pub datasets: Vec<String>,
+    /// Where that data came from, in words.
+    #[serde(default)]
+    pub data_origin: Option<String>,
 }
 
 /// One checklist line ticked in `sv review`, as `[[checklist-done]]` in stackvet.toml (backlog 0604).

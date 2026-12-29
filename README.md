@@ -37,6 +37,7 @@ cargo run -p sv-cli -- run ./my-app      # start it behind the network fence and
 cargo run -p sv-cli -- check ./my-app    # credentials, configuration, and rules that read the code
 cargo run -p sv-cli -- sbom ./my-app     # what the app ships, as CycloneDX JSON
 cargo run -p sv-cli -- sbom ./my-app --crypto   # the cryptography its code uses, as CycloneDX JSON
+cargo run -p sv-cli -- sbom ./my-app --models   # the AI models it uses, as CycloneDX JSON
 cargo run -p sv-cli -- audit ./my-app --advisories ./osv   # against known vulnerabilities
 cargo run -p sv-cli -- report ./my-app   # the whole thing, written out to read and to keep
 cargo run -p sv-cli -- report ./my-app --advisories ./osv  # …with known vulnerabilities in it too (or name the folder once: docs/KNOWN-VULNERABILITIES.md)
