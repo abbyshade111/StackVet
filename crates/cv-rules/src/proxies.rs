@@ -374,7 +374,13 @@ fn nginx_version(folder: &Folder) -> Result<Version, String> {
         .dockerfiles
         .iter()
         .flat_map(|d| d.stages.iter().map(|s| s.from.clone()))
-        .chain(folder.units.iter().filter_map(|u| u.image.clone()))
+        .chain(
+            folder
+                .units
+                .iter()
+                .filter(|u| !u.helper)
+                .filter_map(|u| u.image.clone()),
+        )
         .filter(|name| {
             let image = Image::parse(name);
             let last = image.repository.rsplit('/').next().unwrap_or("").to_owned();

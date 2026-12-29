@@ -166,3 +166,23 @@ fn a_tool_s_finding_is_put_in_cv_s_terms_before_it_is_folded() {
         "Delete the apt-get lists after installing something"
     );
 }
+
+/// One tool's rule can be about what two of cv's are (backlog 0904): it goes to the one found in the same file, and to
+/// neither when neither was.
+#[test]
+fn a_tool_s_finding_goes_to_whichever_of_two_rules_was_found_in_its_file() {
+    let mut own = vec![
+        finding("cv.kubernetes-unconfined", "off.yaml"),
+        finding("cv.kubernetes-no-seccomp", "missing.yaml"),
+    ];
+    for file in ["off.yaml", "missing.yaml"] {
+        assert!(fold_into(&mut own, &finding("trivy.KSV-0030", file)));
+    }
+    assert!(!fold_into(
+        &mut own,
+        &finding("trivy.KSV-0030", "other.yaml")
+    ));
+    for f in &own {
+        assert_eq!(f.also_reported_by, ["trivy.KSV-0030"], "{}", f.rule_id);
+    }
+}

@@ -49,20 +49,25 @@ reads:
   whether a service is privileged, shares the host's namespaces, mounts the Docker socket, one of the host's own
   folders, a place where keys are kept, or an SSH agent's socket, turns off one of the kernel's guards around its
   container, or is handed a disk or the memory of the computer it runs on.
-- **Kubernetes manifests:** each workload's containers, their environment, and who they run as.
+- **Kubernetes manifests:** each workload's containers, their environment, who they run as, and the settings
+  Kubernetes' own Pod Security Standards speak of.
 - **Terraform plans, saved as JSON.** A plan, not the `.tf` files, because a plan holds the values after variables
   and modules are worked out.
 - **nginx configuration and Caddyfiles:** whether nginx sends its version, and which TLS versions each accepts.
 - **Hosting platforms' own files:** `vercel.json`, `netlify.toml`, `fly.toml`, and `render.yaml`.
 - **The app itself:** `package.json`, for which version of Express the defaults are for, and a Django app's settings.
 
-ConfigVet has thirteen rules of its own for apps and containers: Express running in development mode, Django's
+ConfigVet has 23 rules of its own for apps and containers: Express running in development mode, Django's
 session and CSRF cookies without the `Secure` flag, a container that runs as root, a Kubernetes container or a
 compose service that is privileged, shares the host's namespaces, or adds capabilities, and a compose service that
 mounts the Docker socket, can change one of the host's own folders (`/etc`, say) or read the private files in one,
 is handed a folder where keys are kept (`~/.ssh`, say) or the socket of an SSH agent, turns off one of the kernel's
 guards around its container (seccomp, AppArmor, or SELinux's labels), or is handed a disk or the memory of the
 computer it runs on.
+
+Ten of them hold a Kubernetes pod to the standard Kubernetes itself publishes, the Pod Security Standards: what it
+mounts from the computer it runs on, the guards it turns off or never turns on, the ports it opens there, the kernel
+settings it changes, and the privileges its containers keep or can gain.
 
 Eight more are for web servers and hosting platforms: nginx sending its version, nginx or Caddy accepting TLS older
 than 1.2, Fly.io not sending plain HTTP on to HTTPS or allowing old TLS, a Render database open to the whole
@@ -89,12 +94,16 @@ as the requirement being met.
 - The readers: ADR-157, "As built", part 2, and its Later entries of 10 December 2026 (nginx, Caddy, and the
   platforms' files). The list is the usage text's.
 - The three numbers are counted by `tools/website.py` when the site is built, each from the rule ids in its files
-  (backlog 0915, part 2), so a rule added to one changes the number here; its name is still added by hand. "Thirteen" is
+  (backlog 0915, part 2), so a rule added to one changes the number here; its name is still added by hand. "23" is
   `crates/cv-rules/src/rules.rs`: `cv.express-node-env`, `cv.django-session-cookie-secure`,
   `cv.django-csrf-cookie-secure`, `cv.container-root`, `cv.kubernetes-privileged`, `cv.compose-privileged`,
   `cv.compose-docker-socket`, `cv.compose-host-folder-writable`, `cv.compose-host-folder-readable`,
   `cv.compose-keys-mounted`, `cv.compose-ssh-agent`, `cv.compose-unconfined`, and `cv.compose-host-devices`
-  (ADR-157, Later, 25 December 2026; backlog 0919, 0920, 0921, 0928, 0929, and 0930). "Eight more" is three in
+  (ADR-157, Later, 25 December 2026; backlog 0919, 0920, 0921, 0928, 0929, and 0930), and the ten for Kubernetes' Pod
+  Security Standards (ADR-157, Later, 29 December 2026; backlog 0904): `cv.kubernetes-host-path`,
+  `cv.kubernetes-node-folder`, `cv.kubernetes-unconfined`, `cv.kubernetes-host-port`, `cv.kubernetes-sysctls`,
+  `cv.kubernetes-probe-host`, `cv.kubernetes-privilege-escalation`, `cv.kubernetes-no-seccomp`,
+  `cv.kubernetes-capabilities-kept`, and `cv.kubernetes-not-restricted`. "Eight more" is three in
   `crates/cv-rules/src/proxies.rs` (`cv.nginx-server-tokens`, `cv.nginx-tls-protocols`, `cv.caddy-tls-protocols`) and
   five in `crates/cv-rules/src/platforms.rs` (`cv.fly-https-not-forced`, `cv.fly-old-tls`,
   `cv.render-datastore-open`, `cv.vercel-svg-images`, `cv.platform-hsts-weak`).
@@ -124,13 +133,13 @@ is unknown, and so is a version outside what the table was read for. A hardening
 on its own either: unless the default is unsafe, reporting it would pass a preference off as a weakness, and a report
 that cries wolf teaches its reader to ignore it.
 
-The table holds thirteen defaults today, for Express, Django, the official `node` image, Docker, nginx, Caddy, Vercel,
-and Render.
+The table holds 16 defaults today, for Express, Django, the official `node` image, Docker, nginx, Caddy, Vercel,
+Render, and Kubernetes.
 
 - ADR-157, decision 3, and "As built", part 2 (`outcome.rs`, `data/config-defaults.json`). "Cries wolf" is ADR-157's
   rejected alternative, "Treat a missing setting as a finding whenever a hardening guide recommends setting it". The
   count is read from `data/config-defaults.json` when the site is built; the names after it are that file's, as it
-  stood on 25 December 2026.
+  stood on 29 December 2026.
 - Kubernetes' default for `runAsUser` is not in the table, so a pod spec that sets neither field is not assessed.
 
 ## The outside tools
@@ -151,7 +160,7 @@ pass.
 - **One finding where they agree.** When a tool reports what ConfigVet's own rule also found, in the same file, the
   report shows one finding and names the tools that agree.
 
-Each tool's rules are mapped to ASVS 5.0 one at a time, after reading the requirement. Of the 39 mapped so far, only
+Each tool's rules are mapped to ASVS 5.0 one at a time, after reading the requirement. Of the 41 mapped so far, only
 a secret written into a Dockerfile or a Kubernetes manifest speaks to a requirement, and only ever as evidence
 against it. A rule that isn't mapped is still a finding, with no requirement attached.
 
@@ -277,19 +286,17 @@ field's own terms.
   Fly.io, Render, or a cloud provider.
 - **It reads Terraform plans, not Terraform source,** and no CloudFormation, Helm, Kustomize, systemd, or Traefik
   files.
-- **Most Kubernetes checks come from the outside tools.** Without kube-linter or Checkov installed, only a root or
-  privileged container is found.
 - **It reads a short list of a compose file's settings.** Others, such as a read-only file system, dropped
   capabilities, or a memory limit, are named in the report as read past, not assessed.
-- **A finding can't be set aside with a reason,** as one of StackVet's can.
+- **What it finds in a live account can't be set aside with a reason,** as its other findings and StackVet's can.
 - **What your AI coding tool hears from it is the short version.** `cv mcp` gives ConfigVet's own findings, never
   the outside tools' or a live account's, and nothing sets it up for you yet.
 
 Until these change, ConfigVet stays a preview, and this page says what each part really does as it lands.
 
 - Each line is an open backlog item, filed from the review the owner asked for on 23 December 2026: 0899 (the
-  frameworks), 0902 (the hosts), 0905 (the file kinds), 0904 (Kubernetes), 0820 (compose settings read past, partly
-  done), and 0903 (setting a finding aside). The last line is what ADR-166 says `cv mcp` does not do; backlog 0898
+  frameworks), 0902 (the hosts), 0905 (the file kinds), 0820 (compose settings read past, partly done), and 1032
+  (setting a live finding aside); 0904 (Kubernetes) and 0903 (setting a finding aside) were done on 29 December 2026. The last line is what ADR-166 says `cv mcp` does not do; backlog 0898
   (no MCP server) was done on 25 December 2026. When one is done, take its line out.
 
 ## Trying it

@@ -295,6 +295,70 @@
           "read": "2026-12-10"
         }
       ]
+    },
+    {
+      "id": "kubernetes.allow-privilege-escalation",
+      "subject": "Kubernetes",
+      "setting": "allowPrivilegeEscalation",
+      "versions": {
+        "any": true
+      },
+      "default": "true",
+      "safe": false,
+      "why": "With allowPrivilegeEscalation left out, Kubernetes takes it as true, so a process in the container can gain more privileges than it started with.",
+      "sources": [
+        {
+          "url": "https://kubernetes.io/docs/tasks/configure-pod-container/security-context/",
+          "says": "If allowPrivilegeEscalation is not defined in the securityContext field of a container specification, then it will default to true.",
+          "read": "2026-12-29"
+        }
+      ]
+    },
+    {
+      "id": "kubernetes.seccomp-profile",
+      "subject": "Kubernetes",
+      "setting": "seccompProfile.type",
+      "versions": {
+        "any": true
+      },
+      "default": "Unconfined, unless the node's kubelet has seccompDefault on",
+      "safe": false,
+      "why": "With no seccompProfile on the container or its pod, the container runs with no filter on what it may ask of the kernel (Unconfined), unless whoever runs the node turned on its seccompDefault setting.",
+      "sources": [
+        {
+          "url": "https://kubernetes.io/docs/tutorials/security/seccomp/",
+          "says": "If you have the seccompDefault configuration enabled, then Pods use the RuntimeDefault seccomp profile whenever no other seccomp profile is specified. Otherwise, the default is Unconfined.",
+          "read": "2026-12-29"
+        },
+        {
+          "url": "https://kubernetes.io/docs/concepts/security/pod-security-standards/",
+          "says": "restricted: both the Unconfined profile and the absence of a profile are prohibited",
+          "read": "2026-12-29"
+        }
+      ]
+    },
+    {
+      "id": "kubernetes.capabilities",
+      "subject": "Kubernetes",
+      "setting": "capabilities.drop",
+      "versions": {
+        "any": true
+      },
+      "default": "the capabilities the container runtime gives by default",
+      "safe": false,
+      "why": "With nothing dropped, the container keeps every capability its runtime gives by default, which an app that answers requests does not need.",
+      "sources": [
+        {
+          "url": "https://kubernetes.io/docs/concepts/security/pod-security-standards/",
+          "says": "restricted: containers must drop ALL capabilities, and are only permitted to add back the NET_BIND_SERVICE capability",
+          "read": "2026-12-29"
+        },
+        {
+          "url": "https://github.com/kubernetes/api/blob/master/core/v1/types.go",
+          "says": "SecurityContext.capabilities: Defaults to the default set of capabilities granted by the container runtime.",
+          "read": "2026-12-29"
+        }
+      ]
     }
   ]
 }

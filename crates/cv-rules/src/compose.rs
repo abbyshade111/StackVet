@@ -593,6 +593,12 @@ fn mount_is<'a>(
     (mount, device)
 }
 
+/// What a folder or file of the node is to a Kubernetes container that mounts it (backlog 0904), by the lists a compose
+/// mount is held to.
+pub(crate) fn node_mount(path: &str, read_only: bool) -> Mount {
+    mount_is(path, Some(read_only), &BTreeMap::new()).0
+}
+
 /// Whether a path is a place where keys or sign-ins are kept, with what it holds in a few words (backlog 0929; the
 /// list is ADR-157's, Later, 25 December 2026). It is read by its names, wherever it is: `~/.ssh`, `${HOME}/.ssh`,
 /// `/home/ana/.ssh`, and `./deploy/.ssh` are all a folder of SSH keys. A file under one that holds no key

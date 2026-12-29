@@ -33,6 +33,7 @@ pub mod kubernetes;
 pub mod nginx;
 pub mod outcome;
 pub mod platforms;
+pub mod pods;
 pub mod proxies;
 pub mod rules;
 pub mod terraform;
@@ -127,6 +128,8 @@ pub struct Folder {
     pub dockerfiles: Vec<Dockerfile>,
     /// Compose services, Kubernetes containers, and ECS containers.
     pub units: Vec<Unit>,
+    /// Kubernetes pods, with the security settings the Pod Security Standards speak of (backlog 0904).
+    pub pods: Vec<pods::Pod>,
     /// `package.json` files, with their text.
     pub package_jsons: Vec<(String, String)>,
     /// Python dependency files (`requirements*.txt`, `pyproject.toml`, `Pipfile`), with their text.
@@ -391,22 +394,23 @@ impl Folder {
                 Err(why) => self.unread(relative, why),
             }
         } else if yaml && kubernetes::looks_like(&text) {
-            self.read_past
-                .extend(
-                    kubernetes::read_past(&text)
-                        .into_iter()
-                        .map(|(part, line, settings)| ReadPast {
-                            file: relative.to_owned(),
-                            part,
-                            line,
-                            settings,
-                        }),
-                );
-            self.layer(
-                unit::Layer::Kubernetes,
-                relative,
-                kubernetes::read(relative, &text),
-            );
+            match kubernetes::documents(&text) {
+                Ok(documents) => {
+                    self.read_past
+                        .extend(kubernetes::read_past(&documents).into_iter().map(
+                            |(part, line, settings)| ReadPast {
+                                file: relative.to_owned(),
+                                part,
+                                line,
+                                settings,
+                            },
+                        ));
+                    self.pods.extend(pods::read(relative, &documents));
+                    let units = kubernetes::units(relative, &documents);
+                    self.layer(unit::Layer::Kubernetes, relative, Ok(units));
+                }
+                Err(why) => self.unread(relative, why),
+            }
         } else if lower == "package.json" {
             self.package_jsons.push((relative.to_owned(), text));
         } else if lower.ends_with(".json") && terraform::looks_like(&text) {

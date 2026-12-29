@@ -212,6 +212,17 @@ In the platforms' files it judges:
 
 The platforms state few defaults, so a setting left out is mostly not assessed.
 
+For Kubernetes manifests it judges every container, init containers among them, against Kubernetes' own
+[Pod Security Standards](https://kubernetes.io/docs/concepts/security/pod-security-standards/). One
+`securityContext` on each container answers the three findings a plain Deployment draws:
+
+```yaml
+securityContext:
+  allowPrivilegeEscalation: false
+  seccompProfile: { type: RuntimeDefault }
+  capabilities: { drop: [ALL] }
+```
+
 It also runs hadolint, Checkov, Trivy, and kube-linter over the same files where they are installed,
 and says so, with how to install each, where they are not; `--no-tools` leaves them out. kube-linter skips its checks
 on a Kubernetes object whose own annotations tell it to (`ignore-check.kube-linter.io/...` or
