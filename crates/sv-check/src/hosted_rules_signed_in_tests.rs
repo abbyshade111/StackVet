@@ -20,6 +20,7 @@ fn a_rule_that_asks_only_for_a_sign_in_is_found_in_each_way_it_is_written() {
         "request.auth != null",
         "request.auth!=null",
         "(request.auth != null)",
+        "(request.auth != null) || (request.auth.uid == id)",
         "null != request.auth",
         "request.auth.uid != null",
         "request.auth != null && request.auth.uid != null",
@@ -53,6 +54,7 @@ fn a_rule_that_asks_more_than_a_sign_in_draws_nothing() {
         "request.auth.uid == id",
         "request.auth != null && request.auth.token.admin == true",
         "request.auth != null && (request.auth.uid == id || isAdmin())",
+        "(request.auth != null) && (request.auth.uid == id)",
         "request.auth != null && get(/databases/$(db)/documents/members/$(request.auth.uid)).data.role == 'admin'",
         "request.auth == null",
         "resource.data.kind == 'request.auth != null'",
@@ -83,6 +85,18 @@ fn a_function_the_rules_name_is_followed_to_what_it_asks() {
         [FIREBASE_ANY_SIGNED_IN]
     );
     assert_eq!(ids(allow, &named("true")), [FIREBASE_OPEN]);
+    // The words say how the rule is written.
+    let said = |condition: &str| {
+        firestore(&format!("allow read: if {condition};"), "").findings[0]
+            .description
+            .clone()
+    };
+    assert!(said("true").contains("with `if true`"), "{}", said("true"));
+    assert!(
+        said("allowed_or_not() || true").contains("(`if allowed_or_not() || true`)"),
+        "{}",
+        said("allowed_or_not() || true")
+    );
     assert!(ids(allow, &named("request.auth.uid == resource.data.owner")).is_empty());
     // One function through another.
     let two = format!(
@@ -99,8 +113,11 @@ fn a_function_the_rules_name_is_followed_to_what_it_asks() {
         )
         .is_empty()
     );
-    let twice = format!("{}\n{}", named("request.auth != null"), named("isOwner()"));
-    assert!(ids(allow, &twice).is_empty());
+    // Two of one name, whichever is written first.
+    let (open, narrow) = (named("request.auth != null"), named("isOwner()"));
+    for twice in [format!("{open}\n{narrow}"), format!("{narrow}\n{open}")] {
+        assert!(ids(allow, &twice).is_empty(), "{twice}");
+    }
     // Two that call each other come to an end.
     let round = format!(
         "{}\n    function other() {{ return allowed(); }}",
