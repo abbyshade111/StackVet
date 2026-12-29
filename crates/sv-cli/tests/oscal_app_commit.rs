@@ -29,6 +29,11 @@ fn the_commit_of_the_project_around_an_app_is_not_given_as_the_app_s() {
     for folder in ["tracked", "apart"] {
         std::fs::create_dir_all(dir.join(folder)).unwrap();
         std::fs::write(dir.join(folder).join("app.py"), "print('hello')\n").unwrap();
+        let example = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/flask-booking/stackvet.toml"
+        );
+        std::fs::copy(example, dir.join(folder).join("stackvet.toml")).unwrap();
     }
     git(&dir, &["init", "-q"]);
     git(&dir, &["add", "tracked"]);
