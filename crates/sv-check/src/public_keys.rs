@@ -94,12 +94,16 @@ fn findings_in_piece(
     seen: &mut BTreeSet<String>,
 ) -> Vec<Finding> {
     static NAME: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"\b(?:NEXT_PUBLIC_|VITE_|EXPO_PUBLIC_|REACT_APP_)[A-Z0-9_]+\b")
+        Regex::new(&format!(r"\b(?:{})[A-Z0-9_]+\b", PUBLIC_PREFIXES.join("|")))
             .expect("static pattern")
     });
     static VALUE: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r#"^\s*[=:]\s*["']?([^\s"'`,;#]+)"#).expect("static pattern"));
     let mut out = Vec::new();
+    // Every name begins with one of these, so text without them is not read line by line.
+    if !PUBLIC_PREFIXES.iter().any(|prefix| text.contains(prefix)) {
+        return out;
+    }
     for (index, line) in text.lines().enumerate() {
         if is_comment(line) {
             continue;

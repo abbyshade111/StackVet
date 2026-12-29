@@ -211,14 +211,21 @@ pub fn check(listing: &Listing, sbom: &Sbom, report: &mut ConfigReport) {
         .map(|c| (c.ecosystem.as_str(), c.name.as_str()))
         .chain(declared.iter().map(|(e, n)| (e.as_str(), n.as_str())))
         .collect();
-    let mut editors: Vec<&str> = packages
+    // Each package once, in the order met: a manifest may ask for one many times over.
+    let mut met = std::collections::HashSet::new();
+    let each: Vec<(&str, &str)> = packages
+        .iter()
+        .copied()
+        .filter(|package| met.insert(*package))
+        .collect();
+    let mut editors: Vec<&str> = each
         .iter()
         .filter(|(ecosystem, name)| listed(EDITORS, ecosystem, name))
         .map(|(_, name)| *name)
         .collect();
     editors.sort();
     editors.dedup();
-    let sanitizer = packages
+    let sanitizer = each
         .iter()
         .find(|(ecosystem, name)| listed(SANITIZERS, ecosystem, name))
         .map(|(_, name)| format!("`{name}`"))
