@@ -110,6 +110,10 @@ jq '.lapses[] | select(.soon)' report.json
 A false alarm about a line of code ends when that line changes, which no date can say. An answer to a design question, and a
 section of `security-notes.md`, have no last day.
 
+**A confirmation also ends when the file it is about changes.** If your AI coding tool's answer names a file, what you confirmed is that file as you saw it. `sv review` keeps a fingerprint of what the file said, under your signature, so the
+confirmation counts wherever the report is made, a fresh copy in a pipeline included, until the file says something else. Then `sv review` shows it to you again. One you signed before 29 December 2026 has no fingerprint, and is judged by the
+file's date, which is new in every fresh copy. `sv review` offers those again too, so that you can look and sign them anew.
+
 ## How it goes
 
 ```text

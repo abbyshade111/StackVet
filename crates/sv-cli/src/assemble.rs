@@ -2489,6 +2489,7 @@ fn the_owners_word(
         answer: c.answer.clone(),
         location: c.r#where.clone(),
         result: c.result.clone(),
+        fingerprint: c.fingerprint.clone(),
         seal: c.seal.clone(),
     };
     let design_confirmations: std::collections::BTreeMap<
@@ -2522,12 +2523,6 @@ fn the_owners_word(
             Some((id.clone(), (confirmation(c), a.result.clone())))
         })
         .collect();
-    let modified = |path: &str| {
-        std::fs::metadata(app_dir.join(path))
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(sv_check::advisories::Day::of)
-    };
     let (confirmed_design, confirmed_hand) = match sv_check::advisories::Day::today() {
         Some(today) => (
             sv_check::confirm::apply(
@@ -2540,7 +2535,7 @@ fn the_owners_word(
                         sv_check::confirm::Current::Design {
                             answer,
                             location: location.as_deref(),
-                            modified: location.as_deref().and_then(modified),
+                            file: sv_check::confirm::FileNow::of(app_dir, location.as_deref()),
                         },
                     ))
                 },

@@ -32,6 +32,7 @@ fn sealed(
         answer: answer.map(str::to_owned),
         r#where: location.map(str::to_owned),
         result: result.map(str::to_owned),
+        fingerprint: None,
         seal: None,
     };
     let fields = sv_check::seal::manifest_confirmation_fields(section, id, &c);
@@ -172,7 +173,8 @@ on: None,
     );
     assert!(
         compliance.contains(&format!(
-            "V1.1.1 (app.py changed on {today}, after it was confirmed on {yesterday})"
+            "V1.1.1 (app.py changed on {today}, after it was confirmed on {yesterday}, going by its date, which is new in \
+             every fresh copy of the app. Signed again with `sv review`, it is held to what the file says instead)"
         )),
         "the reason must be named: {compliance}"
     );
