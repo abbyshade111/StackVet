@@ -9,10 +9,15 @@
 # runs that release's own image (`stackvet-sv:v0.5.0`), which the release workflow tags and never moves (ADR-081,
 # Later, 25 December 2026; backlog 0917). Each run says which image it chose, and why.
 #
-# What it does not do, by the owner's decision of 9 October 2026: run the outside tools (it passes `--no-tools`, as they
-# run by default since ADR-111, and the image carries none) or start the app (`--run`; that would run the code in the
+# What it does not do, by the owner's decision of 9 October 2026: start the app (`--run`; that would run the code in the
 # pull request, a stranger's on one from a fork). It fails the check only when a check could not run (exit 2), unless
 # `fail-on` asks for more.
+#
+# The outside tools are left out unless `tools: 'true'` asks for them (ADR-182; ADR-081, Later, 29 December 2026). The
+# usual image carries none, and the Action passes `--no-tools`. Asked for, it runs another image, which carries Semgrep
+# and Bandit. Semgrep's rules are not in it, since their license lets a person use them and not a project hand them on,
+# so a step on the runner downloads them from semgrep.dev before `sv` reads any of the app. The container reads them
+# from a folder it cannot write to, and still has no network.
 #
 # The image is checked before it runs: the published one carries a signed statement of what built it (ADR-080), and
 # `gh attestation verify` refuses an image this repository's workflow did not build. It runs with no network, as the
@@ -51,12 +56,21 @@ inputs:
       related, never as assessed (ADR-156). Written in the same run as the report, whose seal cannot be shown once the
       container is gone. `false`, the default, writes nothing more.
     default: 'false'
+  tools:
+    description: >
+      `true` also runs Semgrep and Bandit, from an image that carries them (`ghcr.io/abbyshade111/stackvet-sv-tools`).
+      Semgrep's rules are downloaded from semgrep.dev to the runner first, under the Semgrep Rules License, which allows
+      them for your own work and not for resale; nothing of the app's is sent, and the container has no network either
+      way. When the rules cannot be downloaded, the report says Semgrep did not run. `false`, the default, runs neither.
+    default: 'false'
   image:
     description: >
       The image to run. Left empty, the default: when this Action is used at a release (`@v0.5.0`), that release's
       image (`ghcr.io/abbyshade111/stackvet-sv:v0.5.0`); otherwise the newest image from main
-      (`ghcr.io/abbyshade111/stackvet-sv:latest`). The published one is checked against its signature before it runs;
-      any other, such as one built from this repository's Dockerfile, is run as given.
+      (`ghcr.io/abbyshade111/stackvet-sv:latest`). With `tools: 'true'` both are `stackvet-sv-tools` in place of
+      `stackvet-sv`, and an image named here has to carry the tools itself, or the report says they did not run. The
+      published ones are checked against their signature before they run; any other, such as one built from this
+      repository's Dockerfile, is run as given.
     default: ''
 
 outputs:
@@ -97,14 +111,21 @@ runs:
         IMAGE: ${{ inputs.image }}
         # The branch, tag, or commit this Action is used at (`main`, `v0.5.0`), as GitHub gives it; empty for `./`.
         ACTION_REF: ${{ github.action_ref }}
+        TOOLS: ${{ inputs.tools }}
         GH_TOKEN: ${{ github.token }}
       run: |
+        case "$TOOLS" in
+          true|false) ;;
+          *) echo "::error title=StackVet::tools is true or false, not $TOOLS"; exit 3 ;;
+        esac
         # choose-the-image: begin
         # With no image asked for: a release's own image when the Action is used at that release, and the newest
         # from main otherwise. A version is three plain numbers after a `v`; `v1` is the branch v1 is archived on,
         # and is never taken for one. A release whose image cannot be pulled is said, loudly, and the newest is run:
         # v0.4.0 and earlier were released before releases had images of their own.
         published=ghcr.io/abbyshade111/stackvet-sv
+        # The tools asked for: the image that carries Semgrep and Bandit, published and tagged as the other is.
+        if [ "$TOOLS" = true ]; then published=ghcr.io/abbyshade111/stackvet-sv-tools; fi
         if [ -z "$IMAGE" ]; then
           version='^v[0-9]+\.[0-9]+\.[0-9]+$'
           if [[ "$ACTION_REF" =~ $version ]]; then
@@ -122,8 +143,10 @@ runs:
         fi
         # choose-the-image: end
         case "$IMAGE" in
-          ghcr.io/abbyshade111/stackvet-sv|ghcr.io/abbyshade111/stackvet-sv:*|ghcr.io/abbyshade111/stackvet-sv@*)
-            docker pull --quiet "$IMAGE" > /dev/null
+          ghcr.io/abbyshade111/stackvet-sv|ghcr.io/abbyshade111/stackvet-sv:*|ghcr.io/abbyshade111/stackvet-sv@*|\
+          ghcr.io/abbyshade111/stackvet-sv-tools|ghcr.io/abbyshade111/stackvet-sv-tools:*|ghcr.io/abbyshade111/stackvet-sv-tools@*)
+            docker pull --quiet "$IMAGE" > /dev/null \
+              || { echo "::error title=StackVet::$IMAGE could not be fetched, so nothing was checked"; exit 3; }
             ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE")
             # Built by this repository's own workflow, from the branch main, and nowhere else. The workflow and its
             # publish Environment are in files a branch can change, so the signature itself must say main
@@ -139,6 +162,33 @@ runs:
         esac
         echo "ref=$ref" >> "$GITHUB_OUTPUT"
 
+    - name: Download Semgrep's rules
+      # Only when the tools are asked for, and before `sv` reads any of the app. The container below has no network, so
+      # this is the one download, by the runner, into a new folder outside the repository. The three names and addresses
+      # are Semgrep's in `data/adapters.json`, and `crates/sv-cli/tests/action_tools.rs` holds the two together.
+      id: rules
+      if: inputs.tools == 'true'
+      shell: bash
+      run: |
+        # semgrep-rules: begin
+        rules=$(mktemp -d "$RUNNER_TEMP/stackvet-semgrep-rules-XXXXXX")
+        echo "dir=$rules" >> "$GITHUB_OUTPUT"
+        missing=""
+        for pack in ai-best-practices default security-audit; do
+          # Under its own name only once it is whole: `sv` takes a file that is there for the rules.
+          if curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+              --retry 3 --max-time 120 -o "$rules/part" "https://semgrep.dev/c/p/$pack"; then
+            mv "$rules/part" "$rules/p-$pack.yml"
+          else
+            rm -f "$rules/part"
+            missing="$missing p-$pack.yml"
+          fi
+        done
+        if [ -n "$missing" ]; then
+          echo "::warning title=StackVet::Semgrep's rules could not all be downloaded from semgrep.dev (missing:$missing). Semgrep does not run without the rules it needs, and the report says so."
+        fi
+        # semgrep-rules: end
+
     - name: Run sv report
       id: run
       shell: bash
@@ -147,14 +197,20 @@ runs:
         REF: ${{ steps.image.outputs.ref }}
         FAIL_ON: ${{ inputs.fail-on }}
         OSCAL: ${{ inputs.oscal }}
+        TOOLS: ${{ inputs.tools }}
+        RULES: ${{ steps.rules.outputs.dir }}
       run: |
         out="$RUNNER_TEMP/stackvet-report-$GITHUB_RUN_ATTEMPT-$RANDOM"
         mkdir -p "$out"
         echo "report-dir=$out" >> "$GITHUB_OUTPUT"
         args=(report "$APP" --out "$out")
-        # The image carries none of the outside tools, which run by default since ADR-111, so they are left out; an
-        # image from before then never ran them and does not know the option, so it is asked first.
-        if docker run --rm --network none "$REF" report --help 2>/dev/null | grep -q -- '--no-tools'; then
+        # The usual image carries none of the outside tools, which run by default since ADR-111, so they are left out; an
+        # image from before then never ran them and does not know the option, so it is asked first. With `tools`, they
+        # are not left out, and Semgrep reads its rules from the folder the step above filled, which it cannot write to.
+        tools=()
+        if [ "$TOOLS" = true ]; then
+          tools=(-v "$RULES:/semgrep-rules:ro" -e SV_SEMGREP_RULES=/semgrep-rules)
+        elif docker run --rm --network none "$REF" report --help 2>/dev/null | grep -q -- '--no-tools'; then
           args+=(--no-tools)
         fi
         if [ -n "$FAIL_ON" ]; then args+=(--fail-on "$FAIL_ON"); fi
@@ -178,7 +234,7 @@ runs:
         # HOME inside the container only: sv makes the key it seals reports with there, which is thrown away with
         # the container, as sealing matters only to sv's MCP server on the owner's own computer.
         docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp \
-          -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" -v "$out:$out" "${oscal[@]}" -w "$APP" "$REF" "${args[@]}"
+          -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" -v "$out:$out" "${oscal[@]}" "${tools[@]}" -w "$APP" "$REF" "${args[@]}"
         code=$?
         set -e
         echo "exit-code=$code" >> "$GITHUB_OUTPUT"

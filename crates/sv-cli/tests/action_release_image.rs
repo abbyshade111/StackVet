@@ -343,6 +343,27 @@ fn a_tag_that_is_not_three_plain_numbers_gets_no_image_tag() {
     );
 }
 
+/// Each image `main` publishes gets the version's tag, the one with Semgrep and Bandit too (ADR-182): the Action used at
+/// a release with `tools` runs that release's, and one left out would be run as the newest, with only a warning.
+#[test]
+fn a_release_tags_every_image_that_main_publishes() {
+    let images = |workflow: &str, job: &str, before: &str| -> Vec<String> {
+        read(workflow)
+            .split(&format!("\n  {job}:\n"))
+            .nth(1)
+            .unwrap_or_else(|| panic!("{workflow} has a {job} job"))
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix(before))
+            .filter(|l| l.starts_with("ghcr.io/"))
+            .map(str::to_owned)
+            .collect()
+    };
+    let published = images(".github/workflows/rust.yml", "publish", "- image: ");
+    assert_eq!(published.len(), 2, "the setup: {published:?}");
+    let tagged = images(".github/workflows/release.yml", "image", "- ");
+    assert_eq!(tagged, published);
+}
+
 #[test]
 fn only_the_image_job_may_write_packages_and_it_builds_nothing() {
     let workflow = read(".github/workflows/release.yml");

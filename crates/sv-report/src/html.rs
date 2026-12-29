@@ -583,7 +583,7 @@ pub fn page(report: &Report) -> String {
         if crate::no_outside_tool_ran(&tools) {
             b.push_str(&format!(
                 "<p>None ran this time: {}. They run with every <code>sv report</code> at a terminal unless <code>--no-tools</code> \
-                 is given; the MCP server runs them only when you set it up to, and the GitHub Action never does.</p>\n",
+                 is given; the MCP server and the GitHub Action run them only when you set them up to.</p>\n",
                 escape(&tools.iter().map(|r| r.name.as_str()).collect::<Vec<_>>().join(", "))
             ));
         } else {

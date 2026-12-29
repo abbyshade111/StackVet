@@ -445,7 +445,7 @@ pub(crate) fn compliance_as(report: &Report, pdf: bool) -> Written {
         out.begin(Section::OutsideTools, "Outside tools");
         if crate::no_outside_tool_ran(&tools) {
             out.push_str(&format!(
-                "None ran this time: {}. They run with every `sv report` at a terminal unless `--no-tools` is given; the MCP server runs them only when you set it up to, and the GitHub Action never does.\n\n",
+                "None ran this time: {}. They run with every `sv report` at a terminal unless `--no-tools` is given; the MCP server and the GitHub Action run them only when you set them up to.\n\n",
                 tools.iter().map(|r| r.name.as_str()).collect::<Vec<_>>().join(", ")
             ));
         } else {

@@ -124,7 +124,8 @@ fn the_tag_named_is_the_form_the_release_workflow_gives_a_releases_image() {
         .nth(1)
         .expect("the release workflow has an image job");
     assert!(
-        job.contains("IMAGE: ghcr.io/abbyshade111/stackvet-sv\n"),
+        job.contains("- ghcr.io/abbyshade111/stackvet-sv\n")
+            && job.contains("IMAGE: ${{ matrix.image }}\n"),
         "{job}"
     );
     assert_eq!(IMAGE, "ghcr.io/abbyshade111/stackvet-sv", "the setup");
