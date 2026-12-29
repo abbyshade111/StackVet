@@ -58,3 +58,37 @@ fingerprint that names it from run to run, and an entry saying which database wa
 it held, its newest record, and whether the comparison covered the whole app. With no database, the file
 says nothing was compared, rather than holding an empty list that looks clean. What `sv audit` prints, and
 the status it ends with, are the same with `--out` as without it.
+
+### What each finding says about its package
+
+In `report.json` and `audit.json` alike, a finding about a known vulnerability has a `vulnerability` block, so a program need not
+read the sentences. This lists those that are past their due date, and first any that has none:
+
+```bash
+jq '[.findings[].vulnerability | select(. != null and .overdue != false)] | sort_by(.due)' report.json
+```
+
+| Field | What it says |
+|---|---|
+| `advisory`, `also_named` | The advisory, and the vulnerability's other names, its CVE number among them when it has one |
+| `package`, `ecosystem`, `version` | The package, what kind it is, and the version found |
+| `installed` | `true` when a lockfile says that version is installed; `false` when it is only what the app asks for |
+| `fixed_in` | The versions that fix it, nearest first |
+| `published`, `days_allowed`, `due` | The day the advisory was published, the days you allow (`fix-within-days` in `stackvet.toml`), and the last of them |
+| `overdue` | Whether that day had passed when `sv` ran |
+| `no_due_date` | Why there is no due date, when there is none. `due` and `overdue` are then left out |
+| `rated` | `false` when the advisory has no rating StackVet can read: the seriousness shown is a placeholder, and the shortest of your time frames applies |
+
+Five things to know before a program acts on it, for example to fill in a plan of action and milestones (POA&M):
+
+- **An empty `fixed_in` does not mean there is no fix.** It means the advisory names none that StackVet can use. Do not record it as
+  "no fix available" without looking.
+- **A version is in `fixed_in` only when no record of that vulnerability still calls it affected.** A different vulnerability may
+  still affect it. Run the check again after upgrading.
+- **No due date is not "on time".** A finding with `no_due_date` counts as past due, as it does everywhere in the report. Asking only
+  for `overdue` being `true` misses it, and it may be the most serious one: that is what happens to a critical vulnerability when
+  `fix-within-days` says nothing for critical.
+- **The days are counted from publication,** not from the day you found it. If your plan counts from the day of discovery, use
+  `days_allowed` with your own date. A file kept for later gets old, so compare `due` with today rather than trusting `overdue`.
+- **A risk you accepted is still listed.** It is still a vulnerability, so it stays in `findings`; `set_aside` in `report.json` says
+  which were accepted, by whom, and why.

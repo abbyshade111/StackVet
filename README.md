@@ -155,9 +155,9 @@ and StackVet cannot tell which applies to yours. Off, the report does not name i
 | `low-findings.md` | Every low-severity finding in full, where the other reports group them by rule | You or your AI coding tool, when you want the detail |
 | `before-going-live.md` | What to do or confirm before the app is on the internet, in the order you would do it, with what could not be verified at its end. It credits nothing | You, or whoever puts the app on the internet |
 | `fix-now.md` | What needs attention, worst first, each with where it is and what to do: the findings of security.md that are things to fix | You or your AI coding tool, first |
-| `your-decisions.md` | The questions only you can answer and the checks only you can make, from compliance.md | You |
+| `your-decisions.md` | The questions only you can answer, the checks only you can make, and what you signed that stops counting soon, from compliance.md | You |
 | `not-examined.md` | What this report could not look at, and why, with the outside tools' runs, from compliance.md | You, before you read anything as safe |
-| `information.md` | What asks nothing of you: findings in test code, checks that found nothing, your AI coding tool's files, and the text of each requirement, from compliance.md and security.md | You, when you want the rest |
+| `information.md` | What is not among the things to fix: findings listed apart, such as those in test code, checks that found nothing, your AI coding tool's files, and the text of each requirement, from compliance.md and security.md | You, when you want the rest |
 | `stackvet.sarif` | The findings as SARIF, a standard format for findings (named findings.sarif before 14 October 2026) | Code editors and GitHub's code scanning, which show a finding beside its line |
 | `report.json` | The report's data as JSON | Programs, among them sv review, sv compare, and sv dashboard |
 | `seen.json` | What sv saw of the running app, with every key and sign-in in it cut short | You, to see what a finding rests on |
@@ -630,9 +630,15 @@ report folder kept with the run as an artifact.
 - **Code scanning is free on a public repository.** On a private one it needs GitHub's paid code security,
   so the Action skips the upload there unless you set `upload-sarif: 'true'`; the summary and the report
   are kept either way. A pull request from a fork cannot upload either, since its token cannot write.
-- **It never starts your app and never runs other people's tools** (it leaves out `--run`, and passes
-  `--no-tools`): on a pull request, starting the app would run code you have not read yet, and the image carries
-  none of the tools. Run those at a terminal.
+- **It never starts your app** (it leaves out `--run`): on a pull request, that would run code you have not read yet. Do
+  that at a terminal.
+- **It runs other people's tools only when you ask.** `tools: 'true'` also runs Semgrep and Bandit, which look for
+  problems `sv`'s own checks do not. They are in a second image, `ghcr.io/abbyshade111/stackvet-sv-tools`, whose
+  signature is checked the same way. The Action downloads Semgrep's rules from semgrep.dev before `sv` reads your
+  app. Nothing of your app's is sent, and `sv` and the tools still run with no network. The rules are under the Semgrep
+  Rules License, which allows them for your own work and not for resale. If they cannot be downloaded, the report
+  says Semgrep did not run. It takes about half a minute more on a small app. The second image is new: until anyone can
+  fetch it, a run with this option stops and says so.
 - **For a compliance pipeline, `oscal: 'true'`** also writes the results as OSCAL assessment results, NIST's format,
   kept with the run as a second artifact. Only *checked* is concluded as satisfied and only *needs attention* as not
   satisfied; NIST SP 800-53 controls are named as related, never as assessed (ADR-156).

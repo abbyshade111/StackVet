@@ -19,10 +19,7 @@ pub fn render(report: &Report) -> String {
         .collect();
     // Each problem a result of its own, as the tools that read SARIF expect: one gathered into
     // another on its line (`one_per_line`) is listed again beside it, under its own rule.
-    let every: Vec<&sv_check::Finding> = report
-        .findings
-        .iter()
-        .flat_map(|f| std::iter::once(f).chain(f.also_on_this_line.iter()))
+    let every: Vec<&sv_check::Finding> = crate::each_problem(&report.findings)
         .chain(false_alarms.iter().map(|s| &s.finding))
         .collect();
     let rules = rule_entries(&every);
@@ -526,6 +523,7 @@ mod tests {
             bundled_library: None,
             outranked: None,
             also_on_this_line: Vec::new(),
+            vulnerability: None,
             help_uri: None,
         }
     }

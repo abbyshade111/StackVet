@@ -2712,6 +2712,7 @@ pub fn parse_sarif_relative_to(
                 bundled_library: None,
                 outranked: None,
                 also_on_this_line: Vec::new(),
+                vulnerability: None,
                 help_uri: rule_meta
                     .get(rule_id.as_str())
                     .and_then(|rule| rule["helpUri"].as_str())

@@ -61,6 +61,7 @@ pub(crate) fn placeholder(app_dir: &Path, files: &[PathBuf]) -> Outcome {
         bundled_library: None,
         outranked: None,
         also_on_this_line: Vec::new(),
+        vulnerability: None,
         help_uri: None,
         rule_id: PLACEHOLDER.into(),
         title: "The place to report a security problem is a placeholder".into(),

@@ -148,6 +148,7 @@ pub fn check(listing: &Listing, report: &mut ConfigReport) {
                 bundled_library: None,
                 outranked: None,
                 also_on_this_line: Vec::new(),
+                vulnerability: None,
                 help_uri: None,
                 rule_id: WEAK_EXCHANGE.into(),
                 title: "A key exchange is set up with parameters that are no longer safe".into(),

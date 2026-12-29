@@ -13,6 +13,7 @@ fn path_finding(rule: &str, file: &str, severity: Severity, confidence: Confiden
         bundled_library: None,
         outranked: None,
         also_on_this_line: Vec::new(),
+        vulnerability: None,
         help_uri: None,
         rule_id: rule.into(),
         title: format!("found by {rule}"),

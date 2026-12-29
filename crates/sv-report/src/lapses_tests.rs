@@ -34,6 +34,13 @@ fn word(check: &str, id: &str, until: Option<&str>, sealed: bool) -> sv_check::V
         })
 }
 
+/// The section as it reads in the Markdown report.
+fn markdown(report: &Report) -> String {
+    let mut out = crate::written::Written::default();
+    super::markdown(&mut out, report);
+    out.text()
+}
+
 #[test]
 fn every_entry_with_a_last_day_is_listed_and_no_other() {
     let today = day("2026-12-28");

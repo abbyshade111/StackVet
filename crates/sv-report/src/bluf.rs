@@ -725,6 +725,7 @@ pub(crate) mod tests {
             bundled_library: None,
             outranked: None,
             also_on_this_line: Vec::new(),
+            vulnerability: None,
             help_uri: None,
             rule_id: rule.into(),
             title: "Something".into(),

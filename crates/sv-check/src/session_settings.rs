@@ -308,6 +308,7 @@ pub fn longer_than_policy(settings: &[Setting], lifetime_minutes: u32) -> Vec<Fi
                 bundled_library: None,
                 outranked: None,
                 also_on_this_line: Vec::new(),
+                vulnerability: None,
                 help_uri: None,
                 rule_id: DIFFERS.into(),
                 title: crate::finding::naming(

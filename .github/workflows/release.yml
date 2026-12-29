@@ -304,7 +304,16 @@ jobs:
     # Inside the `release` Environment, as the job above is, and the one job of this workflow that may write packages.
     #
     # Only a tag of three plain numbers gets one (`v0.5.0`, not `v0.5.0-rc1`): that is the form the Action reads.
+    #
+    # Once for each of the two images rust.yml publishes: `sv` alone, and `sv` with Semgrep and Bandit (ADR-182), which the
+    # Action runs at a release when it is asked for the tools. One that fails leaves the other to finish.
     if: github.event_name == 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - ghcr.io/abbyshade111/stackvet-sv
+          - ghcr.io/abbyshade111/stackvet-sv-tools
     needs: release
     environment: release
     runs-on: ubuntu-latest
@@ -313,7 +322,7 @@ jobs:
       contents: read
       packages: write
     env:
-      IMAGE: ghcr.io/abbyshade111/stackvet-sv
+      IMAGE: ${{ matrix.image }}
     steps:
       - name: Give the released commit's image the version's tag
         # The token reaches the script through the environment, never as its text (backlog 0318).

@@ -211,6 +211,7 @@ fn found(rule: &Rule, location: Location, description: String) -> Finding {
         marked_test_code: false,
         bundled_library: None,
         also_on_this_line: Vec::new(),
+        vulnerability: None,
         help_uri: None,
         outranked: None,
     })

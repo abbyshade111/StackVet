@@ -5,6 +5,7 @@
     python3 tools/image_smoke.py stackvet/sv --native target/release/sv   # and compare with sv itself
     python3 tools/image_smoke.py stackvet/sv --no-git              # an image built without git
     python3 tools/image_smoke.py stackvet/sv --commit <sha>        # and built from this commit
+    python3 tools/image_smoke.py stackvet/sv-tools --tools         # the image that carries Semgrep and Bandit
 
 It makes a small app in a temporary folder, a copy of `examples/tested-notes` with a `.env` committed
 to git, and starts the image the way `.mcp.json` would (`docker run -i --rm --network none -v
@@ -31,6 +32,18 @@ With `--no-git`, for an image built where packages could not be installed, the c
 check must instead be reported as not assessed, never as passed. With `--commit`, `sv --version` in the
 image must name that commit: the build context has no `.git`, so the image only knows it when the build
 is given it (`--build-arg SV_GIT_COMMIT`), and its reports name the `sv` that made them.
+
+With `--tools`, for the image made from `tools-image/` (ADR-182), all of the above and then the two tools in it, still with
+`--network none`, on an app with a line planted for each, which nothing else reports:
+
+- Bandit ran and found its line;
+- Semgrep ran and found its own, given a folder of rules, through `sv report` and through the server started with `--tools`;
+- without the folder, Semgrep is reported as not run, with where to get each file, and never as having found nothing.
+
+The rules are three small files written here, under the names `data/adapters.json` gives Semgrep's own, so this needs
+nothing from semgrep.dev. That Semgrep's own rules load is what the Action's trial in `rust.yml` shows. Before any of it,
+the script checks its own setup: the lines are in the app, the container sees the rules when it is given them, and it has
+none when it is not.
 """
 
 import argparse
@@ -101,6 +114,105 @@ def session(command, calls):
     return replies[1:]
 
 
+# A line for each tool that nothing else reports, since `sv` lists what a tool found on a line of its own finding under
+# that finding. The second is matched only by the rule written below, which has the name of one of Semgrep's own that `sv`
+# ties to a requirement.
+BANDITS_LINE, BANDITS_RULE = "import subprocess", "bandit.B404"
+SEMGREPS_LINE = "planted_for_semgrep()"
+SEMGREPS_ID = "python.lang.security.audit.subprocess-shell-true.subprocess-shell-true"
+SEMGREPS_RULE = f"semgrep.{SEMGREPS_ID}"
+
+
+def make_rules(folder: Path) -> list:
+    """A folder of rules under the names Semgrep's are saved as: the planted rule in each, as `sv` leaves one file out
+    for an app that calls no model. Returns the names."""
+    adapters = json.loads((ROOT / "data" / "adapters.json").read_text(encoding="utf-8"))["adapters"]
+    names = sorted(name for a in adapters for name in a.get("rules_files", {}).get("files", {}).values())
+    folder.mkdir()
+    for name in names:
+        write_text(folder / name, f"""rules:
+- id: {SEMGREPS_ID}
+  languages: [python]
+  severity: ERROR
+  message: The line planted for Semgrep (a rule written for this test).
+  pattern: {SEMGREPS_LINE}
+""")
+    return names
+
+
+def check_tools(image, root, app, user):
+    planted = app / "planted.py"
+    write_text(planted, f"{BANDITS_LINE}\n\n{SEMGREPS_LINE}\n")
+    rules = root / "semgrep-rules"
+    names = make_rules(rules)
+    given = ["-v", f"{rules}:/semgrep-rules:ro"]
+
+    # The setup first: with any of these wrong, what follows could pass and show nothing.
+    def seen(options):
+        ls = subprocess.run(["docker", "run", "--rm", "--network", "none", "--user", user, *options, "--entrypoint", "ls",
+                             image, "-A", "/semgrep-rules"], capture_output=True, text=True, encoding="utf-8", timeout=120)
+        return sorted(ls.stdout.split()) if ls.returncode == 0 else ls.stderr.strip()
+
+    setup = [
+        (planted.read_text(encoding="utf-8").splitlines() == [BANDITS_LINE, "", SEMGREPS_LINE],
+         "the setup: the app holds the planted lines"),
+        (len(names) == 3, f"the setup: Semgrep's rules are three files: {names}"),
+        (seen(given) == names, "the setup: the container sees the folder of rules it is given"),
+        (seen([]) == [], "the setup: the image carries no rules of its own"),
+    ]
+    for ok, what in setup:
+        check(ok, what)
+    if not all(ok for ok, _ in setup):
+        sys.exit("the setup is wrong, so what the tools do here would show nothing")
+
+    def report(name, options):
+        out = root / name
+        out.mkdir()
+        ran = subprocess.run(
+            ["docker", "run", "--rm", "--network", "none", "--user", user, "-e", "HOME=/tmp", *options,
+             "-v", f"{app}:{app}:ro", "-v", f"{out}:{out}", image, "report", str(app), "--out", str(out)],
+            capture_output=True, text=True, encoding="utf-8", timeout=600)
+        page = out / "report.json"
+        if not page.is_file():
+            check(False, f"sv report wrote a report (exit {ran.returncode}): {(ran.stdout + ran.stderr).strip()[-400:]}")
+            sys.exit("no report, so nothing to read about the tools")
+        said = json.loads(page.read_text(encoding="utf-8"))
+        states = {e["outside_tool"]: e for e in said["examined"] if "outside_tool" in e}
+        here = {f["rule_id"] for f in said["findings"] if (f.get("location") or {}).get("file") == planted.name}
+        why = " ".join(g["why"] for g in said["gaps"] if "semgrep" in g["what"].lower())
+        return states, here, why
+
+    def state(states, tool):
+        return states.get(tool, {}).get("state", "not in the report")
+
+    states, here, why = report("with-rules", given)
+    check(state(states, "Bandit") == "ran" and BANDITS_RULE in here,
+          f"with no network, Bandit ran and found its line: {state(states, 'Bandit')}, {sorted(here)}")
+    check(state(states, "Semgrep") == "ran" and SEMGREPS_RULE in here,
+          f"with a folder of rules and no network, Semgrep ran and found its own: {state(states, 'Semgrep')} {why}")
+    read = [r["file"] for r in states.get("Semgrep", {}).get("tool", {}).get("rules", [])]
+    check(read and set(read) <= set(names), f"and the report names the files of rules it read: {read}")
+
+    states, here, why = report("without-rules", [])
+    check(state(states, "Bandit") == "ran" and BANDITS_RULE in here,
+          "without the folder, Bandit still ran, so what is said of Semgrep is about its rules")
+    check(state(states, "Semgrep") == "not-run" and not any(r.startswith("semgrep.") for r in here),
+          f"without the folder, Semgrep is reported as not run: {state(states, 'Semgrep')}")
+    check("https://semgrep.dev/c/p/" in why and all(name in why for name in read),
+          f"and the report says which files it needs and where they are: {why[:200]}")
+
+    # The server, as an AI coding tool starts it on Linux once the person has set it up with the tools: as a user the
+    # image does not know, with no HOME given, which left Semgrep nowhere to keep its settings (found on 29 December
+    # 2026). Root can write anywhere and would hide that, so it is never root here.
+    os.chmod(root, 0o755)
+    server = docker(image, root, user if os.getuid() != 0 else "12345:12345")
+    server[server.index(image):server.index(image)] = given
+    reply = session(server + ["--tools", "--time-limit", "300"],
+                    [("tools/call", {"name": "stackvet_check", "arguments": {"path": "app"}})])[0]
+    ids = findings(reply)
+    check(BANDITS_RULE in ids and SEMGREPS_RULE in ids, f"the server started with --tools, by a user the image does not know, ran both: {ids} {gaps(reply) if SEMGREPS_RULE not in ids else ''}")
+
+
 def docker(image, root, user=None):
     cmd = ["docker", "run", "-i", "--rm", "--network", "none", "-v", f"{root}:{root}"]
     if user:
@@ -122,6 +234,7 @@ def main():
     parser.add_argument("--native", help="an sv built on this machine, to compare the image with")
     parser.add_argument("--no-git", action="store_true", help="the image was built without git")
     parser.add_argument("--commit", help="the commit the image was built from, which `sv --version` must name")
+    parser.add_argument("--tools", action="store_true", help="the image carries Semgrep and Bandit, so drive those too")
     args = parser.parse_args()
 
     root = Path(tempfile.mkdtemp(prefix="sv-image-smoke-")).resolve()
@@ -229,6 +342,9 @@ def main():
                                      capture_output=True, text=True, encoding="utf-8", timeout=120)
             check(f"(commit {args.commit})" in version.stdout,
                   f"sv --version in the image names the commit it was built from: {version.stdout.strip()}")
+
+        if args.tools:
+            check_tools(args.image, root, app, me)
 
         if args.native:
             if not (committed or args.no_git):

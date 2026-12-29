@@ -59,6 +59,7 @@ pub mod seen;
 pub mod threats;
 pub mod tool_behavior;
 pub mod unasked_routes;
+mod written;
 
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -2035,9 +2036,9 @@ pub struct ToolRow {
     pub what: String,
     /// The version it answered, when it ran.
     pub version: Option<String>,
-    /// The findings in this report that are its own.
+    /// The findings in this report that are its own, those listed under a worse one on their line among them.
     pub found: usize,
-    /// The findings of `sv`'s own, or another tool's, it also reported on the same line.
+    /// The findings of `sv`'s own, or another tool's, that it reported too: the same problem on the same line.
     pub agreed: usize,
     /// How long it took, when it ran.
     pub took: Option<String>,
@@ -2076,14 +2077,12 @@ pub fn outside_tools(report: &Report) -> Vec<ToolRow> {
                 },
                 what,
                 version: tool.filter(|_| ran).and_then(|t| t.version.clone()),
-                found: report
-                    .findings
-                    .iter()
+                found: each_problem(&report.findings)
                     .filter(|f| f.rule_id.starts_with(&e.rules))
                     .count(),
-                agreed: report
-                    .findings
-                    .iter()
+                // Two of a tool's own rules on one problem are not another check agreeing with it.
+                agreed: each_problem(&report.findings)
+                    .filter(|f| !f.rule_id.starts_with(&e.rules))
                     .filter(|f| f.also_reported_by.iter().any(|r| r.starts_with(&e.rules)))
                     .count(),
                 took: tool
@@ -2092,6 +2091,14 @@ pub fn outside_tools(report: &Report) -> Vec<ToolRow> {
             })
         })
         .collect()
+}
+
+/// Every problem by itself: each finding, and after it the others gathered under it because they are on its line
+/// (`one_per_line`).
+fn each_problem(findings: &[sv_check::Finding]) -> impl Iterator<Item = &sv_check::Finding> {
+    findings
+        .iter()
+        .flat_map(|f| std::iter::once(f).chain(&f.also_on_this_line))
 }
 
 /// What a tool given its rules as files read them from (ADR-182): an old file of rules knows nothing newer than itself.
@@ -2143,7 +2150,8 @@ pub fn no_outside_tool_ran(rows: &[ToolRow]) -> bool {
 /// What the "Outside tools" section says above its table.
 pub const OUTSIDE_TOOLS_SECTION: &str = "The security tools each language already has, run beside StackVet's own \
      checks with every `sv report` at a terminal unless `--no-tools` is given. Their findings are among the things to fix above, each marked with the tool's \
-     rule; one that found the same as StackVet on the same line is counted here as agreeing.";
+     rule. A tool's finding on a line that holds a worse one is listed under that one, and counted here all the same. When \
+     a tool found the very problem another check did, it is counted as agreeing instead.";
 
 /// What the section of comments that tell a scanner to look away says first (backlog 0400).
 pub const LOOK_AWAY_SECTION: &str = "Each of these comments in the app's code, or entries in a scanner's own ignore \
@@ -2803,6 +2811,9 @@ mod next_step_tests;
 #[cfg(test)]
 #[path = "outside_sv_tests.rs"]
 mod outside_sv_tests;
+#[cfg(test)]
+#[path = "outside_tools_counted_tests.rs"]
+mod outside_tools_counted_tests;
 
 #[cfg(test)]
 #[path = "checklist_tests.rs"]

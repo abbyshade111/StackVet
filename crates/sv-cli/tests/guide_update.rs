@@ -12,7 +12,7 @@ fn read(path: &str) -> String {
     std::fs::read_to_string(repo().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
-/// The image the publishing job pushes, from its `IMAGE:` setting.
+/// The first of the images the publishing job pushes: `sv` alone. The second adds Semgrep and Bandit (ADR-182).
 fn published_image(workflow: &str) -> String {
     let publish = workflow
         .split("\n  publish:\n")
@@ -20,7 +20,7 @@ fn published_image(workflow: &str) -> String {
         .expect("the workflow has a publish job");
     publish
         .lines()
-        .find_map(|l| l.trim().strip_prefix("IMAGE: "))
+        .find_map(|l| l.trim().strip_prefix("- image: "))
         .expect("the publish job names its image")
         .trim()
         .to_owned()
@@ -112,7 +112,7 @@ fn a_version_can_be_held_to_by_its_commit() {
     assert!(
         publish.contains("docker load")
             && publish.contains("pattern: sv-image*")
-            && publish.contains("docker tag stackvet/sv \"$IMAGE:${{ github.sha }}-$arch\""),
+            && publish.contains("docker tag \"$LOCAL\" \"$IMAGE:${{ github.sha }}-$arch\""),
         "publish does not push the images the image jobs built"
     );
     assert!(

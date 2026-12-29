@@ -220,6 +220,7 @@ fn finding(file: &str, line: usize, name: &str, held: Option<&str>) -> Finding {
         bundled_library: None,
         outranked: None,
         also_on_this_line: Vec::new(),
+        vulnerability: None,
         help_uri: None,
         rule_id: SECRET_UNDER_PUBLIC_NAME.to_owned(),
         title: crate::finding::naming(

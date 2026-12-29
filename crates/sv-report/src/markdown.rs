@@ -6,6 +6,7 @@
 //! other way turns `\` into `\\` after `|` has already become `\|`, leaving `\\|` — an escaped
 //! backslash followed by a live pipe, which is the bug back again.
 
+use crate::written::{Section, Written};
 use crate::{Report, Status};
 
 /// Escapes one table cell.
@@ -200,18 +201,18 @@ fn status_cell(line: &crate::RequirementLine) -> String {
 }
 
 pub fn compliance(report: &Report) -> String {
-    compliance_as(report, false)
+    compliance_as(report, false).text()
 }
 
 /// The text `report.pdf` is laid out from (ADR-116): `compliance.md`'s order, with each finding written out in full
 /// where `compliance.md` gives a line and points to `security.md`, what was set aside with them, and every low-severity
 /// finding in full before the appendix, so the one file holds the whole report and nothing in it twice.
 pub fn pdf_text(report: &Report) -> String {
-    compliance_as(report, true)
+    compliance_as(report, true).text()
 }
 
-fn compliance_as(report: &Report, pdf: bool) -> String {
-    let mut out = String::new();
+pub(crate) fn compliance_as(report: &Report, pdf: bool) -> Written {
+    let mut out = Written::default();
     let c = &report.counts;
     out.push_str(&format!(
         "# {} — {}\n\n",
@@ -244,7 +245,7 @@ fn compliance_as(report: &Report, pdf: bool) -> String {
     }
 
     // The short version, before any of the explaining. See `crate::bluf`.
-    out.push_str("## The short version\n\n");
+    out.begin(Section::ShortVersion, "The short version");
     out.push_str(&format!("{}\n\n", crate::bluf::headline(report)));
     // The things the headline counts, named under it before anything else (backlog 0635).
     let (worst, rest) = crate::bluf::worst_findings(report);
@@ -327,10 +328,9 @@ fn compliance_as(report: &Report, pdf: bool) -> String {
         security_findings(&mut out, report, true);
         set_aside(&mut out, report);
     } else if !fix.is_empty() {
+        out.begin(Section::ToFix, &to_fix(fix.len()));
         out.push_str(&format!(
-            "## {} thing{} to fix\n\nWorst first. Each is in security.md, with why it matters and what to do.{}\n\n",
-            fix.len(),
-            if fix.len() == 1 { "" } else { "s" },
+            "Worst first. Each is in security.md, with why it matters and what to do.{}\n\n",
             match notes.len() {
                 0 => String::new(),
                 1 => " One more is a note worth knowing, not a thing to fix: it is under \"Worth knowing\" in security.md.".to_owned(),
@@ -352,9 +352,9 @@ fn compliance_as(report: &Report, pdf: bool) -> String {
         out.push('\n');
     }
 
-    out.push_str(&crate::lapses::markdown(report));
+    crate::lapses::markdown(&mut out, report);
 
-    out.push_str("## How this report was made\n\n");
+    out.begin(Section::HowMade, "How this report was made");
     if let Some(note) = &report.run_note {
         // The note quotes stackvet.toml (the health path) and what the app sent back, so it is
         // app text, as `report.html` already treats it (backlog 0312).
@@ -424,7 +424,7 @@ fn compliance_as(report: &Report, pdf: bool) -> String {
     }
 
     if !report.gaps.is_empty() {
-        out.push_str("## What was not examined\n\n");
+        out.begin(Section::NotExamined, "What was not examined");
         out.push_str(
             "Each of these is a limit on what the rest of this report can mean.\n\n\
              | not examined | why |\n|---|---|\n",
@@ -442,15 +442,15 @@ fn compliance_as(report: &Report, pdf: bool) -> String {
     // What each outside tool did, after what was not examined (backlog 0379).
     let tools = crate::outside_tools(report);
     if !tools.is_empty() {
-        out.push_str("## Outside tools\n\n");
+        out.begin(Section::OutsideTools, "Outside tools");
         if crate::no_outside_tool_ran(&tools) {
             out.push_str(&format!(
-                "None ran this time: {}. They run with every `sv report` at a terminal unless `--no-tools` is given; the MCP server runs them only when you set it up to, and the GitHub Action never does.\n\n",
+                "None ran this time: {}. They run with every `sv report` at a terminal unless `--no-tools` is given; the MCP server and the GitHub Action run them only when you set them up to.\n\n",
                 tools.iter().map(|r| r.name.as_str()).collect::<Vec<_>>().join(", ")
             ));
         } else {
             out.push_str(&format!(
-                "{}\n\n| tool | what happened | version | found | agreed with StackVet | took |\n|---|---|---|---:|---:|---:|\n",
+                "{}\n\n| tool | what happened | version | found | agreed with another check | took |\n|---|---|---|---:|---:|---:|\n",
                 crate::OUTSIDE_TOOLS_SECTION
             ));
             for r in &tools {
@@ -470,13 +470,16 @@ fn compliance_as(report: &Report, pdf: bool) -> String {
 
     // The routes in the code no request reached (backlog 0887; ADR-173).
     if let Some(unasked) = &report.unasked_routes {
-        out.push_str(&crate::unasked_routes::markdown(unasked));
+        crate::unasked_routes::markdown(&mut out, unasked);
     }
 
     // The comments that tell a scanner to look away (backlog 0400), after the tools they speak to.
     let look_away = &report.look_away;
     if !look_away.comments.is_empty() {
-        out.push_str("## Comments that tell a scanner to look away\n\n");
+        out.begin(
+            Section::LookAway,
+            "Comments that tell a scanner to look away",
+        );
         out.push_str(&format!(
             "{}\n\n| file | line | scanner | what it says |\n|---|---:|---|---|\n",
             crate::LOOK_AWAY_SECTION
@@ -501,7 +504,7 @@ fn compliance_as(report: &Report, pdf: bool) -> String {
 
     // By chapter, with what does not apply counted beside what does, and the requirements' own
     // words in an appendix at the end. See `crate::chapters` for why.
-    out.push_str("## Requirements that apply\n\n");
+    out.begin(Section::Requirements, "Requirements that apply");
     if let Some(note) = crate::plain_note(report) {
         out.push_str(&format!(
             "{note} The standard's words are in the appendix at the end.\n\n"
@@ -517,7 +520,7 @@ fn compliance_as(report: &Report, pdf: bool) -> String {
 
     // What the hook record showed, read only with the person's consent for this run (backlog 0566, ADR-122).
     if let Some(seen) = &report.hook_record {
-        out.push_str(&format!("## {}\n\n", crate::hook::HEADING));
+        out.begin(Section::HookRecord, crate::hook::HEADING);
         let (lines, command) = crate::hook::sentences(seen, &report.requirements);
         for line in lines {
             let line = inert(&line).replace(crate::hook::COMMAND, &code(command.unwrap_or("")));
@@ -527,7 +530,7 @@ fn compliance_as(report: &Report, pdf: bool) -> String {
 
     // What the AI coding tool did that is worth a look (backlog 0630, ADR-131): decides nothing.
     if let Some(t) = &report.tool_behavior {
-        out.push_str(&format!("## {}\n\n", crate::tool_behavior::HEADING));
+        out.begin(Section::ToolBehavior, crate::tool_behavior::HEADING);
         for line in crate::tool_behavior::sentences(t) {
             out.push_str(&format!("{}\n\n", inert(&line)));
         }
@@ -547,7 +550,10 @@ fn compliance_as(report: &Report, pdf: bool) -> String {
 
     // The AI coding tool's own files (ADR-049): apart from the app's grade, and graded by nothing.
     if !report.ai_tool.notes.is_empty() || !report.ai_tool.not_read.is_empty() {
-        out.push_str("## What your AI coding tool's files let it do\n\n");
+        out.begin(
+            Section::AiToolFiles,
+            "What your AI coding tool's files let it do",
+        );
         out.push_str("These files in the project folder belong to the AI coding tool you build with, not to the app, so nothing here counts toward the app's grade or any requirement. Each line is something a file lets the tool do on the computer that opens this folder: run a command, send its work or its key somewhere, act without asking, or start a server. You may have set it up on purpose. If you did not, or do not know where it came from, look before you trust the folder. Claude Code asks before it uses a folder's own settings for the first time. The risk column names the OWASP Agentic Skills Top 10 risk it speaks to; that list is not one this report is graded against.\n\n");
         if !report.ai_tool.notes.is_empty() {
             out.push_str("| file | tool | what it lets the tool do | risk |\n|---|---|---|---|\n");
@@ -581,8 +587,9 @@ fn compliance_as(report: &Report, pdf: bool) -> String {
             .filter(|f| crate::is_grouped_low(f))
             .collect();
         if !low.is_empty() {
+            out.begin(Section::EveryLow, "Every low-severity finding");
             out.push_str(&format!(
-                "## Every low-severity finding\n\n{} finding{}, grouped by rule above. Each counts as a finding.\n\n",
+                "{} finding{}, grouped by rule above. Each counts as a finding.\n\n",
                 low.len(),
                 if low.len() == 1 { "" } else { "s" }
             ));
@@ -596,10 +603,13 @@ fn compliance_as(report: &Report, pdf: bool) -> String {
 }
 
 /// How the app is built with AI, when the report has lines on it. Part of `compliance_as`, moved out of it on 21 October 2026 (backlog 0324), word for word.
-fn ai_process(out: &mut String, report: &Report) {
+fn ai_process(out: &mut Written, report: &Report) {
     if !report.ai_process.lines.is_empty() {
         let p = &report.ai_process;
-        out.push_str("## How the app is built with AI (OWASP AISVS Appendix C)\n\n");
+        out.begin(
+            Section::AiProcess,
+            "How the app is built with AI (OWASP AISVS Appendix C)",
+        );
         out.push_str(&format!("{}\n\n", p.summary()));
         out.push_str("| requirement | what happens to it | what it asks for |\n|---|---|---|\n");
         for line in &p.lines {
@@ -615,9 +625,9 @@ fn ai_process(out: &mut String, report: &Report) {
 }
 
 /// The threats the app's own threat model names, when it has one. Part of `compliance_as`, moved out of it on 21 October 2026 (backlog 0324), word for word.
-fn threats(out: &mut String, report: &Report) {
+fn threats(out: &mut Written, report: &Report) {
     if !report.threats.is_empty() {
-        out.push_str("## Threats\n\n");
+        out.begin(Section::Threats, "Threats");
         out.push_str(&format!("{}\n\n", crate::threats::INTRO));
         let parts: Vec<String> = report
             .threat_parts
@@ -635,7 +645,10 @@ fn threats(out: &mut String, report: &Report) {
                 ),
             })
             .collect();
-        out.push_str(&format!("Parts of the app: {}.\n\n", parts.join("; ")));
+        out.push_str(&format!(
+            "Parts of the app: {}.\n\n",
+            inert(&parts.join("; "))
+        ));
         out.push_str(&format!(
             "{}\n\n",
             crate::threats::count_line(&report.threats)
@@ -685,11 +698,11 @@ fn threats(out: &mut String, report: &Report) {
 }
 
 /// What only the owner can check, high up, and what only the live site can answer. Part of `compliance_as`, moved out of it on 21 October 2026 (backlog 0324), word for word.
-fn only_you(out: &mut String, report: &Report) {
+fn only_you(out: &mut Written, report: &Report) {
     // High up, and above "Tests worth writing first": these are the ones nothing will ever settle
     // on its own, so they are the part of the work that cannot be delegated to a tool.
     if !report.only_you_can_check.is_empty() {
-        out.push_str("## What only you can check\n\n");
+        out.begin(Section::OnlyYou, "What only you can check");
         out.push_str(&format!(
             "{} of the requirements that apply cannot be settled by any tool: they ask what your \
              rules are, how the app is built, or what is true of it in production. Each one below \
@@ -728,7 +741,7 @@ fn only_you(out: &mut String, report: &Report) {
 
     // What only the live site can answer, for an app that will be on the internet (`crate::live`).
     if !report.before_going_live.is_empty() {
-        out.push_str("## Before going live\n\n");
+        out.begin(Section::BeforeGoingLive, "Before going live");
         out.push_str("These can be answered only by the app's own live site, so nothing in this report has checked them, and none is counted as met. Once the app is on the internet at its own address, run `sv probe` against it: it makes a handful of read-only requests to that address and nothing else, sends no cookies or credentials, and cannot change anything. It prints its answers where it runs; they are not added to this report.\n\n");
         out.push_str("| requirement | what it asks | how |\n|---|---|---|\n");
         for item in &report.before_going_live {
@@ -749,7 +762,7 @@ fn only_you(out: &mut String, report: &Report) {
 }
 
 /// The tests worth writing first, level 1 only, with how many deeper ones `sv mcp` and report.json hold. Part of `compliance_as`, moved out of it on 21 October 2026 (backlog 0324), word for word.
-fn tests_to_write(out: &mut String, report: &Report) {
+fn tests_to_write(out: &mut Written, report: &Report) {
     // Level 1 only. The whole list is 87 rows of requirement ids for an owner who is not a
     // programmer, and it reads as a to-do list aimed at somebody else — which it is: its real
     // audience is the AI coding tool, and `sv mcp` gives that one the complete list. What is left
@@ -761,7 +774,7 @@ fn tests_to_write(out: &mut String, report: &Report) {
         .collect();
     let deeper = report.tests_to_write.len() - level_one.len();
     if !level_one.is_empty() || !report.named_not_credited.is_empty() {
-        out.push_str("## Tests worth writing first\n\n");
+        out.begin(Section::TestsToWrite, "Tests worth writing first");
         out.push_str(
             "Nothing produced evidence about these, and no test in the app names them. A test that \
              names a requirement's id and passes is the one way to give evidence about any \
@@ -782,7 +795,7 @@ fn tests_to_write(out: &mut String, report: &Report) {
             out.push_str(&format!(
                 "Named in a test and still without evidence, because the tests were not run here or \
                  did not pass: {}.\n\n",
-                report.named_not_credited.join(", ")
+                inert(&report.named_not_credited.join(", "))
             ));
         }
         if !level_one.is_empty() {
@@ -796,7 +809,7 @@ fn tests_to_write(out: &mut String, report: &Report) {
 }
 
 /// What sits outside the chapters: what is undecided, findings about requirements not assessed, checks that found nothing against nothing in the tables, the Secure by Design controls above the target level, what was excluded, and what the app says about itself. Part of `compliance_as`, moved out of it on 21 October 2026 (backlog 0324), word for word.
-fn outside_the_tables(out: &mut String, report: &Report) {
+fn outside_the_tables(out: &mut Written, report: &Report) {
     if !report.undecided.is_empty() {
         out.push_str("<details>\n<summary><strong>Requirements nobody has placed</strong> — each names the question that would place it</summary>\n\n");
         out.push_str(
@@ -817,7 +830,10 @@ fn outside_the_tables(out: &mut String, report: &Report) {
     out.push_str("\n</details>\n\n");
 
     if !report.out_of_scope.is_empty() {
-        out.push_str("## Findings about requirements this app is not being assessed against\n\n");
+        out.begin(
+            Section::OutOfScope,
+            "Findings about requirements this app is not being assessed against",
+        );
         out.push_str(
             "Something was found, and it named a requirement that is not in the list above. That \
              is worth a look either way: either the requirement was excluded when it should not \
@@ -836,8 +852,9 @@ fn outside_the_tables(out: &mut String, report: &Report) {
     }
 
     if !report.satisfied_elsewhere.is_empty() {
-        out.push_str(
-            "## Checks that ran and found nothing, against nothing in the tables above\n\n",
+        out.begin(
+            Section::SatisfiedElsewhere,
+            "Checks that ran and found nothing, against nothing in the tables above",
         );
         out.push_str(
             "These were satisfied. They appear here rather than beside a requirement because what \
@@ -856,7 +873,10 @@ fn outside_the_tables(out: &mut String, report: &Report) {
     }
 
     if !report.checklist_above_level.is_empty() {
-        out.push_str("## Secure by Design controls above this app's target level\n\n");
+        out.begin(
+            Section::AboveLevel,
+            "Secure by Design controls above this app's target level",
+        );
         out.push_str(
             "The checklist has no levels of its own. Each control takes the level of the ASVS \
              requirement that asks the same thing, or is shown at every level when none does; a few \
@@ -897,7 +917,7 @@ fn outside_the_tables(out: &mut String, report: &Report) {
     out.push_str("\n</details>\n\n");
 
     if !report.claims.is_empty() {
-        out.push_str("## What the app says about itself\n\n");
+        out.begin(Section::Claims, "What the app says about itself");
         out.push_str(
             "| about | stackvet.toml | who said it | the code | what that means |\n|---|---|---|---|---|\n",
         );
@@ -1025,12 +1045,15 @@ fn requirements_by_chapter(out: &mut String, report: &Report) {
 }
 
 /// What each requirement that applies asks for, once, in the chapters' order.
-fn appendix(out: &mut String, report: &Report) {
+fn appendix(out: &mut Written, report: &Report) {
     let chapters = crate::chapters::by_chapter(report);
     if chapters.iter().all(|c| c.applies() == 0) {
         return;
     }
-    out.push_str("## Appendix: what each requirement asks for\n\n");
+    out.begin(
+        Section::Appendix,
+        "Appendix: what each requirement asks for",
+    );
     out.push_str(
         "The words of the standard, for every requirement that applies to this app, in the order \
          of the chapters above.\n\n\
@@ -1057,7 +1080,17 @@ fn said(value: Option<bool>) -> &'static str {
 }
 
 pub fn security(report: &Report) -> String {
-    let mut out = String::new();
+    security_sections(report).text()
+}
+
+/// "3 things to fix", the heading over the findings in the app itself.
+fn to_fix(n: usize) -> String {
+    format!("{n} thing{} to fix", if n == 1 { "" } else { "s" })
+}
+
+/// `security.md` as its sections, for the pages.
+pub(crate) fn security_sections(report: &Report) -> Written {
+    let mut out = Written::default();
     out.push_str(&format!(
         "# {} — what the checks found\n\n",
         inert(&report.app_name).replace(['\n', '\r'], " ")
@@ -1090,7 +1123,7 @@ pub fn security(report: &Report) -> String {
     if !report.gaps.is_empty() {
         // Directly after the findings and what was set aside (ADR-110): a list of findings read without
         // this reads as the whole truth about the app, and it is only the truth about the part examined.
-        out.push_str("## What was not examined\n\n");
+        out.begin(Section::NotExamined, "What was not examined");
         for gap in &report.gaps {
             // App text reaches both: a file path, the decisions file's own words.
             out.push_str(&format!(
@@ -1106,10 +1139,10 @@ pub fn security(report: &Report) -> String {
 }
 
 /// What was set aside in stackvet.toml, and the reviews there that do not count; nothing when there are neither.
-fn set_aside(out: &mut String, report: &Report) {
+fn set_aside(out: &mut Written, report: &Report) {
     let set_aside = crate::false_alarm_entries(report);
     if !set_aside.is_empty() || !report.reviews_not_counted.is_empty() {
-        out.push_str("## Set aside in stackvet.toml\n\n");
+        out.begin(Section::SetAside, "Set aside in stackvet.toml");
         if !set_aside.is_empty() {
             out.push_str(&format!(
                 "Found by a check, and set aside as a false alarm in stackvet.toml through \
@@ -1143,10 +1176,11 @@ fn set_aside(out: &mut String, report: &Report) {
 /// `security.md`'s findings: the app's own worst first, then those in test or sample code, then the test-code
 /// information. Nothing found is said in words that point at what was not examined, which follows. In the PDF
 /// (`in_pdf`), the low-severity findings are pointed to at its end rather than in `low-findings.md`.
-fn security_findings(out: &mut String, report: &Report, in_pdf: bool) {
+fn security_findings(out: &mut Written, report: &Report, in_pdf: bool) {
     if report.findings.is_empty() {
+        out.begin(Section::NothingFound, "Nothing was found");
         out.push_str(
-            "## Nothing was found\n\nNo check found anything wrong. Read that together with \"What was not examined\", \
+            "No check found anything wrong. Read that together with \"What was not examined\", \
              below: it means the checks that ran found nothing, not that the app is \
              secure.\n\n",
         );
@@ -1156,19 +1190,22 @@ fn security_findings(out: &mut String, report: &Report, in_pdf: bool) {
 
     let (app, tests) = crate::app_then_tests(report);
     if app.is_empty() {
-        out.push_str(
-            "## Nothing was found in the app itself\n\nEverything below is in test or sample \
-             code. Read that together with \"What was not examined\", below: it means the checks that ran found \
-             nothing in the app's own code, not that the app is secure.\n\n",
-        );
+        out.begin(Section::NothingFound, "Nothing was found in the app itself");
+        out.push_str(&format!(
+            "What was found is in test or sample code, or is listed apart for another reason said beside it, {}. Read \
+             that together with \"What was not examined\": it means the checks that ran found nothing to fix in the \
+             app's own code, not that the app is secure.\n\n",
+            if in_pdf {
+                "below"
+            } else {
+                "in `security.md` and `information.md`"
+            }
+        ));
     } else {
         let (fix, notes) = crate::fix_then_notes(app);
         if !fix.is_empty() {
-            out.push_str(&format!(
-                "## {} thing{} to fix\n\nWorst first.\n\n",
-                fix.len(),
-                if fix.len() == 1 { "" } else { "s" }
-            ));
+            out.begin(Section::ToFix, &to_fix(fix.len()));
+            out.push_str("Worst first.\n\n");
             let (full, low) = crate::split_low(report, fix);
             for finding in full {
                 finding_section(out, report, finding);
@@ -1177,24 +1214,26 @@ fn security_findings(out: &mut String, report: &Report, in_pdf: bool) {
         }
         // After the things to fix, and never counted with them (ADR-110, Later).
         if !notes.is_empty() {
-            out.push_str(&format!(
-                "## Worth knowing: {} note{}\n\n{}\n\n",
-                notes.len(),
-                if notes.len() == 1 { "" } else { "s" },
-                crate::NOTES_SECTION
-            ));
+            out.begin(
+                Section::WorthKnowing,
+                &format!(
+                    "Worth knowing: {} note{}",
+                    notes.len(),
+                    if notes.len() == 1 { "" } else { "s" }
+                ),
+            );
+            out.push_str(&format!("{}\n\n", crate::NOTES_SECTION));
             for finding in notes {
                 finding_section(out, report, finding);
             }
         }
     }
     if !tests.is_empty() {
-        out.push_str(&format!(
-            "## {} {}\n\n{}\n\n",
-            tests.len(),
-            crate::apart_named(&tests),
-            crate::TEST_CODE_SECTION
-        ));
+        out.begin(
+            Section::ListedApart,
+            &format!("{} {}", tests.len(), crate::apart_named(&tests)),
+        );
+        out.push_str(&format!("{}\n\n", crate::TEST_CODE_SECTION));
         for finding in tests {
             finding_section(out, report, finding);
         }
@@ -1286,19 +1325,25 @@ pub fn low_findings(report: &Report) -> String {
 
 /// Every test-file information finding (ADR-091), in full: not counted, listed so a person can read each
 /// and, with `sv review`, record the ones that are real so they count (ADR-093). Left out when there are none.
-fn test_information_section(out: &mut String, report: &Report) {
+fn test_information_section(out: &mut Written, report: &Report) {
     let info = &report.test_information;
     if info.is_empty() {
         return;
     }
-    out.push_str(&format!(
-        "## {} thing{} in test code, information only\n\nThese rules fired in test code, where they \
+    out.begin(
+        Section::TestInformation,
+        &format!(
+            "{} thing{} in test code, information only",
+            info.len(),
+            if info.len() == 1 { "" } else { "s" }
+        ),
+    );
+    out.push_str(
+        "These rules fired in test code, where they \
          are usually not a problem, so they are information and not counted (ADR-091). Read each one: \
          if it is real, record it with a `counts` verdict in `[[finding-review]]`, naming its rule, file and \
          fingerprint, and confirm it with `sv review` in your own terminal; then it counts (ADR-093).\n\n",
-        info.len(),
-        if info.len() == 1 { "" } else { "s" }
-    ));
+    );
     for f in info {
         out.push_str(&format!(
             "- {} in {} line {}: {} (fingerprint {})\n",

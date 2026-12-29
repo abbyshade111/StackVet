@@ -267,6 +267,7 @@ fn finding(
         bundled_library: None,
         outranked: None,
         also_on_this_line: Vec::new(),
+        vulnerability: None,
         help_uri: None,
         rule_id: id.into(),
         // A compose file may hold two relays, so each is named; a `turnserver.conf` holds one, and keeps its title.

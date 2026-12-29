@@ -26,6 +26,7 @@ fn finding(rule_id: &str, requirement_ids: &[&str]) -> Finding {
         bundled_library: None,
         outranked: None,
         also_on_this_line: Vec::new(),
+        vulnerability: None,
         help_uri: None,
         rule_id: rule_id.into(),
         title: "something".into(),
