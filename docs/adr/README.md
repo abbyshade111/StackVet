@@ -231,7 +231,7 @@ source files, and in two tests:
 | [ADR-180](ADR-180.md) | What a person signed that lapses is said 30 days before, and looked at again one at a time (accepted, 28 December 2026) |
 | [ADR-181](ADR-181.md) | A known vulnerability's package, fixed versions, and due date are facts a program can read (accepted, 28 December 2026) |
 | [ADR-182](ADR-182.md) | An image that carries the outside tools, used when the person asks, and still with no network (accepted, 29 December 2026) |
-| [ADR-183](ADR-183.md) | The app's cryptography is listed for a program to read, when asked, and the list never says it is whole (proposed, 28 December 2026) |
+| [ADR-183](ADR-183.md) | The app's cryptography is listed for a program to read, when asked, and the list never says it is whole (accepted, 28 December 2026) |
 
 ## Names in the records
 

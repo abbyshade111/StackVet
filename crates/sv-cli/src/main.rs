@@ -235,7 +235,7 @@ fn run() -> Result<i32> {
         "probe" => cmd_probe(rest),
         "run" => cmd_run(rest),
         "check" => cmd_check(rest),
-        "sbom" => finished(cmd_sbom(rest.first().map(PathBuf::from))),
+        "sbom" => finished(cmd_sbom(rest)),
         "audit" => cmd_audit(rest),
         "report" => cmd_report(rest),
         "dashboard" => finished(cmd_dashboard(rest)),
@@ -1963,8 +1963,42 @@ fn cmd_dashboard(args: &[String]) -> Result<()> {
 ///
 /// The document goes to standard output and everything else to standard error, so
 /// `sv sbom ./app > sbom.cdx.json` gives a clean file and still tells the person what it is worth.
-fn cmd_sbom(path: Option<PathBuf>) -> Result<()> {
-    let app_dir = path.unwrap_or_else(|| PathBuf::from("."));
+/// `sv sbom --crypto` (ADR-183): the list on standard output, and what it holds and lacks beside it, for a person.
+fn print_crypto(bom: &sv_check::crypto_bom::CryptoBom, app: Option<&str>) -> Result<()> {
+    println!("{}", serde_json::to_string_pretty(&bom.to_cyclonedx(app))?);
+    let plural = |n: usize| if n == 1 { "" } else { "s" };
+    let named = bom.algorithms.len();
+    eprintln!(
+        "{named} algorithm{} named, {} of which a large quantum computer would break, by NIST's tables.",
+        plural(named),
+        bom.broken_by_quantum()
+    );
+    let (files, settings) = (bom.key_files.len(), bom.settings.len());
+    eprintln!(
+        "{files} file{} named as a key or a certificate, and {settings} setting{} named for a secret: by name only, with \
+         no value read.",
+        plural(files),
+        plural(settings)
+    );
+    let missing = bom.missing();
+    if !missing.is_empty() {
+        eprintln!("Known to be missing from this list:");
+        for line in &missing {
+            eprintln!("  {line}");
+        }
+    }
+    eprintln!(
+        "It cannot be known to be the whole. StackVet never sees {}.",
+        sv_check::crypto_bom::NEVER_SEEN
+    );
+    Ok(())
+}
+
+fn cmd_sbom(args: &[String]) -> Result<()> {
+    let app_dir = args
+        .iter()
+        .find(|a| !a.starts_with("--"))
+        .map_or_else(|| PathBuf::from("."), PathBuf::from);
     if !app_dir.is_dir() {
         bail!("{} is not a folder", app_dir.display());
     }
@@ -1985,6 +2019,10 @@ fn cmd_sbom(path: Option<PathBuf>) -> Result<()> {
         .map(sv_manifest::Manifest::set_apart)
         .unwrap_or_default();
     let (folders, _, _) = sv_scan::not_the_app_in(&listing, &set_apart);
+    if args.iter().any(|a| a == "--crypto") {
+        let name = manifest.as_ref().map(|m| m.app.name.as_str());
+        return print_crypto(&sv_check::crypto_bom::read(&listing, &folders), name);
+    }
     let sbom = sbom::build_app_in(&listing, &folders);
     let runs_on = sbom::runs_on(
         &listing,

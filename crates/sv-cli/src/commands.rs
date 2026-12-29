@@ -114,9 +114,9 @@ pub(crate) const COMMANDS: &[Command] = &[
     Command {
         name: "sbom",
         word: Some("PATH"),
-        flags: &[],
+        flags: &["--crypto"],
         valued: &[],
-        help: "  sv sbom [PATH]     print the list of what the app ships, as CycloneDX JSON\n",
+        help: "  sv sbom [PATH] [--crypto]\n                     print the list of what the app ships, as CycloneDX JSON\n                     --crypto prints its cryptography instead: each algorithm the code\n                     names and where, and what could not be seen (CycloneDX 1.6); keys\n                     and secrets by name only\n",
     },
     Command {
         name: "audit",

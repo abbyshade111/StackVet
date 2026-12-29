@@ -41,6 +41,7 @@ pub mod client_tech;
 pub mod coding_rules;
 pub mod config;
 pub mod confirm;
+pub mod crypto_bom;
 pub mod crypto_inventory;
 pub mod cvss;
 pub mod cvss4;

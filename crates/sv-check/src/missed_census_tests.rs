@@ -44,6 +44,11 @@ const DIRECT: &[(&str, usize, &str)] = &[
          read is said by the package list",
     ),
     (
+        "crypto_bom.rs",
+        1,
+        "each code file not read is named in the list, which then says it is known not to be whole",
+    ),
+    (
         "crypto_inventory.rs",
         1,
         "a list for a person to read, of code files only: a code file not read is named by the code scan",

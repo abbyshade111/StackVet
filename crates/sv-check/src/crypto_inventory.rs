@@ -154,6 +154,17 @@ impl CryptoInventory {
     }
 }
 
+/// Whether a file's name says it holds a key or a certificate.
+pub(crate) fn is_key_file(relative: &str) -> bool {
+    let lower = relative.to_lowercase();
+    KEY_FILE_ENDINGS.iter().any(|e| lower.ends_with(e))
+}
+
+/// Whether a package, by its name in small letters, is one of the cryptography libraries known here.
+pub(crate) fn is_library(name: &str) -> bool {
+    LIBRARIES.contains(&name) || name.starts_with("@noble/")
+}
+
 /// The draft for an app: its own files, test code aside, and the packages its lists name.
 pub fn read(listing: &sv_scan::files::Listing) -> CryptoInventory {
     let mut inventory = CryptoInventory::default();
@@ -161,8 +172,7 @@ pub fn read(listing: &sv_scan::files::Listing) -> CryptoInventory {
         if listing.is_test_code(&entry.relative) {
             continue;
         }
-        let lower = entry.relative.to_lowercase();
-        if KEY_FILE_ENDINGS.iter().any(|e| lower.ends_with(e)) {
+        if is_key_file(&entry.relative) {
             inventory.key_files.push(entry.relative.clone());
             continue;
         }
@@ -179,7 +189,7 @@ pub fn read(listing: &sv_scan::files::Listing) -> CryptoInventory {
     let named: BTreeSet<String> = sv_scan::deps::read_in(listing)
         .into_iter()
         .map(|d| d.name.to_lowercase())
-        .filter(|name| LIBRARIES.contains(&name.as_str()) || name.starts_with("@noble/"))
+        .filter(|name| is_library(name))
         .collect();
     inventory.libraries = named.into_iter().collect();
     for list in [&mut inventory.uses, &mut inventory.settings] {
