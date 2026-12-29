@@ -1960,10 +1960,6 @@ fn cmd_dashboard(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Writes the list of what the app ships.
-///
-/// The document goes to standard output and everything else to standard error, so
-/// `sv sbom ./app > sbom.cdx.json` gives a clean file and still tells the person what it is worth.
 /// The time now, a new serial number, and the commit, for a list `sv sbom` prints as CycloneDX 1.6.
 fn list_made(app_dir: &Path) -> Result<sv_check::list_file::Made> {
     let seconds = std::time::SystemTime::now()
@@ -2043,6 +2039,10 @@ fn print_models(
     Ok(())
 }
 
+/// Writes the list of what the app ships.
+///
+/// The document goes to standard output and everything else to standard error, so
+/// `sv sbom ./app > sbom.cdx.json` gives a clean file and still tells the person what it is worth.
 fn cmd_sbom(args: &[String]) -> Result<()> {
     let app_dir = args
         .iter()
