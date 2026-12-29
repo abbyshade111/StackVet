@@ -11,6 +11,7 @@
 
 use crate::list_file::{ListFile, Made, property};
 use crate::sbom::{self, Component, VersionSource};
+use locked::Locked;
 use names::{Algorithm, NIST_IR_8547, Quantum};
 use origins::{BuiltIn, Origin};
 use reads::Said;
@@ -19,6 +20,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use sv_scan::files::Listing;
 
+pub mod locked;
 pub mod names;
 pub mod origins;
 pub mod reads;
@@ -193,12 +195,27 @@ impl Library {
     }
 }
 
+/// The `bom-ref` of random bytes from the operating system.
+const RANDOM: &str = "crypto:random:system";
+
+fn algorithm_reference(key: &str) -> String {
+    format!("crypto:algorithm:{key}")
+}
+
+fn not_named_reference(kind: &str) -> String {
+    format!("crypto:not-named:{kind}")
+}
+
 fn without_version(purl: &str) -> &str {
     purl.rsplit_once('@').map_or(purl, |(name, _)| name)
 }
 
-/// The app's packages, to say which of them a module named in code is.
-struct Packages<'a>(&'a [Component]);
+/// The app's packages, to say which of them a module named in the code of `file` is.
+struct Packages<'a> {
+    listed: &'a [Component],
+    locked: &'a Locked,
+    file: &'a str,
+}
 
 impl Packages<'_> {
     /// The one library `could_be` is: `None` when no list of the app's has it, or when it could be more than one.
@@ -231,14 +248,21 @@ impl Packages<'_> {
                 && (has == wanted || (ecosystem == "Go" && wanted.starts_with(&format!("{has}/"))))
         };
         // The longest name is the innermost module, when one is inside another.
-        let listed = (self.0.iter().filter(is_it)).max_by_key(|c| c.name.len())?;
+        let listed = (self.listed.iter().filter(is_it)).max_by_key(|c| c.name.len())?;
+        let mut versions: BTreeSet<String> = (self.listed.iter())
+            .filter(|c| c.ecosystem == ecosystem && c.name == listed.name)
+            .map(|c| c.version.clone())
+            .collect();
+        if ecosystem == "Rust"
+            && let Some(one) = self.locked.version(self.file, &listed.name)
+            && versions.contains(one)
+        {
+            versions = BTreeSet::from([one.to_owned()]);
+        }
         Some(Library::Package {
             ecosystem: ecosystem.to_owned(),
             name: listed.name.clone(),
-            versions: (self.0.iter())
-                .filter(|c| c.ecosystem == ecosystem && c.name == listed.name)
-                .map(|c| c.version.clone())
-                .collect(),
+            versions,
         })
     }
 }
@@ -280,6 +304,7 @@ pub struct CryptoBom {
 pub fn read(listing: &Listing, not_the_app: &[String]) -> CryptoBom {
     let (ours, _) = listing.split(not_the_app);
     let packages = sbom::build_app_in(listing, not_the_app);
+    let locked = Locked::of(&ours);
     let mut bom = CryptoBom {
         not_the_app: not_the_app.to_vec(),
         ..CryptoBom::default()
@@ -301,7 +326,11 @@ pub fn read(listing: &Listing, not_the_app: &[String]) -> CryptoBom {
                 &entry.relative,
                 language,
                 &source,
-                &Packages(&packages.components),
+                &Packages {
+                    listed: &packages.components,
+                    locked: &locked,
+                    file: &entry.relative,
+                },
             ),
             Err(why) => (bom.not_read).push((entry.relative.clone(), why.explain().to_owned())),
         }
@@ -321,7 +350,8 @@ pub fn read(listing: &Listing, not_the_app: &[String]) -> CryptoBom {
     let used: BTreeSet<Library> = bom.used_libraries().cloned().collect();
     let is_used = |c: &Component| {
         used.iter().any(|l| {
-            matches!(l, Library::Package { ecosystem, name, .. } if *ecosystem == c.ecosystem && *name == c.name)
+            matches!(l, Library::Package { ecosystem, name, versions }
+                if *ecosystem == c.ecosystem && *name == c.name && versions.contains(&c.version))
         })
     };
     bom.libraries = (packages.components.into_iter())
@@ -398,18 +428,24 @@ impl CryptoBom {
     /// Everything known to be missing, in words. Empty does not mean the list is whole: see `NEVER_SEEN`.
     pub fn missing(&self) -> Vec<String> {
         let mut out = Vec::new();
-        let unnamed: usize = self.not_named.values().map(|u| u.places.len()).sum();
-        if unnamed > 0 {
+        let unnamed: Vec<&Place> = self.not_named.values().flat_map(|u| &u.places).collect();
+        if !unnamed.is_empty() {
             out.push(format!(
-                "{} whose algorithm the code does not say in words `sv` reads",
-                sbom::count(unnamed, "use of cryptography", "uses of cryptography")
+                "{} whose algorithm the code does not say in words `sv` reads ({})",
+                sbom::count(unnamed.len(), "use of cryptography", "uses of cryptography"),
+                in_which_files(&unnamed)
             ));
         }
-        let unplaced = self.uses().filter(|p| p.from.is_empty()).count();
-        if unplaced > 0 {
+        let unplaced: Vec<&Place> = self.uses().filter(|p| p.from.is_empty()).collect();
+        if !unplaced.is_empty() {
             out.push(format!(
-                "the library behind {}, which the code and the lists of packages do not show",
-                sbom::count(unplaced, "use of cryptography", "uses of cryptography")
+                "the library behind {}, which the code and the lists of packages do not show ({})",
+                sbom::count(
+                    unplaced.len(),
+                    "use of cryptography",
+                    "uses of cryptography"
+                ),
+                in_which_files(&unplaced)
             ));
         }
         for (language, files) in &self.languages_not_read {
@@ -422,7 +458,10 @@ impl CryptoBom {
             out.push(format!("{file}, not read: {why}"));
         }
         out.extend(self.also_missing.iter().cloned());
-        out
+        // Some name a file, whose name can hold a line break.
+        (out.iter())
+            .map(|m| crate::text::invisible_written_out(m))
+            .collect()
     }
 
     /// How many a large quantum computer would break, by NIST's tables.
@@ -469,15 +508,22 @@ impl CryptoBom {
         .write()
     }
 
-    /// CycloneDX's `provides`: each library, with the algorithms the code uses from it. Only those that are named.
+    /// CycloneDX's `provides`: each library, with what the code uses from it, named or not.
     fn provided(&self) -> Vec<Value> {
         let mut by_library: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-        for (key, (_, used)) in &self.algorithms {
+        let named =
+            (self.algorithms.iter()).map(|(key, (_, used))| (algorithm_reference(key), used));
+        let not_named =
+            (self.not_named.iter()).map(|(kind, used)| (not_named_reference(kind), used));
+        for (reference, used) in named
+            .chain([(RANDOM.to_owned(), &self.random)])
+            .chain(not_named)
+        {
             for library in used.places.iter().flat_map(|p| &p.from) {
                 by_library
                     .entry(library.reference())
                     .or_default()
-                    .insert(format!("crypto:algorithm:{key}"));
+                    .insert(reference.clone());
             }
         }
         (by_library.into_iter())
@@ -489,7 +535,7 @@ impl CryptoBom {
         let mut out: Vec<Value> = (self.algorithms.iter())
             .map(|(key, (algorithm, used))| {
                 asset(
-                    format!("crypto:algorithm:{key}"),
+                    algorithm_reference(key),
                     &algorithm.name,
                     json!({
                         "assetType": "algorithm",
@@ -504,7 +550,7 @@ impl CryptoBom {
             .collect();
         if !self.random.places.is_empty() {
             out.push(asset(
-                "crypto:random:system".to_owned(),
+                RANDOM.to_owned(),
                 "Random bytes from the operating system",
                 json!({
                     "assetType": "algorithm",
@@ -519,7 +565,7 @@ impl CryptoBom {
         }
         for (kind, used) in &self.not_named {
             out.push(asset(
-                format!("crypto:not-named:{kind}"),
+                not_named_reference(kind),
                 &format!("Algorithm not named: {kind}"),
                 json!({
                     "assetType": "algorithm",
@@ -593,6 +639,30 @@ impl CryptoBom {
         }
         out
     }
+}
+
+/// The files these are in, the one with the most first: `7 in src/a.rs, 1 in src/b.rs`, and the rest counted.
+fn in_which_files(places: &[&Place]) -> String {
+    const NAMED: usize = 8;
+    let mut by_file: BTreeMap<&str, usize> = BTreeMap::new();
+    for place in places {
+        *by_file.entry(&place.file).or_default() += 1;
+    }
+    let mut files: Vec<(&str, usize)> = by_file.into_iter().collect();
+    // Those with as many stay in the order of their names.
+    files.sort_by_key(|(_, uses)| std::cmp::Reverse(*uses));
+    let others = files.split_off(files.len().min(NAMED));
+    let mut out: Vec<String> = (files.iter())
+        .map(|(file, uses)| format!("{uses} in {file}"))
+        .collect();
+    if !others.is_empty() {
+        let uses: usize = others.iter().map(|(_, uses)| uses).sum();
+        out.push(format!(
+            "and {uses} in {}",
+            sbom::count(others.len(), "other file", "other files")
+        ));
+    }
+    out.join(", ")
 }
 
 /// One cryptographic asset with the places it is.
@@ -730,3 +800,5 @@ fn quantum_line(quantum: Quantum) -> Option<Value> {
 mod library_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod where_tests;

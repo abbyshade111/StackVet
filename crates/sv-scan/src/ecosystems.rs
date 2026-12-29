@@ -311,6 +311,9 @@ pub fn detect_in(listing: &crate::files::Listing) -> Vec<DetectedEcosystem> {
                         .is_ok_and(|text| fully_hash_pinned(&text)))
                 .then(|| join(rel_dir, eco.manifest))
             });
+            if lockfile.is_none() && settings::only_settings_beside_a_list(&dir, eco) {
+                continue;
+            }
             let passed_over = lockfile
                 .as_deref()
                 .map(|found| others_beside(app_dir, found, eco.lockfiles))
@@ -326,6 +329,9 @@ pub fn detect_in(listing: &crate::files::Listing) -> Vec<DetectedEcosystem> {
     }
     out
 }
+
+#[path = "ecosystems/settings.rs"]
+mod settings;
 
 /// Whether `eco` is a lockfile standing as its own manifest (`Pipfile.lock` alone) and another
 /// manifest of the same kind in `dir` already lists it as a lockfile, so that project reads it.

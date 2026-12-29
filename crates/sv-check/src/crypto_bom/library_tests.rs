@@ -5,7 +5,7 @@ use super::tests::{app, bom, component, made, said};
 use super::*;
 
 /// The packages' entry for `reference`, or nothing.
-fn provides(list: &Value, reference: &str) -> Vec<String> {
+pub(super) fn provides(list: &Value, reference: &str) -> Vec<String> {
     let all = list["dependencies"].as_array().unwrap();
     (all.iter().filter(|d| d["ref"] == reference))
         .flat_map(|d| d["provides"].as_array().unwrap())
@@ -13,7 +13,7 @@ fn provides(list: &Value, reference: &str) -> Vec<String> {
         .collect()
 }
 
-fn listed(files: &[(&str, &str)], label: &str) -> Value {
+pub(super) fn listed(files: &[(&str, &str)], label: &str) -> Value {
     let list = bom(&app(label, files), &[]).to_cyclonedx(None, &made());
     // Every reference is to a component that is there.
     let refs: BTreeSet<&str> = (list["components"].as_array().unwrap().iter())

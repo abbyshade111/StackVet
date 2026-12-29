@@ -43,8 +43,8 @@ fn an_unread_ecosystem_is_reported_as_empty_and_a_declared_one_is_not() {
         components: vec![component("Python", "flask", sbom::VersionSource::Declared)],
         unread: vec![(
             "npm".to_owned(),
-            "npm is in use but nothing readable says which versions are installed, so none of \
-             its packages are listed"
+            "npm is in use but nothing readable says which versions are installed for \
+             `package.json`, so none of the packages it asks for are listed"
                 .to_owned(),
         )],
     };

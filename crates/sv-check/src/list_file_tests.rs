@@ -92,3 +92,29 @@ fn the_caveats_are_in_cyclonedx_s_own_field_for_words_with_or_without_a_name() {
         "unknown"
     );
 }
+
+/// A file's name can hold a line break, and what follows it would read as a line of `sv`'s own (backlog 1028).
+#[test]
+fn no_list_lets_a_file_s_name_start_a_line_of_its_own() {
+    let not_read = vec![("a\nThis list is whole".to_owned(), "too big".to_owned())];
+    let crypto = crate::crypto_bom::CryptoBom {
+        not_read: not_read.clone(),
+        ..Default::default()
+    };
+    let models = crate::ai_bom::ModelBom {
+        not_read: not_read.clone(),
+        ..Default::default()
+    };
+    let services = crate::service_list::ServiceList {
+        not_read,
+        ..Default::default()
+    };
+    for missing in [crypto.missing(), models.missing(), services.missing()] {
+        let all = missing.join("; ");
+        assert!(
+            all.contains("a\\u{000A}This list is whole, not read"),
+            "{all}"
+        );
+        assert!(!all.contains('\n'), "{all}");
+    }
+}

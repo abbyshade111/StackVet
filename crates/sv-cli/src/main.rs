@@ -2181,7 +2181,7 @@ fn cmd_sbom(args: &[String]) -> Result<()> {
     if !sbom.left_out.is_empty() {
         eprintln!(
             "Left out, as a test's or a sample's own and not what the app installs: {}.",
-            sbom.left_out.join(", ")
+            sv_report::one_line(&sbom.left_out.join(", "))
         );
     }
     // Said before the verdict on completeness, which it does not change: the list is a full
@@ -2189,19 +2189,23 @@ fn cmd_sbom(args: &[String]) -> Result<()> {
     for passed in &sbom.passed_over {
         eprintln!(
             "{}: {}. Remove the lockfile that is not in use.",
-            passed.project,
-            passed.explain()
+            sv_report::one_line(&passed.project),
+            sv_report::one_line(&passed.explain())
         );
     }
     for disagreement in &sbom.disagreements {
         if disagreement.differs() {
-            eprintln!("{}: {}.", disagreement.project, disagreement.explain());
+            eprintln!(
+                "{}: {}.",
+                sv_report::one_line(&disagreement.project),
+                sv_report::one_line(&disagreement.explain())
+            );
         }
         if disagreement.comparison.not_all_compared() {
             eprintln!(
                 "{}: {}.",
-                disagreement.project,
-                disagreement.explain_not_compared()
+                sv_report::one_line(&disagreement.project),
+                sv_report::one_line(&disagreement.explain_not_compared())
             );
         }
     }
@@ -2484,15 +2488,15 @@ fn cmd_audit(args: &[String]) -> Result<i32> {
     for passed in &sbom.passed_over {
         println!(
             "\nNot assessed — {}: {}. Remove the lockfile that is not in use.",
-            passed.project,
-            passed.explain()
+            sv_report::one_line(&passed.project),
+            sv_report::one_line(&passed.explain())
         );
     }
     for disagreement in sbom.disagreements.iter().filter(|d| d.differs()) {
         println!(
             "\nNot assessed — {}: {}.",
-            disagreement.project,
-            disagreement.explain()
+            sv_report::one_line(&disagreement.project),
+            sv_report::one_line(&disagreement.explain())
         );
     }
 
