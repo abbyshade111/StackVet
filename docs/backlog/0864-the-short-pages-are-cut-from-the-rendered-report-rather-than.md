@@ -1,6 +1,6 @@
 # The short pages are cut from the rendered report rather than built from its data
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-29
 
 **Found,** in the deep review of 23 December 2026 (its item S12), by reading; the nearer fix is backlog 0863.
 
