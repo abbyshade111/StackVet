@@ -190,7 +190,7 @@ fn an_entry_that_is_not_a_host_name_is_counted_and_never_repeated() {
         all.contains("3 entries in stackvet.toml that are not an outside host name"),
         "{all}"
     );
-    assert!(!all.contains(&secret), "{all}");
+    assert!(!all.contains(&secret), "more than a host was written");
 }
 
 #[test]

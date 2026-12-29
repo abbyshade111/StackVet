@@ -225,7 +225,8 @@ fn the_app_s_own_network_and_names_kept_for_examples_are_not_outside() {
 #[test]
 fn nothing_of_an_address_but_its_host_is_kept() {
     let secret = ["s3cr3t", "word"].concat();
-    for (scheme, rest) in [
+    // A failure gives the case's number, never the address: what looks like a key is not printed, even a made-up one.
+    let cases = [
         ("https", format!("user:{secret}@api.a.io/x")),
         ("https", format!("{secret}@api.a.io")),
         ("https", format!("api.a.io/services/{secret}")),
@@ -235,27 +236,31 @@ fn nothing_of_an_address_but_its_host_is_kept() {
         ("postgres", format!("user:a?{secret}#b@api.a.io/app")),
         ("mongodb+srv", format!("u:p@{secret}@api.a.io,b.a.io/x")),
         ("postgres", format!("${{USER}}:{secret}@api.a.io/x")),
-    ] {
-        assert_eq!(
-            host_of(scheme, &rest),
-            Host::Named("api.a.io".into()),
-            "{scheme}://{rest}"
-        );
+    ];
+    for (i, (scheme, rest)) in cases.iter().enumerate() {
+        let kept = host_of(scheme, rest) == Host::Named("api.a.io".into());
+        assert!(kept, "case {i}: something else than the host was kept");
     }
     // Half of a sign-in, cut off by the end of the text or by a character no address has.
-    for rest in [
+    let halves = [
         format!("user.name:{secret}"),
         format!("user.name:{secret}/x"),
-    ] {
-        assert_eq!(host_of("postgres", &rest), Host::NotShown, "{rest}");
-        assert_eq!(host_of("https", &rest), Host::NotShown, "{rest}");
+    ];
+    for (i, rest) in halves.iter().enumerate() {
+        let none = ["postgres", "https"]
+            .iter()
+            .all(|scheme| host_of(scheme, rest) == Host::NotShown);
+        assert!(none, "half {i}: read as a host");
     }
     let source = format!(
         "fetch('https://u:{secret}@api.a.io/{secret}?k={secret}');\nconst DB_URL = 'postgres://u:{secret}@db.a.io/x';\n"
     );
     let found = in_text("javascript", &source);
-    assert_eq!(found.len(), 2, "{found:?}");
-    assert!(!format!("{found:?}").contains(&secret), "{found:?}");
+    assert_eq!(found.len(), 2);
+    assert!(
+        !format!("{found:?}").contains(&secret),
+        "more than the host was kept"
+    );
 }
 
 #[test]

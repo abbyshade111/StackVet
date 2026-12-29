@@ -103,7 +103,7 @@ fn a_list_with_one_of_everything_is_valid_and_holds_no_part_of_an_address_but_it
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
-    assert!(!all.contains(&secret()), "{all}");
+    assert!(!all.contains(&secret()), "more than a host was written");
     // The check can fail: a word CycloneDX does not have is turned away.
     let mut wrong = list.clone();
     wrong["services"][0]["host"] = json!("a.io");
