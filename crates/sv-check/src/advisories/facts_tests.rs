@@ -108,7 +108,10 @@ fn a_version_another_part_of_the_advisory_calls_affected_is_not_named() {
 fn a_version_another_record_of_the_same_vulnerability_calls_affected_is_not_named() {
     let ours = || record("GHSA-1", r#""CVE-1""#, &affected(&[&between("0", "1.2.3")]));
     let other = |aliases: &str| record("PYSEC-1", aliases, &affected(&[&between("0", "1.2.4")]));
-    assert_eq!(fixed_in("1.0.0", &[ours(), other(r#""CVE-1""#)]), ["1.2.4"]);
+    let theirs = || other(r#""CVE-1""#);
+    // Whichever of the two is read first.
+    assert_eq!(fixed_in("1.0.0", &[ours(), theirs()]), ["1.2.4"]);
+    assert_eq!(fixed_in("1.0.0", &[theirs(), ours()]), ["1.2.4"]);
 
     // The control: alone, the first record's version stands.
     assert_eq!(fixed_in("1.0.0", &[ours()]), ["1.2.3"]);
@@ -154,6 +157,16 @@ fn commits_and_other_packages_versions_are_not_named_and_do_not_get_in_the_way()
     let other = affected(&[&between("0", "7.0.0")]).replace("lodash", "lodash-es");
     let record = record("GHSA-1", "", &format!("{commits},{other}"));
     assert_eq!(fixed_in("1.0.0", &[record]), ["1.2.3"]);
+}
+
+#[test]
+fn a_commit_that_reads_as_a_version_is_not_named() {
+    // A commit's short name can be all digits, which Python reads as a version newer than any real one.
+    let entry = r#"{"package":{"ecosystem":"PyPI","name":"lodash"},"versions":["1.0"],
+        "ranges":[{"type":"GIT","events":[{"introduced":"0"},{"fixed":"7391827"}]}]}"#;
+    let python = component("Python", "1.0", VersionSource::Locked);
+    let (_, facts) = found(python, &[record("PYSEC-1", "", entry)]);
+    assert!(facts.fixed_in.is_empty(), "{:?}", facts.fixed_in);
 }
 
 #[test]
