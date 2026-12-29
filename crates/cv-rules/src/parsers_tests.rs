@@ -72,7 +72,7 @@ fn kubernetes_workloads_and_their_containers() {
                 envFrom:\n                - configMapRef:\n                    name: settings\n---\napiVersion: v1\nkind: \
                 ConfigMap\nmetadata:\n  name: settings\n";
     assert!(kubernetes::looks_like(text));
-    let units = kubernetes::read("k.yaml", text).unwrap();
+    let units = kubernetes::units("k.yaml", &kubernetes::documents(text).unwrap());
     assert_eq!(units.len(), 1);
     assert_eq!(units[0].name, "container `run` of CronJob `nightly`");
     assert_eq!(units[0].env_elsewhere.as_deref(), Some("envFrom"));
@@ -81,7 +81,7 @@ fn kubernetes_workloads_and_their_containers() {
 #[test]
 fn a_kubernetes_file_with_an_alias_is_refused_not_followed() {
     let text = "apiVersion: v1\nkind: Pod\nmetadata: &m\n  name: p\nspec:\n  containers: []\n";
-    assert!(kubernetes::read("k.yaml", text).is_err());
+    assert!(kubernetes::documents(text).is_err());
 }
 
 #[test]

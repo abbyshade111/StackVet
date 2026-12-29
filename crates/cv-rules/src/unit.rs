@@ -89,6 +89,9 @@ pub struct Unit {
     pub line: usize,
     /// What the file calls it: a compose service, a Kubernetes container (with its workload), an ECS container.
     pub name: String,
+    /// A Kubernetes init or ephemeral container (backlog 0904): it runs beside the app, or before it, and does not
+    /// serve it, so how the app itself runs is not asked of it.
+    pub helper: bool,
     pub image: Option<String>,
     pub build: Option<Build>,
     pub env: Vec<EnvVar>,
@@ -109,7 +112,8 @@ pub struct Unit {
     pub privileged: Option<usize>,
     /// Each setting that hands the container more of the host than a container has by default, as the file writes
     /// it, with its line. Kubernetes (backlog 0849): `privileged: true`, the pod's `hostNetwork`, `hostPID`, or
-    /// `hostIPC` set to true, and each capability added beyond `NET_BIND_SERVICE`. Compose (backlog 0919):
+    /// `hostIPC` set to true, and each capability added beyond `NET_BIND_SERVICE`; and `hostCgroupNamespace` and
+    /// `windowsOptions.hostProcess` set to true (backlog 0904). Compose (backlog 0919):
     /// `privileged: true`, `pid: host`, `ipc: host`, `network_mode: host`, and each capability `cap_add` adds beyond
     /// `NET_BIND_SERVICE`; and `userns_mode: host`, `cgroup: host`, and `uts: host` (backlog 0921).
     pub escalated: Vec<(String, usize)>,
@@ -162,6 +166,7 @@ impl Unit {
             file: file.to_owned(),
             line,
             name,
+            helper: false,
             image: None,
             build: None,
             env: Vec::new(),

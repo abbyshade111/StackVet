@@ -5,6 +5,9 @@
 //! - [`CONTAINER_ROOT`]: a container runs as root.
 //! - [`KUBERNETES_PRIVILEGED`]: a Kubernetes container is privileged, shares the host's namespaces, or adds a
 //!   capability (backlog 0849).
+//! - [`KUBERNETES_HOST_PATH`] to [`KUBERNETES_NOT_RESTRICTED`]: the rest of Kubernetes' Pod Security Standards, read and
+//!   judged in [`crate::pods`] (backlog 0904). They are written here because `tools/website.py` counts the rules by
+//!   the ids in this file.
 //! - [`COMPOSE_PRIVILEGED`]: a compose service is privileged, shares the host's namespaces, or adds a capability
 //!   (backlog 0919).
 //! - [`COMPOSE_DOCKER_SOCKET`]: a compose service mounts the Docker socket (backlog 0920).
@@ -100,10 +103,11 @@ pub const KUBERNETES_PRIVILEGED: Rule = Rule {
     title: "A Kubernetes container is privileged, shares the host's namespaces, or adds capabilities",
     impact: "Whoever takes over the app's process gets much of the node it runs on: a privileged container has the \
              host's devices and every capability, `hostNetwork` puts it on the node's own network, `hostPID` and \
-             `hostIPC` let it see and signal the node's processes, and an added capability such as SYS_ADMIN undoes \
-             much of what keeps a container apart.",
+             `hostIPC` let it see and signal the node's processes, `hostCgroupNamespace` shows it the node's own \
+             resource groups, `hostProcess` runs a Windows container as a process of the node, and an added \
+             capability such as SYS_ADMIN undoes much of what keeps a container apart.",
     fix: "Remove `privileged: true` and the added capabilities from the container's securityContext, and \
-          `hostNetwork`, `hostPID`, and `hostIPC` from the pod spec, unless the workload is a node agent that needs \
+          `hostNetwork`, `hostPID`, `hostIPC`, `hostCgroupNamespace`, and `hostProcess` from the pod spec, unless the workload is a node agent that needs \
           them; an app does not.",
     scope: "The privileges of",
 };
@@ -275,9 +279,193 @@ pub const COMPOSE_HOST_DEVICES: Rule = Rule {
     scope: "The devices of",
 };
 
+pub const KUBERNETES_HOST_PATH: Rule = Rule {
+    id: "cv.kubernetes-host-path",
+    setting: "volumeMounts of a hostPath volume",
+    // The Pod Security Standards' own words are the source (read on 29 December 2026). No ASVS 5.0 requirement asks this of
+    // an app's container (read with `COMPOSE_UNCONFINED`), so the finding cites none.
+    requirement_ids: &[],
+    cwe: &["CWE-668"],
+    severity: Severity::High,
+    title: "A Kubernetes container is handed a part of the node that gives it the node",
+    impact: "The mount is a part of the computer the container runs on (a node of the cluster) that is \
+             as good as the whole of it: the socket its container engine takes orders on, a folder of \
+             its own system that the container may change, or a place where keys are kept. Whoever \
+             takes over the app's process can then take over the node, and every other container on it, \
+             or sign in elsewhere with the keys.",
+    fix: "Remove the volume and its mount. For data the app keeps, use a persistentVolumeClaim, and for \
+          a key it needs, a Kubernetes Secret made for that one job. If the workload is a node agent \
+          that truly needs the folder, mount only the part it needs, with `readOnly: true`, and keep it \
+          apart from anything the internet reaches.",
+    scope: "The mounts of",
+};
+
+pub const KUBERNETES_NODE_FOLDER: Rule = Rule {
+    id: "cv.kubernetes-node-folder",
+    setting: "volumeMounts of a hostPath volume",
+    // The Pod Security Standards' own words are the source (read on 29 December 2026). No ASVS 5.0 requirement asks this of
+    // an app's container (read with `COMPOSE_UNCONFINED`), so the finding cites none.
+    requirement_ids: &[],
+    cwe: &["CWE-668"],
+    severity: Severity::Medium,
+    title: "A Kubernetes container mounts a folder of the node it runs on",
+    impact: "The mount (`hostPath`) reaches out of the container into the files of the computer it runs \
+             on (a node of the cluster). Whoever takes over the app's process can read what is there, \
+             and change it where the mount is not read-only, and other pods on the node may be using \
+             the same files. Kubernetes' own baseline standard for pods forbids every such mount.",
+    fix: "Use a persistentVolumeClaim for data the app keeps, an emptyDir for files it can lose, and a \
+          configMap or a secret for its settings. If the workload is a node agent that reads the node's \
+          files on purpose, set `readOnly: true` on the mount.",
+    scope: "The mounts of",
+};
+
+pub const KUBERNETES_UNCONFINED: Rule = Rule {
+    id: "cv.kubernetes-unconfined",
+    setting: "the seccomp, AppArmor, SELinux, and /proc settings",
+    // The Pod Security Standards' own words are the source (read on 29 December 2026). No ASVS 5.0 requirement asks this of
+    // an app's container (read with `COMPOSE_UNCONFINED`), so the finding cites none.
+    requirement_ids: &[],
+    cwe: &["CWE-693"],
+    severity: Severity::High,
+    title: "A Kubernetes container turns off one of the kernel's guards around it",
+    impact: "A container runs behind a few guards: a filter on what it may ask of the kernel (seccomp), \
+             a profile of what it may touch (AppArmor, or SELinux's labels on the systems that use \
+             them), and a cover over the parts of `/proc` that speak for the whole computer. With one \
+             turned off, a flaw in the app or in the kernel that the guard would have stopped can reach \
+             the node the container runs on, and the other containers on it.",
+    fix: "Set `seccompProfile` and `appArmorProfile` to `type: RuntimeDefault`, and remove `procMount: \
+          Unmasked` and the SELinux type. If the app fails without one, find the one request the guard \
+          refuses and allow only that, in a profile of your own (`type: Localhost`), rather than \
+          turning the whole guard off.",
+    scope: "The kernel's guards around",
+};
+
+pub const KUBERNETES_HOST_PORT: Rule = Rule {
+    id: "cv.kubernetes-host-port",
+    setting: "hostPort",
+    // The Pod Security Standards' own words are the source (read on 29 December 2026). No ASVS 5.0 requirement asks this of
+    // an app's container (read with `COMPOSE_UNCONFINED`), so the finding cites none.
+    requirement_ids: &[],
+    cwe: &["CWE-668"],
+    severity: Severity::Medium,
+    title: "A Kubernetes container opens a port on the node itself",
+    impact: "The port is opened on the address of the computer the container runs on, so whatever can \
+             reach the node can reach the app there, without going through the Service or the Ingress \
+             in front of it, or the sign-in and limits kept there.",
+    fix: "Remove `hostPort` from the container's `ports`, and reach the app through a Service, with an \
+          Ingress or a load balancer in front of it when it is to be reached from outside the cluster.",
+    scope: "The ports of",
+};
+
+pub const KUBERNETES_SYSCTLS: Rule = Rule {
+    id: "cv.kubernetes-sysctls",
+    setting: "sysctls",
+    // The Pod Security Standards' own words are the source (read on 29 December 2026). No ASVS 5.0 requirement asks this of
+    // an app's container (read with `COMPOSE_UNCONFINED`), so the finding cites none.
+    requirement_ids: &[],
+    cwe: &["CWE-668"],
+    severity: Severity::Medium,
+    title: "A pod changes a kernel setting outside Kubernetes' safe list",
+    impact: "A kernel setting outside that list may belong to the whole node, so that changing it for \
+             one pod changes it for every other, or may turn a protection off. Kubernetes keeps a short \
+             list of settings that are safe to change for one pod alone, and this one is not on it.",
+    fix: "Remove the entry from the pod's `sysctls`. If the workload needs it, have whoever runs the \
+          cluster set it on nodes kept for that workload.",
+    scope: "The kernel settings of",
+};
+
+pub const KUBERNETES_PROBE_HOST: Rule = Rule {
+    id: "cv.kubernetes-probe-host",
+    setting: "the host of a probe or a lifecycle hook",
+    // The Pod Security Standards' own words are the source (read on 29 December 2026). No ASVS 5.0 requirement asks this of
+    // an app's container (read with `COMPOSE_UNCONFINED`), so the finding cites none.
+    requirement_ids: &[],
+    cwe: &["CWE-918"],
+    severity: Severity::Low,
+    title: "A Kubernetes health check calls an address other than the pod's own",
+    impact: "The node itself makes the call, from its own place in the network, so a check that names \
+             an address can be made to reach what the pod could not: a service that listens on the node \
+             alone, or the cloud's address for a machine's own keys.",
+    fix: "Remove `host` from the probe's or the hook's `httpGet` or `tcpSocket`, so that the node calls \
+          the pod. To send a host name with the request, set a `Host` header under `httpHeaders`.",
+    scope: "The health checks of",
+};
+
+pub const KUBERNETES_ESCALATION: Rule = Rule {
+    id: "cv.kubernetes-privilege-escalation",
+    setting: "allowPrivilegeEscalation",
+    // The Pod Security Standards' own words are the source (read on 29 December 2026). No ASVS 5.0 requirement asks this of
+    // an app's container (read with `COMPOSE_UNCONFINED`), so the finding cites none.
+    requirement_ids: &[],
+    cwe: &["CWE-250"],
+    severity: Severity::Low,
+    title: "A Kubernetes container's processes can gain more privileges than they started with",
+    impact: "A process that starts as an ordinary user can become root inside the container by running \
+             a program that is set to run as root (`sudo`, or a flawed one the image happens to hold). \
+             It is one step on the way out of a container for someone who has already taken over the \
+             app's process.",
+    fix: "Set `allowPrivilegeEscalation: false` in the container's `securityContext`; an app that \
+          answers requests works the same.",
+    scope: "Whether more privileges can be gained in",
+};
+
+pub const KUBERNETES_NO_SECCOMP: Rule = Rule {
+    id: "cv.kubernetes-no-seccomp",
+    setting: "seccompProfile",
+    // The Pod Security Standards' own words are the source (read on 29 December 2026). No ASVS 5.0 requirement asks this of
+    // an app's container (read with `COMPOSE_UNCONFINED`), so the finding cites none.
+    requirement_ids: &[],
+    cwe: &["CWE-693"],
+    severity: Severity::Low,
+    title: "A Kubernetes container runs with no filter on what it may ask of the kernel",
+    impact: "A container asks the kernel it shares with the node to do things for it. With no filter \
+             (seccomp) it may ask for all of them, the rarely used ones among them, where most of the \
+             flaws that let a container out are found.",
+    fix: "Set `seccompProfile` to `type: RuntimeDefault` in the pod's `securityContext`, which covers \
+          every container in it; most apps work the same.",
+    scope: "The filter on what may be asked of the kernel by",
+};
+
+pub const KUBERNETES_CAPABILITIES_KEPT: Rule = Rule {
+    id: "cv.kubernetes-capabilities-kept",
+    setting: "capabilities.drop",
+    // The Pod Security Standards' own words are the source (read on 29 December 2026). No ASVS 5.0 requirement asks this of
+    // an app's container (read with `COMPOSE_UNCONFINED`), so the finding cites none.
+    requirement_ids: &[],
+    cwe: &["CWE-250"],
+    severity: Severity::Low,
+    title: "A Kubernetes container keeps capabilities it is given by default",
+    impact: "A container starts with a handful of root's powers (capabilities): to change who owns a \
+             file, or to make network packets by hand, say. An app that answers requests needs none of \
+             them, and whoever takes over its process has each one it kept.",
+    fix: "Set `capabilities` to `drop: [ALL]` in the container's `securityContext`, and add back \
+          `NET_BIND_SERVICE` only if the app listens on a port below 1024.",
+    scope: "The capabilities of",
+};
+
+pub const KUBERNETES_NOT_RESTRICTED: Rule = Rule {
+    id: "cv.kubernetes-not-restricted",
+    setting: "volumes and cgroupOptions",
+    // The Pod Security Standards' own words are the source (read on 29 December 2026). No ASVS 5.0 requirement asks this of
+    // an app's container (read with `COMPOSE_UNCONFINED`), so the finding cites none.
+    requirement_ids: &[],
+    cwe: &["CWE-668"],
+    severity: Severity::Low,
+    title: "A pod asks for something Kubernetes' strictest standard leaves out",
+    impact: "The restricted level of Kubernetes' Pod Security Standards permits a short list of volume \
+             types, and no container that may change its own resource groups. Another type of volume (a \
+             network share, or a disk named in the manifest) is reached from the node with the node's \
+             own access, so that whoever can write the manifest can reach any share or disk the node \
+             can.",
+    fix: "Reach the storage through a persistentVolumeClaim, so that whoever runs the cluster decides \
+          what it leads to, remove volumes nothing mounts, and leave `cgroupOptions` out or set \
+          `mountMode: ReadOnly`.",
+    scope: "What is asked for by",
+};
+
 /// Every rule, with what it settled.
 pub fn run(folder: &Folder, table: &Table) -> Vec<(&'static Rule, Vec<Assessed>)> {
-    vec![
+    let mut out = vec![
         (&NODE_ENV, node_env(folder, table)),
         (
             &SESSION_COOKIE_SECURE,
@@ -341,7 +529,9 @@ pub fn run(folder: &Folder, table: &Table) -> Vec<(&'static Rule, Vec<Assessed>)
             &crate::platforms::PLATFORM_HSTS_WEAK,
             crate::platforms::platform_hsts_weak(folder, table),
         ),
-    ]
+    ];
+    out.extend(crate::pods::run(folder, table));
+    out
 }
 
 /// What a rule is asked about: a Dockerfile on its own, or a unit another layer describes.
@@ -480,6 +670,8 @@ fn node_env(folder: &Folder, table: &Table) -> Vec<Assessed> {
     };
     let in_scope: Vec<Target> = targets(folder)
         .into_iter()
+        // What an init container is given, the app is not.
+        .filter(|t| !matches!(t, Target::Unit(u) if u.helper))
         .filter(|t| runs_node(folder, t))
         .collect();
     if in_scope.is_empty() {
@@ -828,7 +1020,7 @@ fn django_setting(folder: &Folder, table: &Table, rule: &'static Rule) -> Vec<As
 // ---- Privileges -------------------------------------------------------------------------------------------------
 
 /// Each Kubernetes container: a finding for what the manifest writes that hands it more of the node, and otherwise not
-/// assessed. Kubernetes leaves all of these off unless asked, but the table of defaults holds no Kubernetes entry
+/// assessed. Kubernetes leaves all of these off unless asked, but the table of defaults holds no entry for them
 /// (as for `CONTAINER_ROOT`), so a manifest that writes none is not credited (backlog 0849).
 fn kubernetes_privileged(folder: &Folder) -> Vec<Assessed> {
     more_of_the_host(
@@ -836,9 +1028,9 @@ fn kubernetes_privileged(folder: &Folder) -> Vec<Assessed> {
         &KUBERNETES_PRIVILEGED,
         Layer::Kubernetes,
         "the manifest",
-        "the manifest sets none of `privileged`, `hostNetwork`, `hostPID`, `hostIPC`, or an added capability; \
-         Kubernetes leaves them off unless asked, but cv's table of defaults holds no Kubernetes entry to credit \
-         that with",
+        "the manifest sets none of `privileged`, `hostNetwork`, `hostPID`, `hostIPC`, `hostCgroupNamespace`, \
+         `hostProcess`, or an added capability; Kubernetes leaves them off unless asked, but cv's table of defaults \
+         holds no entry to credit that with",
     )
 }
 

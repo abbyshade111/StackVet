@@ -139,6 +139,10 @@
         "CKV_K8S_23": {
           "what": "a Kubernetes container is allowed to run as root",
           "requirements": []
+        },
+        "CKV_K8S_31": {
+          "what": "a Kubernetes container has no seccomp profile, or one that is turned off",
+          "requirements": []
         }
       }
     },
@@ -215,6 +219,10 @@
         },
         "KSV-0017": {
           "what": "a Kubernetes container is privileged",
+          "requirements": []
+        },
+        "KSV-0030": {
+          "what": "a Kubernetes container has no seccomp profile, or one that is turned off",
           "requirements": []
         }
       }

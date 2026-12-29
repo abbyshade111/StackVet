@@ -16,17 +16,70 @@ use sv_core::Finding;
 /// (hadolint 2.15.1, Checkov 3.4.6, Trivy 0.74.0, 21 November 2026; kube-linter 0.8.3, whose run-as-non-root asks
 /// `runAsNonRoot` as Trivy's KSV-0012 does, 10 December 2026). One of these on the same file as `cv`'s finding is folded
 /// into it.
-pub const AGREES: &[(&str, &[&str])] = &[(
-    cv_rules::rules::CONTAINER_ROOT.id,
-    &[
-        "hadolint.DL3002",
-        "checkov.CKV_DOCKER_8",
-        "checkov.CKV_K8S_23",
-        "trivy.DS-0002",
-        "trivy.KSV-0012",
-        "kube-linter.run-as-non-root",
-    ],
-)];
+pub const AGREES: &[(&str, &[&str])] = &[
+    (
+        cv_rules::rules::CONTAINER_ROOT.id,
+        &[
+            "hadolint.DL3002",
+            "checkov.CKV_DOCKER_8",
+            "checkov.CKV_K8S_23",
+            "trivy.DS-0002",
+            "trivy.KSV-0012",
+            "kube-linter.run-as-non-root",
+        ],
+    ),
+    // The rest are backlog 0904's: `cv` reads each of these settings itself, by the same words the maps and the groups below
+    // gave them on 9 and 10 December 2026.
+    (
+        cv_rules::rules::KUBERNETES_PRIVILEGED.id,
+        &[
+            "checkov.CKV_K8S_16",
+            "trivy.KSV-0017",
+            "kube-linter.privileged-container",
+            "checkov.CKV_K8S_19",
+            "trivy.KSV-0009",
+            "kube-linter.host-network",
+            "kube-linter.host-pid",
+            "kube-linter.host-ipc",
+        ],
+    ),
+    (
+        cv_rules::rules::KUBERNETES_ESCALATION.id,
+        &[
+            "checkov.CKV_K8S_20",
+            "trivy.KSV-0001",
+            "kube-linter.privilege-escalation-container",
+        ],
+    ),
+    (
+        cv_rules::rules::KUBERNETES_SYSCTLS.id,
+        &["kube-linter.unsafe-sysctls"],
+    ),
+    // "Ensure that the seccomp profile is set to docker/default or runtime/default" / "Runtime/Default Seccomp profile not
+    // set" (9 December 2026): each is of a profile left out and of one turned off, which are two rules here.
+    (
+        cv_rules::rules::KUBERNETES_NO_SECCOMP.id,
+        &["checkov.CKV_K8S_31", "trivy.KSV-0030"],
+    ),
+    (
+        cv_rules::rules::KUBERNETES_UNCONFINED.id,
+        &["checkov.CKV_K8S_31", "trivy.KSV-0030"],
+    ),
+    // A container that keeps NET_RAW has not dropped them all.
+    (
+        cv_rules::rules::KUBERNETES_CAPABILITIES_KEPT.id,
+        &["kube-linter.drop-net-raw-capability"],
+    ),
+    // A folder of the host is one of two rules here, by what it gives.
+    (
+        cv_rules::rules::KUBERNETES_HOST_PATH.id,
+        &["kube-linter.sensitive-host-mounts"],
+    ),
+    (
+        cv_rules::rules::KUBERNETES_NODE_FOLDER.id,
+        &["kube-linter.sensitive-host-mounts"],
+    ),
+];
 
 /// Text in a manifest that tells a tool to skip its checks on an object with nothing in its report, and that the tool
 /// has no flag to disregard, by tool (backlog 0734). kube-linter 0.8.3, 10 December 2026: `ignore-check.kube-linter.io/`
@@ -472,22 +525,8 @@ pub const SHARED: &[&[&str]] = &[
     &["checkov.CKV_K8S_12", "trivy.KSV-0016"],
     // "Memory limits should be set" / "Memory not limited"
     &["checkov.CKV_K8S_13", "trivy.KSV-0018"],
-    // "Container should not be privileged" / "Privileged" / kube-linter 0.8.3's "Indicates when deployments have
-    // containers running in privileged mode" (10 December 2026, as are the two below)
-    &[
-        "checkov.CKV_K8S_16",
-        "trivy.KSV-0017",
-        "kube-linter.privileged-container",
-    ],
-    // "Containers should not run with allowPrivilegeEscalation" / "Can elevate its own privileges" / "Alert on containers
-    // of allowing privilege escalation that could gain more privileges than its parent process"
-    &[
-        "checkov.CKV_K8S_20",
-        "trivy.KSV-0001",
-        "kube-linter.privilege-escalation-container",
-    ],
     // "Image Tag should be fixed - not latest or blank" / kube-linter 0.8.3's latest-tag, whose block list is a tag of
-    // `latest`, no tag, or none after the last slash (10 December 2026). Trivy's KSV-0013, ":latest" used, asks less.
+    // `latest`, no tag, or none after the last slash (10 December 2026, as is the read-only one below). Trivy's KSV-0013, ":latest" used, asks less.
     &["checkov.CKV_K8S_14", "kube-linter.latest-tag"],
     // "The default namespace should not be used" / "Workloads in the default namespace"
     &["checkov.CKV_K8S_21", "trivy.KSV-0110"],
@@ -498,9 +537,6 @@ pub const SHARED: &[&[&str]] = &[
         "trivy.KSV-0014",
         "kube-linter.no-read-only-root-fs",
     ],
-    // "Ensure that the seccomp profile is set to docker/default or runtime/default" / "Runtime/Default Seccomp profile
-    // not set"
-    &["checkov.CKV_K8S_31", "trivy.KSV-0030"],
 ];
 
 /// Folds the tools' findings of one shared rule in one file into the first tool's, naming the others in
@@ -551,15 +587,15 @@ pub fn fold_shared(findings: &mut Vec<Finding>) -> usize {
 }
 
 pub fn fold_into(own: &mut [Finding], tool: &Finding) -> bool {
-    let Some((cv_rule, _)) = AGREES
+    // A tool's rule can be about what two of `cv`'s are: the first of the two that was found in the file has it.
+    let Some(mine) = AGREES
         .iter()
-        .find(|(_, theirs)| theirs.contains(&tool.rule_id.as_str()))
-    else {
-        return false;
-    };
-    let Some(mine) = own
-        .iter_mut()
-        .find(|f| f.rule_id == *cv_rule && f.location.file == tool.location.file)
+        .filter(|(_, theirs)| theirs.contains(&tool.rule_id.as_str()))
+        .find_map(|(cv_rule, _)| {
+            own.iter()
+                .position(|f| f.rule_id == *cv_rule && f.location.file == tool.location.file)
+        })
+        .map(|at| &mut own[at])
     else {
         return false;
     };

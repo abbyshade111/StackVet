@@ -1,8 +1,11 @@
 //! Kubernetes manifests, read with `sv`'s YAML reader into one [`Unit`] per container of each workload: a `Pod`, or the
-//! pod template of a `Deployment`, `StatefulSet`, `DaemonSet`, `ReplicaSet`, `Job`, or `CronJob`. Init containers are
-//! left out, since they finish before the app starts.
+//! pod template of a `Deployment`, `StatefulSet`, `DaemonSet`, `ReplicaSet`, `ReplicationController`, `Job`, or
+//! `CronJob`, on its own or in a `List`. Init and ephemeral containers are read with the rest (backlog 0904): they run
+//! on the same node, and what one is handed is handed over whether or not the app has started. They are marked as
+//! helpers, since a question about how the app itself runs is not one to ask of them.
 //!
-//! The user a container runs as is its own `securityContext`'s, or else the pod's, as Kubernetes applies them.
+//! The user a container runs as is its own `securityContext`'s, or else the pod's, as Kubernetes applies them. The rest
+//! of a pod's security settings are read in [`crate::pods`].
 
 use crate::unit::{EnvVar, Layer, Unit};
 use sv_yaml::{Value, parse_documents};
@@ -12,37 +15,125 @@ pub fn looks_like(text: &str) -> bool {
     text.contains("apiVersion:") && text.contains("kind:")
 }
 
-/// The containers of the file's workloads, or why it could not be read. A document of another kind (a `Service`, a
-/// `ConfigMap`) holds none.
-pub fn read(relative: &str, text: &str) -> Result<Vec<Unit>, String> {
+/// The file's objects, each item of a `List` among them on its own, or why the file could not be read.
+pub fn documents(text: &str) -> Result<Vec<Value>, String> {
     let mut out = Vec::new();
     for document in parse_documents(text)? {
-        let Some(kind) = document.get("kind").and_then(Value::text) else {
-            continue;
-        };
-        let Some(pod) = pod_of(&document, kind) else {
-            continue;
-        };
-        let workload = document
-            .get("metadata")
-            .and_then(|m| m.get("name"))
-            .and_then(Value::text)
-            .unwrap_or("unnamed");
-        let pod_context = pod.get("securityContext");
-        let Some(Value::Seq(containers)) = pod.get("containers") else {
-            continue;
-        };
-        for container in containers {
-            let name = container
-                .get("name")
-                .and_then(Value::text)
-                .unwrap_or("unnamed");
+        match (
+            document.get("kind").and_then(Value::text),
+            document.get("items"),
+        ) {
+            (Some("List"), Some(Value::Seq(items))) => out.extend(items.iter().cloned()),
+            _ => out.push(document),
+        }
+    }
+    Ok(out)
+}
+
+/// The pod a workload runs, with what the file calls the workload.
+pub(crate) struct Workload<'a> {
+    pub kind: &'a str,
+    pub name: &'a str,
+    /// The pod's own metadata: a `Pod`'s, or its template's.
+    pub metadata: Option<&'a Value>,
+    pub pod: &'a Value,
+}
+
+/// The lists of containers a pod has, with what a report calls one of each. Only the first list's serve the app.
+const CONTAINERS: [(&str, &str); 3] = [
+    ("containers", "container"),
+    ("initContainers", "init container"),
+    ("ephemeralContainers", "ephemeral container"),
+];
+
+/// One container of a pod, as the file writes it.
+pub(crate) struct Written<'a> {
+    pub value: &'a Value,
+    /// How a report names it: "init container `migrate` of Deployment `web`".
+    pub name: String,
+    /// An init or an ephemeral container, which does not serve the app.
+    pub helper: bool,
+}
+
+impl<'a> Workload<'a> {
+    pub fn containers(&self) -> Vec<Written<'a>> {
+        let mut out = Vec::new();
+        for (list, called) in CONTAINERS {
+            let Some(Value::Seq(containers)) = self.pod.get(list) else {
+                continue;
+            };
+            out.extend(containers.iter().map(|value| {
+                let name = value.get("name").and_then(Value::text).unwrap_or("unnamed");
+                Written {
+                    value,
+                    name: format!("{called} `{name}` of {} `{}`", self.kind, self.name),
+                    helper: list != "containers",
+                }
+            }));
+        }
+        out
+    }
+
+    /// How a report names the pod itself.
+    pub fn describe(&self) -> String {
+        format!("the pod of {} `{}`", self.kind, self.name)
+    }
+}
+
+/// The file's workloads. An object of another kind (a `Service`, a `ConfigMap`) is none.
+pub(crate) fn workloads(documents: &[Value]) -> Vec<Workload<'_>> {
+    documents
+        .iter()
+        .filter_map(|document| {
+            let kind = document.get("kind").and_then(Value::text)?;
+            let holder = holder_of(document, kind)?;
+            Some(Workload {
+                kind,
+                name: document
+                    .get("metadata")
+                    .and_then(|m| m.get("name"))
+                    .and_then(Value::text)
+                    .unwrap_or("unnamed"),
+                metadata: holder.get("metadata"),
+                pod: holder.get("spec")?,
+            })
+        })
+        .collect()
+}
+
+/// What holds the metadata and the spec of the pod a workload of `kind` runs, if it is one `cv` reads.
+fn holder_of<'a>(document: &'a Value, kind: &str) -> Option<&'a Value> {
+    match kind {
+        "Pod" => Some(document),
+        "Deployment"
+        | "StatefulSet"
+        | "DaemonSet"
+        | "ReplicaSet"
+        | "ReplicationController"
+        | "Job" => document.get("spec")?.get("template"),
+        "CronJob" => document
+            .get("spec")?
+            .get("jobTemplate")?
+            .get("spec")?
+            .get("template"),
+        _ => None,
+    }
+}
+
+/// The containers of the file's workloads.
+pub fn units(relative: &str, documents: &[Value]) -> Vec<Unit> {
+    let mut out = Vec::new();
+    for workload in workloads(documents) {
+        let pod_context = workload.pod.get("securityContext");
+        for written in workload.containers() {
+            let container = written.value;
             let mut unit = Unit::new(
                 Layer::Kubernetes,
                 relative,
                 container.line().unwrap_or(1),
-                format!("container `{name}` of {kind} `{workload}`"),
+                written.name,
             );
+            unit.helper = written.helper;
             unit.image = container
                 .get("image")
                 .and_then(Value::text)
@@ -54,45 +145,94 @@ pub fn read(relative: &str, text: &str) -> Result<Vec<Unit>, String> {
             unit.run_as_non_root =
                 field(own, "runAsNonRoot").or_else(|| field(pod_context, "runAsNonRoot"));
             // What hands the container more of the host (backlog 0849): the container's own `privileged` and added
-            // capabilities, and the pod's host namespaces, which every container in it shares.
-            if let Some((value, line)) = field(own, "privileged") {
-                match boolean(&value) {
-                    Some(true) => {
-                        unit.privileged = Some(line);
-                        unit.escalated.push((format!("privileged: {value}"), line));
-                    }
-                    Some(false) => {}
-                    None => unit.unclear.push((format!("privileged: {value}"), line)),
-                }
+            // capabilities, and the host namespaces its pod shares with every container in it; and (backlog 0904) the
+            // host's resource groups, and a Windows container that runs as a process of the host.
+            let windows = |context: Option<&Value>| {
+                field(context.and_then(|c| c.get("windowsOptions")), "hostProcess")
+            };
+            if on(&mut unit, "privileged", field(own, "privileged")) {
+                unit.privileged = unit.escalated.last().map(|(_, line)| *line);
             }
             for namespace in HOST_NAMESPACES {
-                if let Some((value, line)) = field(Some(pod), namespace) {
-                    match boolean(&value) {
-                        Some(true) => unit.escalated.push((format!("{namespace}: {value}"), line)),
-                        Some(false) => {}
-                        None => unit.unclear.push((format!("{namespace}: {value}"), line)),
-                    }
-                }
+                on(&mut unit, namespace, field(Some(workload.pod), namespace));
             }
-            if let Some(Value::Seq(added)) = own
-                .and_then(|c| c.get("capabilities"))
-                .and_then(|c| c.get("add"))
-            {
-                for capability in added {
-                    let Value::Scalar(name, line) = capability else {
-                        continue;
-                    };
-                    let bare = name.trim_start_matches("CAP_");
-                    if !bare.eq_ignore_ascii_case("NET_BIND_SERVICE") {
-                        unit.escalated
-                            .push((format!("capabilities.add: {name}"), *line));
-                    }
-                }
-            }
+            on(
+                &mut unit,
+                "hostCgroupNamespace",
+                field(Some(container), "hostCgroupNamespace"),
+            );
+            on(
+                &mut unit,
+                "windowsOptions.hostProcess",
+                windows(own).or_else(|| windows(pod_context)),
+            );
+            let (added, unclear) = capabilities(own, "add");
+            unit.escalated.extend(
+                added
+                    .iter()
+                    .filter(|(name, _)| !only_binds_ports(name))
+                    .map(|(name, line)| (format!("capabilities.add: {name}"), *line)),
+            );
+            unit.unclear.extend(unclear);
             out.push(unit);
         }
     }
-    Ok(out)
+    out
+}
+
+/// Keeps a setting that hands the container more of the host in `escalated` when it is on, and in `unclear` when it
+/// reads as neither on nor off. Whether it is on.
+fn on(unit: &mut Unit, name: &str, set: Option<(String, usize)>) -> bool {
+    let Some((value, line)) = set else {
+        return false;
+    };
+    let kept = match boolean(&value) {
+        Some(true) => &mut unit.escalated,
+        Some(false) => return false,
+        None => &mut unit.unclear,
+    };
+    kept.push((format!("{name}: {value}"), line));
+    boolean(&value) == Some(true)
+}
+
+/// What a `securityContext` writes, each with its line.
+pub(crate) type Lines = Vec<(String, usize)>;
+
+/// The capabilities a container's `securityContext` adds or drops (`list`), and what is written there in a form that
+/// holds no name.
+pub(crate) fn capabilities(own: Option<&Value>, list: &str) -> (Lines, Lines) {
+    let (mut named, mut unclear) = (Vec::new(), Vec::new());
+    match own
+        .and_then(|c| c.get("capabilities"))
+        .and_then(|c| c.get(list))
+    {
+        None | Some(Value::Null) => {}
+        Some(Value::Seq(items)) => {
+            for item in items {
+                match item {
+                    Value::Scalar(name, line) => named.push((name.clone(), *line)),
+                    other => unclear.push((
+                        format!("capabilities.{list}: an entry that is not a name"),
+                        other.line().unwrap_or(1),
+                    )),
+                }
+            }
+        }
+        Some(other) => unclear.push((
+            format!(
+                "capabilities.{list}: {}",
+                other.text().unwrap_or("something that is not a list")
+            ),
+            other.line().unwrap_or(1),
+        )),
+    }
+    (named, unclear)
+}
+
+/// Whether a capability is the one that only lets a program listen on a low port.
+pub(crate) fn only_binds_ports(name: &str) -> bool {
+    name.trim_start_matches("CAP_")
+        .eq_ignore_ascii_case("NET_BIND_SERVICE")
 }
 
 /// A setting that is on or off, as Kubernetes reads it. Its reader takes every spelling YAML 1.1 has for the two:
@@ -115,66 +255,72 @@ pub(crate) fn boolean(value: &str) -> Option<bool> {
 const HOST_NAMESPACES: [&str; 3] = ["hostNetwork", "hostPID", "hostIPC"];
 
 /// A container's settings `cv` reads; the rest are read past.
-const READ: &[&str] = &["name", "image", "env", "envFrom", "securityContext"];
+const READ: &[&str] = &[
+    "name",
+    "image",
+    "env",
+    "envFrom",
+    "securityContext",
+    "ports",
+    "volumeMounts",
+    "livenessProbe",
+    "readinessProbe",
+    "startupProbe",
+    "lifecycle",
+    "hostCgroupNamespace",
+];
 
 /// The `securityContext` settings `cv` reads, a container's or a pod's; the rest are read past.
-const READ_SECURITY: &[&str] = &["runAsUser", "runAsNonRoot", "privileged", "capabilities"];
+const READ_SECURITY: &[&str] = &[
+    "runAsUser",
+    "runAsNonRoot",
+    "privileged",
+    "capabilities",
+    "allowPrivilegeEscalation",
+    "seccompProfile",
+    "appArmorProfile",
+    "seLinuxOptions",
+    "procMount",
+    "sysctls",
+    "windowsOptions",
+    "cgroupOptions",
+];
 
 /// Each container read, and each pod whose `securityContext` sets something more, with its line and the settings it
 /// sets that `cv` reads past and so does not assess, in the file's order (backlog 0849; compose's and the
 /// Dockerfile's are backlog 0820). A container's own `securityContext` settings are named `securityContext.<name>`.
-pub fn read_past(text: &str) -> Vec<(String, usize, Vec<String>)> {
-    let Ok(documents) = parse_documents(text) else {
-        return Vec::new();
-    };
+pub fn read_past(documents: &[Value]) -> Vec<(String, usize, Vec<String>)> {
     let mut out = Vec::new();
-    for document in &documents {
-        let Some(kind) = document.get("kind").and_then(Value::text) else {
-            continue;
-        };
-        let Some(pod) = pod_of(document, kind) else {
-            continue;
-        };
-        let workload = document
-            .get("metadata")
-            .and_then(|m| m.get("name"))
-            .and_then(Value::text)
-            .unwrap_or("unnamed");
-        if let Some(context @ Value::Map(settings)) = pod.get("securityContext") {
+    for workload in workloads(documents) {
+        if let Some(context @ Value::Map(settings)) = workload.pod.get("securityContext") {
             let past = unread_security(settings);
             if !past.is_empty() {
-                out.push((
-                    format!("the pod of {kind} `{workload}`"),
-                    context.line().unwrap_or(1),
-                    past,
-                ));
+                out.push((workload.describe(), context.line().unwrap_or(1), past));
             }
         }
-        let Some(Value::Seq(containers)) = pod.get("containers") else {
-            continue;
-        };
-        for container in containers {
-            let Value::Map(settings) = container else {
+        for written in workload.containers() {
+            let Value::Map(settings) = written.value else {
                 continue;
             };
-            let name = container
-                .get("name")
-                .and_then(Value::text)
-                .unwrap_or("unnamed");
             let mut past: Vec<String> = settings
                 .iter()
                 .map(|(key, _)| key.clone())
                 .filter(|key| !READ.contains(&key.as_str()))
                 .collect();
-            if let Some(Value::Map(security)) = container.get("securityContext") {
+            // A hook is read for the address it calls; a command one runs in the container is not.
+            if let Some(Value::Map(hooks)) = written.value.get("lifecycle") {
+                past.extend(
+                    hooks
+                        .iter()
+                        .filter(|(_, hook)| hook.get("exec").is_some())
+                        .map(|(name, _)| format!("lifecycle.{name}.exec")),
+                );
+            }
+            if let Some(Value::Map(security)) = written.value.get("securityContext") {
                 past.extend(unread_security(security));
             }
             if !past.is_empty() {
-                out.push((
-                    format!("container `{name}` of {kind} `{workload}`"),
-                    container.line().unwrap_or(1),
-                    past,
-                ));
+                out.push((written.name, written.value.line().unwrap_or(1), past));
             }
         }
     }
@@ -190,24 +336,7 @@ fn unread_security(settings: &[(String, Value)]) -> Vec<String> {
         .collect()
 }
 
-/// The pod spec a workload of `kind` runs, if it is one `cv` reads.
-fn pod_of<'a>(document: &'a Value, kind: &str) -> Option<&'a Value> {
-    let spec = document.get("spec");
-    match kind {
-        "Pod" => spec,
-        "Deployment" | "StatefulSet" | "DaemonSet" | "ReplicaSet" | "Job" => spec
-            .and_then(|s| s.get("template"))
-            .and_then(|t| t.get("spec")),
-        "CronJob" => spec
-            .and_then(|s| s.get("jobTemplate"))
-            .and_then(|j| j.get("spec"))
-            .and_then(|s| s.get("template"))
-            .and_then(|t| t.get("spec")),
-        _ => None,
-    }
-}
-
-fn field(context: Option<&Value>, name: &str) -> Option<(String, usize)> {
+pub(crate) fn field(context: Option<&Value>, name: &str) -> Option<(String, usize)> {
     match context?.get(name)? {
         Value::Scalar(s, line) => Some((s.clone(), *line)),
         _ => None,

@@ -136,10 +136,8 @@ fn the_settings_read_past_are_named() {
             ),
             (
                 "container `app` of Deployment `web`",
-                &[
-                    "ports".to_owned(),
-                    "securityContext.readOnlyRootFilesystem".to_owned()
-                ][..]
+                // `ports` is read since backlog 0904, for a port opened on the node.
+                &["securityContext.readOnlyRootFilesystem".to_owned()][..]
             ),
         ],
     );
