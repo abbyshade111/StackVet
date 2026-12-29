@@ -99,3 +99,15 @@ fn nothing_is_started_once_somebody_has_asked_to_stop() {
         finish_unless(&mut command, 600, &|| true).expect("a program was started after Ctrl-C");
     assert!(ran.interrupted && ran.code.is_none());
 }
+
+#[test]
+fn an_output_nobody_collects_is_not_waited_for() {
+    let none = kept_from(None::<std::io::Empty>);
+    assert_eq!(
+        none.try_recv(),
+        Err(std::sync::mpsc::TryRecvError::Disconnected),
+        "a wait on it would last as long as it is allowed to"
+    );
+    let some = kept_from(Some(std::io::Cursor::new(b"words".to_vec())));
+    assert_eq!(some.recv().unwrap(), b"words");
+}

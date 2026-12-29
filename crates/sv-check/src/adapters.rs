@@ -877,6 +877,32 @@ fn finish(command: &mut Command, seconds: u64) -> std::io::Result<Finished> {
     finish_unless(command, seconds, &asked_to_stop)
 }
 
+/// What a program writes to one of its outputs, the first `STDERR_KEPT` bytes, sent when that output closes.
+///
+/// With no output to read, as when the program was told to throw it away, the sending end is dropped here, so whoever
+/// waits knows at once that nothing will come. It was kept until the wait was over, and every run of a tool ended with
+/// two seconds of waiting for nothing (backlog 1030).
+fn kept_from(
+    output: Option<impl std::io::Read + Send + 'static>,
+) -> std::sync::mpsc::Receiver<Vec<u8>> {
+    let (sent, received) = std::sync::mpsc::channel();
+    if let Some(mut output) = output {
+        std::thread::spawn(move || {
+            let mut kept = Vec::new();
+            let mut buffer = [0u8; 8192];
+            while let Ok(n) = output.read(&mut buffer) {
+                if n == 0 {
+                    break;
+                }
+                let room = STDERR_KEPT.saturating_sub(kept.len());
+                kept.extend_from_slice(&buffer[..n.min(room)]);
+            }
+            let _ = sent.send(kept);
+        });
+    }
+    received
+}
+
 /// `finish`, stopping the command early once `asked` says so, and not starting it at all when it
 /// already has: every program a tool is (its version, its preparing, its run) starts here, so no
 /// tool starts after Ctrl-C.
@@ -885,7 +911,6 @@ fn finish_unless(
     seconds: u64,
     asked: &dyn Fn() -> bool,
 ) -> std::io::Result<Finished> {
-    use std::io::Read;
     if asked() {
         return Ok(Finished {
             code: None,
@@ -896,36 +921,8 @@ fn finish_unless(
         });
     }
     let mut child = command.spawn()?;
-    let (sent_out, received_out) = std::sync::mpsc::channel();
-    if let Some(mut stdout) = child.stdout.take() {
-        std::thread::spawn(move || {
-            let mut kept = Vec::new();
-            let mut buffer = [0u8; 8192];
-            while let Ok(n) = stdout.read(&mut buffer) {
-                if n == 0 {
-                    break;
-                }
-                let room = STDERR_KEPT.saturating_sub(kept.len());
-                kept.extend_from_slice(&buffer[..n.min(room)]);
-            }
-            let _ = sent_out.send(kept);
-        });
-    }
-    let (sent, received) = std::sync::mpsc::channel();
-    if let Some(mut stderr) = child.stderr.take() {
-        std::thread::spawn(move || {
-            let mut kept = Vec::new();
-            let mut buffer = [0u8; 8192];
-            while let Ok(n) = stderr.read(&mut buffer) {
-                if n == 0 {
-                    break;
-                }
-                let room = STDERR_KEPT.saturating_sub(kept.len());
-                kept.extend_from_slice(&buffer[..n.min(room)]);
-            }
-            let _ = sent.send(kept);
-        });
-    }
+    let stdout = kept_from(child.stdout.take());
+    let stderr = kept_from(child.stderr.take());
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
     let (status, timed_out, interrupted) = loop {
         if let Some(status) = child.try_wait()? {
@@ -942,10 +939,10 @@ fn finish_unless(
         std::thread::sleep(std::time::Duration::from_millis(50));
     };
     // A program the tool started may hold its stderr open after it ends; what came is enough.
-    let stderr = received
+    let stderr = stderr
         .recv_timeout(std::time::Duration::from_secs(2))
         .unwrap_or_default();
-    let stdout = received_out
+    let stdout = stdout
         .recv_timeout(std::time::Duration::from_secs(2))
         .unwrap_or_default();
     Ok(Finished {

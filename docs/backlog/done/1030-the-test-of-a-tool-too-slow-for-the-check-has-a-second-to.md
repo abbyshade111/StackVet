@@ -1,6 +1,6 @@
 # The test of a tool too slow for the check has a second to spare, and fails on a busy computer
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-29
+**Status:** done, 2026-12-29
 
 **Found** on 29 December 2026, running the whole suite in four parts at once while building backlog 0891's second half.
 
