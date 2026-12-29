@@ -16,6 +16,7 @@
 //! a call it names may do something else, and a key may be made or kept in a way it does not read.
 
 use regex::Regex;
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
@@ -45,7 +46,7 @@ static USES: LazyLock<Vec<(&'static str, Regex)>> = LazyLock::new(|| {
         ),
         (
             "signing or a token",
-            r"\b(jwt\.(?:sign|encode|verify|decode)|createSign\(|createVerify\(|crypto\.sign\(|crypto\.verify\(|crypto\.subtle\.(?:sign|verify)|URLSafe(?:Timed)?Serializer\(|Signature\.getInstance)",
+            r"\b(jwt\.(?:sign|encode|verify|decode)\b|createSign\(|createVerify\(|crypto\.sign\(|crypto\.verify\(|crypto\.subtle\.(?:sign|verify)|URLSafe(?:Timed)?Serializer\(|Signature\.getInstance)",
         ),
         (
             "a keyed hash (HMAC)",
@@ -182,7 +183,10 @@ pub fn read(listing: &sv_scan::files::Listing) -> CryptoInventory {
         let Ok(source) = entry.read_text() else {
             continue;
         };
-        let (uses, settings) = in_text(&entry.relative, &source);
+        let (uses, settings) = in_text(
+            &entry.relative,
+            &without_rust_tests(entry.language, &source),
+        );
         inventory.uses.extend(uses);
         inventory.settings.extend(settings);
     }
@@ -201,10 +205,80 @@ pub fn read(listing: &sv_scan::files::Listing) -> CryptoInventory {
     inventory
 }
 
+/// The first line of an import, in the languages whose calls are read.
+static IMPORT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"^\s*(?:(?:import|using|use|pub use)\b\s*[^\s(=]|import\s*\($|from\s+[\w.]+\s+import\b|export\s*\{|(?:const|let|var)\s*\{[^}]*(?:$|\}\s*=\s*require\())",
+    )
+    .expect("the import pattern compiles")
+});
+
+/// The most lines one import is taken to run over.
+const LONGEST_IMPORT: usize = 200;
+
+/// The lines, counted from 1, that bring names in from elsewhere, each import with all of its lines. A name there is not a use
+/// of what it names (backlog 1021).
+pub(crate) fn import_lines(source: &str) -> BTreeSet<usize> {
+    let lines: Vec<&str> = source.lines().collect();
+    let mut out = BTreeSet::new();
+    let mut at = 0;
+    while at < lines.len() {
+        if !IMPORT.is_match(lines[at]) {
+            at += 1;
+            continue;
+        }
+        let mut open = 0i32;
+        let mut end = at;
+        for (n, line) in lines.iter().enumerate().skip(at).take(LONGEST_IMPORT) {
+            open += line.matches(['(', '{']).count() as i32;
+            open -= line.matches([')', '}']).count() as i32;
+            end = n;
+            if open <= 0 {
+                break;
+            }
+        }
+        // A `{` that never closes, or that closes on something other than names from elsewhere, is not an import.
+        let whole = lines[at..=end].join(" ");
+        let first = lines[at].trim_start();
+        let taken_apart = ["const", "let", "var"].iter().any(|w| first.starts_with(w));
+        if open <= 0 && (!taken_apart || whole.contains("require(")) {
+            out.extend(at + 1..=end + 1);
+            at = end + 1;
+        } else {
+            at += 1;
+        }
+    }
+    out
+}
+
+/// `source` with the lines Rust compiles only for its tests left empty, so every other line keeps its number (backlog 1021).
+/// Read as findings are (`crate::finding::rust_test_lines`).
+pub(crate) fn without_rust_tests<'a>(language: Option<&str>, source: &'a str) -> Cow<'a, str> {
+    if language != Some("rust") || !source.contains("test") {
+        return Cow::Borrowed(source);
+    }
+    let tests = crate::finding::rust_test_lines(source);
+    if tests.is_empty() {
+        return Cow::Borrowed(source);
+    }
+    let kept: Vec<&str> = source
+        .lines()
+        .enumerate()
+        .map(|(n, line)| {
+            let test = tests
+                .iter()
+                .any(|(first, last)| (*first..=*last).contains(&(n + 1)));
+            if test { "" } else { line }
+        })
+        .collect();
+    Cow::Owned(kept.join("\n"))
+}
+
 /// The uses and the secret settings in one file.
 pub fn in_text(file: &str, source: &str) -> (Vec<Place>, Vec<Place>) {
     let mut uses = Vec::new();
     let mut settings = Vec::new();
+    let imports = import_lines(source);
     for (n, line) in source.lines().enumerate() {
         let trimmed = line.trim_start();
         if trimmed.starts_with("//") || trimmed.starts_with('#') {
@@ -213,6 +287,13 @@ pub fn in_text(file: &str, source: &str) -> (Vec<Place>, Vec<Place>) {
         if let Some((kind, m)) = USES
             .iter()
             .find_map(|(kind, re)| re.captures(line).map(|m| (kind, m)))
+            .filter(|(_, m)| {
+                let end = m.get(0).map_or(0, |whole| whole.end());
+                // An import that calls something on the same line is still read.
+                !imports.contains(&(n + 1))
+                    || m[0].ends_with('(')
+                    || line[end..].trim_start().starts_with('(')
+            })
         {
             uses.push(Place {
                 what: format!("{kind}, `{}`", m[1].trim_end_matches('(')),

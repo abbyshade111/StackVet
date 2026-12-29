@@ -1963,9 +1963,27 @@ fn cmd_dashboard(args: &[String]) -> Result<()> {
 ///
 /// The document goes to standard output and everything else to standard error, so
 /// `sv sbom ./app > sbom.cdx.json` gives a clean file and still tells the person what it is worth.
+/// The time now, a new serial number, and the commit, for a list `sv sbom` prints as CycloneDX 1.6.
+fn list_made(app_dir: &Path) -> Result<sv_check::list_file::Made> {
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .context("this computer's clock is set to before 1970, so the list cannot be dated")?;
+    let at = sv_cli::bundle::utc_time(seconds);
+    sv_check::list_file::Made::new(at, app_dir)
+        .map_err(|e| anyhow::anyhow!("could not make the list's serial number: {e}"))
+}
+
 /// `sv sbom --crypto` (ADR-183): the list on standard output, and what it holds and lacks beside it, for a person.
-fn print_crypto(bom: &sv_check::crypto_bom::CryptoBom, app: Option<&str>) -> Result<()> {
-    println!("{}", serde_json::to_string_pretty(&bom.to_cyclonedx(app))?);
+fn print_crypto(
+    bom: &sv_check::crypto_bom::CryptoBom,
+    app: Option<&str>,
+    made: &sv_check::list_file::Made,
+) -> Result<()> {
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&bom.to_cyclonedx(app, made))?
+    );
     let plural = |n: usize| if n == 1 { "" } else { "s" };
     let named = bom.algorithms.len();
     eprintln!(
@@ -2021,7 +2039,11 @@ fn cmd_sbom(args: &[String]) -> Result<()> {
     let (folders, _, _) = sv_scan::not_the_app_in(&listing, &set_apart);
     if args.iter().any(|a| a == "--crypto") {
         let name = manifest.as_ref().map(|m| m.app.name.as_str());
-        return print_crypto(&sv_check::crypto_bom::read(&listing, &folders), name);
+        return print_crypto(
+            &sv_check::crypto_bom::read(&listing, &folders),
+            name,
+            &list_made(&app_dir)?,
+        );
     }
     let sbom = sbom::build_app_in(&listing, &folders);
     let runs_on = sbom::runs_on(

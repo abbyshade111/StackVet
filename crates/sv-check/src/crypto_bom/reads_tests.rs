@@ -43,7 +43,7 @@ fn javascript() {
             ),
             (
                 "generateKeyPair('ec', { namedCurve: 'prime256v1' }, cb)",
-                "EC key P-256",
+                "EC P-256",
             ),
             ("generateKeyPairSync('ed25519')", "Ed25519"),
             ("crypto.createECDH('secp384r1')", "ECDH P-384"),
@@ -56,7 +56,7 @@ fn javascript() {
                 "crypto.createSign('RSA-SHA256')",
                 "RSA with SHA-256:pkcs1v15",
             ),
-            ("crypto.createSign('SHA256')", "SHA-256 + ?signing"),
+            ("crypto.createSign('SHA256')", "?signing with SHA-256"),
             ("await crypto.subtle.digest('SHA-384', data)", "SHA-384"),
             (
                 "crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, data)",
@@ -118,7 +118,7 @@ fn python() {
                 "rsa.generate_private_key(public_exponent=65537, key_size=2048)",
                 "RSA-2048",
             ),
-            ("ec.generate_private_key(ec.SECP256R1())", "EC key P-256"),
+            ("ec.generate_private_key(ec.SECP256R1())", "EC P-256"),
             ("Ed25519PrivateKey.generate()", "Ed25519"),
             (
                 "HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=b'')",
@@ -265,8 +265,17 @@ fn php_csharp_and_rust() {
             ("Aes256Gcm::new(&key)", "AES-256-GCM"),
             ("RsaPrivateKey::new(&mut rng, 2048)", "RSA-2048"),
             ("use ed25519_dalek::{Signature, VerifyingKey};", "Ed25519"),
-            ("use p256::ecdsa::SigningKey;", "EC key P-256"),
-            ("type C = ctr::Ctr128BE<aes::Aes256>;", "AES-256"),
+            ("use p256::ecdsa::SigningKey;", "EC P-256"),
+            ("type C = ctr::Ctr128BE<aes::Aes256>;", "AES-256-CTR"),
+            (
+                "let mut c = ctr::Ctr128BE::<Aes128>::new(&k, &n);",
+                "AES-128-CTR",
+            ),
+            ("let c = aes::Aes256::new(&k);", "AES-256"),
+            (
+                "bcrypt_pbkdf::bcrypt_pbkdf(pass, salt, rounds, &mut out)",
+                "bcrypt-pbkdf",
+            ),
             (
                 "LessSafeKey::new(UnboundKey::new(&aead::AES_256_GCM, k))",
                 "AES-256-GCM",
@@ -324,4 +333,114 @@ fn nothing_a_call_was_given_is_kept() {
     let found = in_text("javascript", &source);
     assert_eq!(found.len(), 3, "the setup: all three are read: {found:?}");
     assert!(!format!("{found:?}").contains(&key), "{found:?}");
+}
+
+// Backlog 1021: whole files, imports and all. Every test above gives one call at a time, which hid what follows.
+
+#[test]
+fn a_whole_javascript_file_lists_its_calls_and_not_its_imports() {
+    let source = "\
+import {
+  createHash,
+  createCipheriv,
+} from 'node:crypto';
+import jwt, { sign as signToken, verify } from 'jsonwebtoken';
+const { createHmac, sign } = require('crypto');
+const h = createHash('sha256').update(x).digest('hex');
+const t = signToken(claims, key, { algorithm: 'RS256' });
+const c = createCipheriv(name, k, iv);
+const m = createHmac('sha256', k);
+const s = sign('sha256', data, key);
+const same = jwt.signature === other.signature;
+app.verify(t);
+if (verify(t, key, { algorithms: ['ES256'] })) go();
+";
+    assert_eq!(
+        read("javascript", source),
+        [
+            "SHA-256@7",
+            "RSA with SHA-256:pkcs1v15@8",
+            "?encryption@9",
+            "HMAC-SHA-256@10",
+            "?signing with SHA-256@11",
+            "ECDSA P-256 with SHA-256@14",
+        ]
+    );
+}
+
+#[test]
+fn a_whole_python_file_reads_the_names_it_imported() {
+    let source = "\
+from hashlib import (
+    sha256,
+    md5 as quick,
+    pbkdf2_hmac,
+)
+from secrets import token_hex
+from app.words import sha512
+a = sha256(b'x').hexdigest()
+b = quick(b'x')
+c = pbkdf2_hmac('sha512', pw, salt, 600000)
+d = other.sha256(b'x')
+# sha256(b'x') in a comment
+";
+    assert_eq!(
+        read("python", source),
+        ["SHA-256@8", "MD5@9", "PBKDF2-HMAC-SHA-512@10"]
+    );
+    // The setup's other half: with no import, a function of the app's own named `sha256` is not hashlib's.
+    assert!(read("python", "a = sha256(b'x')\n").is_empty());
+}
+
+#[test]
+fn a_whole_java_go_and_rust_file() {
+    let java = "import java.security.SecureRandom;\nimport javax.crypto.Cipher;\nclass A {\n  \
+                SecureRandom r = new SecureRandom();\n}\n";
+    assert_eq!(read("java", java), ["random@4"]);
+    let go = "import (\n\t\"crypto/rand\"\n\t\"crypto/sha256\"\n)\nfunc a() { sha256.Sum256(x) }\n";
+    assert_eq!(read("go", go), ["SHA-256@5"]);
+    // In Rust the import can be the only place that names the algorithm, so it is kept.
+    let rust = "use ed25519_dalek::{\n    Signature, VerifyingKey,\n};\nuse rand::rngs::OsRng;\n\
+                fn a() { VerifyingKey::from_bytes(k); }\n";
+    assert_eq!(read("rust", rust), ["Ed25519@1"]);
+}
+
+#[test]
+fn an_import_does_not_hide_a_call_beside_it_or_after_it() {
+    for (source, is) in [
+        (
+            "import x from 'x'; const h = createHash(which);\n",
+            "?hashing@1",
+        ),
+        (
+            "import x from 'x';\nconst h = createHash(which);\n",
+            "?hashing@2",
+        ),
+        // Not an import: braces that hold code.
+        (
+            "const { a } = f(() => {\n  createHash(which);\n});\n",
+            "?hashing@2",
+        ),
+        (
+            "const options = {\n  hash: createHash(which),\n};\n",
+            "?hashing@2",
+        ),
+        // An import left open does not take in the file.
+        (
+            "import {\n  a,\nconst h = createHash(which);\n",
+            "?hashing@3",
+        ),
+        ("const handler = createHash;\n", "?hashing@1"),
+        // The same two, handed on and not called: a call is read even on an import's line, so only these show the limits.
+        (
+            "import {\n  a,\nconst handler = createHash;\n",
+            "?hashing@3",
+        ),
+        (
+            "const {\n  make = createHash,\n} = options;\n",
+            "?hashing@2",
+        ),
+    ] {
+        assert_eq!(read("javascript", source), [is], "{source}");
+    }
 }

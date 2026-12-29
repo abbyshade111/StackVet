@@ -1,0 +1,92 @@
+//! What is around every list: its date, its commit, and its caveats in fields any reader has (backlog 1021).
+
+use super::*;
+
+fn made(commit: Option<Commit>) -> Made {
+    Made {
+        at: "2026-12-28T21:14:03Z".into(),
+        serial: serial([0xff; 16]),
+        commit,
+    }
+}
+
+fn list(made: &Made, app: Option<&str>, missing: &[&str]) -> Value {
+    ListFile {
+        made,
+        app,
+        what_this_is: "A list.",
+        never_seen: "the host's settings",
+        missing: missing.iter().map(|m| (*m).to_owned()).collect(),
+        left_out: Vec::new(),
+        properties: Vec::new(),
+        components: Vec::new(),
+    }
+    .write()
+}
+
+#[test]
+fn a_serial_number_is_a_version_4_uuid_whatever_the_bytes() {
+    assert_eq!(
+        serial([0xff; 16]),
+        "urn:uuid:ffffffff-ffff-4fff-bfff-ffffffffffff"
+    );
+    assert_eq!(
+        serial([0; 16]),
+        "urn:uuid:00000000-0000-4000-8000-000000000000"
+    );
+}
+
+#[test]
+fn a_commit_is_the_app_s_version_only_when_nothing_was_changed_since() {
+    for (changed, version, says) in [
+        (Some(false), true, "does not track"),
+        (Some(true), false, "not of that commit alone"),
+        (None, false, "could not be told"),
+    ] {
+        let name = "a".repeat(40);
+        let made = made(Some(Commit {
+            name: name.clone(),
+            changed,
+        }));
+        let list = list(&made, Some("Example"), &[]);
+        assert_eq!(
+            list["metadata"]["component"]["version"] == json!(name),
+            version,
+            "{changed:?}"
+        );
+        let properties = list["metadata"]["properties"].to_string();
+        assert!(
+            properties.contains(&name) && properties.contains(says),
+            "{properties}"
+        );
+    }
+    let none = list(&made(None), None, &[]);
+    assert!(none["metadata"]["component"]["version"].is_null());
+    assert!(!none.to_string().contains("stackvet:commit"));
+}
+
+#[test]
+fn the_caveats_are_in_cyclonedx_s_own_field_for_words_with_or_without_a_name() {
+    for app in [Some("Example"), None, Some("")] {
+        let list = list(&made(None), app, &["one file", "another"]);
+        let note = &list["annotations"][0];
+        let text = note["text"].as_str().unwrap();
+        for part in [
+            "A list.",
+            "never sees the host's settings",
+            "one file; another",
+        ] {
+            assert!(text.contains(part), "{part}: {text}");
+        }
+        assert_eq!(
+            note["subjects"][0],
+            list["metadata"]["component"]["bom-ref"]
+        );
+        assert_eq!(list["compositions"][0]["aggregate"], "incomplete");
+        assert_eq!(list["metadata"]["timestamp"], "2026-12-28T21:14:03Z");
+    }
+    assert_eq!(
+        list(&made(None), None, &[])["compositions"][0]["aggregate"],
+        "unknown"
+    );
+}

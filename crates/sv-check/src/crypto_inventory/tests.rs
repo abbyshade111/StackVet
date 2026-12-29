@@ -63,3 +63,16 @@ const salt = process.env['PASSWORD_SALT'];
         ]
     );
 }
+
+/// Backlog 1021: the draft beside the key-management questions had the same faults as the list.
+#[test]
+fn an_import_a_token_s_signature_and_a_test_inside_a_rust_file_are_not_uses() {
+    let source = "import {\n  createHash,\n} from 'node:crypto';\nconst same = jwt.signature === s;\nconst h = \
+                  createHash('sha256');\n";
+    let (uses, _) = whats(source);
+    assert_eq!(uses, ["hashing, `createHash`@5"]);
+    let rust = "fn a() {}\n#[test]\nfn b() { let s = \"process.env.TEST_SECRET\"; }\nfn c() {}\n";
+    let kept = super::without_rust_tests(Some("rust"), rust);
+    assert_eq!(kept, "fn a() {}\n\n\nfn c() {}");
+    assert_eq!(super::without_rust_tests(Some("python"), rust), rust);
+}

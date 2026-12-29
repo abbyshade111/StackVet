@@ -4,6 +4,7 @@
 
 use super::names::{self, Algorithm};
 use regex::{Captures, Regex};
+use std::ops::Range;
 use std::sync::LazyLock;
 
 /// The languages whose calls are read for an algorithm's name. Code in any other is counted, and said not to be read.
@@ -679,6 +680,16 @@ static ROWS: LazyLock<Vec<Row>> = LazyLock::new(|| {
             };
             one(c, Some(names::elliptic(names::curve(on), false, false)))
         }),
+        // The mode is the wrapper around the cipher.
+        row(
+            RS,
+            r"\bCtr(?:32|64|128)[BL]E\s*(?:::)?\s*<\s*(?:aes::)?(Aes(?:128|192|256))\b",
+            "cipher",
+            |c| one(c, names::cipher(&format!("{}ctr", c.word))),
+        ),
+        row(RS, r"\bbcrypt_pbkdf\s*\(", "keyderive", |c| {
+            one(c, Some(names::derivation("bcrypt-pbkdf")))
+        }),
         row(RS, r"\baes::(Aes(?:128|192|256))\b", "cipher", |c| {
             one(c, names::cipher(c.word))
         }),
@@ -895,11 +906,12 @@ fn signed(call: &Call) -> Vec<Said> {
     };
     match (names::signature(text), names::hash(text)) {
         (Some(whole), _) => one(call, Some(whole)),
-        (None, Some(hash)) => {
-            let mut said = one(call, None);
-            said.push(Said::Named(hash));
-            said
-        }
+        // One use, not two: the hash is part of the signature, and does not sign by itself (backlog 1021).
+        (None, Some(hash)) => vec![Said::NotNamed(format!(
+            "{} with {}",
+            in_words(call.does),
+            hash.name
+        ))],
         _ => one(call, None),
     }
 }
@@ -1015,7 +1027,9 @@ fn up_to(text: &str, most: usize) -> &str {
 
 /// Every use of cryptography in one file's `source`, in the order of its lines.
 pub fn in_text(language: &str, source: &str) -> Vec<Use> {
-    let mut out = Vec::new();
+    // Each with the bytes of its call, so one written inside another is not a second use.
+    let mut found: Vec<(Range<usize>, Use)> = Vec::new();
+    let imports = crate::crypto_inventory::import_lines(source);
     for row in ROWS.iter().filter(|r| r.languages.contains(&language)) {
         for m in row.pattern.captures_iter(source) {
             let whole = m.get(0).expect("a match has its whole");
@@ -1036,17 +1050,33 @@ pub fn in_text(language: &str, source: &str) -> Vec<Use> {
                 after: up_to(&rest[given.len()..], 400),
                 does: row.does,
             };
-            let line = source[..whole.start()].matches('\n').count() + 1;
+            let line = line_of(source, whole.start());
             for said in (row.resolve)(&call) {
-                out.push(Use {
-                    line,
-                    said,
-                    does: row.does,
-                    call: whole.as_str().trim_end_matches('(').trim_end().to_owned(),
-                });
+                // An import that names an algorithm says which one the file uses. Any other name brought in is not a use.
+                let called = whole.as_str().ends_with('(');
+                if imports.contains(&line) && !called && !matches!(said, Said::Named(_)) {
+                    continue;
+                }
+                found.push((
+                    whole.range(),
+                    Use {
+                        line,
+                        said,
+                        does: row.does,
+                        call: whole.as_str().trim_end_matches('(').trim_end().to_owned(),
+                    },
+                ));
             }
         }
     }
+    found.extend(by_imported_name(language, source));
+    let spans: Vec<Range<usize>> = found.iter().map(|(span, _)| span.clone()).collect();
+    let mut out: Vec<Use> = (found.into_iter())
+        .filter(|(span, _)| {
+            !(spans.iter()).any(|s| s != span && s.start <= span.start && span.end <= s.end)
+        })
+        .map(|(_, one)| one)
+        .collect();
     // What the draft beside the key questions takes as a use, and no call above read: listed, with its algorithm not named.
     let lines: Vec<&str> = source.lines().collect();
     for place in crate::crypto_inventory::in_text("", source).0 {
@@ -1067,6 +1097,103 @@ pub fn in_text(language: &str, source: &str) -> Vec<Use> {
     out.sort();
     out.dedup();
     out
+}
+
+fn line_of(source: &str, at: usize) -> usize {
+    source[..at].matches('\n').count() + 1
+}
+
+/// `from hashlib import sha256`, and the names it brings in.
+static HASHLIB_NAMES: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"(?m)^\s*from\s+(hashlib)\s+import\s+(\([^)]*\)|[^\n(]+)"));
+/// `import { sign } from 'jsonwebtoken'` and `const { sign } = require('crypto')`: the package, and the names.
+static NAMED_IMPORT: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r#"\bimport\s*(?:\w+\s*,\s*)?\{([^}]*)\}\s*from\s*["'](?:node:)?(jsonwebtoken|crypto)["']"#,
+    )
+});
+static NAMED_REQUIRE: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(r#"\{([^}]*)\}\s*=\s*require\(\s*["'](?:node:)?(jsonwebtoken|crypto)["']"#)
+});
+/// One name brought in, with the name the file gives it: `sign`, `sign as signToken`, `sign: signToken`.
+static ONE_NAME: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"(\w+)(?:\s+as\s+(\w+)|\s*:\s*(\w+))?"));
+
+/// Calls by a short name the file imported, which no pattern above can tell from a function of the app's own: `sha256(x)`
+/// after `from hashlib import sha256` (backlog 1021).
+fn by_imported_name(language: &str, source: &str) -> Vec<(Range<usize>, Use)> {
+    let mut brought: Vec<(&str, &str)> = Vec::new();
+    if language == "python" {
+        for m in HASHLIB_NAMES.captures_iter(source) {
+            brought.push((text_of(m.get(1)), text_of(m.get(2))));
+        }
+    } else if JS.contains(&language) {
+        for m in (NAMED_IMPORT.captures_iter(source)).chain(NAMED_REQUIRE.captures_iter(source)) {
+            brought.push((text_of(m.get(2)), text_of(m.get(1))));
+        }
+    }
+    let mut out = Vec::new();
+    for (package, names_in) in brought {
+        for one_name in ONE_NAME.captures_iter(names_in) {
+            let real = text_of(one_name.get(1));
+            let Some((does, resolve)) = by_name(package, real) else {
+                continue;
+            };
+            let here = text_of(one_name.get(2).or(one_name.get(3)).or(one_name.get(1)));
+            let Ok(calls) = Regex::new(&format!(r"(?:^|[^.\w$])({here})\s*\(")) else {
+                continue;
+            };
+            for m in calls.captures_iter(source) {
+                let (Some(whole), Some(name)) = (m.get(0), m.get(1)) else {
+                    continue;
+                };
+                let line_start = source[..name.start()].rfind('\n').map_or(0, |i| i + 1);
+                if crate::cert_checks::commented(&source[line_start..]) {
+                    continue;
+                }
+                let rest = &source[whole.end()..];
+                let call = Call {
+                    word: real,
+                    given: inside(rest),
+                    after: "",
+                    does,
+                };
+                out.extend(resolve(&call).into_iter().map(|said| {
+                    (
+                        name.start()..whole.end(),
+                        Use {
+                            line: line_of(source, name.start()),
+                            said,
+                            does,
+                            call: format!("{real} from {package}"),
+                        },
+                    )
+                }));
+            }
+        }
+    }
+    out
+}
+
+/// What a name means when it was brought in from `package`. Node's other names have patterns of their own.
+fn by_name(package: &str, name: &str) -> Option<(&'static str, Resolve)> {
+    Some(match (package, name) {
+        ("hashlib", "new") => ("digest", |c| one(c, c.text(0).and_then(names::hash))),
+        ("hashlib", "pbkdf2_hmac") => ("keyderive", |c| derived(c, "PBKDF2", c.text(0))),
+        ("hashlib", "scrypt") => ("keyderive", |c| one(c, Some(names::derivation("scrypt")))),
+        ("hashlib", hash) if names::hash_name(hash).is_some() => {
+            ("digest", |c| one(c, names::hash(c.word)))
+        }
+        ("jsonwebtoken", "sign") => ("sign", tokens),
+        ("jsonwebtoken", "verify") => ("verify", tokens),
+        ("crypto", "sign") => ("sign", signed),
+        ("crypto", "verify") => ("verify", signed),
+        _ => return None,
+    })
+}
+
+fn text_of(m: Option<regex::Match<'_>>) -> &str {
+    m.map_or("", |m| m.as_str())
 }
 
 fn word<'a>(m: &Captures<'a>) -> &'a str {

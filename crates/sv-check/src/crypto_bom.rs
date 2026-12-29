@@ -9,10 +9,12 @@
 //! what `sv` cannot see from code at all. No key or part of one is kept: a call is kept by its own name, never by what
 //! it was given.
 
+use crate::list_file::{ListFile, Made, property};
 use crate::sbom::{self, Component, VersionSource};
 use names::{Algorithm, NIST_IR_8547, Quantum};
 use reads::Said;
 use serde_json::{Map, Value, json};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use sv_scan::files::Listing;
 
@@ -24,13 +26,14 @@ pub const NEVER_SEEN: &str = "keys kept in a cloud provider's key service or in 
      connections (TLS) when the host or a proxy sets it up, cryptography inside the packages the app uses, an algorithm \
      chosen by a setting or by a library's default, and a call by a name of the app's own";
 
+const KEY_FILE: &str = "The file's name says it holds a key or a certificate. It was not opened.";
+
 /// What the list is, for whoever is sent it.
 const WHAT_THIS_IS: &str = "A list to start from, read from the app's code by StackVet without running it. It says where \
      cryptography is used, not whether it is used well, what each key protects, or who holds it. A use named in text or in \
      a comment beside code can be in it by mistake. It is not evidence that any requirement is met.";
 
-const NO_MARK: &str = "An algorithm with no `stackvet:quantum` line is one those tables do not settle. That does not say it \
-     is safe.";
+const NO_MARK: &str = "An algorithm with no such mark is one those tables do not settle. That does not say it is safe.";
 
 /// Cryptography libraries beside those the draft next to the key questions knows (`crate::crypto_inventory`).
 const MORE_LIBRARIES: &[&str] = &[
@@ -126,6 +129,8 @@ pub struct CryptoBom {
     pub also_missing: Vec<String>,
     /// How many code files were left out as test code, and the folders left out as not the app.
     pub test_files: usize,
+    /// How many Rust files hold tests among the app's own code, which are left out line by line.
+    pub with_tests_inside: usize,
     pub not_the_app: Vec<String>,
 }
 
@@ -173,6 +178,9 @@ pub fn read(listing: &Listing, not_the_app: &[String]) -> CryptoBom {
 
 impl CryptoBom {
     fn take(&mut self, file: &str, language: &'static str, source: &str) {
+        let app_part = crate::crypto_inventory::without_rust_tests(Some(language), source);
+        self.with_tests_inside += usize::from(matches!(app_part, Cow::Owned(_)));
+        let source = app_part.as_ref();
         // A page's own scripts are JavaScript, and its other text calls nothing.
         let read_as = if language == "html" {
             "javascript"
@@ -246,63 +254,39 @@ impl CryptoBom {
             .count()
     }
 
-    /// CycloneDX 1.6's word for how whole the list is. Never `complete`: nothing here can know that.
-    fn aggregate(&self) -> &'static str {
-        if self.missing().is_empty() {
-            "unknown"
-        } else {
-            "incomplete"
-        }
-    }
-
     /// The list as CycloneDX 1.6. `app` is the app's name, when `stackvet.toml` gives one.
-    pub fn to_cyclonedx(&self, app: Option<&str>) -> Value {
-        let mut properties = vec![
-            property("stackvet:what-this-is", WHAT_THIS_IS),
-            property("stackvet:never-seen", NEVER_SEEN),
-            property(
-                "stackvet:quantum-source",
-                format!("{NIST_IR_8547}. {NO_MARK}"),
-            ),
-        ];
-        for missing in self.missing() {
-            properties.push(property("stackvet:missing", missing));
-        }
+    pub fn to_cyclonedx(&self, app: Option<&str>, made: &Made) -> Value {
+        let quantum = format!("{NIST_IR_8547}. {NO_MARK}");
+        let mut left_out = Vec::new();
         if self.test_files > 0 {
-            properties.push(property(
-                "stackvet:left-out",
-                format!(
-                    "{} of test code",
-                    sbom::count(self.test_files, "file", "files")
-                ),
+            left_out.push(format!(
+                "{} of test code",
+                sbom::count(self.test_files, "file", "files")
             ));
         }
-        for folder in &self.not_the_app {
-            properties.push(property(
-                "stackvet:left-out",
-                format!("{folder}, which stackvet.toml says is not the app"),
+        if self.with_tests_inside > 0 {
+            left_out.push(format!(
+                "the tests written inside {}",
+                sbom::count(self.with_tests_inside, "Rust file", "Rust files")
             ));
         }
-        let mut metadata = json!({
-            "tools": { "components": [{
-                "type": "application", "group": "StackVet", "name": "sv", "version": env!("CARGO_PKG_VERSION"),
-            }]},
-            "properties": properties,
-        });
-        let mut composition = json!({ "aggregate": self.aggregate() });
-        if let Some(name) = app.filter(|n| !n.is_empty()) {
-            let of = format!("app:{name}");
-            composition["assemblies"] = json!([of]);
-            metadata["component"] = json!({ "type": "application", "bom-ref": of, "name": name });
+        left_out.extend(
+            (self.not_the_app.iter())
+                .map(|folder| format!("{folder}, which stackvet.toml says is not the app")),
+        );
+        ListFile {
+            made,
+            app,
+            what_this_is: &format!(
+                "{WHAT_THIS_IS} What a large quantum computer would break is marked from {quantum}"
+            ),
+            never_seen: NEVER_SEEN,
+            missing: self.missing(),
+            left_out,
+            properties: vec![property("stackvet:quantum-source", quantum.as_str())],
+            components: self.components(),
         }
-        json!({
-            "bomFormat": "CycloneDX",
-            "specVersion": "1.6",
-            "version": 1,
-            "metadata": metadata,
-            "components": self.components(),
-            "compositions": [composition],
-        })
+        .write()
     }
 
     fn components(&self) -> Vec<Value> {
@@ -316,7 +300,9 @@ impl CryptoBom {
                         "algorithmProperties": algorithm_properties(algorithm, used),
                     }),
                     &used.places,
-                    quantum_line(algorithm.quantum).into_iter().collect(),
+                    (key_line(algorithm).into_iter())
+                        .chain(quantum_line(algorithm.quantum))
+                        .collect(),
                 )
             })
             .collect();
@@ -341,12 +327,15 @@ impl CryptoBom {
                 &format!("Algorithm not named: {kind}"),
                 json!({
                     "assetType": "algorithm",
-                    "algorithmProperties": { "primitive": "unknown", "cryptoFunctions": functions(used) },
+                    "algorithmProperties": { "primitive": kind_of(used), "cryptoFunctions": functions(used) },
                 }),
                 &used.places,
                 vec![property(
                     "stackvet:not-named",
-                    "The code uses cryptography here, and its words do not say which algorithm.",
+                    format!(
+                        "This is not an algorithm's name. The code uses cryptography here ({kind}), and its words do not say \
+                         which algorithm."
+                    ),
                 )],
             ));
         }
@@ -367,10 +356,8 @@ impl CryptoBom {
                 "name": file,
                 "cryptoProperties": properties,
                 "evidence": { "occurrences": [{ "location": file }] },
-                "properties": [property(
-                    "stackvet:by-name-only",
-                    "The file's name says it holds a key or a certificate. It was not opened.",
-                )],
+                "description": KEY_FILE,
+                "properties": [property("stackvet:by-name-only", KEY_FILE)],
             }));
         }
         for (name, places) in &self.settings {
@@ -410,10 +397,6 @@ impl CryptoBom {
     }
 }
 
-fn property(name: &str, value: impl Into<String>) -> Value {
-    json!({ "name": name, "value": value.into() })
-}
-
 /// One cryptographic asset with the places it is.
 fn asset(
     reference: String,
@@ -440,9 +423,54 @@ fn asset(
         "evidence": { "occurrences": occurrences },
     });
     if !properties.is_empty() {
+        out["description"] = json!(in_plain_words(&properties));
         out["properties"] = json!(properties);
     }
     out
+}
+
+/// What a component's own properties say, for its `description`: a reader that does not know `stackvet:` shows that.
+fn in_plain_words(properties: &[Value]) -> String {
+    let said: Vec<&str> = (properties.iter())
+        .filter_map(|p| p["value"].as_str())
+        .collect();
+    said.join(" ")
+}
+
+/// The kind of algorithm a use needs, when all its calls say one: a call that hashes uses some hash.
+fn kind_of(used: &Used) -> &'static str {
+    let kinds: BTreeSet<&str> = (used.does.iter())
+        .map(|does| match *does {
+            "digest" => "hash",
+            "sign" | "verify" | "signature" => "signature",
+            "tag" => "mac",
+            "keyderive" => "kdf",
+            _ => "unknown",
+        })
+        .collect();
+    match kinds.iter().next() {
+        Some(&"hash") if kinds.len() == 1 => "hash",
+        Some(&"signature") if kinds.len() == 1 => "signature",
+        Some(&"mac") if kinds.len() == 1 => "mac",
+        Some(&"kdf") if kinds.len() == 1 => "kdf",
+        _ => "unknown",
+    }
+}
+
+/// For a key the code makes without saying what it is for.
+fn key_line(algorithm: &Algorithm) -> Option<Value> {
+    if algorithm.primitive != "unknown" {
+        return None;
+    }
+    let either = if algorithm.curve.is_some() {
+        "signs (ECDSA) or agrees on a key (ECDH)"
+    } else {
+        "signs or encrypts"
+    };
+    Some(property(
+        "stackvet:key",
+        format!("The code makes a key of this kind, and does not say here whether it {either}."),
+    ))
 }
 
 /// What the calls do, in CycloneDX's words. One that makes a cipher or a signer its code may use either way is `unknown`.

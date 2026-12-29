@@ -1,6 +1,6 @@
 # The cryptography list takes imports and jwt.signature for uses, and misses some
 
-**Status:** claimed by funny-user-view (216226f2), 28 December 2026
+**Status:** done, 28 December 2026
 
 **Found** 28 December 2026: the owner asked to see `sv sbom --crypto` run on this repository, and reading the result against the code showed four faults. Asked whether to fix them before
 1012, the owner said "Fix them first".
@@ -22,3 +22,10 @@ fourth, use the reading of tests inside a file that findings already use (`crate
 
 **What it must not do.** Hide a real use. An import line that also calls something is still read, and a name imported and used where `sv` cannot name the algorithm is still listed, at the
 place it is used.
+
+**Added** 28 December 2026, from what the owner's session for security plans said after reading the list, and from trying whole files: a name imported from `hashlib` and then called was
+missed; a signing call was listed twice, with its hash said to sign; the list had no date; its caveats were only in fields `sv` made up; AES in counter mode had no mode; and a key on
+a curve was called "EC key". Tying each algorithm to its library is an item of its own.
+
+**Done** 28 December 2026: all of it, in ADR-183's entry of this date. On this repository the list went from 23 uses not named to 19, of which 2 are real and 17 are `sv`'s own patterns,
+which look like calls. Every place that left the list was read: each was an import, a token's own signature, or a test.
