@@ -35,7 +35,7 @@ outside "$out" "$2"
 [ -z "$(ls -A "$out")" ] || fail "$out is not empty"
 
 # sv keeps the key it seals a report with in the home folder, which a runner's user may not have, or may not write to.
-HOME=$(mktemp -d) || fail "no temporary folder could be made"
+HOME=$(mktemp -d "${TMPDIR:-/tmp}/stackvet-home.XXXXXX") || fail "no temporary folder could be made"
 export HOME
 unset XDG_CONFIG_HOME
 trap 'rm -rf "$HOME"' EXIT

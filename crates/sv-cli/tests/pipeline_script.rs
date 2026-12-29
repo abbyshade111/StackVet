@@ -262,3 +262,17 @@ fn what_is_set_reaches_sv_and_a_checkout_without_its_history_is_said() {
     let (_, warned) = args(&[], "c");
     assert!(warned.contains("only the latest commits"), "{warned}");
 }
+
+/// The folder holds the key the report was sealed with.
+#[test]
+fn the_home_folder_it_makes_is_there_for_sv_and_gone_afterwards() {
+    for ending in ["exit 0", "exit 3"] {
+        let script = format!("[ -w \"$HOME\" ] && echo \"$HOME\" > \"$TMPDIR/home\"; {ending}");
+        let place = Place::with_sv("home", &script);
+        place.run("kept", &[]);
+        let home = std::fs::read_to_string(place.root.join("tmp/home")).unwrap();
+        let home = Path::new(home.trim());
+        assert!(home.starts_with(place.root.join("tmp")), "{home:?}");
+        assert!(!home.exists(), "{ending}: {home:?} was left behind");
+    }
+}
