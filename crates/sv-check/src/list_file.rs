@@ -31,10 +31,8 @@ impl Made {
     pub fn new(at: String, app_dir: &Path) -> Result<Made, getrandom::Error> {
         let mut bytes = [0u8; 16];
         getrandom::fill(&mut bytes)?;
-        let commit = crate::git::head_commit(app_dir).map(|name| Commit {
-            name,
-            changed: crate::git::has_uncommitted_changes(app_dir),
-        });
+        let commit =
+            crate::git::app_commit(app_dir).map(|(name, changed)| Commit { name, changed });
         Ok(Made {
             at,
             serial: serial(bytes),

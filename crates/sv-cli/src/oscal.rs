@@ -53,12 +53,7 @@ pub fn export(report_dir: &Path, app_dir: Option<&Path>) -> Result<String> {
             })
         });
     let app_commit = app_dir.and_then(|dir| {
-        sv_check::git::head_commit(dir).map(|c| {
-            (
-                c,
-                sv_check::git::has_uncommitted_changes(dir).unwrap_or(true),
-            )
-        })
+        sv_check::git::app_commit(dir).map(|(commit, changed)| (commit, changed.unwrap_or(true)))
     });
     let provenance = Provenance {
         report_sha256: crate::bundle::sha256(&bytes),

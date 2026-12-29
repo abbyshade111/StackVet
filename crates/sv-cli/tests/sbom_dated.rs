@@ -85,6 +85,24 @@ fn the_lists_of_one_app_at_one_commit_are_about_the_same_thing() {
     );
 }
 
+/// ADR-169: the folder is in a git checkout, and the commit has none of the app.
+#[test]
+fn an_app_git_does_not_hold_is_not_given_the_commit_of_the_project_around_it() {
+    let dir = app("around", None);
+    git(&dir, &["init", "-q"]);
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-q", "-m", "one"]);
+    let inner = Scratch::unmade(dir.join("inner"));
+    std::fs::create_dir_all(&inner).unwrap();
+    std::fs::write(inner.join("requirements.txt"), "flask==3.0.0\n").unwrap();
+    let commit = git(&inner, &["rev-parse", "HEAD"]);
+    assert_eq!(commit.len(), 40, "the setup: git does give a commit there");
+    for which in LISTS {
+        let list = list(&inner, which).to_string();
+        assert!(!list.contains(&commit), "{which:?}: {list}");
+    }
+}
+
 #[test]
 fn an_app_with_no_name_is_called_the_same_in_each() {
     let subject = subject(&app("no-name", None));
