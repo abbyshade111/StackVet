@@ -1815,6 +1815,7 @@ mod tests {
             only_you_can_check: Vec::new(),
             before_going_live: Vec::new(),
             on_the_internet: false,
+            declared: None,
             hook_record: None,
             tool_behavior: None,
             unasked_routes: None,
