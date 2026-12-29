@@ -28,7 +28,14 @@ tool made up, and versions of a real package put out by somebody who had got int
 that is recorded as one is said first, as critical, and no time frame of yours applies to it. Take it out, and then treat every
 computer that installed it as reached: a package can run code of its own the moment it is installed.
 
-StackVet knows only what is in the list. It does not say that a name looks like another, or that a package does not exist.
+This part of StackVet knows only what is in the list. A malicious package that nobody has recorded yet is not found by it, and neither is a
+package that does not exist.
+
+## A package whose name is one letter off
+
+This needs no downloaded data. `sv check` and `sv report` compare the names your app asks npm and PyPI for with a list of the best-known packages, which comes with `sv`. When a name is one letter from
+a well-known one, as `loadsh` is from `lodash`, `sv` asks whether it is the one you meant. Many such packages are honest, so it is a question, and it counts for or against nothing. When `sv` asks
+nothing, that does not show that your packages are the right ones: a made-up name that resembles nothing well known is not seen, and neither are the packages of other languages.
 
 ## Naming the folder once
 

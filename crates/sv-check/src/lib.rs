@@ -69,6 +69,7 @@ pub mod live_tls;
 pub mod locate;
 pub mod logged_ids;
 pub mod logs;
+pub mod look_alike;
 pub mod look_away;
 pub mod manifest_lock;
 pub mod mcp_server;

@@ -292,18 +292,25 @@ pub fn build_app_in(listing: &sv_scan::files::Listing, not_the_app: &[String]) -
     let (ours, theirs) = listing.split(not_the_app);
     let mut sbom = read_listing(&ours, &|path| ours.is_test_code(path));
     let elsewhere = build_in(&theirs);
-    sbom.left_out.extend(elsewhere.lockfiles);
+    // A sample in the app's own workspace shares the app's lockfile. What is left out then is the sample's manifest:
+    // the lockfile is the app's, and named as left out it took the app's own list with it (ADR-140, Later).
+    let ours_too = |file: &String| sbom.lockfiles.contains(file);
+    let theirs_alone: Vec<String> = (elsewhere.lockfiles.into_iter())
+        .filter(|f| !ours_too(f))
+        .collect();
+    let shares: Vec<String> = sv_scan::ecosystems::detect_in(&theirs)
+        .into_iter()
+        .filter(|eco| eco.lockfile.as_ref().is_none_or(ours_too))
+        .map(|eco| eco.manifest)
+        .collect();
+    sbom.left_out.extend(theirs_alone);
     sbom.left_out.extend(elsewhere.left_out);
     sbom.left_out.extend(
         sv_scan::ecosystems::unread_declarations_in(&theirs)
             .into_iter()
             .map(|u| u.path),
     );
-    for eco in sv_scan::ecosystems::detect_in(&theirs) {
-        if eco.lockfile.is_none() {
-            sbom.left_out.push(eco.manifest);
-        }
-    }
+    sbom.left_out.extend(shares);
     sbom.left_out.sort();
     sbom.left_out.dedup();
     sbom
@@ -322,8 +329,10 @@ fn read_listing(listing: &sv_scan::files::Listing, leave_out: &dyn Fn(&str) -> b
     let test = |path: &str| leave_out(path);
     for eco in sv_scan::ecosystems::detect_in(listing) {
         if test(&eco.manifest) || eco.lockfile.as_deref().is_some_and(test) {
+            // A test project in the app's own workspace shares the app's lockfile, which is not left out.
+            let its_own = eco.lockfile.clone().filter(|f| test(f));
             sbom.left_out
-                .push(eco.lockfile.clone().unwrap_or_else(|| eco.manifest.clone()));
+                .push(its_own.unwrap_or_else(|| eco.manifest.clone()));
             continue;
         }
         let before = sbom.components.len();
