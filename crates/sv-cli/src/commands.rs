@@ -179,9 +179,9 @@ pub(crate) const COMMANDS: &[Command] = &[
     Command {
         name: "compare",
         word: Some("REPORT..."),
-        flags: &[],
+        flags: &["--json"],
         valued: &[],
-        help: "  sv compare OLDER [NEWER]\n                     what changed between two reports of an app: each requirement whose\n                     status moved, with what it gained or lost, and the findings that\n                     came or went; NEWER is this folder's report when not given; writes\n                     nothing\n",
+        help: "  sv compare OLDER [NEWER] [--json]\n                     what changed between two reports of an app: each requirement whose\n                     status moved, with what it gained or lost, and the findings that\n                     came or went; NEWER is this folder's report when not given; writes\n                     nothing; --json prints it for a program, with what the app now\n                     says of itself and the NIST SP 800-53 controls to read again\n",
     },
     Command {
         name: "export",

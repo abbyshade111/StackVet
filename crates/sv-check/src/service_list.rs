@@ -135,6 +135,16 @@ fn host_given(entry: &str) -> Option<String> {
     }
 }
 
+/// The host names `external-apis` gives, in order and each once, and how many of its entries are not one.
+pub fn hosts_given(external_apis: &[String]) -> (Vec<String>, usize) {
+    let hosts: BTreeSet<String> = external_apis.iter().filter_map(|e| host_given(e)).collect();
+    let not_hosts = external_apis
+        .iter()
+        .filter(|e| host_given(e).is_none())
+        .count();
+    (hosts.into_iter().collect(), not_hosts)
+}
+
 /// The name without the `*.` of one whose first part is not shown.
 fn site(name: &str) -> &str {
     name.strip_prefix("*.").unwrap_or(name)
@@ -149,9 +159,9 @@ fn same(declared: &str, used: &str) -> bool {
 impl ServiceList {
     fn take_given(&mut self, external_apis: Option<&[String]>, given: &[OutsideService]) {
         self.declared = external_apis.map(|all| {
-            let hosts: BTreeSet<String> = all.iter().filter_map(|e| host_given(e)).collect();
-            self.not_hosts += all.iter().filter(|e| host_given(e).is_none()).count();
-            hosts.into_iter().collect()
+            let (hosts, not_hosts) = hosts_given(all);
+            self.not_hosts += not_hosts;
+            hosts
         });
         for entry in given {
             match host_given(&entry.name) {

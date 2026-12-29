@@ -1,6 +1,6 @@
 # sv compare writes nothing a program can read, so a change that matters cannot reopen the security plan
 
-**Status:** claimed by user-and-rmf, 29 December 2026
+**Status:** done, 29 December 2026
 
 **Found** 28 December 2026, at the owner's word ("work from the perspective of the user and the integration into
 processes like RMF/System Security Plan management"), by running `sv` (`ebe1f6629`) on a throwaway app with a
