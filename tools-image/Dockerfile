@@ -25,7 +25,11 @@ RUN apt-get update \
  && SEMGREP_ENABLE_VERSION_CHECK=0 /opt/outside-tools/venv/bin/semgrep --version \
  && /opt/outside-tools/venv/bin/bandit --version \
  && mkdir /semgrep-rules
+# `HOME` is a folder anybody can write to, as the GitHub Action gives it: Semgrep keeps its settings and its log there and
+# does not start without them. Started with `--user`, as on Linux, the container has a user it does not know, whose `HOME`
+# Docker makes `/`. What is written there goes with the container.
 ENV PATH="/opt/outside-tools/venv/bin:${PATH}" \
-    SV_SEMGREP_RULES=/semgrep-rules
+    SV_SEMGREP_RULES=/semgrep-rules \
+    HOME=/tmp
 LABEL org.opencontainers.image.title="StackVet, with Semgrep and Bandit"
 USER 10001:10001

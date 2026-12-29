@@ -28,6 +28,13 @@ fn semgrep_is_told_where_its_rules_are_by_the_name_sv_reads() {
     assert!(recipe().contains(&named), "{named} is not set");
 }
 
+/// Semgrep keeps its settings under `HOME` and does not start where it cannot write them. Docker gives a user the image
+/// does not know, as `--user` on Linux does, `/`. That it starts is what `tools/image_smoke.py` shows.
+#[test]
+fn home_is_a_folder_any_user_can_write_to() {
+    assert!(recipe().contains("HOME=/tmp"), "HOME is left to Docker");
+}
+
 #[test]
 fn the_image_ends_as_an_ordinary_user() {
     let users: Vec<String> = recipe()

@@ -201,13 +201,16 @@ def check_tools(image, root, app, user):
     check("https://semgrep.dev/c/p/" in why and all(name in why for name in read),
           f"and the report says which files it needs and where they are: {why[:200]}")
 
-    # The server, as an AI coding tool starts it once the person has set it up with the tools.
-    server = docker(image, root, user)
+    # The server, as an AI coding tool starts it on Linux once the person has set it up with the tools: as a user the
+    # image does not know, with no HOME given, which left Semgrep nowhere to keep its settings (found on 29 December
+    # 2026). Root can write anywhere and would hide that, so it is never root here.
+    os.chmod(root, 0o755)
+    server = docker(image, root, user if os.getuid() != 0 else "12345:12345")
     server[server.index(image):server.index(image)] = given
     reply = session(server + ["--tools", "--time-limit", "300"],
                     [("tools/call", {"name": "stackvet_check", "arguments": {"path": "app"}})])[0]
     ids = findings(reply)
-    check(BANDITS_RULE in ids and SEMGREPS_RULE in ids, f"the server started with --tools ran both: {ids}")
+    check(BANDITS_RULE in ids and SEMGREPS_RULE in ids, f"the server started with --tools, by a user the image does not know, ran both: {ids} {gaps(reply) if SEMGREPS_RULE not in ids else ''}")
 
 
 def docker(image, root, user=None):
