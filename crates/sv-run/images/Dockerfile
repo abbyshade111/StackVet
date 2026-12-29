@@ -14,5 +14,5 @@ FROM docker.io/library/node:24-alpine@sha256:deb5d6677935319519001805859a80efb24
 # The headless browser. Its version is read from the tag, so a change of tag is a change of browser.
 FROM docker.io/chromedp/headless-shell:160.0.8195.19@sha256:d37e2e4618c3c2616e71c17a22df2689c5c22ce526972fb759b60d009251832b AS browser
 # The databases an app may ask for with `services` under `[stack.run]`, each started only when it is named (ADR-177).
-FROM docker.io/library/postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5 AS postgres
+FROM docker.io/library/postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8 AS postgres
 FROM docker.io/library/redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2 AS redis
