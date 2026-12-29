@@ -1,0 +1,5 @@
+# What the container image that carries outside tools is for (tools-image/Dockerfile, ADR-182). Every package these pull in
+# is worked out from here, together, into requirements.txt, by Dependabot or by hand (its top says how).
+semgrep
+bandit
+bandit-sarif-formatter

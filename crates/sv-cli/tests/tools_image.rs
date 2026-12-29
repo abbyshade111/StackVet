@@ -80,9 +80,16 @@ fn nothing_is_in_it_that_sv_may_not_hand_on() {
     ] {
         assert!(!all.contains(not_ours), "{not_ours}");
     }
-    let here: Vec<String> = std::fs::read_dir(folder())
+    let mut here: Vec<String> = std::fs::read_dir(folder())
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
-    assert_eq!(here.len(), 2, "only the recipe and its packages: {here:?}");
+    here.sort();
+    let ours = [
+        "Dockerfile",
+        "pyproject.toml",
+        "requirements.in",
+        "requirements.txt",
+    ];
+    assert_eq!(here, ours, "only the recipe, its packages, and their rules");
 }

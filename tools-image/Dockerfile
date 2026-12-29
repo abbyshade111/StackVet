@@ -19,7 +19,9 @@ COPY requirements.txt /opt/outside-tools/requirements.txt
 #
 # `--no-deps`, because the list holds a newer `mcp` and `wcmatch` than Semgrep asks for: the ones it asks for have known
 # vulnerabilities, and pip would refuse the list (backlog 1019). `pip check` then looks at what pip was told not to, and
-# those two are the only thing it may say: a package missing, or any other version that does not fit, stops the build.
+# those two are the only thing it may say, word for word as Semgrep asks today: a package missing, or any other version that
+# does not fit, stops the build. So does a Semgrep that asks for another `mcp` or `wcmatch`, which is when to look at whether
+# pyproject.toml still has to hold them (backlog 1017).
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 python3-venv \
  && rm -rf /var/lib/apt/lists/* \
@@ -27,7 +29,7 @@ RUN apt-get update \
  && /opt/outside-tools/venv/bin/pip install --no-cache-dir --disable-pip-version-check --require-hashes \
       --only-binary :all: --no-deps -r /opt/outside-tools/requirements.txt \
  && ! /opt/outside-tools/venv/bin/pip check --disable-pip-version-check \
-      | grep -vE '^(No broken requirements found\.|semgrep [0-9.]+ has requirement (mcp|wcmatch)[=~])' \
+      | grep -vE '^(No broken requirements found\.|semgrep [0-9.]+ has requirement (mcp==1\.29\.0|wcmatch~=8\.3),)' \
  && SEMGREP_ENABLE_VERSION_CHECK=0 /opt/outside-tools/venv/bin/semgrep --version \
  && /opt/outside-tools/venv/bin/bandit --version \
  && mkdir /semgrep-rules

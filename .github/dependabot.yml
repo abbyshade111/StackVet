@@ -74,9 +74,12 @@ updates:
       - dependency-name: library/node
         update-types: ['version-update:semver-major']
 
-  # Semgrep and Bandit, with what each pulls in, for the container image that carries them (tools-image/, ADR-182), pinned
-  # with their files' hashes. Its base is StackVet's own image, given when it is built, so there is no fingerprint to move.
-  - package-ecosystem: pip
+  # Semgrep and Bandit, for the container image that carries them (tools-image/, ADR-182). `uv`, not `pip`: the packages they
+  # pull in have to fit each other, and as `pip` each was moved to its newest by itself, to a list nothing could install
+  # (#3033; backlog 1017). As `uv` it reads the three names in requirements.in and works the whole of requirements.txt out from
+  # them again, by the rules in pyproject.toml beside it. Its base is StackVet's own image, given when it is built, so there
+  # is no fingerprint to move.
+  - package-ecosystem: uv
     directory: /tools-image
     schedule:
       interval: weekly
