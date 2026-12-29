@@ -1,4 +1,5 @@
 //! One finding in full for a report not `sv`'s own (backlog 0735: `cv`'s pages), and `sv`'s own pages unchanged by it.
+//! `cv live`'s findings cannot be set aside, so its pages say nothing of it; `cv check`'s can (backlog 0903).
 
 use crate::next_step_tests::empty_report;
 
@@ -49,8 +50,8 @@ const SV_ONLY: [&str; 5] = [
 fn a_finding_in_full_outside_sv_says_it_all_without_svs_own_lines() {
     let f = finding();
     for (name, page) in [
-        ("markdown", crate::markdown::finding_in_full(&f)),
-        ("html", crate::html::finding_in_full(&f)),
+        ("markdown", crate::markdown::finding_in_full(&f, None)),
+        ("html", crate::html::finding_in_full(&f, None)),
     ] {
         for said in [
             "The container runs as root",
@@ -68,8 +69,8 @@ fn a_finding_in_full_outside_sv_says_it_all_without_svs_own_lines() {
         }
     }
     // What a configuration file says is text, never markup.
-    assert!(crate::html::finding_in_full(&f).contains("&lt;web&gt;"));
-    assert!(crate::markdown::finding_in_full(&f).contains("&lt;web>"));
+    assert!(crate::html::finding_in_full(&f, None).contains("&lt;web&gt;"));
+    assert!(crate::markdown::finding_in_full(&f, None).contains("&lt;web>"));
 }
 
 #[test]

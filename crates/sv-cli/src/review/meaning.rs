@@ -84,10 +84,17 @@ const TO_CHANGE: &str =
 /// For a `[[finding-review]]` entry, by its verdict.
 pub(super) fn finding(entry: &sv_manifest::FindingReview, today: Day) -> Meaning {
     let lapse = today.plus(LAPSE).show();
-    let line_or_days = format!(
-        "until the flagged line changes. A finding that is not about a line of code, such as one about a package or a \
-         setting, lapses after {LAPSE} days instead, on {lapse}."
-    );
+    let line_or_days = if sv_check::lapses::is_configvets(&entry.rule) {
+        format!(
+            "{LAPSE} days, to {lapse}, or until the flagged line changes: what a deployment file sets, or leaves out, may \
+             be on other lines than that one."
+        )
+    } else {
+        format!(
+            "until the flagged line changes. A finding that is not about a line of code, such as one about a package or \
+             a setting, lapses after {LAPSE} days instead, on {lapse}."
+        )
+    };
     match entry.verdict.as_str() {
         sv_check::review::ACCEPTED_RISK => Meaning {
             saying: "the problem is real, you know what it could do, and you choose to live with it for now, for the \
@@ -300,6 +307,14 @@ pub(super) fn found<'a>(
 /// What the last sealed report says a finding is and could do, for the person setting it aside: its entry names it only
 /// by a rule, a file, and a fingerprint. Nothing when there is no such report, or it no longer holds the finding.
 pub(super) fn what_was_found(app_dir: &Path, entry: &sv_manifest::FindingReview) -> Vec<String> {
+    // `sv` never holds one of ConfigVet's findings, so the person is sent to the report that does (backlog 0903).
+    if sv_check::lapses::is_configvets(&entry.rule) {
+        return vec![
+            "Found by `cv check`, not by `sv`: read what it found in `security.md` in `cv`'s own report (`cv-report`) \
+             before you decide."
+                .to_owned(),
+        ];
+    }
     let Ok(report) = sealed_report(&app_dir.join(sv_frameworks::names::REPORT_DIR)) else {
         return Vec::new();
     };

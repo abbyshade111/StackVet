@@ -7,6 +7,9 @@
 //!   concludes nothing from it;
 //! - *not verified* otherwise: never a pass, and never a failure.
 //!
+//! A finding a person set aside as a false alarm (`set_aside`) sends its requirements back to what else is known of them.
+//! It credits none, and takes none off the list.
+//!
 //! `cv` never writes *checked*: no rule of its own verifies all a requirement asks.
 
 use serde_json::{Value, json};
@@ -27,6 +30,7 @@ fn status(findings: &[&Finding], credits: &[&Verified]) -> &'static str {
 pub fn rows(
     rules: &[&cv_rules::outcome::Rule],
     findings: &[&Finding],
+    false_alarms: &[&Finding],
     credits: &[Verified],
     text: &dyn Fn(&str) -> Option<String>,
 ) -> Vec<Value> {
@@ -34,8 +38,7 @@ pub fn rows(
         .iter()
         .flat_map(|r| r.requirement_ids.iter().copied())
         .chain(
-            findings
-                .iter()
+            (findings.iter().chain(false_alarms))
                 .flat_map(|f| f.requirement_ids.iter().map(String::as_str)),
         )
         .collect();

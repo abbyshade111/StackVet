@@ -2524,8 +2524,8 @@ pub fn finding_notes(f: &sv_check::Finding) -> Vec<String> {
     notes_beside(f, true)
 }
 
-/// The same notes for a report another tool of StackVet's wrote (backlog 0735: `cv`'s pages), without the lines on
-/// setting a finding aside under `[[finding-review]]`, which only `sv` reads.
+/// The same notes for a report whose findings cannot be set aside (`cv live`'s: backlog 0735), without the lines on
+/// setting one aside under `[[finding-review]]`.
 pub fn finding_notes_outside_sv(f: &sv_check::Finding) -> Vec<String> {
     notes_beside(f, false)
 }
@@ -2938,8 +2938,15 @@ pub fn next_step(report: &Report, f: &sv_check::Finding) -> Option<String> {
 }
 
 pub fn accepted_note(report: &Report, f: &sv_check::Finding) -> Option<String> {
-    report
-        .set_aside
+    accepted_among(&report.set_aside, f)
+}
+
+/// The same, among the findings any report of StackVet's says a person set aside (`cv`'s too: backlog 0903).
+fn accepted_among(
+    set_aside: &[sv_check::review::SetAside],
+    f: &sv_check::Finding,
+) -> Option<String> {
+    set_aside
         .iter()
         .find(|s| {
             s.verdict == sv_check::review::ACCEPTED_RISK
@@ -3042,8 +3049,12 @@ pub fn false_alarm_entries(report: &Report) -> Vec<(String, String)> {
 
 /// The false alarms a person set aside, one line each, for every report.
 pub fn false_alarm_lines(report: &Report) -> Vec<String> {
-    report
-        .set_aside
+    false_alarms_said(&report.set_aside)
+}
+
+/// The same, for any report of StackVet's that holds findings a person set aside (`cv`'s too: backlog 0903).
+pub fn false_alarms_said(set_aside: &[sv_check::review::SetAside]) -> Vec<String> {
+    set_aside
         .iter()
         .filter(|s| s.verdict == sv_check::review::FALSE_ALARM)
         .map(|s| {

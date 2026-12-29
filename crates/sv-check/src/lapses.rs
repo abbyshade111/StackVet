@@ -12,9 +12,20 @@ pub const SOON_DAYS: u32 = 30;
 
 /// The last day a finding's verdict given on `on` counts, for a finding of `rule_id` at `line`; `None` for one that ends
 /// when the flagged line changes, not by the calendar.
+///
+/// A verdict on one of ConfigVet's rules (`cv.`) always ends by the calendar as well (backlog 0903): such a finding often
+/// rests on lines other than the one it names, as a setting a whole service leaves out does, so that line staying as it
+/// was does not show that the reason still holds.
 pub fn of_a_verdict(verdict: &str, rule_id: &str, line: usize, on: Day) -> Option<Day> {
-    (verdict == crate::review::ACCEPTED_RISK || !crate::finding::on_a_line(rule_id, line))
-        .then(|| on.plus(crate::review::CURRENT_FOR_DAYS))
+    (verdict == crate::review::ACCEPTED_RISK
+        || is_configvets(rule_id)
+        || !crate::finding::on_a_line(rule_id, line))
+    .then(|| on.plus(crate::review::CURRENT_FOR_DAYS))
+}
+
+/// Whether `rule_id` is one of ConfigVet's own rules, which `cv` reports and `sv` does not.
+pub fn is_configvets(rule_id: &str) -> bool {
+    rule_id.starts_with("cv.")
 }
 
 /// The last day a check made by hand on `on` counts.

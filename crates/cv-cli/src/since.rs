@@ -37,6 +37,10 @@ pub(crate) struct Since {
     pub findings_gone: Vec<String>,
     pub new_credits: Vec<String>,
     pub credits_gone: Vec<String>,
+    /// What a person set aside as a false alarm since, and what no longer is. Such a finding is still found, so it is
+    /// never among the new ones or the ones gone (backlog 0903).
+    pub newly_set_aside: Vec<String>,
+    pub no_longer_set_aside: Vec<String>,
     pub newly_not_assessed: Vec<String>,
     pub no_longer_not_assessed: Vec<String>,
     /// Either report holds outside tools' findings, which are not compared.
@@ -196,6 +200,18 @@ fn finding(f: &Value) -> (String, String) {
     )
 }
 
+/// The findings a report of `cv check` says a person set aside as false alarms, of `cv`'s own rules.
+fn false_alarms(report: &Value) -> impl Iterator<Item = &Value> {
+    (report
+        .get("set_aside")
+        .and_then(Value::as_array)
+        .into_iter())
+    .flatten()
+    .filter(|s| text(s, "verdict") == sv_check::review::FALSE_ALARM)
+    .filter_map(|s| s.get("finding"))
+    .filter(|f| text(f, "rule_id").starts_with(crate::set_aside::OWN))
+}
+
 fn credit(v: &Value) -> (String, String) {
     let (check, scope) = (text(v, "check_id"), text(v, "scope"));
     (
@@ -220,11 +236,19 @@ fn listed(report: &Value, list: &str, one: fn(&Value) -> (String, String)) -> Li
     let items = evidence(report)
         .and_then(|e| e.get(list))
         .and_then(Value::as_array);
-    for item in items.into_iter().flatten() {
+    count(&mut out, items.into_iter().flatten(), one);
+    out
+}
+
+fn count<'a>(
+    out: &mut Listed,
+    items: impl Iterator<Item = &'a Value>,
+    one: fn(&Value) -> (String, String),
+) {
+    for item in items {
         let (name, said) = one(item);
         out.entry(name).or_insert((0, said)).0 += 1;
     }
-    out
 }
 
 /// What `a` lists that `b` does not, or lists more times than `b` does.
@@ -246,7 +270,27 @@ fn between(before: &Value, now: &Value) -> Since {
         let (was, is) = (listed(before, list, one), listed(now, list, one));
         (more_in(&is, &was), more_in(&was, &is))
     };
-    let (new_findings, findings_gone) = both("findings", finding);
+    // What was found: what still counts, and what a person set aside.
+    let aside = |report: &Value| {
+        let mut out = Listed::new();
+        count(&mut out, false_alarms(report), finding);
+        out
+    };
+    let found = |report: &Value| {
+        let mut out = listed(report, "findings", finding);
+        count(&mut out, false_alarms(report), finding);
+        out
+    };
+    let (was_found, is_found) = (found(before), found(now));
+    let (new_findings, findings_gone) = (
+        more_in(&is_found, &was_found),
+        more_in(&was_found, &is_found),
+    );
+    let (was_aside, is_aside) = (aside(before), aside(now));
+    let (newly_set_aside, no_longer_set_aside) = (
+        more_in(&is_aside, &was_aside),
+        more_in(&was_aside, &is_aside),
+    );
     let (new_credits, credits_gone) = both("verified", credit);
     let (newly_not_assessed, no_longer_not_assessed) = both("not_assessed", not_assessed);
     let wrote = |report: &Value| {
@@ -276,6 +320,8 @@ fn between(before: &Value, now: &Value) -> Since {
         findings_gone,
         new_credits,
         credits_gone,
+        newly_set_aside,
+        no_longer_set_aside,
         newly_not_assessed,
         no_longer_not_assessed,
         outside_tools_left_out: tools(before) || tools(now),
@@ -290,6 +336,14 @@ impl Since {
             ("no longer found", self.findings_gone.as_slice()),
             ("newly checked, in part", self.new_credits.as_slice()),
             ("no longer credited", self.credits_gone.as_slice()),
+            (
+                "set aside since as a false alarm",
+                self.newly_set_aside.as_slice(),
+            ),
+            (
+                "no longer set aside as a false alarm",
+                self.no_longer_set_aside.as_slice(),
+            ),
             ("newly not assessed", self.newly_not_assessed.as_slice()),
             (
                 "no longer listed as not assessed",

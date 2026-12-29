@@ -1,8 +1,8 @@
 //! The report pages `cv check` and `cv live` write beside `report.json` (backlog 0735; ADR-157, Later, 10 December
 //! 2026): four of `sv`'s, at the owner's choice, each finding in `sv`'s own words through `sv-report`'s writers.
 //!
-//! The pages' frames are `cv`'s own, since `sv`'s speak of an app, a level, `stackvet.toml`, and `sv review`, none of
-//! which a `cv` report has. Nothing not assessed is ever a pass: it is listed under what was not examined, and every
+//! The pages' frames are `cv`'s own, since `sv`'s speak of an app and a level, neither of which a `cv` report has. What a
+//! person set aside in `stackvet.toml` is said as `sv` says it (backlog 0903). Nothing not assessed is ever a pass: it is listed under what was not examined, and every
 //! credit `cv` gives says it is in part.
 
 use sv_core::{Finding, Verified};
@@ -19,6 +19,8 @@ pub(crate) struct Pages<'a> {
     pub credits: Vec<&'a Verified>,
     /// Each thing not assessed, and why, once.
     pub not_examined: Vec<String>,
+    /// What a person set aside, where the command reads it: `cv check` does (backlog 0903), `cv live` does not.
+    pub reviewed: Option<&'a crate::set_aside::Reviewed>,
     /// Whether `report.sarif` is beside the pages: `cv check` writes it, `cv live` does not.
     pub sarif: bool,
     /// What changed since the report that was in the folder, where there was one (backlog 0900).
@@ -75,6 +77,47 @@ pub(crate) fn write(mut p: Pages) -> Vec<(&'static str, Vec<u8>)> {
     .map(|(name, text)| (name, sv_report::visible(&text).into_owned().into_bytes()))
     .collect()
 }
+
+/// What a person set aside, for the findings' own words: `None` where a finding cannot be set aside.
+fn set_aside<'a>(p: &Pages<'a>) -> Option<&'a [sv_check::review::SetAside]> {
+    p.reviewed.map(|r| r.set_aside.as_slice())
+}
+
+/// The heading and the lists of what `[[finding-review]]` came to, for both pages that give it: each list's words, and
+/// its lines, each on one line whatever the app or an entry wrote. Nothing when there is nothing to say.
+fn aside_lists(p: &Pages) -> Vec<(String, Vec<String>)> {
+    let Some(r) = p.reviewed else {
+        return Vec::new();
+    };
+    let one_line = |lines: Vec<String>| lines.iter().map(|l| sv_report::one_line(l)).collect();
+    let mut out = Vec::new();
+    let false_alarms: Vec<String> = sv_report::false_alarms_said(&r.set_aside)
+        .into_iter()
+        .zip(r.false_alarms())
+        .map(|(said, s)| format!("{said}, and it holds {}.", crate::set_aside::ends(s)))
+        .collect();
+    if !false_alarms.is_empty() {
+        out.push((
+            format!("{ASIDE} {}", sv_report::SEALED_WHY),
+            one_line(false_alarms),
+        ));
+    }
+    if !r.not_counted.is_empty() {
+        out.push((NOT_COUNTED.to_owned(), one_line(r.not_counted.clone())));
+    }
+    if let Some(for_sv) = r.for_sv_said() {
+        out.push((for_sv, Vec::new()));
+    }
+    out
+}
+
+const ASIDE_HEADING: &str = "Set aside in stackvet.toml";
+
+const ASIDE: &str = "Found by a check, and set aside as a false alarm in `stackvet.toml` through `sv review`. They are \
+                     not among the things to fix, and nothing is shown as checked because of one.";
+
+const NOT_COUNTED: &str = "These entries in `[[finding-review]]` do not count, so the findings they name still do. Each \
+                           says why. To record one as your decision, run `sv review` in your own terminal.";
 
 fn made_by(p: &Pages) -> String {
     format!(
@@ -152,7 +195,20 @@ fn security(p: &Pages) -> String {
             things(p.findings.len())
         ));
         for f in &p.findings {
-            out.push_str(&sv_report::markdown::finding_in_full(f));
+            out.push_str(&sv_report::markdown::finding_in_full(f, set_aside(p)));
+        }
+    }
+    let aside = aside_lists(p);
+    if !aside.is_empty() {
+        out.push_str(&format!("## {ASIDE_HEADING}\n\n"));
+    }
+    for (said, lines) in aside {
+        out.push_str(&format!("{said}\n\n"));
+        for line in &lines {
+            out.push_str(&format!("- {}\n", inert(line)));
+        }
+        if !lines.is_empty() {
+            out.push('\n');
         }
     }
     if !p.credits.is_empty() {
@@ -176,6 +232,15 @@ fn not_examined_list(out: &mut String, p: &Pages) {
     for line in &p.not_examined {
         out.push_str(&format!("- {}\n", inert(line)));
     }
+}
+
+/// Whether a person accepted `f` as a risk for now.
+fn is_accepted(p: &Pages, f: &Finding) -> bool {
+    set_aside(p).unwrap_or_default().iter().any(|s| {
+        s.verdict == sv_check::review::ACCEPTED_RISK
+            && s.finding.fingerprint == f.fingerprint
+            && s.finding.rule_id == f.rule_id
+    })
 }
 
 fn fix_now(p: &Pages) -> String {
@@ -202,6 +267,11 @@ fn fix_now(p: &Pages) -> String {
             f.location.line,
             inert(&f.fix)
         ));
+        if is_accepted(p, f) {
+            out.push_str(
+                "**Accepted as a risk for now** in `stackvet.toml`, with the reason in `security.md`. It still counts.\n\n",
+            );
+        }
     }
     out
 }
@@ -250,7 +320,21 @@ fn html(p: &Pages) -> String {
             things(p.findings.len())
         ));
         for f in &p.findings {
-            b.push_str(&sv_report::html::finding_in_full(f));
+            b.push_str(&sv_report::html::finding_in_full(f, set_aside(p)));
+        }
+    }
+    let aside = aside_lists(p);
+    if !aside.is_empty() {
+        b.push_str(&format!("<h2>{ASIDE_HEADING}</h2>\n"));
+    }
+    for (said, lines) in aside {
+        b.push_str(&format!("<p>{}</p>\n", escape(&said.replace('`', ""))));
+        if !lines.is_empty() {
+            b.push_str("<ul>\n");
+            for line in &lines {
+                b.push_str(&format!("<li>{}</li>\n", escape(&line.replace('`', ""))));
+            }
+            b.push_str("</ul>\n");
         }
     }
     if !p.credits.is_empty() {

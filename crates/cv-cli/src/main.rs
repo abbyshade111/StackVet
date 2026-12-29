@@ -40,6 +40,7 @@ mod mcp;
 mod pages;
 mod requirements;
 mod seal;
+mod set_aside;
 mod since;
 mod tools;
 
@@ -264,7 +265,7 @@ fn run(options: &Options) -> u8 {
             return FAILED;
         }
     };
-    let (not_the_app, declared) = NotTheApp::with_declared(&options.folder);
+    let (not_the_app, declared, reviews) = NotTheApp::with_declared(&options.folder);
     let mut checked = check_declared(&options.folder, &table, declared);
     not_the_app.mark_left_out(&mut checked);
     let mut tools = if options.tools {
@@ -298,27 +299,16 @@ fn run(options: &Options) -> u8 {
     if let Some(tools) = tools.as_mut() {
         sv_check::finding::mark_not_the_app(&not_the_app.folders, &mut tools.findings);
     }
-    print!("{}", listing(&options.folder, &checked));
+    // What a person set aside in `[[finding-review]]`, by `sv`'s rules, before anything is counted (backlog 0903).
+    let reviewed = set_aside::settle(&options.folder, &reviews, &mut checked, tools.as_mut());
+    print!("{}", listing(&options.folder, &checked, &reviewed));
     print!("{}", not_the_app.listing());
     print!("{}", tool_listing(tools.as_ref()));
+    print!("{}", reviewed.listing());
     let out = options
         .out
         .clone()
         .unwrap_or_else(|| options.folder.join("cv-report"));
-    // Each finding named as `sv` names one for a review, so a pipeline can follow it across edits that move its line
-    // (backlog 0755): one function makes both.
-    for f in checked.evidence.findings.iter_mut() {
-        if f.fingerprint.is_empty() {
-            f.fingerprint = sv_check::review::fingerprint(&options.folder, f);
-        }
-    }
-    if let Some(tools) = tools.as_mut() {
-        for f in tools.findings.iter_mut() {
-            if f.fingerprint.is_empty() {
-                f.fingerprint = sv_check::review::fingerprint(&options.folder, f);
-            }
-        }
-    }
     match write_report(
         &out,
         &options.folder,
@@ -326,6 +316,7 @@ fn run(options: &Options) -> u8 {
         &checked,
         tools.as_ref(),
         &not_the_app,
+        &reviewed,
     ) {
         Ok(path) => println!("\nWrote {}", path.display()),
         Err(why) => {
@@ -534,11 +525,19 @@ impl NotTheApp {
         Self::with_declared(folder).0
     }
 
-    /// The one read of `stackvet.toml`, for both things `cv` takes from it: the folders that are not the app, and
-    /// the header a proxy names who is signed in with, which a rule joins to the compose file (backlog 0821). A file
-    /// that could not be read declares nothing, and the listing says it was not read.
-    fn with_declared(folder: &Path) -> (NotTheApp, cv_rules::Declared) {
+    /// The one read of `stackvet.toml`, for the three things `cv` takes from it: the folders that are not the app; the
+    /// header a proxy names who is signed in with, which a rule joins to the compose file (backlog 0821); and the
+    /// findings a person set aside (`set_aside`; backlog 0903). A file that could not be read declares nothing, and the
+    /// listing says it was not read.
+    fn with_declared(
+        folder: &Path,
+    ) -> (
+        NotTheApp,
+        cv_rules::Declared,
+        Vec<sv_manifest::FindingReview>,
+    ) {
         let mut declared = cv_rules::Declared::default();
+        let mut reviews = Vec::new();
         let read = match sv_manifest::locate(folder) {
             Ok(None) => NotTheApp::default(),
             Ok(Some(located)) => {
@@ -547,7 +546,8 @@ impl NotTheApp {
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned());
                 match sv_manifest::Manifest::load(&located.path) {
-                    Ok(manifest) => {
+                    Ok(mut manifest) => {
+                        reviews = std::mem::take(&mut manifest.finding_review);
                         let (folders, refused) = manifest.not_the_app();
                         declared.identity_header =
                             manifest
@@ -577,7 +577,7 @@ impl NotTheApp {
                 ..NotTheApp::default()
             },
         };
-        (read, declared)
+        (read, declared, reviews)
     }
 
     /// Marks the deployment files left out in the folders named here, by the match that marks findings.
@@ -592,8 +592,8 @@ impl NotTheApp {
         let mut out = String::new();
         if let Some(why) = &self.unread {
             out.push_str(&format!(
-                "\nstackvet.toml could not be read ({why}), so no finding is listed apart as not the app, and what \
-                 it says of how people sign in was not used.\n"
+                "\nstackvet.toml could not be read ({why}), so no finding is listed apart as not the app, none it \
+                 sets aside is set aside, and what it says of how people sign in was not used.\n"
             ));
         }
         // A folder also named like test code is not read at all, so no finding there can count (backlog 1005).
@@ -630,7 +630,7 @@ fn line(out: &mut String, text: &str) {
 }
 
 /// What a person reads on the terminal: what was read, then each setting with its outcome.
-fn listing(folder: &Path, checked: &Checked) -> String {
+fn listing(folder: &Path, checked: &Checked, reviewed: &set_aside::Reviewed) -> String {
     let mut out = format!("cv check {}\n", folder.display());
     if checked.read.is_empty() {
         out.push_str(if checked.unread.is_empty() && checked.left_out.is_empty() {
@@ -711,11 +711,19 @@ fn listing(folder: &Path, checked: &Checked) -> String {
         .iter()
         .filter(|f| f.marked_test_code)
         .count();
+    let false_alarms = (reviewed.false_alarms())
+        .filter(|s| s.finding.rule_id.starts_with(set_aside::OWN))
+        .count();
     out.push_str(&format!(
-        "\n{} findings{}, {} credits (each in part), {} not assessed.\n",
+        "\n{} findings{}{}, {} credits (each in part), {} not assessed.\n",
         checked.evidence.findings.len(),
         if apart > 0 {
             format!(" ({apart} of them in folders stackvet.toml names as not the app)")
+        } else {
+            String::new()
+        },
+        if false_alarms > 0 {
+            format!(" ({false_alarms} more set aside as false alarms, named below)")
         } else {
             String::new()
         },
@@ -734,7 +742,11 @@ fn app_name(folder: &Path) -> String {
 }
 
 /// The requirement rows (`requirements`), each with the requirement's own words when the frameworks can be read.
-fn requirement_rows(checked: &Checked, tools: Option<&tools::Tools>) -> Vec<serde_json::Value> {
+fn requirement_rows(
+    checked: &Checked,
+    tools: Option<&tools::Tools>,
+    reviewed: &set_aside::Reviewed,
+) -> Vec<serde_json::Value> {
     let frameworks = sv_frameworks::Frameworks::load(&sv_frameworks::data::file("frameworks")).ok();
     let text = |id: &str| -> Option<String> {
         frameworks
@@ -748,7 +760,14 @@ fn requirement_rows(checked: &Checked, tools: Option<&tools::Tools>) -> Vec<serd
         .iter()
         .chain(tools.iter().flat_map(|t| t.findings.iter()))
         .collect();
-    requirements::rows(&checked.rules, &findings, &checked.evidence.verified, &text)
+    let false_alarms: Vec<&Finding> = reviewed.false_alarms().map(|s| &s.finding).collect();
+    requirements::rows(
+        &checked.rules,
+        &findings,
+        &false_alarms,
+        &checked.evidence.verified,
+        &text,
+    )
 }
 
 /// `cv export --oscal <folder> [--out <file>]`: a report of `cv check` whose seal holds, as OSCAL assessment results,
@@ -988,6 +1007,7 @@ fn write_report(
     checked: &Checked,
     tools: Option<&tools::Tools>,
     not_the_app: &NotTheApp,
+    reviewed: &set_aside::Reviewed,
 ) -> Result<PathBuf, String> {
     let mut report = serde_json::json!({
         "report_format": REPORT_FORMAT,
@@ -1002,7 +1022,11 @@ fn write_report(
         // requirement `cv` speaks to with its status.
         "app_name": app_name(folder),
         "run_record": { "started": started },
-        "requirements": requirement_rows(checked, tools),
+        "requirements": requirement_rows(checked, tools, reviewed),
+        // What a person set aside, and the entries that do not count, in `sv`'s names and shape (backlog 0903).
+        "set_aside": reviewed.set_aside,
+        "reviews_not_counted": reviewed.not_counted,
+        "reviews_for_sv": reviewed.for_sv,
     });
     // What changed since the report that is in `out`, read before anything there is written over (backlog 0900).
     let since = since::compare(
@@ -1030,7 +1054,7 @@ fn write_report(
         commit: env!("CV_GIT_COMMIT"),
     };
     let unexamined = not_examined(checked, tools);
-    let sarif = sv_report::sarif::findings(&driver, &every, &unexamined, ".");
+    let sarif = sv_report::sarif::findings(&driver, &every, &reviewed.set_aside, &unexamined, ".");
     // The four pages the owner chose (backlog 0735, 10 December 2026): a setting not assessed is listed with what was
     // not examined, never among the credits.
     let mut files = vec![
@@ -1046,6 +1070,7 @@ fn write_report(
             .into_iter()
             .chain(not_assessed(&checked.evidence))
             .collect(),
+        reviewed: Some(reviewed),
         sarif: true,
         since,
     }));

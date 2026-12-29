@@ -332,7 +332,7 @@ vulnerability in `sv` (`SECURITY.md`).
 | A check of the running app | `crates/sv-check/src/signed_in/`, against the fake app in its tests; the run's script in `crates/sv-run/src/docker/probes.rs` |
 | What a report says | `crates/sv-report/src/` (`lib.rs` decides, `html.rs`, `markdown.rs`, `sarif.rs`, `json.rs` render) |
 | What the AI coding tool is told | `crates/sv-cli/src/mcp/catalog.rs` (tools and prompts), `check_text.rs` |
-| What a person can set aside or confirm | `crates/sv-check/src/review.rs`, `confirm.rs`, `seal.rs`; `sv review` in `crates/sv-cli/src/review.rs` |
+| What a person can set aside or confirm | `crates/sv-check/src/review.rs`, `confirm.rs`, `seal.rs`; `sv review` in `crates/sv-cli/src/review.rs`; for `cv`'s findings, `crates/cv-cli/src/set_aside.rs` |
 | A data file | `data/README.md` says what each is and what reads it; `sv_frameworks::data::file` finds it |
 | A helper two scripts in `tools/` need | `tools/_shared.py` (`write_text`, `slug`); a script imports it after putting its own folder on `sys.path`, since CI runs the tools with `python3 -I` (`crates/sv-cli/tests/tools_shared.rs`) |
 | What is still to do | `docs/backlog/`, one file per item with its status on its third line; `docs/BACKLOG.md` holds the rules. Claim an item with `python3 tools/backlog.py claim` before starting it |

@@ -29,6 +29,9 @@ fn a_false_alarm_on_a_line_has_no_last_day_and_an_accepted_risk_always_has_one()
     assert_eq!(of_a_verdict(FALSE_ALARM, "ast.x", 4, on), None);
     assert_eq!(of_a_verdict(FALSE_ALARM, "ast.x", 0, on), ninety);
     assert_eq!(of_a_verdict(FALSE_ALARM, "advisory.x", 4, on), ninety);
+    // One of ConfigVet's, on a line, ends by the calendar too: it may rest on other lines (backlog 0903).
+    assert_eq!(of_a_verdict(FALSE_ALARM, "cv.x", 4, on), ninety);
+    assert_eq!(of_a_verdict(FALSE_ALARM, "cvx.x", 4, on), None);
 }
 
 #[test]
