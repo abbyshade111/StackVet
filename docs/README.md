@@ -12,6 +12,8 @@ hand). Where to start, by who you are, is the reading order in the project's
 | [`GETTING-STARTED.md`](GETTING-STARTED.md) | The guide: a first afternoon with StackVet, step by step. | live |
 | [`INSTALL.md`](INSTALL.md) | Installing StackVet on your own computer for `sv report --run`, an image of your own, and keeping it up to date. | live |
 | [`AGENTVET.md`](AGENTVET.md) | AgentVet (`av`) in detail: what each part reads, what it says, and how far each thing it says can be relied on. | live |
+| [`AGENTVET-TRUST.md`](AGENTVET-TRUST.md) | What AgentVet trusts: who could have changed what it reads, and what its report cannot show because of it. | live |
+| [`CONFIGVET-TRUST.md`](CONFIGVET-TRUST.md) | What ConfigVet trusts: whose word each part of its report is, what it runs and connects to, and what its report cannot show. | live |
 | [`ALL-YOUR-APPS.md`](ALL-YOUR-APPS.md) | The page that shows all your apps, and what changed between checks. | live |
 | [`KNOWN-VULNERABILITIES.md`](KNOWN-VULNERABILITIES.md) | Checking the app's packages against known vulnerabilities, with data you download. | live |
 | [`LISTS-FOR-PROGRAMS.md`](LISTS-FOR-PROGRAMS.md) | The lists `sv sbom` prints for another program or an assessor: the app's packages, its cryptography, its AI models, and the outside services it depends on. | live |
