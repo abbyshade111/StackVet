@@ -1,6 +1,6 @@
 # A key in a file git ignores is described as a key in the code
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-29
 
 **Found** 28 December 2026, at the owner's word ("work from the perspective of the user and the integration into
 processes like RMF/System Security Plan management"), by running `sv` (`ebe1f6629`) on a throwaway app with a
