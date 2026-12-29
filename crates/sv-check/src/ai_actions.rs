@@ -437,6 +437,7 @@ fn finding(unasked: &Unasked) -> Finding {
         bundled_library: None,
         outranked: None,
         also_on_this_line: Vec::new(),
+        vulnerability: None,
         help_uri: None,
         rule_id: ACTS_UNASKED.into(),
         title: "The AI can do something serious with nobody asked first".into(),

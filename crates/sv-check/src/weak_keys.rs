@@ -159,6 +159,7 @@ pub fn check(listing: &Listing, report: &mut ConfigReport) {
                 bundled_library: None,
                 outranked: None,
                 also_on_this_line: Vec::new(),
+                vulnerability: None,
                 help_uri: None,
                 rule_id: WEAK_KEY.into(),
                 title: "A key is made with a method or a size that is no longer approved".into(),

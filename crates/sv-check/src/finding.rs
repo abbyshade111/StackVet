@@ -428,6 +428,7 @@ mod tests {
             bundled_library: None,
             outranked: None,
             also_on_this_line: Vec::new(),
+            vulnerability: None,
             help_uri: None,
         }
     }
@@ -1086,6 +1087,7 @@ mod tests {
             bundled_library: None,
             outranked: None,
             also_on_this_line: Vec::new(),
+            vulnerability: None,
             help_uri: None,
             rule_id: "secrets.anthropic-key".into(),
             title: "Anthropic API key found in a file".into(),

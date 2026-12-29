@@ -45,6 +45,7 @@ fn a_decisions_finding_reaches_the_reviews_and_goes_with_its_running_app_finding
         bundled_library: None,
         outranked: None,
         also_on_this_line: Vec::new(),
+        vulnerability: None,
         help_uri: None,
         rule_id: decided[0].switch.rule_id.to_owned(),
         title: "open".to_owned(),
@@ -114,6 +115,7 @@ fn a_line_is_gathered_after_the_reviews_so_a_verdict_sets_aside_one_problem_only
             bundled_library: None,
             outranked: None,
             also_on_this_line: Vec::new(),
+            vulnerability: None,
             help_uri: None,
         };
         f.fingerprint = format!("fp-{rule}");

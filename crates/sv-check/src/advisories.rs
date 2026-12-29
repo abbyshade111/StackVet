@@ -33,6 +33,8 @@ use std::path::Path;
 use std::sync::LazyLock;
 use sv_manifest::FixWithinDays;
 
+mod facts;
+
 /// One OSV record, cut down to the fields a match needs.
 #[derive(Debug, Deserialize)]
 pub struct Advisory {
@@ -740,7 +742,7 @@ pub fn audit_against(
                 .min_by_key(|a| (seriousness(a), a.id.clone()))
                 .expect("a group is never empty");
             let due = due_for(advisory, time_frames, today);
-            let mut finding = finding_for(component, advisory, &due);
+            let mut finding = finding_for(component, advisory, &twins, &due);
             let others: Vec<&str> = twins
                 .iter()
                 .filter(|a| a.id != advisory.id)
@@ -861,7 +863,14 @@ fn seriousness(advisory: &Advisory) -> (u8, Severity) {
 }
 
 #[track_caller]
-fn finding_for(component: &Component, advisory: &Advisory, due: &Due) -> Finding {
+fn finding_for(
+    component: &Component,
+    advisory: &Advisory,
+    records: &[&Advisory],
+    due: &Due,
+) -> Finding {
+    let facts = facts::of(component, advisory, records, due);
+    let fix = facts::advice(&facts);
     // The advisory's own rating, computed from its CVSS vector rather than guessed from the words in
     // it. Where there is no vector this can score, the seriousness shown is a placeholder and the
     // finding says so — a placeholder reading "medium" is believed by anyone sorting the list.
@@ -896,6 +905,7 @@ fn finding_for(component: &Component, advisory: &Advisory, due: &Due) -> Finding
         bundled_library: None,
         outranked: None,
         also_on_this_line: Vec::new(),
+        vulnerability: Some(facts),
         help_uri: None,
         rule_id: format!("advisory.{}", advisory.id),
         title: format!(
@@ -944,11 +954,7 @@ fn finding_for(component: &Component, advisory: &Advisory, due: &Due) -> Finding
             "A known vulnerability in something this app ships is a problem somebody has already \
                  written down, which means it is also written down for anyone looking for a way in."
                 .into(),
-        fix: format!(
-            "Upgrade {} past the affected range, then reinstall from the lockfile so the fix is what \
-             actually ships.",
-            component.name
-        ),
+        fix,
     })
 }
 

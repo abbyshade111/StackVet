@@ -199,12 +199,54 @@ pub struct Finding {
     /// 0378).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub help_uri: Option<String>,
+    /// For a finding about a known vulnerability in a package, what its words say in a form a program can read
+    /// (ADR-181); `None` for every other finding.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vulnerability: Option<KnownVulnerability>,
     /// Why the report lists the finding apart though nothing about its file or rule says so: it is
     /// about requirements the app is not held to, or an outside tool's finding about requirements
     /// `sv`'s own check of the running app verified in the same run (`Outranked`). `None` until the
     /// report looks.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub outranked: Option<Outranked>,
+}
+
+/// A known vulnerability in a package the app uses, for a program to read (ADR-181). A fact that is not known is absent,
+/// never guessed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct KnownVulnerability {
+    /// The advisory's own id, such as `GHSA-35jh-r3h4-6jhm`.
+    pub advisory: String,
+    /// The other names of the same vulnerability, a CVE number among them when it has one.
+    pub also_named: Vec<String>,
+    pub package: String,
+    /// The kind of package, by OSV's name for it: `npm`, `PyPI`, `crates.io`.
+    pub ecosystem: String,
+    /// The version found in the app.
+    pub version: String,
+    /// Whether `version` is what is installed, read from a lockfile, or only what the app asks for.
+    pub installed: bool,
+    /// The versions named as fixed that nothing still calls affected, nearest first. Empty when the records name none
+    /// that can be used, which does not say that no fix exists.
+    pub fixed_in: Vec<String>,
+    /// Whether the advisory has a rating `sv` can read. When it has none the finding's severity is a placeholder, and
+    /// `days_allowed` is the shortest time the owner set.
+    pub rated: bool,
+    /// The day the advisory was published, `YYYY-MM-DD`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub published: Option<String>,
+    /// How many days after that the owner allows for fixing it (`fix-within-days`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub days_allowed: Option<u32>,
+    /// The last day of that time.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due: Option<String>,
+    /// Whether that day had passed on the day `sv` ran.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub overdue: Option<bool>,
+    /// Why there is no due date, when there is none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub no_due_date: Option<String>,
 }
 
 /// Why a finding is listed apart from the ones that count (the owner's decision of 6 October 2026;

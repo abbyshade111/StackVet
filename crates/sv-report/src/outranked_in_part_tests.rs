@@ -30,6 +30,7 @@ fn semgrep_finding(requirement: &str) -> sv_check::Finding {
         bundled_library: None,
         outranked: None,
         also_on_this_line: Vec::new(),
+        vulnerability: None,
         help_uri: None,
     })
 }

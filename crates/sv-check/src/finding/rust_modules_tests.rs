@@ -14,6 +14,7 @@ fn finding_in(file: &str) -> Finding {
         bundled_library: None,
         outranked: None,
         also_on_this_line: Vec::new(),
+        vulnerability: None,
         help_uri: None,
         rule_id: "ast.file-path-from-value".into(),
         title: "A file is opened at a path built from a value".into(),
