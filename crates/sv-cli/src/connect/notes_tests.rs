@@ -11,6 +11,7 @@ fn docker(notes: Option<&str>) -> Runner {
         keys: None,
         notes: notes.map(str::to_owned),
         image: sv_frameworks::names::IMAGE.to_owned(),
+        rules: None,
     }
 }
 

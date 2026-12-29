@@ -49,6 +49,10 @@
 //! follows StackVet's newest code. `sv` opens no connection, so it cannot look whether a tag is there: the line
 //! beside the settings says what to do when Docker cannot find it.
 //!
+//! With `--docker`, `--tools` names the image that also carries Semgrep and Bandit, gives it the person's folder of
+//! Semgrep's rules read-only (`--rules DIR`, or `~/semgrep-rules`), and turns the tools on (backlog 1015, ADR-182;
+//! `outside_tools`).
+//!
 //! # What it is worth
 //!
 //! Nothing, as evidence: it reads no file of the app's and credits nothing. A block that is right is
@@ -103,8 +107,10 @@ pub enum Runner {
         /// The person's records folder for `sv` on their computer, whose folder of notes the container writes
         /// (backlog 0716, part 4).
         notes: Option<String>,
-        /// The image the container is started from, as `image_for` names it (backlog 0826).
+        /// The image the container is started from, as `image_of` names it (backlog 0826).
         image: String,
+        /// The person's folder of Semgrep's rules on their computer, when the outside tools are asked for (ADR-182).
+        rules: Option<String>,
     },
     /// This copy of `sv`, by the path `lasting::this_program` chose.
     Installed(PathBuf),
@@ -161,6 +167,7 @@ fn command_and_args_on(runner: &Runner, folder: &Path, windows: bool) -> (String
             keys,
             notes,
             image,
+            rules,
         } => {
             let mut args = vec![
                 "run".to_owned(),
@@ -202,6 +209,10 @@ fn command_and_args_on(runner: &Runner, folder: &Path, windows: bool) -> (String
                 args.push("-e".to_owned());
                 args.push(format!("XDG_STATE_HOME={CONTAINER_STATE}"));
             }
+            if let Some(rules) = rules {
+                args.push("-v".to_owned());
+                args.push(format!("{rules}:{}:ro", outside_tools::CONTAINER_RULES));
+            }
             if let Some(user) = user {
                 args.push("--user".to_owned());
                 args.push(user.clone());
@@ -217,6 +228,9 @@ fn command_and_args_on(runner: &Runner, folder: &Path, windows: bool) -> (String
         "--root".to_owned(),
         inside.unwrap_or(folder),
     ]);
+    if matches!(runner, Runner::Docker { rules: Some(_), .. }) {
+        args.push("--tools".to_owned());
+    }
     (command, args)
 }
 
@@ -244,16 +258,32 @@ pub fn release_tag(version: &str) -> Option<String> {
 /// The image the settings name, printed by an `sv` of `version` (backlog 0826): its release's image, by the release's
 /// tag, when that release has one; and the image with no tag when it has none, or when `newest` is asked for.
 pub fn image_for(version: &str, newest: bool) -> String {
+    image_of(sv_frameworks::names::IMAGE, version, newest)
+}
+
+/// `image_for`, for either image: a release tags both (`.github/workflows/release.yml`).
+pub fn image_of(package: &str, version: &str, newest: bool) -> String {
     match release_tag(version) {
-        Some(tag) if !newest => format!("{}:{tag}", sv_frameworks::names::IMAGE),
-        _ => sv_frameworks::names::IMAGE.to_owned(),
+        Some(tag) if !newest => format!("{package}:{tag}"),
+        _ => package.to_owned(),
     }
 }
 
-/// Whether a word of the settings is StackVet's image: with no tag, or with a tag or a digest of its own.
+/// The image the settings start: the one that carries the outside tools when they are asked for.
+fn package(tools: bool) -> &'static str {
+    if tools {
+        sv_frameworks::names::TOOLS_IMAGE
+    } else {
+        sv_frameworks::names::IMAGE
+    }
+}
+
+/// Whether a word of the settings is one of StackVet's images: with no tag, or with a tag or a digest of its own.
 pub fn is_image(word: &str) -> bool {
-    word.strip_prefix(sv_frameworks::names::IMAGE)
-        .is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '@']))
+    [package(false), package(true)].iter().any(|package| {
+        word.strip_prefix(package)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '@']))
+    })
 }
 
 /// This `sv`'s own version, as its releases are numbered.
@@ -261,8 +291,7 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// What the line beside the settings says of the image they start (backlog 0826), for an `sv` of `version` whose
 /// `--version` line is `built`.
-fn image_said(version: &str, newest: bool, built: &str) -> String {
-    let image = sv_frameworks::names::IMAGE;
+fn image_said(image: &str, version: &str, newest: bool, built: &str) -> String {
     match release_tag(version) {
         Some(tag) if !newest => format!(
             " These settings start {image}:{tag}, the image of StackVet's release {version}, and go on starting that \
@@ -410,7 +439,7 @@ fn shell_word(word: &str) -> String {
 }
 
 /// `sv connect [TOOL] [--docker PATH] [--user UID:GID] [--keys DIR | --no-keys] [--notes DIR] [--newest]
-/// [--folder DIR] [--hook]`.
+/// [--tools [--rules DIR]] [--folder DIR] [--hook]`.
 pub fn command(args: &[String]) -> Result<String> {
     let mut tool = None;
     let mut hook = false;
@@ -419,7 +448,8 @@ pub fn command(args: &[String]) -> Result<String> {
     let mut keys = None;
     let mut notes = None;
     let mut folder = None;
-    let (mut no_keys, mut newest) = (false, false);
+    let mut rules = None;
+    let (mut no_keys, mut newest, mut tools) = (false, false, false);
     let mut words = args.iter();
     while let Some(arg) = words.next() {
         match arg.as_str() {
@@ -442,6 +472,12 @@ pub fn command(args: &[String]) -> Result<String> {
             "--hook" => hook = true,
             "--no-keys" => no_keys = true,
             "--newest" => newest = true,
+            "--tools" => tools = true,
+            "--rules" => {
+                rules = Some(words.next().context(
+                    "--rules needs the folder you downloaded Semgrep's rules to, such as \"$HOME/semgrep-rules\"",
+                )?)
+            }
             other if other.starts_with("--") => bail!("unknown option: {other}"),
             other => {
                 tool = Some(Tool::named(other).with_context(|| {
@@ -462,6 +498,9 @@ pub fn command(args: &[String]) -> Result<String> {
     }
     if hook {
         return hook_for(tool, docker.is_some(), &folder);
+    }
+    if rules.is_some() && !tools {
+        bail!("--rules is for the outside tools: give it with --tools, which turns them on");
     }
     let runner = match docker {
         Some(docker) => {
@@ -489,7 +528,10 @@ pub fn command(args: &[String]) -> Result<String> {
                 user: user.cloned(),
                 keys,
                 notes,
-                image: image_for(VERSION, newest),
+                image: image_of(package(tools), VERSION, newest),
+                rules: tools
+                    .then(|| outside_tools::folder(rules.map(String::as_str), &folder))
+                    .transpose()?,
             }
         }
         None => {
@@ -499,6 +541,13 @@ pub fn command(args: &[String]) -> Result<String> {
             if newest {
                 bail!(
                     "--newest is for the container: give it with --docker. It chooses which image the settings start"
+                );
+            }
+            if tools {
+                bail!(
+                    "--tools is for the container: give it with --docker, and the settings start the image that \
+                     carries Semgrep and Bandit. A copy of `sv` installed on your computer runs the tools installed \
+                     there when `--tools` is added after `mcp` in the settings"
                 );
             }
             if user.is_some() {
@@ -671,6 +720,9 @@ fn dropped_from(there: &Value, new: &Value) -> Vec<String> {
         }
         found
     };
+    if there_args.iter().any(|a| a == "--tools") && !new_args.iter().any(|a| a == "--tools") {
+        dropped.push("its `--tools` option, so the outside tools would not run".to_owned());
+    }
     let mounts = ["-v", "--volume", "--mount"];
     let new_mounts = flagged(&new_args, &mounts);
     for mount in flagged(&there_args, &mounts) {
@@ -762,10 +814,16 @@ fn where_it_goes_alone(args: &[String]) -> String {
         .unwrap_or_default();
     let image = if asked(args, "--docker") {
         image_said(
+            package(asked(args, "--tools")),
             VERSION,
             asked(args, "--newest"),
             &crate::doctor::version_line(),
         )
+    } else {
+        String::new()
+    };
+    let tools = if asked(args, "--docker") && asked(args, "--tools") {
+        outside_tools::said()
     } else {
         String::new()
     };
@@ -776,7 +834,7 @@ fn where_it_goes_alone(args: &[String]) -> String {
     } else {
         String::new()
     };
-    said + &image + &keys + &not_kept + &notes
+    said + &image + &tools + &keys + &not_kept + &notes
 }
 
 /// What `sv` in its container does not carry from one session to the next, said beside the settings that start it
@@ -986,6 +1044,7 @@ pub fn in_a_container() -> bool {
 }
 
 pub mod lasting;
+pub mod outside_tools;
 
 #[cfg(test)]
 mod tests;

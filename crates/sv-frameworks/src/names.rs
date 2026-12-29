@@ -85,6 +85,8 @@ pub const SIGNATURE_NAMESPACE: &str = "securevibe-review";
 
 /// The published image. The old one is left as it is, with no further pushes.
 pub const IMAGE: &str = "ghcr.io/abbyshade111/stackvet-sv";
+/// The published image that also carries Semgrep and Bandit (ADR-182).
+pub const TOOLS_IMAGE: &str = "ghcr.io/abbyshade111/stackvet-sv-tools";
 pub const OLD_IMAGE: &str = "ghcr.io/abbyshade111/securevibe-sv";
 
 /// Not before this day does a Later entry on ADR-062 end the reading of the old names.

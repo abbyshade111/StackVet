@@ -100,6 +100,7 @@ fn runner(image: String, user: Option<&str>, keys: Option<&str>, notes: Option<&
         keys: keys.map(str::to_owned),
         notes: notes.map(str::to_owned),
         image,
+        rules: None,
     }
 }
 
@@ -144,7 +145,12 @@ fn plain(text: &str) -> String {
 
 #[test]
 fn beside_a_releases_image_the_line_says_which_release_and_what_to_do_when_docker_cannot_find_it() {
-    let said = plain(&image_said("0.5.0", false, "sv 0.5.0 (commit abc1234)"));
+    let said = plain(&image_said(
+        IMAGE,
+        "0.5.0",
+        false,
+        "sv 0.5.0 (commit abc1234)",
+    ));
     for part in [
         &format!("These settings start {IMAGE}:v0.5.0, the image of StackVet's release 0.5.0"),
         "until you run `sv connect` again",
@@ -171,7 +177,12 @@ fn beside_a_releases_image_the_line_says_which_release_and_what_to_do_when_docke
 #[test]
 fn beside_the_image_with_no_tag_the_line_says_what_it_said_before() {
     for (version, newest) in [("0.4.0", false), ("0.4.0", true), ("0.5.0", true)] {
-        let said = plain(&image_said(version, newest, "sv 0.0.0 (commit abc1234)"));
+        let said = plain(&image_said(
+            IMAGE,
+            version,
+            newest,
+            "sv 0.0.0 (commit abc1234)",
+        ));
         for part in [
             &format!(
                 "These settings start {IMAGE} with no tag: the newest copy already on your computer"
