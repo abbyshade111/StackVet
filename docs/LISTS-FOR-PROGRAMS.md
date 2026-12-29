@@ -1,0 +1,55 @@
+# Lists of what is in the app, for a program or an assessor
+
+People who approve software often ask for a list of what is in it. Such a list is called a bill of materials. `sv sbom` prints them in CycloneDX, a common form that other
+programs read. Each is printed to the screen, so send it to a file to keep it.
+
+| The list | How to make it | What it is called |
+|---|---|---|
+| The packages the app installs, with their versions | `sv sbom . > sbom.cdx.json` | A software bill of materials (SBOM) |
+| The cryptography its code uses | `sv sbom . --crypto > cbom.cdx.json` | A cryptography bill of materials (CBOM) |
+
+`sv report` writes the first one beside every report. The second is made only when you ask for it. Neither starts the app or uses the network.
+
+## The cryptography list
+
+**What it is for.** Some rules ask an organization to know where it uses cryptography, and to plan a move away from the kinds a large quantum computer could break. US federal
+agencies are asked for this. ASVS asks for a list like it too, in V11.1.2 and V11.1.4. This is a list to start from.
+
+**What is in it:**
+
+- **Each algorithm the code names,** such as `AES-256-GCM` or `RSA-2048`, with every file and line where it is used.
+- **Each use `sv` could not name.** Code can say "encrypt this" and leave the choice of algorithm to a setting. The list says where that is, and does not guess.
+- **Key files and secret settings, by name only.** `sv` does not open the files or look for the settings' values. No key is in the list.
+- **The cryptography packages the app uses,** with their versions.
+
+**What a quantum computer would break** is marked, from NIST's own document on the subject, NIST IR 8547. A marked algorithm still works today. NIST calls it deprecated after 2030
+and disallowed after 2035. An algorithm with no mark is one NIST's tables do not settle, which does not mean it is safe.
+
+**What it cannot tell you.** The list never says it is complete, because `sv` cannot know that. It never sees:
+
+- keys kept in a cloud provider's key service, or in your hosting settings;
+- how connections are encrypted, when your host sets that up;
+- cryptography inside the packages the app uses;
+- an algorithm chosen by a setting, or by a package's default.
+
+When `sv` knows of something missing, such as a file it could not read or a language it does not read for this, the list says so and is marked `incomplete`. Otherwise it is marked
+`unknown`. It can also list something by mistake, when code is quoted in text.
+
+**What to do with it.** Read it through, and ask your AI coding tool about each use that has no name. Add what `sv` cannot see. Then write down what each key protects, where it is
+kept, and who else has it, which only you know.
+
+**Having the list meets no requirement by itself.** It changes nothing in your report, even when it is kept in the app's folder.
+
+## Reading it in a pipeline
+
+To list the algorithms marked as breakable by a quantum computer, each with how many places use it:
+
+```bash
+sv sbom . --crypto 2>/dev/null | jq -r '.components[] | select(.cryptoProperties.algorithmProperties.nistQuantumSecurityLevel == 0) | "\(.name): \(.evidence.occurrences | length)"'
+```
+
+Do not make a pipeline pass because that prints nothing. Look first at what the list says is missing:
+
+```bash
+sv sbom . --crypto 2>/dev/null | jq -r '.metadata.properties[] | select(.name == "stackvet:missing") | .value'
+```

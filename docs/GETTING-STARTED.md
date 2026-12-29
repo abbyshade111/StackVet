@@ -385,6 +385,8 @@ a browser. Each file has a reader of its own:
 | `sbom.cdx.json` | Tools that read a bill of materials |
 | `report.pdf` | You, or whoever you hand it to |
 
+Programs can read [more lists](LISTS-FOR-PROGRAMS.md) too.
+
 On a small app `security.md` and `compliance.md` open alike, but they are not the same:
 [the reports page](website/reports-page.md) shows an example of each. To have your AI tool
 read it with you, starting with what was not checked, give it [the report prompt](prompts/report.md) (not yet tried
