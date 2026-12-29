@@ -118,10 +118,8 @@ fn a_bundle_leaves_out_a_video_past_what_is_read_of_one_file_and_says_so() {
     for (name, size) in [("long.mp4", 33 << 20), ("short.mp4", 1 << 20)] {
         let path = folder.join(name);
         std::fs::write(&path, b"\0\0\0\x18ftypmp42\xff\xfe\0\0").unwrap();
-        let file = std::fs::OpenOptions::new()
-            .append(true)
-            .open(&path)
-            .unwrap();
+        // For writing and not for appending: Windows gives no length to a file opened to append.
+        let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
         file.set_len(size).unwrap();
     }
     let zip = dir.join("out.zip");
