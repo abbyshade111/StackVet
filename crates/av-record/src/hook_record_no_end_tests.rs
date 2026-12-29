@@ -201,3 +201,56 @@ fn a_helper_s_test_run_with_no_end_is_said_as_the_helper_s() {
     );
     assert!(seen.mismatches[0].helper, "{seen:?}");
 }
+
+/// Backlog 0984: the line's copy holds a command of several lines on one, where its last line is no command of its
+/// own, so what the hook says the command runs is what is read.
+#[test]
+fn a_test_run_on_a_later_line_with_no_end_is_seen_as_one_on_the_first_is() {
+    let several = "cd app\nnpm ci\npytest -q";
+    let line = line_of(&goes_to_run(several), Path::new(APP), "T1", rules()).expect("a line");
+    assert!(
+        !crate::hook_record::runs_tests(line["command"].as_str().unwrap()),
+        "the setup: the copy does not show the test run"
+    );
+    let [before, after] = runs("pytest -q");
+    let seen = read_of(
+        "a-later-line",
+        &[
+            before,
+            after,
+            goes_to_run(several),
+            turn_ends_saying_the_tests_pass(),
+        ],
+    );
+    assert_eq!(seen.mismatches.len(), 1, "{seen:?}");
+}
+
+/// A hook from before knew fewer test runners, so a test run its line's copy shows leaves the claim in doubt too.
+#[test]
+fn a_test_run_only_the_copy_shows_leaves_the_claim_in_doubt() {
+    let dir = scratch("by-the-copy");
+    let path = dir.join("r.jsonl");
+    let [before, after] = runs("pytest -q");
+    let mut unnamed = line_of(&goes_to_run("ctest"), Path::new(APP), "T3", rules()).unwrap();
+    assert_eq!(
+        unnamed[crate::hook_record::RUNS],
+        json!(["tests"]),
+        "the setup"
+    );
+    unnamed[crate::hook_record::RUNS] = json!([]);
+    unnamed
+        .as_object_mut()
+        .unwrap()
+        .remove(crate::hook_record::TEST_RUN);
+    let line = |input: &Value, at: &str| line_of(input, Path::new(APP), at, rules()).unwrap();
+    for each in [
+        line(&before, "T1"),
+        line(&after, "T2"),
+        unnamed,
+        line(&turn_ends_saying_the_tests_pass(), "T4"),
+    ] {
+        append(&path, each).unwrap();
+    }
+    let seen = read(&path, None);
+    assert_eq!((seen.claims, seen.mismatches.len()), (1, 1), "{seen:?}");
+}

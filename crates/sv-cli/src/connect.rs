@@ -781,8 +781,12 @@ fn where_it_goes_alone(args: &[String]) -> String {
                 about to ask your permission, and for each message it writes you, and records outside this folder \
                 each command it ran, each file it wrote, and each thing it asked your permission for, with whether \
                 that then ran (no file contents, output, or prompts; what a tool was to be given is cut short, \
-                with any key cut out). After a command that runs `git commit` it asks git which commit this \
-                folder then stands at, and keeps that commit's name; it fetches nothing. After a `git push` \
+                with any key cut out). With each it keeps the name of the permission mode Claude Code was in, so \
+                nothing asked can be told from asking being off. Before the first command or file write of a turn, \
+                and at the turn's end, it reads the files git tracks in this folder, and keeps the names of those \
+                that changed and never their contents; until the turn ends it keeps a fingerprint of each, outside \
+                this folder. Before and after a command that runs `git commit` it asks git which commit this \
+                folder stands at, and keeps that commit's name; it fetches nothing. After a `git push` \
                 written so that the command ends without an error whatever the push did (piped into another \
                 command, say), it also asks git whether one of this folder's notes of a remote's branch holds \
                 that commit, and keeps a yes or a no; it asks no remote. Of a command left \

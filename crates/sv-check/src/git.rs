@@ -117,6 +117,10 @@ pub fn ls_files(app_dir: &Path) -> Option<Vec<String>> {
 /// plants all three and the file-system monitor and watches for their mark.
 const LOG_OVERRIDES: [&str; 4] = ["-c", "log.showSignature=false", "-c", "gpg.program=false"];
 
+/// Told to `git log` before `--all`, which otherwise takes in what `git stash` put aside: that is on this computer
+/// alone, was never committed to a branch, and is in no copy of the repository (backlog 0983).
+pub(crate) const NOT_A_STASH: &str = "--exclude=refs/stash";
+
 /// Every file ever added to the repository in any commit on any branch, under `app_dir` and named
 /// from it, as `ls_files` names them: `None` when git could not say. A file committed once and
 /// untracked since is in this list, and in no `ls_files` list after. `only` holds git pathspecs
@@ -127,6 +131,7 @@ pub fn ever_added(app_dir: &Path, only: &[String]) -> Option<Vec<String>> {
         .args(LOG_OVERRIDES)
         .args([
             "log",
+            NOT_A_STASH,
             "--all",
             // Without it git, told which files to look at, passes over a side branch that left them as they were: a
             // file added and taken out again before the merge was in no list (backlog 0890).
@@ -166,6 +171,7 @@ pub fn every_version(app_dir: &Path, path: &str) -> Option<Vec<Option<Vec<u8>>>>
         .args(LOG_OVERRIDES)
         .args([
             "log",
+            NOT_A_STASH,
             "--all",
             // Without it git, told which files to look at, passes over a side branch that left them as they were: a
             // file added and taken out again before the merge was in no list (backlog 0890).

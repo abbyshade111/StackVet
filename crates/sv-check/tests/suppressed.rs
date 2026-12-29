@@ -344,9 +344,8 @@ fn the_settings_file_is_no_longer_something_looked_away_from_and_the_entry_asks_
         "{:?}",
         brakeman.switched_off_by
     );
-    // With that list empty the runner has no settings file of the app's to refuse Brakeman for
-    // (`obeyed_settings_file`, 23 December 2026); a tool with one is not started at all, which
-    // `crates/cv-cli/tests/tools_settings_file.rs` holds for Checkov.
+    // With that list empty there is no settings file of the app's to keep from Brakeman (ADR-165); a tool with one is
+    // never given that file, which `crates/cv-cli/tests/tools_settings_file.rs` holds for Checkov.
 }
 
 #[test]

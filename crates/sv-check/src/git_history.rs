@@ -65,7 +65,7 @@ impl Added {
 /// before it was merged (`--full-history`), the first commit's files (`log.showRoot`), a file its `.gitattributes`
 /// calls binary (`--text`), and a commit `git replace` shows another in place of (`--no-replace-objects`). A line
 /// holding a zero byte is no text a person wrote, and is passed over. Lines a merge commit itself added, in settling a
-/// conflict, are not read, and git keeps a stash as a merge.
+/// conflict, are not read, and neither is a stash, which no copy of the repository carries.
 pub fn added_lines(
     app_dir: &Path,
     limits: Limits,
@@ -78,6 +78,9 @@ pub fn added_lines(
         .args(["-c", "log.showRoot=true"])
         .args([
             "log",
+            // A stash is on this computer alone, where every finding here says "every copy of the repository". Git
+            // keeps it as a merge, whose other parents `--all` reached (backlog 0983).
+            crate::git::NOT_A_STASH,
             "--all",
             "--full-history",
             "--no-merges",
@@ -87,7 +90,8 @@ pub fn added_lines(
             "--no-color",
             "--submodule=short",
             "--no-renames",
-            "--diff-filter=AM",
+            // Added, changed, or given another type: a plain file put where a link was is the last (backlog 0983).
+            "--diff-filter=AMT",
             "--patch",
             "--unified=0",
             "--inter-hunk-context=0",

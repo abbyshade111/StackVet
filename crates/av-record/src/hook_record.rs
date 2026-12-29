@@ -2238,9 +2238,12 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
             // a test command the tool went to run, which stands until a test command's end follows it (backlog
             // 0803).
             Some(BEFORE) => {
-                if matches!(value["tool"].as_str(), Some("Bash" | "PowerShell"))
-                    && value["command"].as_str().is_some_and(runs_tests)
-                {
+                // By what the hook says it runs, as every line is: the copy has a command of several lines on
+                // one, where a test run on the last of them is no command of its own (backlog 0984). By the copy
+                // too, since a hook from before knew fewer test runners: either one leaves the claim in doubt.
+                let by_the_copy = matches!(value["tool"].as_str(), Some("Bash" | "PowerShell"))
+                    && value["command"].as_str().is_some_and(runs_tests);
+                if Runs::of_line(&value).tests || by_the_copy {
                     sessions.entry(session).or_default().begun =
                         Some((at.unwrap_or_default(), helper.is_some()));
                 }

@@ -12,10 +12,10 @@
    **Part status:** open
 3. `crates/sv-check/src/adapters.rs` and `crates/sv-check/tests/suppressed.rs` cite `obeyed_settings_file`, which ADR-165
    took out the day it was made.
-   **Part status:** open
+   **Part status:** done, 2026-12-29
 4. `crates/sv-check/src/adapters.rs`: the message for a private copy that could not be made has about twenty spaces in
    the middle of its sentence.
-   **Part status:** open
+   **Part status:** done, 2026-12-29
 5. `tools/framework_pages.py` is imported by `tools/website.py`, which is code-owned because it decides what the site
    publishes, and is not code-owned itself. `tools/_shared.py` was made so on 25 December 2026 for a like reason. The
    owner's to decide.

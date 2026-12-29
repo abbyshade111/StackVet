@@ -124,3 +124,17 @@ fn docker_named_without_its_full_path_is_refused_before_anything_is_printed() {
     assert!(err.to_string().contains("full path"), "{err}");
     assert!(command(&words(&["claude", "--docker", "/usr/bin/docker"])).is_ok());
 }
+
+/// What a person reads before adding the hook names each thing it keeps or looks at (backlog 0989): the hook reads a
+/// record only with their consent, and this is what they consent to.
+#[test]
+fn what_is_said_before_the_hook_is_added_names_what_it_keeps() {
+    let said = where_it_goes(&["--hook".to_owned()]);
+    for named in [
+        "the name of the permission mode Claude Code was in",
+        "it reads the files git tracks in this folder, and keeps the names of those that changed and never their contents",
+        "Before and after a command that runs `git commit` it asks git which commit this folder stands at",
+    ] {
+        assert!(said.contains(named), "{named}: {said}");
+    }
+}

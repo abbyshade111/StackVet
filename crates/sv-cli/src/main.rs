@@ -1020,7 +1020,7 @@ fn cmd_rules(args: &[String]) -> Result<()> {
     // Before reading, too: an AGENTS.md that is a link would have the file it points at read in and
     // then written over (deep review S3).
     refuse_link(&path, FILE_LINK)?;
-    let existing = match std::fs::read_to_string(&path) {
+    let existing = match sv_frameworks::plain::read_to_string(&path) {
         Ok(text) => Some(text),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
@@ -1054,7 +1054,7 @@ fn cmd_rules(args: &[String]) -> Result<()> {
                 None => (app_dir.clone(), *file),
             };
             let path = dir.join(name);
-            let existing = std::fs::read_to_string(&path)
+            let existing = sv_frameworks::plain::read_to_string(&path)
                 .with_context(|| format!("reading {}", path.display()))?;
             let section = sv_check::tool_files::claude_section(import);
             match found.rules.into_agents_file(Some(&existing), &section) {
@@ -1863,12 +1863,18 @@ fn cmd_dashboard(args: &[String]) -> Result<()> {
         let folder = sv_frameworks::paths::canonical(folder)
             .with_context(|| format!("finding the folder {}", folder.display()))?;
         let reports = sv_scan::ecosystems::default_report_dir_in(&folder);
-        let summary = match std::fs::read_to_string(reports.join("report.json")) {
+        let summary = match sv_frameworks::plain::read_to_string(reports.join("report.json")) {
             Ok(text) => sv_report::dashboard::read(&text),
-            Err(_) => Err(format!(
-                "there is no report.json in its {} folder yet",
-                sv_scan::ecosystems::DEFAULT_REPORT_DIR
-            )),
+            Err(e) => Err(match sv_frameworks::plain::refusal(&e) {
+                Some(why) => format!(
+                    "the report.json in its {} folder was not read: {why}",
+                    sv_scan::ecosystems::DEFAULT_REPORT_DIR
+                ),
+                None => format!(
+                    "there is no report.json in its {} folder yet",
+                    sv_scan::ecosystems::DEFAULT_REPORT_DIR
+                ),
+            }),
         };
         let report_html = reports.join("report.html");
         let (runs, unread_runs) = history::runs(&folder);
@@ -1912,7 +1918,7 @@ fn cmd_dashboard(args: &[String]) -> Result<()> {
                 target.display()
             );
         }
-        let existing = std::fs::read(&target).unwrap_or_default();
+        let existing = sv_frameworks::plain::read(&target).unwrap_or_default();
         if !String::from_utf8_lossy(&existing).contains(sv_report::dashboard::MADE_BY) {
             bail!(
                 "{} is already there and was not written by sv dashboard, so it is left as it is. Choose another name.",
