@@ -1,6 +1,6 @@
 # Nothing lists the AI models an app uses, or says what is not known of them
 
-**Status:** claimed by funny-user-view (216226f2), 28 December 2026
+**Status:** done, 28 December 2026
 
 **Found** 28 December 2026: the owner asked whether `sv` should write other bills of materials, such as one for cryptography or for hardware, and after hearing what each
 would take, said to add this one ("I agree, yes please").
@@ -22,3 +22,6 @@ folder (`crates/sv-check/src/model_files.rs`), and models downloaded by name (`a
 
 **What it must not do.** Credit C6.2.1 for a file with parts not known, or C6.2.2 because `sv` seals its own files: the requirement asks for the model's bill of materials to be signed
 before it is deployed.
+
+**Done** 28 December 2026: `sv sbom --models`, as ADR-184 records. The facts are "as stackvet.toml gives it, not checked", and not "the owner's word", since an AI coding tool usually writes that
+file (ADR-022).

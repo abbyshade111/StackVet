@@ -116,7 +116,10 @@ fn an_unknown_option_is_an_error_that_names_the_commands_options_never_a_folder(
         "{said}"
     );
     let said = text(&sv(&["sbom", "--run"]));
-    assert!(said.contains("it takes --crypto, and --help"), "{said}");
+    assert!(
+        said.contains("it takes --crypto, --models, and --help"),
+        "{said}"
+    );
     let said = text(&sv(&["plan", "--run"]));
     assert!(said.contains("it takes no options but --help"), "{said}");
 }
