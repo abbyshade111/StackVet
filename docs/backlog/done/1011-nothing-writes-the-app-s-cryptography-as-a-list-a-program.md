@@ -28,6 +28,6 @@ record says so, and a test holds it.
 
 **Done** 28 December 2026 (ADR-183). `sv sbom --crypto` prints the app's cryptography as CycloneDX 1.6: each algorithm the code names, with every place; each use whose algorithm it does not
 name; key files and secret settings by name only; the cryptography packages; and what is known to be missing. It never says it is complete, and no requirement's status changes because
-of it, which a test holds. The packages' list stays at 1.5 and is unchanged. The output is held to CycloneDX's own schema. Run on this repository and on six packages others wrote, it showed
+of it, which a test holds. The packages' list stays at 1.5 and is unchanged. The output is held to CycloneDX's own schema. Run on this repository and on seven packages others wrote, it showed
 three gaps that the tests written first had not: Rust's Ed25519 and AES, named by the package and not by a call, were missing; a hash handed on without being called was said not to be
 named; and an HMAC given a bare `sha256` lost its hash. All three are read now. The guide is `docs/LISTS-FOR-PROGRAMS.md`.
