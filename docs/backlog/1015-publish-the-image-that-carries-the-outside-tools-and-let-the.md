@@ -22,3 +22,8 @@ them, and Semgrep reads its rules from the folder `SV_SEMGREP_RULES` names, with
 - `sv connect --tools`, which prints the settings with the image, the folder of rules, and the option already in them. Only
   once the image can be pulled, or it would print settings that do not work.
 - Take "It is not published yet, so you build it yourself" out of the README.
+
+**Built,** 29 December 2026: the workflows, the smoke test, and the Action's option, in one pull request; the release workflow
+too, which gives each release's image a tag of its own and now does it for both. **Left:** the owner makes the package
+`stackvet-sv-tools` public once `main` has published it; then `sv connect --tools`, and the README's two sentences that say
+the image cannot be fetched yet (under "Without installing Rust: the container" and in the Action's list).

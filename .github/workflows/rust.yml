@@ -475,6 +475,14 @@ jobs:
       - name: Drive the image as an AI coding tool would
         run: python3 -I tools/image_smoke.py stackvet/sv --native target/release/sv --commit ${{ github.sha }}
 
+      - name: Build the image that carries Semgrep and Bandit
+        # On the image just driven, which adds the two and changes nothing else (tools-image/Dockerfile, ADR-182). It
+        # takes that image's labels, the commit's among them. The rules Semgrep needs are not in it.
+        run: docker build --build-arg SV_IMAGE=stackvet/sv -t stackvet/sv-tools tools-image
+
+      - name: Drive it too, and the tools in it, with no network
+        run: python3 -I tools/image_smoke.py stackvet/sv-tools --tools --commit ${{ github.sha }}
+
       # The GitHub Action (action.yml, ADR-081), run as an app's workflow would run it, on the image just built:
       # one example app it should report on, and one folder with no stackvet.toml, where it should stop and say so.
       # Nothing is uploaded to code scanning from here; the report is kept with the run like any other.
@@ -497,6 +505,18 @@ jobs:
           upload-sarif: 'false'
           artifact-name: action-trial-no-manifest
 
+      - name: Run the GitHub Action with the outside tools
+        # `tools`, off in the two runs above (ADR-182): the rules downloaded to this runner as an app's workflow would
+        # have it, and the container still with no network.
+        id: with-tools
+        uses: ./
+        with:
+          path: examples/flask-booking
+          image: stackvet/sv-tools
+          tools: 'true'
+          upload-sarif: 'false'
+          artifact-name: action-trial-tools
+
       - name: Check what the Action did
         env:
           CODE: ${{ steps.action.outputs.exit-code }}
@@ -509,11 +529,41 @@ jobs:
           done
           test "$NO_MANIFEST" = failure || { echo "the Action ran on a folder with no stackvet.toml"; exit 1; }
 
-      - name: Keep the image the steps above drove, for publish
-        # Only where `publish` runs, and only once every step above has passed on it. Compressed
-        # here, so the upload does not compress it again.
+      - name: Check that the tools ran where they were asked for, and only there
+        # Bandit needs nothing from anywhere, so it always runs. Semgrep needs its rules from semgrep.dev, which can be
+        # out of reach: then the report must say that it did not run, and this says so in a warning. That is taken as the
+        # reason only when a download tried here fails too, so a fault in the Action's own download still fails.
+        env:
+          CODE: ${{ steps.with-tools.outputs.exit-code }}
+          DIR: ${{ steps.with-tools.outputs.report-dir }}
+          DEFAULT_DIR: ${{ steps.action.outputs.report-dir }}
+        run: |
+          state() { jq -r --arg tool "$2" '[.examined[] | select(.outside_tool == $tool) | .state] | join(",")' "$1/report.json"; }
+          jq -e '.examined | length > 0' "$DEFAULT_DIR/report.json" > /dev/null || { echo "the setup: the first report lists nothing it examined"; exit 1; }
+          for tool in Bandit Semgrep; do
+            got=$(state "$DEFAULT_DIR" "$tool")
+            test "$got" != ran || { echo "$tool ran though the Action was not asked for the tools"; exit 1; }
+          done
+          test "$CODE" = 0 || { echo "the report with the tools exited $CODE"; exit 1; }
+          got=$(state "$DIR" Bandit)
+          test "$got" = ran || { echo "Bandit: ${got:-not in the report}"; exit 1; }
+          got=$(state "$DIR" Semgrep)
+          if [ "$got" = ran ]; then
+            jq -r '.examined[] | select(.outside_tool == "Semgrep") | .tool.rules[] | "Semgrep read \(.file) (\(.sha256))"' "$DIR/report.json"
+          else
+            test "$got" = not-run || { echo "Semgrep: ${got:-not in the report}"; exit 1; }
+            for url in $(jq -r '.adapters[] | select(.rules_files) | .rules_files | .fetch as $at | .files | keys[] | $at + .' data/adapters.json); do
+              curl -q -fsSL --max-time 120 -o /dev/null "$url" || out_of_reach=$url
+            done
+            test -n "${out_of_reach:-}" || { echo "Semgrep did not run, though every file of its rules can be downloaded"; exit 1; }
+            echo "::warning::$out_of_reach could not be downloaded, so Semgrep did not run in the Action's trial, and its report says so."
+          fi
+
+      - name: Keep the images the steps above drove, for publish
+        # Only where `publish` runs, and only once every step above has passed on them. Both in one file, which holds
+        # the layers they share once. Compressed here, so the upload does not compress it again.
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: docker save stackvet/sv | gzip -1 > "$RUNNER_TEMP/sv-image.tar.gz"
+        run: docker save stackvet/sv stackvet/sv-tools | gzip -1 > "$RUNNER_TEMP/sv-image.tar.gz"
 
       - name: Hand it to publish
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -603,9 +653,16 @@ jobs:
       - name: Drive the image as an AI coding tool would
         run: python3 -I tools/image_smoke.py stackvet/sv --native target/release/sv --commit ${{ github.sha }}
 
-      - name: Keep the image the steps above drove, for publish
+      - name: Build the image that carries Semgrep and Bandit
+        # As `image` does, on this runner's own arm64 image.
+        run: docker build --build-arg SV_IMAGE=stackvet/sv -t stackvet/sv-tools tools-image
+
+      - name: Drive it too, and the tools in it, with no network
+        run: python3 -I tools/image_smoke.py stackvet/sv-tools --tools --commit ${{ github.sha }}
+
+      - name: Keep the images the steps above drove, for publish
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: docker save stackvet/sv | gzip -1 > "$RUNNER_TEMP/sv-image-arm64.tar.gz"
+        run: docker save stackvet/sv stackvet/sv-tools | gzip -1 > "$RUNNER_TEMP/sv-image-arm64.tar.gz"
 
       - name: Hand it to publish
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -619,7 +676,10 @@ jobs:
 
   publish:
     # Publishes the image to GitHub's container registry, at the owner's decision (26 September
-    # 2026), as ghcr.io/abbyshade111/stackvet-sv: `latest`, and the commit it was built from. Only
+    # 2026), as ghcr.io/abbyshade111/stackvet-sv: `latest`, and the commit it was built from. The one that
+    # adds Semgrep and Bandit to it (ADR-182) is published by the same steps, as stackvet-sv-tools: one run of this
+    # job for each, so what is checked and signed for the one is for the other, and one that fails leaves the
+    # other to finish. Only
     # for a push to main, and only once `test`, `image`, and `image-arm64` have passed on that same
     # commit. What it pushes is the images `image` and `image-arm64` built and drove, handed over as
     # artifacts and loaded here, not a second build of the same commit (backlog 0343): the digests
@@ -643,10 +703,20 @@ jobs:
     # outside this file, so no change to the `if:` above by a branch can get a pull request's run
     # into it.
     environment: publish
-    # One publish at a time. A publish already going is never canceled; one waiting behind it is
-    # replaced by a newer one, which only skips an image already out of date.
+    strategy:
+      fail-fast: false
+      matrix:
+        # What each is published as, and the name the image jobs gave it.
+        include:
+          - image: ghcr.io/abbyshade111/stackvet-sv
+            local: stackvet/sv
+          - image: ghcr.io/abbyshade111/stackvet-sv-tools
+            local: stackvet/sv-tools
+    # One publish at a time, for each image: in one group, the two would replace each other's. A publish already
+    # going is never canceled; one waiting behind it is replaced by a newer one, which only skips an image already
+    # out of date.
     concurrency:
-      group: rust-publish-main
+      group: rust-publish-main-${{ matrix.image }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -658,7 +728,8 @@ jobs:
       id-token: write
       attestations: write
     env:
-      IMAGE: ghcr.io/abbyshade111/stackvet-sv
+      IMAGE: ${{ matrix.image }}
+      LOCAL: ${{ matrix.local }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -674,15 +745,15 @@ jobs:
 
       - name: Load them under the names they are pushed as
         # Each under the commit and its platform; the commit's own tag and `latest` name the two together, below.
-        # Both load as stackvet/sv, so each is tagged before the next is loaded.
+        # Both load under the one name, so each is tagged before the next is loaded.
         run: |
           for arch in amd64 arm64; do
             file="$RUNNER_TEMP/sv-image.tar.gz"
             [ "$arch" = arm64 ] && file="$RUNNER_TEMP/sv-image-arm64.tar.gz"
             gunzip -c "$file" | docker load
-            got=$(docker image inspect --format '{{.Architecture}}' stackvet/sv)
+            got=$(docker image inspect --format '{{.Architecture}}' "$LOCAL")
             test "$got" = "$arch" || { echo "the $arch image is $got"; exit 1; }
-            docker tag stackvet/sv "$IMAGE:${{ github.sha }}-$arch"
+            docker tag "$LOCAL" "$IMAGE:${{ github.sha }}-$arch"
           done
 
       - name: Publish them, as one image for both platforms

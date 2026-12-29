@@ -1,6 +1,6 @@
 //! The GitHub Action (`action.yml`, ADR-081) held to what the owner decided for it on 9 October 2026: the image the
 //! publish job pushes, checked against its signature (ADR-080) before it runs; no network, the repository read-only,
-//! never `--run` or `--tools`; every action it uses pinned to a commit, as the workflows' are. Each is one line of a
+//! never `--run`, and the outside tools only when its `tools` input asks (ADR-182); every action it uses pinned to a commit, as the workflows' are. Each is one line of a
 //! file nobody runs on their own computer, so a test is the only thing that reads them before an app's workflow does.
 
 use std::path::{Path, PathBuf};
@@ -16,19 +16,22 @@ fn read(path: &str) -> String {
         .replace("\r\n", "\n")
 }
 
-/// The image the publishing job pushes, from its `IMAGE:` setting.
-fn published_image() -> String {
+/// The images the publishing job pushes, one run of the job for each: `sv` alone, and `sv` with Semgrep and Bandit.
+fn published_images() -> Vec<String> {
     let workflow = read(".github/workflows/rust.yml");
     let publish = workflow
         .split("\n  publish:\n")
         .nth(1)
         .expect("the workflow has a publish job");
+    assert!(
+        publish.contains("IMAGE: ${{ matrix.image }}\n"),
+        "the setup: the publish job pushes the images it lists"
+    );
     publish
         .lines()
-        .find_map(|l| l.trim().strip_prefix("IMAGE: "))
-        .expect("the publish job names its image")
-        .trim()
-        .to_owned()
+        .filter_map(|l| l.trim().strip_prefix("- image: "))
+        .map(str::to_owned)
+        .collect()
 }
 
 /// The `docker run` command of the step that runs `sv`, joined across its continued lines.
@@ -56,14 +59,20 @@ fn docker_run(action: &str) -> String {
 #[test]
 fn the_action_runs_the_published_image_and_checks_its_signature_first() {
     let action = read("action.yml");
-    let image = published_image();
-    assert_eq!(image, "ghcr.io/abbyshade111/stackvet-sv", "the setup");
+    let images = published_images();
+    let image = "ghcr.io/abbyshade111/stackvet-sv";
+    let with_tools = "ghcr.io/abbyshade111/stackvet-sv-tools";
+    assert_eq!(images, [image, with_tools], "the setup");
     // With no image asked for it chooses between a release's and the newest, both of the one the publish job pushes
     // (`action_release_image.rs` runs the choosing; backlog 0917).
     assert!(
         action.contains(&format!("published={image}\n"))
             && action.contains("IMAGE=\"$published:latest\""),
         "the image the Action runs by default is not the one the publish job pushes ({image})"
+    );
+    assert!(
+        action.contains(&format!("published={with_tools}; fi\n")),
+        "the image the Action runs with `tools` is not the one the publish job pushes ({with_tools})"
     );
     let verify = action
         .find("gh attestation verify")
@@ -124,7 +133,8 @@ fn the_action_never_starts_the_app_or_runs_other_tools() {
     for flag in ["--run", "--tools", "--slow"] {
         assert!(!words.contains(&flag), "the Action passes {flag}");
     }
-    // The tools run by default since ADR-111, so leaving them out is something it now says.
+    // The tools run by default since ADR-111, so leaving them out is something it now says, unless `tools` asks for them
+    // (`action_tools.rs` runs both).
     assert!(
         code.contains("args+=(--no-tools)"),
         "the Action does not pass --no-tools"
