@@ -1,6 +1,6 @@
 # There is no guide to running sv in a pipeline that is not GitHub's
 
-**Status:** open
+**Status:** claimed by user-and-rmf, 29 December 2026
 
 **Found** 28 December 2026, at the owner's word ("work from the perspective of the user and the integration into
 processes like RMF/System Security Plan management"), by running `sv` (`ebe1f6629`) on a throwaway app with a

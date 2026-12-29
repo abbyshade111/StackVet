@@ -1,6 +1,6 @@
 # Two checkouts sharing one cargo target folder can be tested with each other's code
 
-**Status:** open
+**Status:** claimed by user-and-rmf, 29 December 2026
 
 Found on the owner's Mac on 28 December 2026, while testing backlog 0991. `CLAUDE.md` says to reuse one `cargo` target
 folder rather than keep one per branch, since each is 1 to 7 GB, so several sessions, each in a checkout of its own,
