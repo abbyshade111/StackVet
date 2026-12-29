@@ -2496,7 +2496,7 @@ fn cmd_audit(args: &[String]) -> Result<i32> {
         println!(
             "\nNot assessed — {}: {}.",
             sv_report::one_line(&disagreement.project),
-            disagreement.explain()
+            sv_report::one_line(&disagreement.explain())
         );
     }
 
