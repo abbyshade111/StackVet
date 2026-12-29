@@ -49,6 +49,11 @@ const DIRECT: &[(&str, usize, &str)] = &[
         "a list for a person to read, of code files only: a code file not read is named by the code scan",
     ),
     (
+        "hosted_rules/buckets.rs",
+        1,
+        "finds only, in code files alone: a code file not read is named by the code scan",
+    ),
+    (
         "key_in_history.rs",
         1,
         "asks only whether a key from the history is in a file still: a file not read is named by the credential scan, \

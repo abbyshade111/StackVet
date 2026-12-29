@@ -38,6 +38,34 @@
       "findings_only": true,
       "described": "a tool the app gives its AI model sends a message, moves money, deletes something, or runs a command, and nothing in the code asks a person first",
       "why": "Backlog 0895. A pause that is in the code may be skipped or not checked, and a tool in no shape this knows is not seen, so finding nothing credits nothing."
+    },
+    "config.firebase-rules-any-signed-in": {
+      "tier": "static",
+      "requirements": ["V8.2.2"],
+      "findings_only": true,
+      "described": "A Firebase rule that asks only that somebody has signed in, so every account can read, or change, every record it covers",
+      "why": "Backlog 0888. Rules that ask for more may still let one person reach another's records, so finding none credits nothing."
+    },
+    "config.supabase-policy-any-signed-in": {
+      "tier": "static",
+      "requirements": ["V8.2.2"],
+      "findings_only": true,
+      "described": "A Supabase policy that lets anybody who has signed in change every row of a table, or read every row of one whose columns are about people",
+      "why": "Backlog 0888. As above. A table whose columns say nothing of whose rows they are is not assessed."
+    },
+    "config.supabase-policy-reads-all": {
+      "tier": "static",
+      "requirements": ["V8.2.2"],
+      "findings_only": true,
+      "described": "A Supabase policy that lets anybody, signed in or not, read every row of a table whose columns are about people",
+      "why": "Backlog 0888. As above."
+    },
+    "config.supabase-bucket-public": {
+      "tier": "static",
+      "requirements": ["V8.2.2"],
+      "findings_only": true,
+      "described": "A Supabase storage bucket that is public and whose name says it holds private files",
+      "why": "Backlog 0888. A bucket whose name says nothing is not assessed; one made in Supabase's dashboard is not seen."
     }
   },
   "mentions": {
