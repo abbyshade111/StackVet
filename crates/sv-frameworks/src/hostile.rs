@@ -238,6 +238,17 @@ const ANYWHERE: &[Folder] = &[
             write(&app.join(format!("f{i}.js")), "");
         }
     }),
+    read("a great many projects", |app, _| {
+        an_app(app);
+        // Enough that a check which goes through all of them once for each runs out of time (backlog 1029).
+        let packages: Vec<String> = (0..20)
+            .map(|i| format!("\"some-package-{i}\": \"^1.2.3\""))
+            .collect();
+        let list = format!("{{\"dependencies\": {{{}}}}}\n", packages.join(", "));
+        for i in 0..1_500 {
+            write(&app.join(format!("p{i}")).join("package.json"), &list);
+        }
+    }),
 ];
 
 #[cfg(unix)]
