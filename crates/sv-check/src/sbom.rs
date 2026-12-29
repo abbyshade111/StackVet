@@ -660,9 +660,9 @@ fn read_ecosystem(app_dir: &Path, eco: &DetectedEcosystem, sbom: &mut Sbom) {
         _ => sbom.unread.push((
             eco.name.clone(),
             format!(
-                "{} is in use but nothing readable says which versions are installed, so none of its \
-                 packages are listed",
-                eco.name
+                "{} is in use but nothing readable says which versions are installed for `{}`, so none of the \
+                 packages it asks for are listed",
+                eco.name, eco.manifest
             ),
         )),
     }
@@ -870,3 +870,6 @@ mod runs_on_stdlib_tests;
 
 #[cfg(test)]
 mod left_out_tests;
+
+#[cfg(test)]
+mod settings_only_tests;
