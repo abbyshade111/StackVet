@@ -1,6 +1,6 @@
 # cv and av have no page that says what they trust and what they do not
 
-**Status:** open
+**Status:** claimed by user-and-rmf, 29 December 2026
 
 **Found,** by reading, in the deep review the owner asked for on 23 December 2026 (pass 2, process 9). The owner's
 word was to fix what the review found in its order; this one is filed, not built, because it is a document the owner
