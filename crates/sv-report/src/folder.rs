@@ -56,7 +56,7 @@ pub const FILES: [FolderFile; 14] = [
     },
     FolderFile {
         name: crate::pages::DECISIONS.file,
-        holds: "The questions only you can answer and the checks only you can make, from compliance.md",
+        holds: "The questions only you can answer, the checks only you can make, and what you signed that stops counting soon, from compliance.md",
         for_whom: "You",
     },
     FolderFile {
@@ -66,7 +66,7 @@ pub const FILES: [FolderFile; 14] = [
     },
     FolderFile {
         name: crate::pages::INFORMATION.file,
-        holds: "What asks nothing of you: findings in test code, checks that found nothing, your AI coding tool's \
+        holds: "What is not among the things to fix: findings listed apart, such as those in test code, checks that found nothing, your AI coding tool's \
                 files, and the text of each requirement, from compliance.md and security.md",
         for_whom: "You, when you want the rest",
     },

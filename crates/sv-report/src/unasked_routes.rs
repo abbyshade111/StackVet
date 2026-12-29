@@ -4,6 +4,7 @@
 use crate::dashboard::prose;
 use crate::html::escape;
 use crate::markdown::{cell, code};
+use crate::written::{Section, Written};
 use sv_check::route_guards::NONE_FOUND;
 use sv_check::unasked_routes::{Answer, MOST_ASKED, Route, UnaskedRoutes};
 
@@ -133,8 +134,8 @@ fn everywhere(u: &UnaskedRoutes) -> Option<&'static str> {
     )
 }
 
-pub fn markdown(u: &UnaskedRoutes) -> String {
-    let mut out = format!("## {HEADING}\n\n");
+pub(crate) fn markdown(out: &mut Written, u: &UnaskedRoutes) {
+    out.begin(Section::UnaskedRoutes, HEADING);
     let guards = |r: &Route| {
         let each: Vec<String> = r.guards.iter().map(|g| code(g)).collect();
         if each.is_empty() {
@@ -168,7 +169,7 @@ pub fn markdown(u: &UnaskedRoutes) -> String {
     };
     if u.routes.is_empty() {
         out.push_str(&format!("{}\n\n{everybody}", how_many(u)));
-        return out;
+        return;
     }
     out.push_str(&format!(
         "{WHAT_IT_IS}\n\n{TO_HAVE_ONE_ASKED}\n\n{THEN_ASKED}\n\n{HOW_READ}\n\n{}\n\n",
@@ -185,7 +186,7 @@ pub fn markdown(u: &UnaskedRoutes) -> String {
         }
         out.push('\n');
     }
-    out + &everybody
+    out.push_str(&everybody);
 }
 
 pub fn html(u: &UnaskedRoutes) -> String {

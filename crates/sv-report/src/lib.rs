@@ -59,6 +59,7 @@ pub mod seen;
 pub mod threats;
 pub mod tool_behavior;
 pub mod unasked_routes;
+mod written;
 
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
