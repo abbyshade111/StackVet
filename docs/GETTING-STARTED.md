@@ -382,8 +382,10 @@ a browser. Each file has a reader of its own:
 | `stackvet.sarif` | Code editors and GitHub's code scanning, which show a finding beside its line |
 | `report.json` | Programs, among them sv review, sv compare, and sv dashboard |
 | `seen.json` | You, to see what a finding rests on |
-| `sbom.cdx.json` | Tools that read a [bill of materials](LISTS-FOR-PROGRAMS.md) |
+| `sbom.cdx.json` | Tools that read a bill of materials |
 | `report.pdf` | You, or whoever you hand it to |
+
+Programs can read [more lists](LISTS-FOR-PROGRAMS.md) too.
 
 On a small app `security.md` and `compliance.md` open alike, but they are not the same:
 [the reports page](website/reports-page.md) shows an example of each. To have your AI tool
