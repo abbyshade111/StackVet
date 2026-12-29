@@ -1828,6 +1828,10 @@ pub struct Confirmed {
     /// For a check made by hand: the result confirmed.
     #[serde(default)]
     pub result: Option<String>,
+    /// For a design answer that names a file: what the file said when it was confirmed, as `sv review` writes it
+    /// (ADR-187). Without one, whether it changed is judged by its date.
+    #[serde(default)]
+    pub fingerprint: Option<String>,
     /// What `sv review` writes when a person records the confirmation. Without one that holds, the
     /// confirmation is a proposal. See `sv-check::seal`.
     #[serde(default)]

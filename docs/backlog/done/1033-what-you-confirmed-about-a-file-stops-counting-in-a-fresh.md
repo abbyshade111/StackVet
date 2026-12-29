@@ -1,6 +1,6 @@
 # What you confirmed about a file stops counting in a fresh copy of the app, though the file did not change
 
-**Status:** claimed by user-and-rmf, 29 December 2026
+**Status:** done, 29 December 2026
 
 **Found** on 29 December 2026, asking which of a person's signed words still count when a pipeline makes the report.
 

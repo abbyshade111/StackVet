@@ -836,7 +836,7 @@ pub fn manifest_confirmation_fields(
     requirement: &str,
     c: &sv_manifest::Confirmed,
 ) -> Vec<String> {
-    confirmation_fields(
+    let fields = confirmation_fields(
         section,
         requirement,
         [
@@ -847,7 +847,17 @@ pub fn manifest_confirmation_fields(
             c.r#where.as_deref(),
             c.result.as_deref(),
         ],
-    )
+    );
+    with_fingerprint(fields, c.fingerprint.as_deref())
+}
+
+/// `fields` with what the file a confirmation is about said when it was signed (ADR-187), as `with_day` adds the day: with
+/// none, nothing, so a seal made before it was kept still holds, and adding one or taking it out afterwards breaks it.
+pub fn with_fingerprint(mut fields: Vec<String>, fingerprint: Option<&str>) -> Vec<String> {
+    if let Some(fingerprint) = fingerprint {
+        fields.push(format!("fingerprint={}", fingerprint.trim()));
+    }
+    fields
 }
 
 /// `fields` with the day an answer was signed (ADR-026, Later, 28 December 2026). With none, nothing is added, so a seal

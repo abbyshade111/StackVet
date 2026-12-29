@@ -472,6 +472,20 @@ pub fn lines_with_fingerprint(
         .collect()
 }
 
+/// What a whole file of the app says, as one fingerprint, for a confirmation to be held to (ADR-187). Read as the lines'
+/// fingerprints are: each line masked, since the fingerprint is kept in a file that is committed, and without its line
+/// ending, which `git` may write differently on another computer. `None` for a folder, a file that is not text or cannot be
+/// read, and one outside the app.
+pub fn file_fingerprint(app_dir: &Path, file: &str) -> Option<String> {
+    let mut texts = Texts::new(app_dir);
+    let lines = texts.lines(file)?;
+    let all = crate::report_seal::sha256(lines.join("\n").as_bytes());
+    Some(format!("{FILE_FINGERPRINT}{all}"))
+}
+
+/// What a file's fingerprint begins with, so that a later way of making one is not taken for this.
+const FILE_FINGERPRINT: &str = "file-v1-";
+
 /// The fingerprint, in today's form, of the one line an entry's earlier-form fingerprint names, for
 /// `sv review` to write in its place when a person records the entry. `None` when the fingerprint
 /// is already in today's form, or names no line or more than one.

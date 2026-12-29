@@ -36,10 +36,10 @@
 //! - **It names the answer it confirmed** (`answer` and `where` for a design answer, `result` for a
 //!   check made by hand), so an answer changed afterwards is not carried by a confirmation of the
 //!   old one.
-//! - **The file it points at must not have changed since.** A design answer's `where` file modified
-//!   after the day of the confirmation ends it: the person confirmed that code, not whatever it says
-//!   now. Judged by the file's modification date, so a fresh copy of the project, whose files all
-//!   look new, asks again, which is the safe direction.
+//! - **The file it points at must not have changed since.** The person confirmed that code, not
+//!   whatever it says now. Judged by what the file says, which `sv review` keeps a fingerprint of under
+//!   the seal (ADR-187), so it counts in a fresh copy of the project, as a pipeline makes one. One
+//!   signed before that was kept is judged by the file's date, where a fresh copy's files all look new.
 //! - **The AI coding tool cannot confirm its own answer.**
 //!
 //! Disagreeing needs nothing new: the owner answers the question themselves (`by = "owner"`, `no`),
@@ -69,6 +69,8 @@ pub struct Confirmation {
     pub location: Option<String>,
     /// The check made by hand's `result` confirmed.
     pub result: Option<String>,
+    /// What the file `where` names said when it was confirmed (`crate::review::file_fingerprint`).
+    pub fingerprint: Option<String>,
     /// What `sv review` wrote when a person recorded it (`crate::seal`).
     pub seal: Option<String>,
 }
@@ -76,7 +78,7 @@ pub struct Confirmation {
 impl Confirmation {
     /// The fields its seal is made over, for the requirement it is about, under `check_id`.
     pub fn sealed_fields(&self, check_id: &str, requirement: &str) -> Vec<String> {
-        crate::seal::confirmation_fields(
+        let fields = crate::seal::confirmation_fields(
             section_of(check_id),
             requirement,
             [
@@ -87,7 +89,8 @@ impl Confirmation {
                 self.location.as_deref(),
                 self.result.as_deref(),
             ],
-        )
+        );
+        crate::seal::with_fingerprint(fields, self.fingerprint.as_deref())
     }
 }
 
@@ -105,12 +108,72 @@ pub enum Current<'a> {
     Design {
         answer: &'a str,
         location: Option<&'a str>,
-        /// The day `location` was last changed, if it names a file that could be read.
-        modified: Option<Day>,
+        /// The file `location` names, as it is now.
+        file: FileNow,
     },
     Hand {
         result: &'a str,
     },
+}
+
+/// The file an answer names, as it is now.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FileNow {
+    /// What it says, when it is a file of the app that can be read as text.
+    pub fingerprint: Option<String>,
+    /// The day it was last changed, going by its date.
+    pub modified: Option<Day>,
+}
+
+impl FileNow {
+    pub fn of(app_dir: &std::path::Path, location: Option<&str>) -> Self {
+        let Some(location) = location else {
+            return Self::default();
+        };
+        Self {
+            fingerprint: crate::review::file_fingerprint(app_dir, location),
+            modified: std::fs::metadata(app_dir.join(location))
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(Day::of),
+        }
+    }
+}
+
+/// Why a confirmation signed on `on` is not of the file at `path` as it is now, or `None` when it is. The one rule for it:
+/// the report and `sv review` both ask here.
+pub fn file_changed(signed: Option<&str>, on: Day, path: &str, now: &FileNow) -> Option<String> {
+    if let Some(signed) = signed {
+        return match &now.fingerprint {
+            Some(says) if says == signed.trim() => None,
+            Some(_) => Some(format!(
+                "{path} has changed since it was confirmed on {}",
+                on.show()
+            )),
+            None => Some(format!(
+                "{path}, which was confirmed on {}, cannot be read now",
+                on.show()
+            )),
+        };
+    }
+    let changed = now.modified.filter(|changed| *changed > on)?;
+    Some(format!(
+        "{path} changed on {}, after it was confirmed on {}, going by its date{}",
+        changed.show(),
+        on.show(),
+        if now.fingerprint.is_some() {
+            ", which is new in every fresh copy of the app. Signed again with `sv review`, it is held to what the file \
+             says instead"
+        } else {
+            ""
+        }
+    ))
+}
+
+/// Whether a confirmation counts only where the file's date is as it was: signed before what the file said was kept, of a
+/// file whose words could be.
+pub fn rests_on_the_date(signed: Option<&str>, now: &FileNow) -> bool {
+    signed.is_none() && now.fingerprint.is_some()
 }
 
 /// A confirmation that holds, and what the report says about it.
@@ -153,7 +216,7 @@ pub fn judge(confirmation: &Confirmation, current: &Current, today: Day) -> Resu
         Current::Design {
             answer,
             location,
-            modified,
+            file,
         } => {
             let confirmed = confirmation
                 .answer
@@ -171,14 +234,10 @@ pub fn judge(confirmation: &Confirmation, current: &Current, today: Day) -> Resu
                     location.unwrap_or("no file")
                 ));
             }
-            if let (Some(path), Some(changed)) = (location, modified)
-                && *changed > on
+            if let Some(why) = location
+                .and_then(|path| file_changed(confirmation.fingerprint.as_deref(), on, path, file))
             {
-                return Err(format!(
-                    "{path} changed on {}, after it was confirmed on {}",
-                    changed.show(),
-                    on.show()
-                ));
+                return Err(why);
             }
         }
         Current::Hand { result } => {
@@ -324,6 +383,10 @@ pub fn apply<'a>(
 }
 
 #[cfg(test)]
+#[path = "confirm_file_tests.rs"]
+mod file_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -339,6 +402,7 @@ mod tests {
             answer: Some("yes".into()),
             location: Some("src/app.js".into()),
             result: None,
+            fingerprint: None,
             seal: None,
         }
     }
@@ -366,7 +430,10 @@ mod tests {
         Current::Design {
             answer: "yes",
             location: Some("src/app.js"),
-            modified: modified.map(day),
+            file: FileNow {
+                fingerprint: None,
+                modified: modified.map(day),
+            },
         }
     }
 

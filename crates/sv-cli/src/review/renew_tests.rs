@@ -4,11 +4,12 @@
 use super::super::tests::{HEAD, LINE, Scratch, WHY};
 use super::*;
 
-const SAW: &str = "Opened two browsers, booked the same seat in both, and one was refused.";
+pub(super) const SAW: &str =
+    "Opened two browsers, booked the same seat in both, and one was refused.";
 const CHECK: &str = "V12.2.2";
 
 /// The day an entry was signed for it to have `left` days left today; less than none for one that has lapsed.
-fn signed_with_left(left: i64) -> String {
+pub(super) fn signed_with_left(left: i64) -> String {
     let today = Day::today().unwrap();
     let ago = u32::try_from(90 - left).unwrap();
     let on = (0..400)
@@ -20,14 +21,14 @@ fn signed_with_left(left: i64) -> String {
 }
 
 /// A scratch app whose signing key is made and trusted, with no entry yet.
-fn app(name: &str) -> Scratch {
+pub(super) fn app(name: &str) -> Scratch {
     let s = Scratch::new(name);
     super::super::tests::with_app(&s, HEAD);
     s.run("").0.unwrap();
     s
 }
 
-fn seal(s: &Scratch, fields: &[String]) -> String {
+pub(super) fn seal(s: &Scratch, fields: &[String]) -> String {
     let Some(sv_check::signed::Stored::Ready(key)) =
         sv_check::signed::SigningKey::load_from(&s.keys()).unwrap()
     else {
@@ -91,6 +92,7 @@ fn confirmed(s: &Scratch, section: &str, id: &str, left: i64, made: i64) -> Stri
         answer: design.then(|| "yes".into()),
         r#where: None,
         result: (!design).then(|| "done".into()),
+        fingerprint: None,
         seal: None,
     };
     c.seal = Some(seal(
@@ -115,16 +117,16 @@ fn confirmed(s: &Scratch, section: &str, id: &str, left: i64, made: i64) -> Stri
     )
 }
 
-fn write(s: &Scratch, entries: &str) {
+pub(super) fn write(s: &Scratch, entries: &str) {
     std::fs::write(s.app().join("stackvet.toml"), format!("{HEAD}{entries}")).unwrap();
 }
 
-fn loaded(s: &Scratch) -> sv_manifest::Manifest {
+pub(super) fn loaded(s: &Scratch) -> sv_manifest::Manifest {
     sv_manifest::Manifest::load(&s.app().join("stackvet.toml")).unwrap()
 }
 
 /// What is due, as (its last day, the line about it).
-fn listed(s: &Scratch) -> Vec<String> {
+pub(super) fn listed(s: &Scratch) -> Vec<String> {
     let today = Day::today().unwrap();
     due(&s.app(), &loaded(s), &s.checker(), today)
         .iter()
@@ -134,7 +136,7 @@ fn listed(s: &Scratch) -> Vec<String> {
 
 /// A sitting that answers `at_each` to each entry signed before, in turn, and leaves every other question. The key was
 /// made with the app.
-fn sit(s: &Scratch, at_each: &[&str]) -> String {
+pub(super) fn sit(s: &Scratch, at_each: &[&str]) -> String {
     let mut answers: std::collections::VecDeque<String> =
         at_each.iter().map(|a| (*a).to_owned()).collect();
     signed::tests::sit(s, false, move |since| {

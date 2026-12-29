@@ -818,7 +818,7 @@ fn change(app_dir: &Path, held: &Held, files: &Files, asking: &mut Asking<'_>) -
             set_seal(&mut doc, "checked-by-hand", id, &seal)?;
         }
         Waiting::Confirmation { section, id } => {
-            let (mut confirmed, current) = confirmation_of(&manifest, section, id);
+            let (mut confirmed, current) = confirmation_of(app_dir, &manifest, section, id);
             let before = confirmed.how.clone().unwrap_or_default();
             let words = editor::words(
                 asking.input,

@@ -885,7 +885,7 @@ fn sitting(
                 }
             }
             Waiting::Confirmation { section, id } => {
-                let (confirmed, current) = confirmation_of(&manifest, section, &id);
+                let (confirmed, current) = confirmation_of(app_dir, &manifest, section, &id);
                 match record_confirmation(
                     (section, &id),
                     &confirmed,
@@ -1453,6 +1453,9 @@ enum Current {
     Design {
         answer: String,
         location: Option<String>,
+        /// What the file it names says, read before the entry is shown: a file changed while the question waits is then
+        /// one that changed since, which asks again.
+        fingerprint: Option<String>,
     },
     Hand {
         result: String,
@@ -1461,6 +1464,7 @@ enum Current {
 
 /// The confirmation stackvet.toml holds for `id`, and what it is of as the file says it now.
 fn confirmation_of(
+    app_dir: &Path,
     manifest: &sv_manifest::Manifest,
     section: &str,
     id: &str,
@@ -1472,6 +1476,8 @@ fn confirmation_of(
             Current::Design {
                 answer: a.answer.clone(),
                 location: a.r#where.clone(),
+                fingerprint: (a.r#where.as_deref())
+                    .and_then(|file| sv_check::review::file_fingerprint(app_dir, file)),
             },
         )
     } else {
@@ -1771,7 +1777,9 @@ fn record_confirmation(
         "proposed as confirmed"
     };
     match current {
-        Current::Design { answer, location } => writeln!(
+        Current::Design {
+            answer, location, ..
+        } => writeln!(
             out,
             "An answer your AI coding tool gave to requirement {id}, {confirmed} by a \
              person who looked for themselves.\n  The answer: {}{}",
@@ -1850,13 +1858,19 @@ fn record_confirmation(
             answer: None,
             r#where: None,
             result: None,
+            fingerprint: None,
             seal: None,
         };
         // What was confirmed is what was shown, so an answer changed later is not carried.
         match current {
-            Current::Design { answer, location } => {
+            Current::Design {
+                answer,
+                location,
+                fingerprint,
+            } => {
                 c.answer = Some(answer.clone());
                 c.r#where = location.clone();
+                c.fingerprint = fingerprint.clone();
             }
             Current::Hand { result } => c.result = Some(result.clone()),
         }
@@ -3104,6 +3118,7 @@ fn set_confirmation(
         ("where", &c.r#where),
         ("result", &c.result),
         ("how", &c.how),
+        ("fingerprint", &c.fingerprint),
         ("seal", &c.seal),
     ];
     for (name, value) in fields {

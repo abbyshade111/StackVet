@@ -1,4 +1,5 @@
-//! What was signed before and stops counting by the calendar, offered again (ADR-180, backlog 0998).
+//! What was signed before and stops counting, by the calendar (ADR-180, backlog 0998) or because the file it is about
+//! changed (ADR-187, backlog 1033), offered again.
 //!
 //! `sv review` asks about an entry whose seal does not hold. The seal of one that is only old does hold, so a lapsed
 //! acceptance was never offered again, though the report said to look again. Here each is shown in full and asked about by
@@ -8,11 +9,13 @@
 use super::*;
 use sv_check::lapses;
 
-/// A signed entry that has lapsed, or has 30 days or fewer left.
+/// A signed entry that has lapsed, has 30 days or fewer left, or is of a file that is not as it was.
 pub(super) struct Due {
     /// A finding's verdict, a confirmation, or a check by hand.
     pub(super) which: Waiting,
     pub(super) last: Day,
+    /// What there is to say of the file it is about, which is said in place of its last day.
+    of_its_file: Option<String>,
     said: String,
 }
 
@@ -24,6 +27,13 @@ impl Due {
 
     /// When it ends, or ended, and what it is, in a line.
     fn line(&self, today: Day) -> String {
+        if let Some(why) = self
+            .of_its_file
+            .as_ref()
+            .filter(|_| !lapses::lapsed(self.last, today))
+        {
+            return format!("{why}: {}", self.said);
+        }
         format!(
             "{} {}: {}",
             if lapses::lapsed(self.last, today) {
@@ -37,7 +47,25 @@ impl Due {
     }
 }
 
-/// Every signed entry that has lapsed or is about to, the first to end first.
+/// What there is to say of the file a confirmed answer is about: that it changed, so the confirmation stopped counting, or
+/// that the confirmation counts here and not in a fresh copy of the app.
+fn of_its_file(app_dir: &Path, a: &sv_manifest::DesignAnswer, on: Option<Day>) -> Option<String> {
+    let (c, path) = (a.confirmed.as_ref()?, a.r#where.as_deref()?);
+    let now = sv_check::confirm::FileNow::of(app_dir, Some(path));
+    let signed = c.fingerprint.as_deref();
+    if let Some(why) = sv_check::confirm::file_changed(signed, on?, &shown(path), &now) {
+        return Some(format!("stopped counting, since {why}"));
+    }
+    sv_check::confirm::rests_on_the_date(signed, &now).then(|| {
+        format!(
+            "counts on this computer and not in a fresh copy of the app, as a pipeline makes one, since it was signed \
+             before `sv` kept what {} said",
+            shown(path)
+        )
+    })
+}
+
+/// Every signed entry that has lapsed or is about to, or is of a file that is not as it was, the first to end first.
 pub(super) fn due(
     app_dir: &Path,
     manifest: &sv_manifest::Manifest,
@@ -47,12 +75,17 @@ pub(super) fn due(
     let report = sealed_report(&app_dir.join(sv_frameworks::names::REPORT_DIR)).ok();
     let day = |on: &Option<String>| on.as_deref().and_then(Day::parse);
     let mut all = Vec::new();
-    let mut add = |which: Waiting, last: Option<Day>, said: String| {
+    let mut add = |which: Waiting, last: Option<Day>, of_its_file: Option<String>, said: String| {
         if let Some(last) = last
-            && (lapses::lapsed(last, today) || lapses::soon(last, today))
+            && (lapses::lapsed(last, today) || lapses::soon(last, today) || of_its_file.is_some())
             && counts(manifest, &which, checker)
         {
-            all.push(Due { which, last, said });
+            all.push(Due {
+                which,
+                last,
+                of_its_file,
+                said,
+            });
         }
     };
     for (i, entry) in manifest.finding_review.iter().enumerate() {
@@ -72,7 +105,7 @@ pub(super) fn due(
             _ => "the finding said to be real",
         };
         let said = format!("{what}, {} in {}", shown(&entry.rule), shown(&entry.file));
-        add(Waiting::Finding(i), last, said);
+        add(Waiting::Finding(i), last, None, said);
     }
     let owners = |by: &Option<String>| by.as_deref() == Some(sv_check::design::OWNER);
     for (id, a) in &manifest.design {
@@ -86,6 +119,7 @@ pub(super) fn due(
                     id: id.clone(),
                 },
                 day(&c.on).map(|on| lapses::of_a_confirmation(on, None)),
+                of_its_file(app_dir, a, day(&c.on)),
                 format!("your AI coding tool's answer on {id}, confirmed"),
             );
         }
@@ -102,6 +136,7 @@ pub(super) fn due(
             add(
                 Waiting::HandAnswer(id.clone()),
                 made.map(lapses::of_a_check),
+                None,
                 format!("your check by hand of {id}"),
             );
             continue;
@@ -116,6 +151,7 @@ pub(super) fn due(
                 id: id.clone(),
             },
             day(&c.on).map(|on| lapses::of_a_confirmation(on, made)),
+            None,
             format!("your AI coding tool's check of {id}, confirmed"),
         );
     }
@@ -156,11 +192,7 @@ pub(super) fn say(due: &[Due], today: Day, out: &mut dyn Write) -> Result<()> {
     if due.is_empty() {
         return Ok(());
     }
-    writeln!(
-        out,
-        "Signed before, and ended or ending within {} days:",
-        lapses::SOON_DAYS
-    )?;
+    writeln!(out, "Signed before, and to be looked at again:")?;
     for d in due {
         writeln!(out, "  {}", d.line(today))?;
     }
@@ -208,7 +240,7 @@ pub(super) fn offer(app_dir: &Path, asking: &mut Asking<'_>) -> Result<()> {
                 set_finding(asking.doc, *i, &recorded).context("writing the entry")?;
             }
             Waiting::Confirmation { section, id } => {
-                let (confirmed, current) = confirmation_of(asking.manifest, section, id);
+                let (confirmed, current) = confirmation_of(app_dir, asking.manifest, section, id);
                 let Some(c) =
                     record_confirmation((section, id), &confirmed, &current, true, asking)?
                 else {
@@ -229,3 +261,7 @@ pub(super) fn offer(app_dir: &Path, asking: &mut Asking<'_>) -> Result<()> {
 #[cfg(test)]
 #[path = "renew_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "renew_file_tests.rs"]
+mod file_tests;
