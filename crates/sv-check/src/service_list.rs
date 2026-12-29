@@ -323,7 +323,10 @@ impl ServiceList {
             out.push(format!("{file}, not read: {why}"));
         }
         out.extend(self.also_missing.iter().cloned());
-        out
+        // Some name a file, whose name can hold a line break.
+        (out.iter())
+            .map(|m| crate::text::invisible_written_out(m))
+            .collect()
     }
 
     /// The list as CycloneDX 1.6. `app` is the app's name, when `stackvet.toml` gives one.

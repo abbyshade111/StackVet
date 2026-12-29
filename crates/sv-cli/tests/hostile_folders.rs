@@ -36,6 +36,22 @@ fn sv_sbom_holds_on_every_hostile_folder() {
     held("sbom", &[], false);
 }
 
+/// The lists beside the list of packages name the files they are from (backlog 1028).
+#[test]
+fn sv_sbom_crypto_holds_on_every_hostile_folder() {
+    held("sbom", &["--crypto"], false);
+}
+
+#[test]
+fn sv_sbom_models_holds_on_every_hostile_folder() {
+    held("sbom", &["--models"], false);
+}
+
+#[test]
+fn sv_sbom_services_holds_on_every_hostile_folder() {
+    held("sbom", &["--services"], false);
+}
+
 #[test]
 fn sv_doctor_holds_on_every_hostile_folder() {
     held("doctor", &[], false);
