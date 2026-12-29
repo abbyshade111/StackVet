@@ -50,14 +50,14 @@
       "tier": "static",
       "requirements": ["V8.2.2"],
       "findings_only": true,
-      "described": "A Supabase policy that lets anybody who has signed in change every row of a table, or read every row of one whose columns are about people",
+      "described": "A Supabase policy that lets anybody who has signed in change every row of a table or every file in a storage bucket, or read every row of one whose columns are about people, or every file in a bucket that is private or sounds so",
       "why": "Backlog 0888. As above. A table whose columns say nothing of whose rows they are is not assessed."
     },
     "config.supabase-policy-reads-all": {
       "tier": "static",
       "requirements": ["V8.2.2"],
       "findings_only": true,
-      "described": "A Supabase policy that lets anybody, signed in or not, read every row of a table whose columns are about people",
+      "described": "A Supabase policy that lets anybody, signed in or not, read every row of a table whose columns are about people, or every file in a storage bucket that is private or sounds so",
       "why": "Backlog 0888. As above."
     },
     "config.supabase-bucket-public": {
