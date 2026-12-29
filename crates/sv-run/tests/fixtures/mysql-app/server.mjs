@@ -1,13 +1,12 @@
 // A small app that cannot start without its MySQL. It runs in a stock Node image with no packages, so it speaks just
 // enough of MySQL's own language itself: sign in as MySQL 8 asks by default, over the plain connection the app is given,
 // and send a statement. Each request adds a row and answers with how many there are.
-import { createHash, constants, publicEncrypt } from "node:crypto";
+import { constants, publicEncrypt } from "node:crypto";
 import { createServer } from "node:http";
 import { connect } from "node:net";
 
 const at = new URL(process.env.DATABASE_URL);
 const password = Buffer.from(process.env.MYSQL_PASSWORD);
-const sha = (...parts) => createHash("sha256").update(Buffer.concat(parts)).digest();
 const xor = (a, b) => Buffer.from(a.map((byte, i) => byte ^ b[i % b.length]));
 
 const socket = connect(Number(at.port), at.hostname);
@@ -45,12 +44,13 @@ flags.writeUInt32LE(0x1 | 0x8 | 0x200 | 0x8000 | 0x80000); // its password, its 
 flags.writeUInt32LE(1 << 24, 4);
 flags[8] = 45;
 const text = (s) => Buffer.from(s + "\0");
-const proof = xor(sha(password), sha(sha(sha(password)), nonce));
+// MySQL first takes a short proof from an account it remembers. This one is no proof, so it asks for the password itself.
+const proof = Buffer.alloc(32, 1);
 send(1, Buffer.concat([flags, text(process.env.MYSQL_USER), Buffer.from([proof.length]), proof,
   text(at.pathname.slice(1)), text("caching_sha2_password")]));
 let said = await packet();
 if (said.body[0] === 1 && said.body[1] === 4) {
-  // It wants the password itself. Its own public key keeps it from being read on the way.
+  // MySQL's own public key keeps the password from being read on the way.
   send(said.number + 1, Buffer.from([2]));
   const key = await packet();
   const hidden = xor(Buffer.concat([password, Buffer.from([0])]), nonce);
