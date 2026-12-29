@@ -18,3 +18,7 @@ drive the image, so the next such update shows red. They are not required checks
 - or have Dependabot watch those three only, and make the list again by hand with the command at its top, which leaves a
   security fix to one of the others waiting for somebody;
 - or stop it there, with a weekly session making the list again.
+
+**Since,** 29 December 2026 (backlog 1019): pip is told not to compare the list with what each package asks for, and the recipe
+compares it itself, letting only Semgrep's `mcp` and `wcmatch` differ. An update that moves `mcp` to version 2 still stops the
+build, since Semgrep does not start with it. What this item asks is not settled by that.
