@@ -282,6 +282,19 @@ fn a_public_bucket_that_sounds_private_is_found_wherever_it_is_made() {
             "{not}"
         );
     }
+    // Test code makes buckets of its own, and a file in another language is not read for this.
+    let made = "s.storage.createBucket('invoices', { public: true })\n";
+    assert_eq!(
+        found(&report_of(&[("src/setup.ts", made)])),
+        [PUBLIC_BUCKET],
+        "the setup: the same line in the app's own code is found"
+    );
+    for elsewhere in ["tests/setup.test.ts", "tools/setup.py"] {
+        assert!(
+            found(&report_of(&[(elsewhere, made)])).is_empty(),
+            "{elsewhere}"
+        );
+    }
 }
 
 #[test]

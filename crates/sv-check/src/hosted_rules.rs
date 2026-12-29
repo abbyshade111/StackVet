@@ -48,7 +48,7 @@ pub fn check(listing: &Listing, report: &mut ConfigReport) {
         let name = entry.file_name();
         let file = entry.relative.as_str();
         if name.ends_with(".sql")
-            && let Some(folder) = migrations_folder(file)
+            && let Some(folder) = project_of(file)
         {
             if let Some(text) = unread_migrations.text(entry) {
                 projects
@@ -106,14 +106,12 @@ pub fn check(listing: &Listing, report: &mut ConfigReport) {
     buckets::judge(buckets, report);
 }
 
-/// The migrations folder of the Supabase project a path is in, as the Supabase CLI lays it out.
-fn migrations_folder(path: &str) -> Option<&str> {
-    const FOLDER: &str = "supabase/migrations/";
-    if path.starts_with(FOLDER) {
-        return Some(FOLDER);
+/// The folder of the Supabase project a migration is in, as the Supabase CLI lays it out: empty at the top.
+fn project_of(path: &str) -> Option<&str> {
+    if path.starts_with("supabase/migrations/") {
+        return Some("");
     }
-    path.find("/supabase/migrations/")
-        .map(|at| &path[..at + 1 + FOLDER.len()])
+    path.find("/supabase/migrations/").map(|at| &path[..at])
 }
 
 /// Whether a `.rules` file is Firebase's: it names the service it guards.
