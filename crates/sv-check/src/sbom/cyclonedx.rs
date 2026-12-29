@@ -2,6 +2,7 @@
 //! (architecture assessment, item 11).
 
 use super::*;
+use crate::list_file::{self, Made};
 
 #[derive(Serialize)]
 pub(super) struct CycloneComponent {
@@ -28,6 +29,9 @@ pub(super) struct Subject {
     #[serde(rename = "bom-ref")]
     pub(super) bom_ref: String,
     pub(super) name: String,
+    /// The commit, when nothing git tracks was changed since.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) version: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -38,9 +42,9 @@ pub(super) struct Property {
 
 #[derive(Serialize)]
 pub(super) struct Metadata {
+    pub(super) timestamp: String,
     pub(super) tools: Vec<Tool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) component: Option<Subject>,
+    pub(super) component: Subject,
     pub(super) properties: Vec<Property>,
 }
 
@@ -56,6 +60,8 @@ pub struct CycloneDx {
     pub(super) bom_format: &'static str,
     #[serde(rename = "specVersion")]
     pub(super) spec_version: &'static str,
+    #[serde(rename = "serialNumber")]
+    pub(super) serial_number: String,
     pub(super) version: u32,
     pub(super) metadata: Metadata,
     pub(super) components: Vec<CycloneComponent>,
@@ -65,14 +71,14 @@ pub struct CycloneDx {
 ///
 /// The completeness caveats go in `metadata.properties` rather than only in the terminal, because the
 /// document is the thing that gets sent to somebody else, and a caveat that stays behind is not a caveat.
-pub fn to_cyclonedx(sbom: &Sbom) -> CycloneDx {
-    to_cyclonedx_with(sbom, &RunsOn::default())
-}
-
-/// `to_cyclonedx`, with what the app runs on beside its packages (backlog 0402): the app as the document's subject,
-/// the container image `stackvet.toml` starts it in, and the language with the modules of its own library the code
-/// imports. Each says where `sv` got it. None is a package, so `securevibe:complete` is about the packages alone.
-pub fn to_cyclonedx_with(sbom: &Sbom, runs_on: &RunsOn) -> CycloneDx {
+///
+/// Beside the packages is what the app runs on (backlog 0402): the container image `stackvet.toml` starts it in, and
+/// the language with the modules of its own library the code imports. Each says where `sv` got it. None is a package, so
+/// `securevibe:complete` is about the packages alone.
+///
+/// When it was made, its serial number, its commit, and what it is about are as the other lists give them (backlog 1023), so
+/// a program can put two in order, and tell which lists are of one app and one commit.
+pub fn to_cyclonedx(sbom: &Sbom, runs_on: &RunsOn, made: &Made) -> CycloneDx {
     let mut properties = vec![Property {
         name: "securevibe:complete".into(),
         value: sbom.is_complete().to_string(),
@@ -113,20 +119,30 @@ pub fn to_cyclonedx_with(sbom: &Sbom, runs_on: &RunsOn) -> CycloneDx {
         }
     }
 
+    if let Some(commit) = &made.commit {
+        properties.push(property("stackvet:commit", commit.in_words()));
+    }
+    let (subject, name) = list_file::subject(runs_on.app.as_deref());
+
     CycloneDx {
         bom_format: "CycloneDX",
         spec_version: "1.5",
+        serial_number: made.serial.clone(),
         version: 1,
         metadata: Metadata {
+            timestamp: made.at.clone(),
             tools: vec![Tool {
                 vendor: "StackVet",
                 name: "sv",
             }],
-            component: runs_on.app.as_ref().map(|name| Subject {
+            component: Subject {
                 kind: "application",
-                bom_ref: format!("app:{name}"),
-                name: name.clone(),
-            }),
+                bom_ref: subject,
+                name: name.to_owned(),
+                version: (made.commit.as_ref())
+                    .and_then(|c| c.as_version())
+                    .map(str::to_owned),
+            },
             properties,
         },
         components: sbom

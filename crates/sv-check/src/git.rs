@@ -328,6 +328,26 @@ pub fn head_commit(app_dir: &Path) -> Option<String> {
     (commit.len() >= 40 && commit.chars().all(|c| c.is_ascii_hexdigit())).then_some(commit)
 }
 
+/// The commit the app in `app_dir` is at, with whether anything was changed since (`has_uncommitted_changes`).
+///
+/// `None` also when the commit has no file under `app_dir`. Git looks for a checkout in the folders above, so an app that is
+/// not in git, in a folder inside another project's, was given that project's commit, with nothing changed since: there was
+/// nothing to compare. A list of its packages was then of a commit that has none of it, and CodeQL's results for the
+/// other project counted for the app (backlog 1023).
+pub fn app_commit(app_dir: &Path) -> Option<(String, Option<bool>)> {
+    let commit = head_commit(app_dir)?;
+    let none_of_it = files_in_commit(app_dir).is_some_and(|files| files.is_empty());
+    (!none_of_it).then(|| (commit, has_uncommitted_changes(app_dir)))
+}
+
+/// `git ls-tree` of the commit checked out, for the files under `app_dir`, as git prints it. `None` when git could not say.
+fn files_in_commit(app_dir: &Path) -> Option<Vec<u8>> {
+    let out = git(app_dir)
+        .args(["ls-tree", "-r", "-z", "HEAD"])
+        .answer()?;
+    out.status.success().then_some(out.stdout)
+}
+
 /// Whether a file git tracks under `app_dir` differs from the commit checked out, so the code is not
 /// exactly that commit: `None` when git could not say (ADR-113). Files git does not track are left
 /// out, as a commit says nothing about them either way.
@@ -338,15 +358,10 @@ pub fn head_commit(app_dir: &Path) -> Option<String> {
 /// it gives each file's id in the commit, and each file here is hashed the way git names its content,
 /// with no filter. A repository that does filter its files (line endings, large-file storage) reads
 /// as changed, and is credited nothing, which is the safe way to be wrong.
-pub fn has_uncommitted_changes(app_dir: &Path) -> Option<bool> {
+fn has_uncommitted_changes(app_dir: &Path) -> Option<bool> {
     use sha1::Digest as _;
-    let out = git(app_dir)
-        .args(["ls-tree", "-r", "-z", "HEAD"])
-        .answer()?;
-    if !out.status.success() {
-        return None;
-    }
-    for entry in out.stdout.split(|b| *b == 0).filter(|e| !e.is_empty()) {
+    let files = files_in_commit(app_dir)?;
+    for entry in files.split(|b| *b == 0).filter(|e| !e.is_empty()) {
         let entry = String::from_utf8_lossy(entry);
         let (meta, name) = entry.split_once('\t')?;
         let mut parts = meta.split(' ');
@@ -799,3 +814,7 @@ mod tests {
         assert!(listed.iter().any(|l| l == "app.py"), "{listed:?}");
     }
 }
+
+#[cfg(test)]
+#[path = "git_app_commit_tests.rs"]
+mod app_commit_tests;

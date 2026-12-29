@@ -3273,6 +3273,7 @@ fn put_together(scene: &Scene, gathered: Gathered) -> Result<sv_report::Report> 
     report.partly_read = file_gaps.partly;
     // What else this run read that can move a requirement, so a later run can say why it differs
     // (ADR-083, decision 3).
+    let dated = crate::dated_list::at(app_dir, run_record.started.clone())?;
     let mut run_record = run_record;
     run_record.inputs = Some(sv_report::RunInputs {
         security_notes_sha256: notes_sha256.clone(),
@@ -3294,12 +3295,12 @@ fn put_together(scene: &Scene, gathered: Gathered) -> Result<sv_report::Report> 
     });
     report.run_record = Some(run_record);
     report.seen = seen;
-    // The bill of materials, written beside the report as `sv sbom` prints it (backlog 0382).
+    // The bill of materials, written beside the report as `sv sbom` prints it (backlog 0382), with the report's own time.
     report.sbom = Some(sv_report::SbomFile {
         // With what the app runs on beside its packages (backlog 0402): the app, its image, and its language with the
         // modules of its own library the code imports.
         // What the app itself ships (ADR-140): test code's and the set-apart folders' lockfiles left out.
-        json: serde_json::to_string_pretty(&sbom::to_cyclonedx_with(
+        json: serde_json::to_string_pretty(&sbom::to_cyclonedx(
             inventory,
             &sbom::runs_on(
                 listing,
@@ -3307,6 +3308,7 @@ fn put_together(scene: &Scene, gathered: Gathered) -> Result<sv_report::Report> 
                 manifest.stack.run.image.as_deref(),
                 app_image_digest.as_deref(),
             ),
+            &dated,
         ))? + "\n",
         components: bill_of_materials.components.len(),
         complete: bill_of_materials.is_complete(),

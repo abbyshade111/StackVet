@@ -1,6 +1,7 @@
 //! What the app runs on, in its bill of materials (backlog 0402): the trial's app, on Python's own library alone, had a
 //! bill listing nothing, which read as "nothing ships".
 
+use super::dated_tests::made;
 use super::*;
 use std::path::Path;
 
@@ -69,7 +70,7 @@ fn a_python_app_on_its_own_library_lists_the_app_its_image_python_and_the_module
         Some("python:3.12-slim"),
         None,
     );
-    let doc = serde_json::to_value(to_cyclonedx_with(&Sbom::default(), &runs)).unwrap();
+    let doc = serde_json::to_value(to_cyclonedx(&Sbom::default(), &runs, &made())).unwrap();
     std::fs::remove_dir_all(&dir).ok();
     assert_eq!(
         doc["metadata"]["component"]["name"], "dog-feed-reminder",
@@ -134,7 +135,7 @@ fn the_digest_is_named_when_the_app_was_run_and_a_version_is_never_guessed() {
         Some("ghcr.io/me/app:1.0"),
         Some("ghcr.io/me/app@sha256:0123"),
     );
-    let doc = serde_json::to_value(to_cyclonedx_with(&Sbom::default(), &runs)).unwrap();
+    let doc = serde_json::to_value(to_cyclonedx(&Sbom::default(), &runs, &made())).unwrap();
     std::fs::remove_dir_all(&dir).ok();
     let components = doc["components"].as_array().unwrap();
     let image = components
@@ -159,26 +160,26 @@ fn the_digest_is_named_when_the_app_was_run_and_a_version_is_never_guessed() {
 }
 
 #[test]
-fn an_app_with_no_python_lists_no_python_and_with_no_manifest_names_no_subject() {
+fn an_app_with_no_python_lists_no_python_and_with_no_manifest_is_named_as_the_other_lists_name_it()
+{
     let dir = folder("node", &[("index.js", "const fs = require('fs');\n")]);
     let runs = runs_on(&listing(&dir), "", None, None);
-    let doc = serde_json::to_value(to_cyclonedx_with(&Sbom::default(), &runs)).unwrap();
+    let doc = serde_json::to_value(to_cyclonedx(&Sbom::default(), &runs, &made())).unwrap();
     std::fs::remove_dir_all(&dir).ok();
-    assert!(doc["metadata"].get("component").is_none(), "{doc}");
-    assert_eq!(doc["components"], serde_json::json!([]), "{doc}");
-    // And the plain document, with nothing known about what the app runs on, is as it was.
     assert_eq!(
-        serde_json::to_value(to_cyclonedx(&Sbom::default())).unwrap(),
-        doc,
-        "to_cyclonedx is to_cyclonedx_with nothing known"
+        doc["metadata"]["component"],
+        serde_json::json!({
+            "type": "application", "bom-ref": "app", "name": "The app (stackvet.toml gives no name)",
+        })
     );
+    assert_eq!(doc["components"], serde_json::json!([]), "{doc}");
 }
 
 #[test]
 fn every_component_type_is_one_cyclonedx_1_5_has() {
     let dir = folder("types", &[("app.py", "import json\n")]);
     let runs = runs_on(&listing(&dir), "x", Some("python:3.12"), None);
-    let doc = serde_json::to_value(to_cyclonedx_with(&Sbom::default(), &runs)).unwrap();
+    let doc = serde_json::to_value(to_cyclonedx(&Sbom::default(), &runs, &made())).unwrap();
     std::fs::remove_dir_all(&dir).ok();
     // CycloneDX 1.5's component types (the schema's `component.type` enum).
     let types = [

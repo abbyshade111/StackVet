@@ -118,3 +118,15 @@ fn no_list_lets_a_file_s_name_start_a_line_of_its_own() {
         assert!(!all.contains('\n'), "{all}");
     }
 }
+
+#[test]
+fn an_app_with_an_empty_name_is_one_with_none() {
+    let unnamed = ("app".to_owned(), "The app (stackvet.toml gives no name)");
+    for app in [None, Some(""), Some("  ")] {
+        assert_eq!(subject(app), unnamed, "{app:?}");
+    }
+    assert_eq!(
+        subject(Some(" Example ")),
+        ("app:Example".to_owned(), "Example")
+    );
+}

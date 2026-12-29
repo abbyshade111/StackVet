@@ -44,19 +44,16 @@ pub enum AppCommit {
     Clean(String),
     /// Checked out, with changes to tracked files not committed.
     Changed(String),
-    /// Not a git checkout, or git could not say.
+    /// Not a git checkout, or one with none of the app's files in it, or git could not say.
     Unknown,
 }
 
 impl AppCommit {
     /// The app in `app_dir`, as git says it is.
     pub fn of(app_dir: &Path) -> Self {
-        match (
-            crate::git::head_commit(app_dir),
-            crate::git::has_uncommitted_changes(app_dir),
-        ) {
-            (Some(commit), Some(false)) => Self::Clean(commit),
-            (Some(commit), Some(true)) => Self::Changed(commit),
+        match crate::git::app_commit(app_dir) {
+            Some((commit, Some(false))) => Self::Clean(commit),
+            Some((commit, Some(true))) => Self::Changed(commit),
             _ => Self::Unknown,
         }
     }

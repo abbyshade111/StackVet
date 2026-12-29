@@ -12,6 +12,12 @@ programs read. Each is printed to the screen, so send it to a file to keep it.
 
 `sv report` writes the first one beside every report. The others are made only when you ask for them. None of them starts the app or uses the network.
 
+**To match lists of one app,** compare `metadata.component`. It holds the app's name, from `stackvet.toml`, and it is the same in all four. When the app is kept in git and nothing was changed since
+the last commit, its `version` is that commit, so two lists with the same one are of the same code. When something was changed, there is no version, and the list says why. Each list also has the time it was
+made, in `metadata.timestamp`, and a serial number of its own.
+
+If you keep a list in git, expect it to change on every run, since the time and the serial number do. The one `sv report` writes has the report's own time.
+
 ## The cryptography list
 
 **What it is for.** Some rules ask an organization to know where it uses cryptography, and to plan a move away from the kinds a large quantum computer could break. US federal
