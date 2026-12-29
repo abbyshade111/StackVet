@@ -226,6 +226,9 @@ pub struct KnownVulnerability {
     pub version: String,
     /// Whether `version` is what is installed, read from a lockfile, or only what the app asks for.
     pub installed: bool,
+    /// Whether the package is recorded as malicious: written to do harm, or bringing in one that is. It is then taken
+    /// out rather than fixed in time, so there is no due date, and the finding's severity is not a placeholder.
+    pub malicious: bool,
     /// The versions named as fixed that nothing still calls affected, nearest first. Empty when the records name none
     /// that can be used, which does not say that no fix exists.
     pub fixed_in: Vec<String>,

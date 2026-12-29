@@ -29,6 +29,12 @@ pub(super) fn of(
         Due::Overdue { allowed, by, .. } => (Some(*allowed), Some(*by), Some(true), None),
         Due::Within { allowed, by, .. } => (Some(*allowed), Some(*by), Some(false), None),
         Due::Unjudged(why) => (None, None, None, Some(why.clone())),
+        Due::Malicious => (
+            None,
+            None,
+            None,
+            Some("the package is recorded as malicious, and is taken out now".to_owned()),
+        ),
     };
     KnownVulnerability {
         advisory: advisory.id.clone(),
@@ -39,6 +45,7 @@ pub(super) fn of(
             .to_owned(),
         version: component.version.clone(),
         installed: component.source == VersionSource::Locked,
+        malicious: *due == Due::Malicious,
         fixed_in: fixed_in(component, records),
         rated: crate::cvss::severity_of(advisory.severity.iter().map(|s| s.score.as_str()))
             .is_some(),
@@ -52,18 +59,27 @@ pub(super) fn of(
     }
 }
 
-/// The versions `records` name as fixed that can be used from the version found, nearest first.
-fn fixed_in(component: &Component, records: &[&Advisory]) -> Vec<String> {
-    let Some(ecosystem) = osv_ecosystem(&component.ecosystem) else {
-        return Vec::new();
-    };
-    let about: Vec<&Affected> = (records.iter())
+/// The parts of `records` that are about the component's own package.
+pub(super) fn about<'a>(
+    ecosystem: &str,
+    component: &Component,
+    records: &[&'a Advisory],
+) -> Vec<&'a Affected> {
+    (records.iter())
         .flat_map(|record| &record.affected)
         .filter(|a| {
             a.package.ecosystem == ecosystem
                 && same_package(ecosystem, &a.package.name, &component.name)
         })
-        .collect();
+        .collect()
+}
+
+/// The versions `records` name as fixed that can be used from the version found, nearest first.
+fn fixed_in(component: &Component, records: &[&Advisory]) -> Vec<String> {
+    let Some(ecosystem) = osv_ecosystem(&component.ecosystem) else {
+        return Vec::new();
+    };
+    let about = about(ecosystem, component, records);
     let mut fixed: Vec<&str> = Vec::new();
     let named = (about.iter())
         .flat_map(|a| &a.ranges)

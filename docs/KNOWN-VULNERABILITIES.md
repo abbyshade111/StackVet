@@ -21,6 +21,15 @@ the app, unpack each download into a folder of its own inside it (for example `o
 The list grows every day, so download it again before a check you rely on; a copy from last month says
 nothing about what was found since. A kind of package with no download here is reported as not assessed.
 
+## A package that is malicious
+
+The same list records packages that somebody published to do harm, often under a name close to a well-known one, or one an AI coding
+tool made up, and versions of a real package put out by somebody who had got into its owner's account. A package your app uses
+that is recorded as one is said first, as critical, and no time frame of yours applies to it. Take it out, and then treat every
+computer that installed it as reached: a package can run code of its own the moment it is installed.
+
+StackVet knows only what is in the list. It does not say that a name looks like another, or that a package does not exist.
+
 ## Naming the folder once
 
 You can keep one folder for all your apps and name it once, so that `sv audit`, `sv report`, `sv bundle`, and StackVet's tools
@@ -73,6 +82,7 @@ jq '[.findings[].vulnerability | select(. != null and .overdue != false)] | sort
 | `advisory`, `also_named` | The advisory, and the vulnerability's other names, its CVE number among them when it has one |
 | `package`, `ecosystem`, `version` | The package, what kind it is, and the version found |
 | `installed` | `true` when a lockfile says that version is installed; `false` when it is only what the app asks for |
+| `malicious` | `true` when the package is recorded as made to do harm, or as bringing in one that is. It is taken out, not fixed in time |
 | `fixed_in` | The versions that fix it, nearest first |
 | `published`, `days_allowed`, `due` | The day the advisory was published, the days you allow (`fix-within-days` in `stackvet.toml`), and the last of them |
 | `overdue` | Whether that day had passed when `sv` ran |

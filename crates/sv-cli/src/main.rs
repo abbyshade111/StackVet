@@ -2467,21 +2467,18 @@ fn cmd_audit(args: &[String]) -> Result<i32> {
             theirs,
         ));
     }
-    println!(
-        "\n{} known vulnerabilit{}:",
-        result.findings.len(),
-        if result.findings.len() == 1 {
-            "y"
-        } else {
-            "ies"
-        }
-    );
+    println!("\n{}:", advisories::how_many(&result.findings));
 
-    // Late first, because that is what V15.2.1 asks about. Then the ones nothing could judge, which
+    // What is malicious before anything else: it is taken out now, whatever the time frames say. Late next, because that is what V15.2.1 asks about. Then the ones nothing could judge, which
     // count as late: not shown to be late is not shown to be on time. On time last — still known
     // vulnerabilities, each with the day it is due, and still what stops a clean result.
     use advisories::Due;
     let due = |f: &&sv_check::finding::Finding| result.due.get(&f.rule_id);
+    let malicious: Vec<_> = result
+        .findings
+        .iter()
+        .filter(|f| matches!(due(f), Some(Due::Malicious)))
+        .collect();
     let late: Vec<_> = result
         .findings
         .iter()
@@ -2504,6 +2501,10 @@ fn cmd_audit(args: &[String]) -> Result<i32> {
         }
         println!("     what to do: {}", f.fix);
     };
+    if !malicious.is_empty() {
+        println!("\nMalicious, to be taken out now, whatever your time frames say (V15.2.1):");
+        malicious.iter().for_each(|f| print(f));
+    }
     if !late.is_empty() {
         println!("\nPast the time frame you set for fixing them (V15.2.1):");
         late.iter().for_each(|f| print(f));
@@ -2606,15 +2607,7 @@ fn not_the_app_audit(
         );
         return status;
     }
-    println!(
-        "  {} known vulnerabilit{}:",
-        result.findings.len(),
-        if result.findings.len() == 1 {
-            "y"
-        } else {
-            "ies"
-        }
-    );
+    println!("  {}:", advisories::how_many(&result.findings));
     for f in &result.findings {
         println!("  [{}] {}", f.severity.name(), f.title);
     }
