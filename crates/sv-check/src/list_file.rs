@@ -71,6 +71,8 @@ pub struct ListFile<'a> {
     /// Properties of this list's own.
     pub properties: Vec<Value>,
     pub components: Vec<Value>,
+    /// CycloneDX's `dependencies`, or nothing.
+    pub dependencies: Vec<Value>,
 }
 
 pub fn property(name: &str, value: impl Into<String>) -> Value {
@@ -154,6 +156,7 @@ impl ListFile<'_> {
                 "properties": properties,
             },
             "components": self.components,
+            "dependencies": self.dependencies,
             "compositions": [{ "aggregate": self.aggregate(), "assemblies": [subject] }],
             "annotations": [{
                 "subjects": [subject],

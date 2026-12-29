@@ -20,6 +20,7 @@ fn list(made: &Made, app: Option<&str>, missing: &[&str]) -> Value {
         left_out: Vec::new(),
         properties: Vec::new(),
         components: Vec::new(),
+        dependencies: Vec::new(),
     }
     .write()
 }
