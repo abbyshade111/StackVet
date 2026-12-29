@@ -333,6 +333,7 @@ fn said_no(question: &Question, who: &Who) -> Finding {
         bundled_library: None,
         outranked: None,
         also_on_this_line: Vec::new(),
+        vulnerability: None,
         help_uri: None,
         rule_id: "design.answered-no".to_owned(),
         title: format!("{} no: {}", who.answered(), question.title.to_lowercase()),
@@ -387,6 +388,7 @@ fn stale_pointer(question: &Question, path: &str, who: &Who) -> Finding {
         bundled_library: None,
         outranked: None,
         also_on_this_line: Vec::new(),
+        vulnerability: None,
         help_uri: None,
         rule_id: "design.where-is-not-there".to_owned(),
         // Two questions may point at the same missing file, so the question is named too (backlog 0935).
@@ -428,6 +430,7 @@ fn never_built(question: &Question, path: &str, who: &Who) -> Finding {
         bundled_library: None,
         outranked: None,
         also_on_this_line: Vec::new(),
+        vulnerability: None,
         help_uri: None,
         rule_id: "design.planned-never-built".to_owned(),
         title: format!("Decided, never built: {}", question.title.to_lowercase()),

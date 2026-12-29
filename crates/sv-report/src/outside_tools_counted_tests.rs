@@ -28,6 +28,7 @@ fn at(rule: &str, severity: Severity, line: usize, cwe: &str) -> sv_check::Findi
         bundled_library: None,
         outranked: None,
         also_on_this_line: Vec::new(),
+        vulnerability: None,
         help_uri: None,
     })
 }

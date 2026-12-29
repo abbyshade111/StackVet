@@ -259,6 +259,7 @@ mod tests {
             bundled_library: None,
             outranked: None,
             also_on_this_line: Vec::new(),
+            vulnerability: None,
             help_uri: None,
         };
         let mut findings = vec![

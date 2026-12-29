@@ -1285,6 +1285,7 @@ fn read_parsed(
                 bundled_library: None,
                 outranked: None,
                 also_on_this_line: Vec::new(),
+                vulnerability: None,
                 help_uri: None,
                 rule_id: compiled.rule.id.clone(),
                 title: compiled.rule.title.clone(),

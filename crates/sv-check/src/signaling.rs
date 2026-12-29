@@ -160,6 +160,7 @@ pub fn evaluate(
             bundled_library: None,
             outranked: None,
             also_on_this_line: Vec::new(),
+            vulnerability: None,
             help_uri: None,
             rule_id: STOPPED.into(),
             title: "The signaling server stops answering after malformed messages".into(),

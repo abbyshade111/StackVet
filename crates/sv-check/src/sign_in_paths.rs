@@ -222,6 +222,7 @@ pub fn not_listed_findings(listing: &sv_scan::files::Listing, listed: &[String])
                 bundled_library: None,
                 outranked: None,
                 also_on_this_line: Vec::new(),
+                vulnerability: None,
                 help_uri: None,
                 rule_id: NOT_LISTED.into(),
                 // The way in is in the title, because the title is what tells one finding of this rule from
