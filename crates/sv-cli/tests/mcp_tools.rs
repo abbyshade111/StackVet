@@ -162,10 +162,12 @@ fn not_examined(app: PathBuf) -> String {
 fn a_tool_too_slow_for_the_check_costs_its_own_answer_and_not_the_rest() {
     let bench = Bench::new("slow", "sleep 60");
     let mut session = bench.start(&["--tools", "--time-limit", "10"]);
+    // `check` holds that the report came inside the server's own 10 seconds: past them the answer is an error. The
+    // clock here only says that nobody waited out the tool's 60, so a busy computer has room (backlog 1030).
     let began = Instant::now();
     let said = session.check();
     assert!(
-        began.elapsed() < Duration::from_secs(12),
+        began.elapsed() < Duration::from_secs(40),
         "{:?}",
         began.elapsed()
     );
