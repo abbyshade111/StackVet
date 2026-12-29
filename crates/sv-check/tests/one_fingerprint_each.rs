@@ -58,6 +58,27 @@ const FILES: &[(&str, &str)] = &[
          create policy \"anyone changes\" on visits for update using (true);\n",
     ),
     (
+        "signed-in/firestore.rules",
+        "service cloud.firestore {\n  match /databases/{database}/documents {\n    match /notes/{note} {\n      \
+         allow read, write: if request.auth != null;\n    }\n    match /people/{person} {\n      \
+         allow read, write: if request.auth != null;\n    }\n  }\n}\n",
+    ),
+    (
+        "signed-in/database.rules.json",
+        "{\n  \"rules\": {\n    \"notes\": {\n      \".read\": \"auth != null\"\n    },\n    \"people\": {\n      \
+         \".read\": \"auth != null\"\n    }\n  }\n}\n",
+    ),
+    (
+        "supabase/migrations/3.sql",
+        "create table members (id int, email text);\nalter table members enable row level security;\n\
+         create policy \"all read\" on members for select using (true);\n\
+         create policy \"all read too\" on members for select using (true);\n\
+         create policy \"some read\" on members for select to authenticated using (true);\n\
+         create policy \"some change\" on members for update using (auth.uid() is not null);\n\
+         insert into storage.buckets (id, name, public) values ('invoices', 'invoices', true),\n  \
+         ('contracts', 'contracts', true);\n",
+    ),
+    (
         ".env.example",
         "NEXT_PUBLIC_STRIPE_SECRET_KEY=\nNEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY=\n",
     ),
@@ -85,6 +106,23 @@ const RULES: &[(&str, &str)] = &[
         "config.supabase-policy-allows-all",
         "supabase/migrations/2.sql",
     ),
+    (
+        "config.firebase-rules-any-signed-in",
+        "signed-in/firestore.rules",
+    ),
+    (
+        "config.firebase-rules-any-signed-in",
+        "signed-in/database.rules.json",
+    ),
+    (
+        "config.supabase-policy-any-signed-in",
+        "supabase/migrations/3.sql",
+    ),
+    (
+        "config.supabase-policy-reads-all",
+        "supabase/migrations/3.sql",
+    ),
+    ("config.supabase-bucket-public", "supabase/migrations/3.sql"),
     ("config.secret-under-public-name", ".env.example"),
     (
         "config.turn-relay-reaches-reserved-addresses",

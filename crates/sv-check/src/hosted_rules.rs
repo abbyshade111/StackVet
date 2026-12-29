@@ -8,9 +8,18 @@
 //!
 //! Each check here only ever finds. A rules file that holds none of these shapes may still let one
 //! user read another's data in a way a file cannot show, so a clean reading credits nothing.
+//!
+//! `conditions` reads whom a condition lets in, `migrations` what a Supabase project's migrations leave, `supabase` what
+//! is said of that, and `buckets` the storage buckets that are public.
+
+mod buckets;
+mod conditions;
+mod migrations;
+mod supabase;
 
 use crate::config::ConfigReport;
 use crate::finding::{Confidence, Finding, Location, Severity};
+use conditions::Lets;
 use regex::Regex;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -18,52 +27,47 @@ use sv_scan::files::Listing;
 use sv_scan::text::line_of;
 
 pub const FIREBASE_OPEN: &str = "config.firebase-rules-open";
+pub const FIREBASE_ANY_SIGNED_IN: &str = "config.firebase-rules-any-signed-in";
 pub const TABLE_WITHOUT_RLS: &str = "config.supabase-table-without-rls";
 pub const POLICY_ALLOWS_ALL: &str = "config.supabase-policy-allows-all";
+pub const POLICY_ANY_SIGNED_IN: &str = "config.supabase-policy-any-signed-in";
+pub const POLICY_READS_ALL: &str = "config.supabase-policy-reads-all";
+pub const PUBLIC_BUCKET: &str = "config.supabase-bucket-public";
 
 /// Reads every rules file and migration in the app, and adds what it finds to `report`.
 pub fn check(listing: &Listing, report: &mut ConfigReport) {
-    let mut tables: BTreeMap<String, (String, usize)> = BTreeMap::new();
-    let mut protected: Vec<String> = Vec::new();
+    // Each project's migrations, by the folder they are in and then by name, which is the order they run in.
+    let mut projects: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+    let mut buckets = Vec::new();
     // A file of these kinds that is there and could not be read is said, each kind under the check that reads it
     // (backlog 0876): until 25 December 2026 it was passed over without a word.
     let mut unread_rules = crate::missed::Missed::default();
     let mut unread_migrations = crate::missed::Missed::default();
+    let mut unread_config = crate::missed::Missed::default();
     for entry in listing.app_files() {
         let name = entry.file_name();
-        let firebase = name.ends_with(".rules");
-        let realtime = name.ends_with("database.rules.json");
-        let migration = name.ends_with(".sql") && in_migrations(&entry.relative);
-        if !(firebase || realtime || migration) {
-            continue;
-        }
-        let unread = if migration {
-            &mut unread_migrations
-        } else {
-            &mut unread_rules
-        };
-        let Some(text) = unread.text(entry) else {
-            continue;
-        };
-        if firebase && is_firebase_rules(&text) {
-            report
-                .findings
-                .extend(firebase_open(&entry.relative, &text));
-        } else if realtime {
-            report
-                .findings
-                .extend(realtime_open(&entry.relative, &text));
-        } else if migration {
-            let sql = without_sql_comments(&text);
-            for (table, line) in created_tables(&sql) {
-                tables
-                    .entry(table)
-                    .or_insert((entry.relative.clone(), line));
+        let file = entry.relative.as_str();
+        if name.ends_with(".sql")
+            && let Some(folder) = migrations_folder(file)
+        {
+            if let Some(text) = unread_migrations.text(entry) {
+                projects
+                    .entry(folder.to_owned())
+                    .or_default()
+                    .insert(entry.relative.clone(), without_sql_comments(&text));
             }
-            protected.extend(tables_with_rls(&sql));
-            report
-                .findings
-                .extend(policies_allowing_all(&entry.relative, &sql));
+        } else if name.ends_with(".rules") {
+            if let Some(text) = unread_rules.text(entry).filter(|t| is_firebase_rules(t)) {
+                report.findings.extend(firebase(file, &text));
+            }
+        } else if name.ends_with("database.rules.json") {
+            if let Some(text) = unread_rules.text(entry) {
+                report.findings.extend(realtime(file, &text));
+            }
+        } else if (file == "supabase/config.toml" || file.ends_with("/supabase/config.toml"))
+            && let Some(text) = unread_config.text(entry)
+        {
+            buckets.extend(buckets::in_config(file, &text));
         }
     }
     unread_rules.say(
@@ -71,27 +75,45 @@ pub fn check(listing: &Listing, report: &mut ConfigReport) {
         FIREBASE_OPEN,
         "whether it holds Firebase rules that let anyone read or write is not known",
     );
+    unread_config.say(
+        report,
+        PUBLIC_BUCKET,
+        "whether it makes a storage bucket public is not known",
+    );
     // Which tables have row-level security is worked out across every migration: a table one file creates is often
     // protected by a later one. With a migration unread, a table named as unprotected may be protected there, and
     // a table it creates is not seen at all, so nothing is concluded about any table.
-    if unread_migrations.say(
+    let all_read = !unread_migrations.say(
         report,
         TABLE_WITHOUT_RLS,
         "which tables have row-level security switched on was not worked out: that file may create a table, or \
          switch it on for one",
-    ) {
-        return;
-    }
-    for (table, (file, line)) in tables {
-        if !protected.contains(&table) {
-            report.findings.push(table_without_rls(&file, line, &table));
+    );
+    let mut meant = supabase::MayBeMeant::default();
+    for files in projects.values() {
+        let mut project = migrations::Project::default();
+        for (file, sql) in files {
+            project.run(file, sql);
         }
+        supabase::policies(&project, report, &mut meant);
+        if all_read {
+            supabase::tables(&project, report);
+        }
+        buckets.append(&mut project.buckets);
     }
+    meant.say(report);
+    buckets.extend(buckets::in_code(listing));
+    buckets::judge(buckets, report);
 }
 
-/// Whether a path is in a Supabase project's migrations folder, as the Supabase CLI lays it out.
-fn in_migrations(path: &str) -> bool {
-    path.starts_with("supabase/migrations/") || path.contains("/supabase/migrations/")
+/// The migrations folder of the Supabase project a path is in, as the Supabase CLI lays it out.
+fn migrations_folder(path: &str) -> Option<&str> {
+    const FOLDER: &str = "supabase/migrations/";
+    if path.starts_with(FOLDER) {
+        return Some(FOLDER);
+    }
+    path.find("/supabase/migrations/")
+        .map(|at| &path[..at + 1 + FOLDER.len()])
 }
 
 /// Whether a `.rules` file is Firebase's: it names the service it guards.
@@ -99,17 +121,20 @@ fn is_firebase_rules(text: &str) -> bool {
     text.contains("service cloud.firestore") || text.contains("service firebase.storage")
 }
 
-/// The text with its comments made spaces, so every position and line is where it was.
+/// The text with its comments made spaces, byte for byte, so every position and line is where it was.
 fn blank(text: &str, pattern: &Regex) -> String {
-    let mut out = text.to_owned();
+    let mut out = String::with_capacity(text.len());
+    let mut from = 0;
     for m in pattern.find_iter(text) {
-        let spaces: String = m
-            .as_str()
-            .chars()
-            .map(|c| if c == '\n' { '\n' } else { ' ' })
-            .collect();
-        out.replace_range(m.range(), &spaces);
+        out.push_str(&text[from..m.start()]);
+        out.extend(
+            m.as_str()
+                .bytes()
+                .map(|b| if b == b'\n' { '\n' } else { ' ' }),
+        );
+        from = m.end();
     }
+    out.push_str(&text[from..]);
     out
 }
 
@@ -127,156 +152,107 @@ fn without_sql_comments(text: &str) -> String {
     blank(text, comment)
 }
 
-/// Each `allow` in a Firestore or Storage rules file that lets anybody in: one with no condition,
-/// `if true`, or only the date "test mode" sets (`request.time < timestamp.date(...)`), which lets
-/// everybody in until that day.
-fn firebase_open(file: &str, text: &str) -> Vec<Finding> {
+/// Each `allow` in a Firestore or Storage rules file that lets anybody in, or anybody who has signed in: one with no
+/// condition, `if true`, only the date "test mode" sets (`request.time < timestamp.date(...)`), which lets everybody in
+/// until that day, or only that somebody is signed in.
+fn firebase(file: &str, text: &str) -> Vec<Finding> {
     static ALLOW: OnceLock<Regex> = OnceLock::new();
-    static TEST_MODE: OnceLock<Regex> = OnceLock::new();
     let allow = ALLOW.get_or_init(|| {
         Regex::new(r"(?s)\ballow\s+([a-z, ]+?)\s*(?::\s*if\s+([^;]*?))?\s*;")
             .expect("a fixed pattern")
     });
-    let test_mode = TEST_MODE.get_or_init(|| {
-        Regex::new(r"^request\.time\s*<\s*timestamp\.date\([0-9,\s]*\)$").expect("a fixed pattern")
-    });
     let code = without_c_comments(text);
+    let conditions = conditions::Firebase::of(&code);
     allow
         .captures_iter(&code)
         .filter_map(|c| {
             let what = c[1].trim().to_owned();
-            let condition = c.get(2).map(|m| m.as_str().split_whitespace().collect::<Vec<_>>().join(" "));
-            let how = match condition.as_deref() {
-                None => "with no condition at all".to_owned(),
-                Some("true") => "with `if true`".to_owned(),
-                Some(cond) if test_mode.is_match(cond) => format!(
-                    "with only a date as its condition (`if {cond}`), as Firebase's test mode writes it"
-                ),
-                Some(_) => return None,
+            let condition = c.get(2).map(|m| {
+                m.as_str()
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            });
+            let at = c.get(0).map_or(0, |m| m.start());
+            let line = line_of(&code, at);
+            let named = format!("`allow {what}` at {}", firestore_path(&code, at));
+            let Some(cond) = condition else {
+                let what = format!("`allow {what}` with no condition at all");
+                return Some(open_rule(file, line, &what, &named));
             };
-            let at = c.get(0).map_or(0, |m| m.start());
-            Some(open_rule(
-                file,
-                line_of(&code, at),
-                &format!("`allow {what}` {how}"),
-                &format!("`allow {what}` at {}", firestore_path(&code, at)),
-            ))
+            match conditions.lets(&cond) {
+                Lets::Fewer => None,
+                Lets::Anybody => {
+                    let how = if cond == "true" {
+                        "with `if true`".to_owned()
+                    } else if cond.starts_with("request.time") {
+                        format!(
+                            "with only a date as its condition (`if {cond}`), as Firebase's test mode writes it"
+                        )
+                    } else {
+                        format!("with a condition everybody meets (`if {cond}`)")
+                    };
+                    Some(open_rule(
+                        file,
+                        line,
+                        &format!("`allow {what}` {how}"),
+                        &named,
+                    ))
+                }
+                Lets::SignedIn => {
+                    let reach = Reach::of(what.split(',').map(str::trim))?;
+                    let what = format!("`allow {what}` with `if {cond}`");
+                    Some(signed_in_rule(file, line, &what, &named, reach))
+                }
+            }
         })
         .collect()
 }
 
-/// Each `.read` or `.write` set to `true` in a Realtime Database rules file.
-fn realtime_open(file: &str, text: &str) -> Vec<Finding> {
-    static OPEN: OnceLock<Regex> = OnceLock::new();
-    let open = OPEN.get_or_init(|| {
-        Regex::new(r#""\.(read|write)"\s*:\s*(true|"true")"#).expect("a fixed pattern")
-    });
-    let code = without_c_comments(text);
-    open.captures_iter(&code)
-        .map(|c| {
-            let at = c.get(0).map_or(0, |m| m.start());
-            open_rule(
-                file,
-                line_of(&code, at),
-                &format!("`\".{}\": true`", &c[1]),
-                &format!("`.{}` at {}", &c[1], realtime_path(&code, at)),
-            )
-        })
-        .collect()
+/// What a rule lets somebody do to a record that is there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reach {
+    Read,
+    Change,
 }
 
-/// A table's name as one key: lowercase, quotes taken off, `public.` taken off. `None` for a table in
-/// another schema (`auth.users`, a `private` schema), which the browser does not reach.
-fn table_key(name: &str) -> Option<String> {
-    let name = name.replace('"', "").to_lowercase();
-    match name.split_once('.') {
-        None => Some(name),
-        Some(("public", table)) => Some(table.to_owned()),
-        Some(_) => None,
+impl Reach {
+    /// `None` for one that only adds a record, which reaches nobody else's.
+    fn of<'a>(what: impl Iterator<Item = &'a str>) -> Option<Self> {
+        what.filter_map(|one| match one {
+            "write" | "update" | "delete" => Some(Self::Change),
+            "read" | "get" | "list" => Some(Self::Read),
+            _ => None,
+        })
+        .reduce(|a, b| if a == Self::Change { a } else { b })
     }
 }
 
-const TABLE_NAME: &str = r#"((?:"?[A-Za-z_][\w$]*"?\.)?"?[A-Za-z_][\w$]*"?)"#;
-
-/// Each table a migration creates in the `public` schema, with its line.
-fn created_tables(sql: &str) -> Vec<(String, usize)> {
-    static CREATE: OnceLock<Regex> = OnceLock::new();
-    let create = CREATE.get_or_init(|| {
-        Regex::new(&format!(
-            r"(?i)\bcreate\s+(?:unlogged\s+)?table\s+(?:if\s+not\s+exists\s+)?{TABLE_NAME}"
-        ))
-        .expect("a fixed pattern")
+/// Each `.read` or `.write` in a Realtime Database rules file that lets anybody in, or anybody who has signed in.
+fn realtime(file: &str, text: &str) -> Vec<Finding> {
+    static RULE: OnceLock<Regex> = OnceLock::new();
+    let rule = RULE.get_or_init(|| {
+        Regex::new(r#""\.(read|write)"\s*:\s*(?:(true)\b|"([^"]*)")"#).expect("a fixed pattern")
     });
-    create
-        .captures_iter(sql)
+    let code = without_c_comments(text);
+    rule.captures_iter(&code)
         .filter_map(|c| {
             let at = c.get(0).map_or(0, |m| m.start());
-            table_key(&c[1]).map(|t| (t, line_of(sql, at)))
-        })
-        .collect()
-}
-
-/// Each table a migration turns row-level security on for.
-fn tables_with_rls(sql: &str) -> Vec<String> {
-    static ENABLE: OnceLock<Regex> = OnceLock::new();
-    let enable = ENABLE.get_or_init(|| {
-        Regex::new(&format!(
-            r"(?i)\balter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?{TABLE_NAME}\s+(?:force|enable)\s+row\s+level\s+security"
-        ))
-        .expect("a fixed pattern")
-    });
-    enable
-        .captures_iter(sql)
-        .filter_map(|c| table_key(&c[1]))
-        .collect()
-}
-
-/// Each policy that lets rows be added, changed, or deleted on no condition at all: `using (true)`
-/// or `with check (true)` on a policy for `all`, `insert`, `update`, or `delete`. A policy that lets
-/// everybody read (`for select using (true)`) is left alone: a public list is often meant to be one.
-fn policies_allowing_all(file: &str, sql: &str) -> Vec<Finding> {
-    static POLICY: OnceLock<Regex> = OnceLock::new();
-    static FOR: OnceLock<Regex> = OnceLock::new();
-    static TO: OnceLock<Regex> = OnceLock::new();
-    static TRUE: OnceLock<Regex> = OnceLock::new();
-    let policy = POLICY
-        .get_or_init(|| Regex::new(r"(?is)\bcreate\s+policy\b[^;]*;").expect("a fixed pattern"));
-    let for_ = FOR.get_or_init(|| {
-        Regex::new(r"(?i)\bfor\s+(all|select|insert|update|delete)\b").expect("a fixed pattern")
-    });
-    let to = TO.get_or_init(|| {
-        Regex::new(r"(?i)\bto\s+([\w\s,]+?)\s*(?:\busing\b|\bwith\b|;|$)").expect("a fixed pattern")
-    });
-    let always = TRUE.get_or_init(|| {
-        Regex::new(r"(?i)\b(?:using|with\s+check)\s*\(\s*true\s*\)").expect("a fixed pattern")
-    });
-    policy
-        .find_iter(sql)
-        .filter_map(|m| {
-            let text = m.as_str();
-            let command = for_
-                .captures(text)
-                .map_or("all".to_owned(), |c| c[1].to_lowercase());
-            if command == "select" || !always.is_match(text) {
-                return None;
+            let line = line_of(&code, at);
+            let named = format!("`.{}` at {}", &c[1], realtime_path(&code, at));
+            let condition = c.get(2).or(c.get(3)).map_or("", |m| m.as_str());
+            match conditions::realtime(condition) {
+                Lets::Fewer => None,
+                Lets::Anybody => {
+                    let what = format!("`\".{}\": {condition}`", &c[1]);
+                    Some(open_rule(file, line, &what, &named))
+                }
+                Lets::SignedIn => {
+                    let what = format!("`\".{}\": \"{condition}\"`", &c[1]);
+                    let reach = Reach::of(std::iter::once(&c[1]))?;
+                    Some(signed_in_rule(file, line, &what, &named, reach))
+                }
             }
-            let roles = to
-                .captures(text)
-                .map_or("public".to_owned(), |c| c[1].trim().to_lowercase());
-            let who = if roles.contains("anon") || roles.contains("public") {
-                "anybody, signed in or not,"
-            } else if roles.contains("authenticated") {
-                "anybody signed in"
-            } else {
-                "everybody in the role it names"
-            };
-            Some(policy_allows_all(
-                file,
-                line_of(sql, m.start()),
-                who,
-                &command,
-                &policy_named(text),
-            ))
         })
         .collect()
 }
@@ -312,7 +288,13 @@ fn base(rule_id: &str, title: &str, file: &str, line: usize, description: String
     })
 }
 
-#[track_caller]
+/// A finding about whose records can be reached, and not about what a person's role lets them do: V8.2.2 alone.
+fn only_data(mut f: Finding) -> Finding {
+    f.requirement_ids = vec!["V8.2.2".into()];
+    f.cwe = vec!["CWE-862".into()];
+    f
+}
+
 /// The labels of the blocks that enclose `at` in `code`, outermost first. `opener` matches a block's opening with
 /// its label as the first group, or a lone `{` or `}`; a `{` it gives no label for encloses without a name.
 fn enclosing(code: &str, at: usize, opener: &Regex) -> Vec<String> {
@@ -369,6 +351,7 @@ fn realtime_path(code: &str, at: usize) -> String {
     }
 }
 
+#[track_caller]
 fn open_rule(file: &str, line: usize, what: &str, named: &str) -> Finding {
     let mut f = base(
         FIREBASE_OPEN,
@@ -383,84 +366,51 @@ fn open_rule(file: &str, line: usize, what: &str, named: &str) -> Finding {
     f.impact = "Anybody who finds the app's Firebase project (its settings are in the page every \
                 visitor loads) can read every record it guards, and change or delete them."
         .into();
-    f.fix =
-        "Write a condition for each `allow`: that somebody is signed in (`request.auth != null`), \
-             and that the record is theirs (`request.auth.uid == resource.data.owner`, or the \
-             document's id). Firebase's rules simulator checks a rule before it is published."
-            .into();
+    f.fix = OWN_RECORDS.into();
     f
 }
 
+/// How to write a Firebase rule that ties a record to a person. Being signed in is said to be not enough: it was the first
+/// thing this text offered until backlog 0888.
+const OWN_RECORDS: &str = "Give each rule a condition that ties the record to the person asking. In Firestore, for a \
+     record that is there: `if request.auth != null && request.auth.uid == resource.data.owner`, or compare with the \
+     document's id; for one being added, `request.resource.data.owner`. In the Realtime Database: `auth != null && \
+     auth.uid === $uid`. Asking only that somebody is signed in is not enough where anybody can make an account. \
+     Firebase's rules simulator checks a rule before it is published.";
+
 #[track_caller]
-fn table_without_rls(file: &str, line: usize, table: &str) -> Finding {
-    let mut f = base(
-        TABLE_WITHOUT_RLS,
+fn signed_in_rule(file: &str, line: usize, what: &str, named: &str, reach: Reach) -> Finding {
+    let can = match reach {
+        Reach::Read => "read",
+        Reach::Change => "change or delete",
+    };
+    let mut f = only_data(base(
+        FIREBASE_ANY_SIGNED_IN,
         &crate::finding::naming(
-            "A Supabase table has no row-level security",
-            &format!("`{table}`"),
+            "The Firebase rules let anybody who has signed in reach every record",
+            named,
         ),
         file,
         line,
         format!(
-            "`{file}` creates the table `{table}`, and no migration turns row-level security on for \
-             it (`alter table {table} enable row level security`). Without it, the key every visitor's \
-             browser holds can read and change every row."
-        ),
-    );
-    f.impact = "Supabase gives the browser a public key, and row-level security is what stops that \
-                key reaching other people's rows. A table without it is open to anybody who opens the \
-                app."
-        .into();
-    f.fix = "Add a migration that enables row-level security on the table, then write a policy for \
-             each thing the app does with it, such as letting people see and change only rows whose \
-             `user_id` is `auth.uid()`."
-        .into();
-    f
-}
-
-#[track_caller]
-/// A policy as a title names it: its name and its table, as `create policy "name" on table` writes them, or what of
-/// the two is written.
-fn policy_named(statement: &str) -> String {
-    static NAMED: OnceLock<Regex> = OnceLock::new();
-    let named = NAMED.get_or_init(|| {
-        Regex::new(r#"(?is)\bcreate\s+policy\s+(?:"([^"]*)"|(\w+))\s+on\s+([\w."]+)"#)
-            .expect("a fixed pattern")
-    });
-    match named.captures(statement) {
-        Some(c) => format!(
-            "`{}` on `{}`",
-            c.get(1).or(c.get(2)).map_or("", |m| m.as_str()),
-            c[3].replace('"', "")
-        ),
-        None => "one with no name `sv` could read".to_owned(),
-    }
-}
-
-fn policy_allows_all(file: &str, line: usize, who: &str, command: &str, named: &str) -> Finding {
-    let mut f = base(
-        POLICY_ALLOWS_ALL,
-        &crate::finding::naming("A Supabase policy lets anybody change rows", named),
-        file,
-        line,
-        format!(
-            "`{file}` has a policy for `{command}` whose condition is `true`, so {who} can \
-             {} any row of the table, not only their own.",
-            match command {
-                "insert" => "add",
-                "update" => "change",
-                "delete" => "delete",
-                _ => "add, change, or delete",
+            "`{file}` has {what}. That asks only that somebody has signed in, so any of them can {can} every record the \
+             rule covers, not only their own. Signing in shows who somebody is, not what they may reach.{}",
+            if reach == Reach::Read {
+                " If these records are meant for everybody with an account, mark this as a false alarm in `sv review` \
+                 and say so."
+            } else {
+                ""
             }
         ),
+    ));
+    if reach == Reach::Read {
+        f.severity = Severity::Medium;
+        f.confidence = Confidence::Medium;
+    }
+    f.impact = format!(
+        "Where anybody can make an account, this lets in anybody who does: they can {can} other people's records."
     );
-    f.impact =
-        "Row-level security is switched on, and this policy switches it back off for changing \
-                the data: one person can change or delete another's records."
-            .into();
-    f.fix = "Give the policy a condition that ties the row to the person, such as \
-             `using (auth.uid() = user_id) with check (auth.uid() = user_id)`."
-        .into();
+    f.fix = OWN_RECORDS.into();
     f
 }
 
@@ -560,8 +510,7 @@ mod tests {
             found("database.rules.json", text),
             [(FIREBASE_OPEN.to_owned(), 3), (FIREBASE_OPEN.to_owned(), 4)]
         );
-        let careful =
-            "{\n  \"rules\": {\n    \".read\": \"auth != null\",\n    \".write\": false\n  }\n}\n";
+        let careful = "{\n  \"rules\": {\n    \".read\": \"auth.uid === 'the-owner'\",\n    \".write\": false\n  }\n}\n";
         assert!(found("database.rules.json", careful).is_empty());
     }
 
@@ -634,3 +583,11 @@ mod tests {
 #[cfg(test)]
 #[path = "hosted_rules_unread_tests.rs"]
 mod unread_tests;
+
+#[cfg(test)]
+#[path = "hosted_rules_signed_in_tests.rs"]
+mod signed_in_tests;
+
+#[cfg(test)]
+#[path = "hosted_rules_supabase_tests.rs"]
+mod supabase_tests;
