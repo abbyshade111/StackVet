@@ -33,13 +33,15 @@ impl Place {
 
     /// The same, with an `sv` that does only what `script` says.
     fn with_sv(label: &str, script: &str) -> Self {
-        use std::os::unix::fs::PermissionsExt;
         let mut place = Self::new(label);
         place.sv = place.root.join("bin");
         std::fs::create_dir_all(&place.sv).unwrap();
-        let file = place.sv.join("sv");
-        std::fs::write(&file, format!("#!/bin/sh\n{script}\n")).unwrap();
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let text = format!(
+            "#!/bin/sh
+{script}
+"
+        );
+        sv_check::test_support::executable(&place.sv.join("sv"), &text);
         place
     }
 
