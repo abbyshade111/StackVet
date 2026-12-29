@@ -235,6 +235,7 @@ source files, and in two tests:
 | [ADR-184](ADR-184.md) | The AI models an app uses are listed for a program to read, when asked, and what nobody said of them is listed as not known (accepted, 28 December 2026) |
 | [ADR-185](ADR-185.md) | The outside services an app depends on are listed for a program to read, when asked, by host name alone, beside what `stackvet.toml` names (accepted, 29 December 2026) |
 | [ADR-186](ADR-186.md) | A package whose name is one letter from a well-known one is asked about, and never called safe or unsafe (accepted, 29 December 2026) |
+| [ADR-187](ADR-187.md) | What a person confirmed about a file is held to what the file said, not to its date (proposed, 29 December 2026) |
 
 ## Names in the records
 
