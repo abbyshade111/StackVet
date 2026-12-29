@@ -251,9 +251,14 @@ impl CannotRun {
                     format!(
                         "Its output speaks of {}, which stackvet.toml does not ask for. If the app needs it to start, \
                          name it under `[stack.run]`, as in `services = [\"{}\"]`, and `sv` starts an empty one beside \
-                         it for the run.",
+                         it for the run.{}",
                         wants.shown(),
                         wants.name(),
+                        if *wants == services::Service::Pgvector {
+                            " It takes the place of `postgres` there, if that is named."
+                        } else {
+                            ""
+                        },
                     )
                 } else if *crashed {
                     "That error is why: fix it, and run this again.".to_owned()

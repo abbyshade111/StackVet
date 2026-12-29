@@ -41,7 +41,7 @@ health = "/"              # a path that returns 200 once the app is up
 # signaling = { path = "/ws", message = '{"type":"ping"}', answer = "pong" }   # only for video or voice calls
 #   (WebRTC): the signaling WebSocket, a message it answers, and a word in the answer; malformed messages are sent
 #   there, and the normal one must still be answered after them (V17.3.2)
-# services = ["postgres"]   # the databases it needs to start, of "postgres", "redis", "mysql", and "mongodb": see below
+# services = ["postgres"]   # the databases it needs to start, of "postgres", "pgvector", "redis", "mysql", "mongodb"
 # env = { DATABASE_PATH = "/tmp/app.db" }  # set only in the copy of the app `sv` runs: see below
 #   `services`: `sv` starts each one named beside the app, empty, on the same closed network, and
 #   throws it away afterwards. The app must make its own tables (in `start`, before it serves, or in
@@ -49,7 +49,8 @@ health = "/"              # a path that returns 200 once the app is up
 #   or PGHOST, PGPORT, PGUSER, PGPASSWORD, and PGDATABASE; REDIS_URL, or REDIS_HOST and REDIS_PORT;
 #   DATABASE_URL (`mysql://...`), MYSQL_URL, or MYSQL_HOST, MYSQL_PORT, MYSQL_USER, MYSQL_PASSWORD, and
 #   MYSQL_DATABASE, for MariaDB too; DATABASE_URL (`mongodb://...`), MONGODB_URI, or MONGO_URL.
-#   With two of them, DATABASE_URL is the first in that order.
+#   With two of them, DATABASE_URL is the first in that order. "pgvector" is PostgreSQL with that
+#   extension: name it in place of "postgres"; everything said of PostgreSQL here is true of it.
 #   It must not insist on an encrypted (TLS) connection to it here. For another name, or an address
 #   in another form, cite the parts in `env`: {postgres:url}, {postgres:host}, {postgres:port},
 #   {postgres:user}, {postgres:password}, {postgres:database}, {redis:url}, {redis:host},

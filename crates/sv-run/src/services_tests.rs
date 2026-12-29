@@ -32,7 +32,12 @@ fn only_the_databases_on_the_list_are_started_each_once() {
     );
     assert_eq!(
         names_listed(),
-        "`postgres`, `redis`, `mysql`, and `mongodb`"
+        "`postgres`, `pgvector`, `redis`, `mysql`, and `mongodb`"
+    );
+    // One is both, so an app that names both is given one database and not two.
+    assert_eq!(
+        asked_for(&names(&["postgres", "pgvector", "redis"])),
+        Ok(vec![Service::Pgvector, Service::Redis])
     );
     // An image, an option of Docker's, and a name in another case are not names on the list.
     for other in [
@@ -40,6 +45,7 @@ fn only_the_databases_on_the_list_are_started_each_once() {
         "mongo",
         "postgres:17",
         "evil/postgres",
+        "pgvector/pgvector",
         "--privileged",
         "Postgres",
         "",
@@ -61,7 +67,11 @@ fn each_is_on_the_fenced_network_alone_keeps_nothing_and_does_not_run_as_root() 
                 .collect::<Vec<_>>()
         };
         assert_eq!(after("--network"), ["the-net"], "{args:?}");
-        assert_eq!(after("--user"), [database.service.name()], "{args:?}");
+        let user = match database.service {
+            Service::Pgvector => "postgres",
+            other => other.name(),
+        };
+        assert_eq!(after("--user"), [user], "{args:?}");
         let tmpfs = after("--tmpfs");
         assert!(
             !tmpfs.is_empty() && tmpfs.iter().all(|t| t.contains("size=")),
@@ -139,6 +149,14 @@ fn of_two_databases_the_first_on_the_list_is_the_one_called_database_url() {
             .collect()
     };
     use Service::{Mongodb, Mysql, Postgres, Redis};
+    // pgvector is told as PostgreSQL is, word for word.
+    let plain = told(&[started(Postgres)]);
+    let with = told(&[started(Service::Pgvector)]);
+    assert_eq!(with.len(), 6, "{with:?}");
+    assert_eq!(
+        with.join("\n").replace("-pgvector", "-postgres"),
+        plain.join("\n")
+    );
     for (services, starts) in [
         (
             &[Postgres, Redis, Mysql, Mongodb][..],
@@ -208,6 +226,23 @@ fn a_part_that_is_not_there_and_a_database_not_asked_for_are_said() {
     );
 }
 
+/// So an app moves from one to the other by changing one word.
+#[test]
+fn what_env_cites_of_postgresql_is_filled_in_by_pgvector() {
+    let had = [started(Service::Pgvector)];
+    for name in ["postgres", "pgvector"] {
+        let value = format!("{{{name}:host}}:{{{name}:port}}");
+        assert_eq!(wrong_in(&value, &[Service::Pgvector]), None, "{value}");
+        assert_eq!(filled(&value, &had), "sv-1-pgvector:5432");
+    }
+    // Not the other way: PostgreSQL alone does not serve an app that asks for pgvector.
+    assert!(
+        wrong_in("{pgvector:host}", &[Service::Postgres])
+            .expect("refused")
+            .ends_with("does not list `pgvector`")
+    );
+}
+
 #[test]
 fn only_a_value_that_is_one_part_and_nothing_more_carries_no_credential() {
     assert!(only_cites("{postgres:password}"));
@@ -256,5 +291,28 @@ fn what_a_stopped_app_printed_names_the_database_it_wanted() {
             spoken_of(output, &Service::ALL).is_none(),
             "one it has is not the reason"
         );
+    }
+    // pgvector is named before PostgreSQL, and by an app that has PostgreSQL already.
+    for output in [
+        "ERROR:  extension \"vector\" is not available",
+        "psycopg.errors.UndefinedObject: type \"vector\" does not exist",
+        "ModuleNotFoundError: No module named 'pgvector'",
+    ] {
+        for had in [&[][..], &[Postgres]] {
+            assert_eq!(spoken_of(output, had), Some(Service::Pgvector), "{output}");
+        }
+        assert_eq!(spoken_of(output, &[Service::Pgvector]), None, "{output}");
+    }
+    // The port both answer on says only PostgreSQL, and a vector of another kind says nothing.
+    assert_eq!(spoken_of("connect ECONNREFUSED :5432", &[]), Some(Postgres));
+    assert_eq!(
+        spoken_of("connect ECONNREFUSED :5432", &[Service::Pgvector]),
+        None
+    );
+    for other in [
+        "error: type Vector is not generic",
+        "extension 'hstore' is not available",
+    ] {
+        assert_eq!(spoken_of(other, &[]), None, "{other}");
     }
 }

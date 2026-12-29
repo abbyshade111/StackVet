@@ -2,12 +2,14 @@
 //! `sv`'s own short list, each fenced and hardened as every helper is, empty at the start, with its data in memory and
 //! gone when the run ends. What the app is told of each is here, and what `env` may cite of it.
 
-use crate::docker::{MONGODB_IMAGE, MYSQL_IMAGE, POSTGRES_IMAGE, REDIS_IMAGE};
+use crate::docker::{MONGODB_IMAGE, MYSQL_IMAGE, PGVECTOR_IMAGE, POSTGRES_IMAGE, REDIS_IMAGE};
 
 /// A database on `sv`'s list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Service {
     Postgres,
+    /// PostgreSQL with the pgvector extension: started in PostgreSQL's place, never beside it.
+    Pgvector,
     Redis,
     Mysql,
     Mongodb,
@@ -21,8 +23,9 @@ const DATABASE: &str = "app";
 
 impl Service {
     /// When more than one would be told to the app as `DATABASE_URL`, the first here is.
-    pub const ALL: [Service; 4] = [
+    pub const ALL: [Service; 5] = [
         Service::Postgres,
+        Service::Pgvector,
         Service::Redis,
         Service::Mysql,
         Service::Mongodb,
@@ -32,6 +35,7 @@ impl Service {
     pub fn name(self) -> &'static str {
         match self {
             Service::Postgres => "postgres",
+            Service::Pgvector => "pgvector",
             Service::Redis => "redis",
             Service::Mysql => "mysql",
             Service::Mongodb => "mongodb",
@@ -42,6 +46,7 @@ impl Service {
     pub fn shown(self) -> &'static str {
         match self {
             Service::Postgres => "PostgreSQL",
+            Service::Pgvector => "PostgreSQL with pgvector",
             Service::Redis => "Redis",
             Service::Mysql => "MySQL",
             Service::Mongodb => "MongoDB",
@@ -51,6 +56,7 @@ impl Service {
     pub fn image(self) -> &'static str {
         match self {
             Service::Postgres => POSTGRES_IMAGE,
+            Service::Pgvector => PGVECTOR_IMAGE,
             Service::Redis => REDIS_IMAGE,
             Service::Mysql => MYSQL_IMAGE,
             Service::Mongodb => MONGODB_IMAGE,
@@ -59,17 +65,22 @@ impl Service {
 
     fn port(self) -> u16 {
         match self {
-            Service::Postgres => 5432,
+            Service::Postgres | Service::Pgvector => 5432,
             Service::Redis => 6379,
             Service::Mysql => 3306,
             Service::Mongodb => 27017,
         }
     }
 
+    /// Whether an app that asked for `other` has what it needs in this one.
+    pub fn serves_as(self, other: Service) -> bool {
+        self == other || (self == Service::Pgvector && other == Service::Postgres)
+    }
+
     /// The parts of its address `env` may cite, as `{postgres:host}`.
     fn parts(self) -> &'static [&'static str] {
         match self {
-            Service::Postgres | Service::Mysql => {
+            Service::Postgres | Service::Pgvector | Service::Mysql => {
                 &["url", "host", "port", "user", "password", "database"]
             }
             Service::Redis => &["url", "host", "port"],
@@ -83,6 +94,7 @@ impl Service {
             Service::Postgres => {
                 word.starts_with("postgres") || word.starts_with("psycopg") || word == "asyncpg"
             }
+            Service::Pgvector => word.starts_with("pgvector"),
             Service::Redis => matches!(word, "redis" | "ioredis" | "aioredis" | "rediserror"),
             Service::Mysql => {
                 word.starts_with("mysql")
@@ -100,7 +112,7 @@ impl Service {
     /// that uses transactions refuse one that is not; it is ready once it takes writes.
     pub(crate) fn ready_command(self) -> &'static [&'static str] {
         match self {
-            Service::Postgres => &[
+            Service::Postgres | Service::Pgvector => &[
                 "pg_isready",
                 "-q",
                 "-h",
@@ -135,15 +147,22 @@ pub fn names_listed() -> String {
     format!("{}, and {last}", rest.join(", "))
 }
 
-/// The databases `names` asks for, each once, in the list's own order; or the first name that is not on the list.
+/// The databases `names` asks for, each once, in the list's own order; or the first name that is not on the list. One that
+/// another of them serves as is left out: an app that names `postgres` and `pgvector` is given the one that is both.
 pub fn asked_for(names: &[String]) -> Result<Vec<Service>, String> {
     let on_the_list = |name: &str| Service::ALL.into_iter().find(|s| s.name() == name);
     if let Some(other) = names.iter().find(|n| on_the_list(n).is_none()) {
         return Err(other.clone());
     }
+    let asked = |s: Service| names.iter().any(|n| n == s.name());
     Ok(Service::ALL
         .into_iter()
-        .filter(|s| names.iter().any(|n| n == s.name()))
+        .filter(|s| asked(*s))
+        .filter(|s| {
+            !Service::ALL
+                .into_iter()
+                .any(|o| o != *s && asked(o) && o.serves_as(*s))
+        })
         .collect())
 }
 
@@ -163,7 +182,7 @@ impl Started {
             .parts()
             .contains(&part)
             .then(|| match (self.service, part) {
-                (Service::Postgres, "url") => {
+                (Service::Postgres | Service::Pgvector, "url") => {
                     format!(
                         "postgresql://{USER}:{}@{host}:{port}/{DATABASE}",
                         self.password
@@ -189,7 +208,7 @@ impl Started {
     /// What the app is told of it, in the names most libraries and tools read.
     pub fn env(&self) -> Vec<String> {
         let names: &[(&str, &str)] = match self.service {
-            Service::Postgres => &[
+            Service::Postgres | Service::Pgvector => &[
                 ("DATABASE_URL", "url"),
                 ("PGHOST", "host"),
                 ("PGPORT", "port"),
@@ -229,14 +248,26 @@ impl Started {
     pub fn start_args(&self, network: &str) -> (Vec<String>, Vec<(&'static str, String)>) {
         let mut args = vec!["run", "-d", "--name", &self.host, "--network", network];
         let secrets = match self.service {
-            Service::Postgres => {
+            Service::Postgres | Service::Pgvector => {
+                // The number of the image's own `postgres` user: the first is built on Alpine and the second on Debian.
+                let (data, socket) = if self.service == Service::Postgres {
+                    (
+                        "/var/lib/postgresql:uid=70,gid=70,mode=700,size=512m",
+                        "/var/run/postgresql:uid=70,gid=70,mode=700,size=1m",
+                    )
+                } else {
+                    (
+                        "/var/lib/postgresql:uid=999,gid=999,mode=700,size=512m",
+                        "/var/run/postgresql:uid=999,gid=999,mode=700,size=1m",
+                    )
+                };
                 args.extend([
                     "--user",
                     "postgres",
                     "--tmpfs",
-                    "/var/lib/postgresql:uid=70,gid=70,mode=700,size=512m",
+                    data,
                     "--tmpfs",
-                    "/var/run/postgresql:uid=70,gid=70,mode=700,size=1m",
+                    socket,
                     "--tmpfs",
                     "/tmp:size=16m",
                     "-e",
@@ -247,7 +278,7 @@ impl Started {
                     "POSTGRES_DB=app",
                     "-e",
                     "POSTGRES_PASSWORD",
-                    POSTGRES_IMAGE,
+                    self.service.image(),
                 ]);
                 vec![("POSTGRES_PASSWORD", self.password.clone())]
             }
@@ -365,7 +396,7 @@ pub(crate) fn wrong_in(value: &str, services: &[Service]) -> Option<String> {
                 service.parts().join(", ")
             ));
         }
-        (!services.contains(&service)).then(|| {
+        (!services.iter().any(|s| s.serves_as(service))).then(|| {
             format!(
                 "its value cites `{{{name}:{part}}}`, and `services` under `[stack.run]` does not list `{name}`"
             )
@@ -385,7 +416,7 @@ pub(crate) fn filled(value: &str, started: &[Started]) -> String {
     for (range, service, part) in cited(value) {
         let Some(text) = started
             .iter()
-            .find(|s| s.service == service)
+            .find(|s| s.service.serves_as(service))
             .and_then(|s| s.part(part))
         else {
             continue;
@@ -398,17 +429,30 @@ pub(crate) fn filled(value: &str, started: &[Started]) -> String {
 }
 
 /// The first database on the list that what a stopped app last printed speaks of and `services` does not name: the likeliest
-/// reason it stopped. By its name, by a library's, or by the port it is reached on.
+/// reason it stopped. By its name, by a library's, or by the port it is reached on. pgvector is asked first, since what speaks
+/// of it speaks of PostgreSQL too; and by PostgreSQL's own words for want of it, which name the extension `vector`.
 pub(crate) fn spoken_of(output: &str, services: &[Service]) -> Option<Service> {
     let lower = output.to_lowercase();
-    Service::ALL
-        .into_iter()
-        .filter(|s| !services.contains(s))
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect();
+    let no_vector = ["is not available", "does not exist"]
+        .iter()
+        .any(|end| lower.contains(end))
+        && words
+            .windows(2)
+            .any(|pair| matches!(pair, ["extension" | "type", "vector"]));
+    std::iter::once(Service::Pgvector)
+        .chain(Service::ALL)
+        .filter(|s| !services.iter().any(|had| had.serves_as(*s)))
         .find(|s| {
+            // Both answer on PostgreSQL's port, so the port alone says only PostgreSQL.
             let port = s.port().to_string();
-            lower
-                .split(|c: char| !c.is_ascii_alphanumeric())
-                .any(|word| word == port || s.named_by(word))
+            let by_port = *s != Service::Pgvector && words.contains(&port.as_str());
+            by_port
+                || (*s == Service::Pgvector && no_vector)
+                || words.iter().any(|word| s.named_by(word))
         })
 }
 

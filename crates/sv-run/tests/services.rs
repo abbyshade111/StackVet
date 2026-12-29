@@ -120,11 +120,32 @@ fn an_app_that_needs_one_nobody_named_says_which_and_how_to_name_it() {
 /// What Docker says of each while it runs: the same hardening as any helper, no volume, no port, and no way out.
 #[test]
 fn each_runs_hardened_with_no_volume_and_no_way_out() {
-    let Some(backend) = backend() else { return };
-    let mut plan = plan(
-        "services = [\"redis\", \"postgres\", \"mysql\", \"mongodb\"]\nenv = { APP_DB_HOST = \"{postgres:host}\", APP_DB_PASSWORD = \"{postgres:password}\" }\n",
+    use Service::{Mongodb, Mysql, Pgvector, Postgres, Redis};
+    let first = [Postgres, Redis, Mysql, Mongodb];
+    // pgvector is started in PostgreSQL's place, so it takes a run of its own.
+    assert!(
+        Service::ALL
+            .iter()
+            .all(|s| first.contains(s) || *s == Pgvector),
+        "the setup: each on the list is looked at"
     );
-    let mark = format!("svc-look-{}", std::process::id());
+    looked_at_while_it_runs(&first);
+    looked_at_while_it_runs(&[Pgvector]);
+}
+
+fn looked_at_while_it_runs(services: &[Service]) {
+    let Some(backend) = backend() else { return };
+    let names: Vec<String> = services.iter().map(|s| format!("{:?}", s.name())).collect();
+    let mut plan = plan(&format!(
+        "services = [{}]\n{}",
+        names.join(", "),
+        BOTH.split_once('\n').expect("two lines").1
+    ));
+    if !services.contains(&Service::Redis) {
+        // The app counts in Redis too; what is looked at here needs only an app that stays up.
+        plan.env.push(("REDIS_HOST".to_owned(), "none".to_owned()));
+    }
+    let mark = format!("svc-look-{}-{}", services.len(), std::process::id());
     plan.env.push(("LOOKED_FOR".to_owned(), mark.clone()));
     let docker = |args: &[&str]| {
         let out = Command::new("docker").args(args).output().expect("docker");
@@ -146,7 +167,7 @@ fn each_runs_hardened_with_no_volume_and_no_way_out() {
             })
             .expect("the setup: this run's app was seen");
         let run_id = app.strip_suffix("-app").expect("the app's name");
-        for service in Service::ALL {
+        for service in services {
             let name = format!("{run_id}-{}", service.name());
             let said = docker(&[
                 "inspect",
@@ -159,7 +180,11 @@ fn each_runs_hardened_with_no_volume_and_no_way_out() {
                 said,
                 format!(
                     "true true [ALL] [no-new-privileges] 0 0 1 {}",
-                    service.name()
+                    if *service == Service::Pgvector {
+                        "postgres"
+                    } else {
+                        service.name()
+                    }
                 ),
                 "{name}"
             );
@@ -209,8 +234,9 @@ fn counts_its_visits(plan: &RunPlan, service: Service) {
         let told = out.container.sentences().unwrap();
         assert!(
             told.contains(&format!(
-                "Beside it ran {} (`docker.io/library/",
-                service.shown()
+                "Beside it ran {} (`{}",
+                service.shown(),
+                service.image().split('@').next().expect("its name")
             )),
             "{told}"
         );
@@ -248,4 +274,30 @@ fn an_app_on_mongodb_writes_in_a_transaction() {
         "services = [\"mongodb\"]\n",
     );
     counts_its_visits(&plan, Service::Mongodb);
+}
+
+/// Backlog 1009: an app that needs pgvector is started beside it, and with the plain PostgreSQL is told which to name.
+#[test]
+fn an_app_on_pgvector_searches_and_beside_plain_postgresql_is_told_what_it_lacks() {
+    let vector = |services: &str| {
+        app(
+            "vector-app",
+            Service::Postgres.image(),
+            "sh server.sh",
+            &format!("services = [{services}]\n"),
+        )
+    };
+    counts_its_visits(&vector("\"pgvector\""), Service::Pgvector);
+    let Some(backend) = backend() else { return };
+    let failed = backend
+        .run(&vector("\"postgres\""), &[])
+        .expect_err("PostgreSQL's own image has no pgvector");
+    let said = failed.reason.explain();
+    for part in [
+        "Its output speaks of PostgreSQL with pgvector",
+        "as in `services = [\"pgvector\"]`",
+        "It takes the place of `postgres` there",
+    ] {
+        assert!(said.contains(part), "missing {part:?} in {said}");
+    }
 }

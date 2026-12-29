@@ -102,7 +102,8 @@ fn a_part_of_a_database_may_stand_under_a_credentials_name_and_nothing_else_may(
     let said = refused.explain();
     assert!(
         said.contains("\"mariadb\"")
-            && said.contains("can start `postgres`, `redis`, `mysql`, and `mongodb`, so")
+            && said
+                .contains("can start `postgres`, `pgvector`, `redis`, `mysql`, and `mongodb`, so")
             && said.contains("not assessed"),
         "{said}"
     );
