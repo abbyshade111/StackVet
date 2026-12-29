@@ -100,7 +100,8 @@ probe <address>` (a few read-only requests to the address you type), `install = 
 `sv report` given a public project's GitHub or GitLab address in place of a folder (one download of its code, as an
 archive, run only when you add `--run`, and its packages downloaded only when you add `--install`; ADR-154). The fourth is on unless you pass `--no-tools`: the outside tools, which `sv report` and `sv bundle` run (ADR-111), are
 other people's programs, and semgrep fetches its rule packs (`p/security-audit`, `p/default`, and
-`p/ai-best-practices` for an app that may call a model) from semgrep.dev every time it runs. Advisory data is
+`p/ai-best-practices` for an app that may call a model) from semgrep.dev every time it runs, unless you name a folder
+you downloaded them to (`SV_SEMGREP_RULES`, ADR-182). Advisory data is
 something you download and point it at; the list of packages your app depends on is yours, and a check that quietly
 phones out is one you did not agree to. Semgrep's rules are under the Semgrep Rules License, which allows them for
 internal use and not for resale; `sv` uses them only while nothing built on them is sold. gosec is started so that it
@@ -476,12 +477,12 @@ The loop the server is built for, and the two things it never does:
        stackvet_record_answer (the tool's word) ──► stackvet_write_report ──► the report folder
 
     ✗ never starts the app: that is `sv report --run`, at a terminal
-    ✗ never runs the outside tools (Semgrep and the rest): that is `sv report`, at a terminal
+    ✗ never runs the outside tools (Semgrep and the rest) unless you start it with `--tools`
 ```
 
 | Limit | What happens past it |
 |---|---|
-| A check runs 50 seconds | The tool is told it did not finish and that nothing was assessed, rather than left waiting. Checking this whole repository takes about six seconds; `sv mcp --time-limit SECONDS` changes the limit, and `sv report` at a terminal has none. A tool that asks to hear how a check is going is told each stage as it starts. |
+| A check runs 50 seconds | The tool is told it did not finish and that nothing was assessed, rather than left waiting. Checking this whole repository takes about six seconds; `sv mcp --time-limit SECONDS` changes the limit, and `sv report` at a terminal has none. Started with `--tools`, an outside tool that needs more than four fifths of the limit is stopped and reported as not run, and the rest of the check is still given. A tool that asks to hear how a check is going is told each stage as it starts. |
 | An answer is about 40,000 characters | A longer plan or check comes in parts, since Claude Code saves anything longer to a file instead of reading it. The first part starts with what to act on (for a plan, what to decide and what `sv run` needs; for a check, what was not examined and then the findings) and ends with every section and how to ask for it (`section`, and `page` for a long one). Nothing is left out, and `"section": "all"` still gives the whole answer at once. |
 | A request is 1 MiB | A longer request line gets an error in reply; a tool call is a few hundred bytes. |
 
@@ -563,9 +564,35 @@ to `docker`, since an app started from the Dock often cannot see `/opt/homebrew/
 `tools/image_smoke.py` drives the image as an AI tool would, and CI runs it on every change.
 
 Two limits are deliberate. It only reads apps under the folder given to `--root`; a path outside it is
-refused, `..` and symbolic links included. And it never starts your app or runs other people's security
-tools — each of those runs code, and that stays your decision at a terminal (`sv report --run --tools`).
-The results say both were not done, the same way the written report does.
+refused, `..` and symbolic links included. And it never starts your app, and runs other people's security
+tools only when you say so. Each of those runs code, so it stays your decision: start the app from a terminal
+(`sv report --run`), and turn the tools on by adding `--tools` to the command that starts the server, `sv mcp --root
+~/code --tools`. The AI coding tool has no way to ask for either. The results say what was not done, the same way the
+written report does.
+
+With `--tools`, the server runs the tools you have installed, and Semgrep fetches its rules from semgrep.dev, as it does
+for `sv report`. To have it fetch nothing, download the rules once and name the folder they are in:
+
+```bash
+mkdir -p ~/semgrep-rules && cd ~/semgrep-rules && for pack in default security-audit ai-best-practices; do curl -fsSL -o "p-$pack.yml" "https://semgrep.dev/c/p/$pack"; done
+```
+
+Then set `SV_SEMGREP_RULES` to that folder's full path where `sv` runs. The report names each file, and the day it last
+changed. Keep the folder outside your apps: rules found inside the app are refused, since the tool that writes the app
+could have written them too.
+
+Semgrep is the slow one, more so with its rules in files: about 20 seconds on a small app. If a check says it was stopped,
+give the server more time with `--time-limit 120`.
+
+If you run `sv` in its container, the outside tools are not in it. `tools-image/Dockerfile` adds Semgrep and Bandit, and
+still runs with no network. It is not published yet, so you build it yourself:
+
+```bash
+docker build -t stackvet-sv-tools "https://github.com/abbyshade111/StackVet.git#main:tools-image"
+```
+
+Then make three changes to the command that starts the server: `stackvet-sv-tools` in place of the image's name, `-v
+"$HOME/semgrep-rules:/semgrep-rules:ro"` before it, and `--tools` at the end.
 
 ## On each pull request: the GitHub Action
 

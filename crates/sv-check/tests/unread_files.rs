@@ -79,6 +79,8 @@ fn stand_in(dir: &Path, env: &[(&str, &str)]) -> Adapters {
     args.extend(real[from..].iter().cloned());
     // The fixed flags are gone, `--metrics=off` with them, and Opengrep plays no part here.
     entry.as_object_mut().unwrap().remove("stand_in");
+    // So are the names of the rules it fetches, and with them the files that can stand in for those.
+    entry.as_object_mut().unwrap().remove("rules_files");
     entry["version"] = serde_json::json!({ "command": "true" });
     entry["run"] = serde_json::json!({ "command": "python3", "args": args });
     file["adapters"] = serde_json::json!([entry]);

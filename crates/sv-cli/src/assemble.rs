@@ -1034,6 +1034,9 @@ pub fn advisory_part(
     })
 }
 
+/// The setting that names a folder of Semgrep's rules, downloaded beforehand, so that it runs with no network (ADR-182).
+pub const SEMGREP_RULES: &str = "SV_SEMGREP_RULES";
+
 /// The language's own tool, where there is one and it is here. A tool that is not installed is
 /// recorded as not run, with how to install it, never as having found nothing.
 fn outside_tools(
@@ -1071,7 +1074,16 @@ fn outside_tools(
     // runs nothing and keeps the full list.
     let opted_in = adapters
         .as_ref()
-        .map(|a| a.opted_in(|name| manifest.tools.turned_on(name)));
+        .map(|a| a.opted_in(|name| manifest.tools.turned_on(name)))
+        // Semgrep's rules from the folder the person downloaded them to, when they name one (ADR-182).
+        .map(|a| match std::env::var_os(SEMGREP_RULES) {
+            Some(folder) if !folder.is_empty() => a.reading_rules_from(Path::new(&folder)),
+            _ => a,
+        })
+        .map(|a| match options.tools_finish_by {
+            Some(when) => a.finishing_by(when),
+            None => a,
+        });
     let adapters = &opted_in;
     if options.run_tools {
         let adapters = adapters.as_ref().map_err(|e| anyhow::anyhow!("{e}"))?;
