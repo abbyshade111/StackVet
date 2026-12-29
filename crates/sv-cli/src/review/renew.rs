@@ -1,5 +1,5 @@
 //! What was signed before and stops counting, by the calendar (ADR-180, backlog 0998) or because the file it is about
-//! changed (ADR-187, backlog 1032), offered again.
+//! changed (ADR-187, backlog 1033), offered again.
 //!
 //! `sv review` asks about an entry whose seal does not hold. The seal of one that is only old does hold, so a lapsed
 //! acceptance was never offered again, though the report said to look again. Here each is shown in full and asked about by

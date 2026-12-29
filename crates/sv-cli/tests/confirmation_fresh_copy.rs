@@ -1,5 +1,5 @@
 //! What a person confirmed about a file counts in a fresh copy of the app, as a pipeline makes one, and stops counting there
-//! when the file changed (ADR-187, backlog 1032).
+//! when the file changed (ADR-187, backlog 1033).
 
 use std::path::Path;
 use std::process::Command;
