@@ -14,6 +14,8 @@
 //! `package.json`, `Cargo.toml`, `composer.json`, `Gemfile`, `go.mod`, and Gradle's `build.gradle`
 //! and `build.gradle.kts`, each with the range rules its package manager documents.
 
+use std::collections::BTreeSet;
+
 /// What the manifest asks for, in a form a version can be held to.
 #[derive(Debug, Clone)]
 enum Spec {
@@ -66,6 +68,9 @@ struct Wanted {
     /// The package may rightly be missing from the lockfile: a line with a platform condition, an
     /// optional dependency, an extra, or a group. Missing, it is not compared; present, it still is.
     conditional: bool,
+    /// The name its registry is asked for, when it comes from npm's or PyPI's under a name of its own: not from a
+    /// folder, a repository, an address, or an index the manifest names. Read for those two alone; `None` for the rest.
+    registry: Option<String>,
 }
 
 /// A package where the manifest and the lockfile say different things.
@@ -194,6 +199,21 @@ pub fn declared_names(manifest_name: &str, manifest: &str) -> Option<Vec<String>
     Some(wanted.into_iter().map(|w| w.key).collect())
 }
 
+/// The names a manifest of npm's or Python's asks its registry for, each once and normalized as the registry compares
+/// names. `None` when the manifest could not be read. A requirements file has many names, so any other name is one.
+pub(crate) fn asked_of_the_registry(
+    manifest_name: &str,
+    manifest: &str,
+) -> Option<BTreeSet<String>> {
+    let wanted = match manifest_name {
+        "package.json" => npm_wants(manifest)?,
+        "pyproject.toml" => pyproject_wants(manifest)?,
+        "Pipfile" => pipfile_wants(manifest)?,
+        _ => python_wants(manifest),
+    };
+    Some(wanted.into_iter().filter_map(|w| w.registry).collect())
+}
+
 /// Whether `version` is one the spec allows; `None` when that cannot be told.
 fn allows(spec: &Spec, version: &str) -> Option<bool> {
     match spec {
@@ -300,6 +320,7 @@ fn python_wants(text: &str) -> Vec<Wanted> {
             // A direct URL (`pkg @ git+https://…`) is installed without a version, and a
             // lockfile reader may leave it out of the list: missing, it is not compared.
             conditional: marker || rest.starts_with('@'),
+            registry: (!rest.starts_with('@')).then(|| python_name(name)),
             spec,
         });
     }
@@ -415,10 +436,21 @@ fn npm_wants(text: &str) -> Option<Vec<Wanted>> {
                 // locks it. Only one from somewhere other than the registry may be missing from
                 // the list read from the lockfile, which names packages by what they are.
                 conditional: elsewhere,
+                registry: if elsewhere {
+                    npm_other_name(range)
+                } else {
+                    Some(name.clone())
+                },
             });
         }
     }
     Some(out)
+}
+
+/// The package a dependency written under another name is: `other` in `npm:other@1.2.3`, `@a/b` in `npm:@a/b@1`.
+fn npm_other_name(range: &str) -> Option<String> {
+    let (name, _) = range.trim().strip_prefix("npm:")?.rsplit_once('@')?;
+    (!name.is_empty()).then(|| name.to_owned())
 }
 
 /// Whether a dependency comes from somewhere other than the registry under its own name: another
@@ -655,6 +687,9 @@ fn pyproject_wants(text: &str) -> Option<Vec<Wanted>> {
             if name == "python" {
                 continue;
             }
+            let other_place = ["git", "path", "url", "source"]
+                .iter()
+                .any(|k| value.get(*k).is_some());
             let (constraint, conditional) = match value {
                 toml::Value::String(c) => (Some(c.as_str()), false),
                 toml::Value::Table(t) => {
@@ -685,7 +720,23 @@ fn pyproject_wants(text: &str) -> Option<Vec<Wanted>> {
                     .and_then(poetry_spec)
                     .map_or(Spec::Unread, Spec::Python),
                 conditional: conditional || in_group,
+                registry: (!other_place).then(|| python_name(name)),
             });
+        }
+    }
+    // uv keeps where a package comes from apart from its name: a repository, a folder, the project's own workspace, or
+    // an index.
+    if let Some(sources) = doc
+        .get("tool")
+        .and_then(|t| t.get("uv"))
+        .and_then(|u| u.get("sources"))
+        .and_then(toml::Value::as_table)
+    {
+        let named: BTreeSet<String> = sources.keys().map(|k| python_name(k)).collect();
+        for w in &mut out {
+            if named.contains(&w.key) {
+                w.registry = None;
+            }
         }
     }
     Some(out)
@@ -707,6 +758,9 @@ fn pipfile_wants(text: &str) -> Option<Vec<Wanted>> {
             continue;
         };
         for (name, value) in packages {
+            let other_place = ["git", "path", "file", "url", "hg", "svn", "bzr", "index"]
+                .iter()
+                .any(|k| value.get(*k).is_some());
             let (constraint, conditional) = match value {
                 toml::Value::String(c) => (Some(c.as_str()), false),
                 toml::Value::Table(t) => {
@@ -744,6 +798,7 @@ fn pipfile_wants(text: &str) -> Option<Vec<Wanted>> {
                 asked: format!("{name} {}", constraint.unwrap_or("(not a version)")),
                 spec,
                 conditional,
+                registry: (!other_place).then(|| python_name(name)),
             });
         }
     }
@@ -864,6 +919,7 @@ fn cargo_wants(text: &str) -> Option<Vec<Wanted>> {
                 _ => (None, key.as_str(), false),
             };
             out.push(Wanted {
+                registry: None,
                 key: cargo_name(package),
                 asked: format!("{package} {}", requirement.unwrap_or("(not a version)")),
                 spec: requirement
@@ -914,6 +970,7 @@ fn composer_wants(text: &str) -> Option<Vec<Wanted>> {
             }
             let constraint = constraint.as_str().unwrap_or_default();
             out.push(Wanted {
+                registry: None,
                 key: name.to_lowercase(),
                 asked: format!("{name} {constraint}"),
                 spec: composer_spec(constraint).map_or(Spec::Unread, Spec::Npm),
@@ -1043,6 +1100,7 @@ fn gem_wants(text: &str) -> Vec<Wanted> {
                 .map_or(Spec::Unread, |c| Spec::Python(c.concat()))
         };
         out.push(Wanted {
+            registry: None,
             key: name.clone(),
             asked: if constraints.is_empty() {
                 name.clone()
@@ -1158,6 +1216,7 @@ fn go_wants(text: &str) -> Vec<Wanted> {
     required
         .into_iter()
         .map(|(module, version)| Wanted {
+            registry: None,
             asked: format!("{module} {version}"),
             // A module replaced by another, or by a folder, is not what `go.sum` lists under its name.
             spec: if replaced.contains(&module) {
@@ -1194,6 +1253,7 @@ fn gradle_wants(text: &str) -> Vec<Wanted> {
         for caps in STRING.captures_iter(line).chain(MAP.captures_iter(line)) {
             let (group, artifact, version) = (&caps[1], &caps[2], &caps[3]);
             out.push(Wanted {
+                registry: None,
                 key: format!("{group}:{artifact}"),
                 asked: format!("{group}:{artifact}:{version}"),
                 spec: gradle_spec(version),
