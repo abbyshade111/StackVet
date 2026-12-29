@@ -229,6 +229,11 @@ Beside them are four pages to read, made with `sv`'s own words for each finding:
 - `fix-now.md`: what to fix, worst first;
 - `not-examined.md`: what the report could not look at, and why.
 
+`cv` does not read a deployment file in a folder named like test code (`tests`, `fixtures`, `examples`, `samples`, and
+the like), and names each one it left out. If the app's real one is kept there, move it or check that folder by itself
+(`cv check examples/deploy`). With `--fail-on not-assessed` a file left out exits 2, unless `stackvet.toml` names its
+folder as not the app. **This is in the repository and in no release yet.**
+
 A setting `cv` could not assess is listed with what was not examined, never as a pass, and every credit says it is in
 part: one file says so, and what runs may be set somewhere `cv` did not look. `cv live` writes the same four pages
 beside its `report.json`.

@@ -255,6 +255,20 @@ fn at_the_host(report: &Report, lines: &mut Vec<Line>, handled: &mut Vec<String>
     // A key in the code: the live app gets its own, set at the host.
     for f in findings_of(report, &["secrets."]) {
         handled.push(f.fingerprint.clone());
+        if f.key_only_on_this_computer() {
+            line(
+                format!(
+                    "Give the live app a key of its own, set at your host, and see that this file does not go with the \
+                     app: git ignores it and no commit holds it, but a copied folder or a container image can carry it. \
+                     ({})",
+                    f.title
+                ),
+                place_of(f),
+                f.requirement_ids.clone(),
+                false,
+            );
+            continue;
+        }
         line(
             format!(
                 "Take the key out of the code and set it at your host instead, then replace it with a new one: one \
