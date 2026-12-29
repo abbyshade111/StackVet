@@ -18,6 +18,7 @@ pub mod condition;
 pub mod data;
 pub mod deep_stack;
 pub mod home;
+pub mod hostile;
 pub mod load;
 pub mod names;
 pub mod paths;

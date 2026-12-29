@@ -1,6 +1,6 @@
 # There is no one set of hostile folders that every reader must pass
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-29
+**Status:** done, 2026-12-29
 
 **Found,** by reading, in the deep review the owner asked for on 23 December 2026 (pass 2, process 2). The owner's
 word was to fix what the review found in its order; this one is filed, not built, because it is new test support

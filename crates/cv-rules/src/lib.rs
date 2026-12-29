@@ -158,6 +158,41 @@ fn is_django_settings(relative: &str) -> bool {
             || relative.contains("/settings/"))
 }
 
+/// What a file's name alone says it is, of the files the rules need: only such a file is worth naming when it was not
+/// read.
+fn named_as(relative: &str) -> Option<&'static str> {
+    let name = relative.rsplit('/').next().unwrap_or(relative);
+    [
+        ("Dockerfile", is_dockerfile(name)),
+        ("compose", compose::is_compose(name)),
+        ("package.json", name.eq_ignore_ascii_case("package.json")),
+        ("nginx", nginx::named_nginx(relative)),
+        ("Caddyfile", caddy::is_caddyfile(name)),
+        ("platform", platforms::Kind::of(name).is_some()),
+    ]
+    .into_iter()
+    .find_map(|(what, is)| is.then_some(what))
+}
+
+/// Whether a link leads to a file of the folder's own that is read there as what the link's name says it is: then
+/// nothing was left unread.
+fn read_under_its_own_name(listing: &Listing, link: &str) -> bool {
+    let Ok(root) = sv_frameworks::paths::canonical(&listing.root) else {
+        return false;
+    };
+    let Ok(to) = sv_frameworks::paths::canonical(listing.root.join(link)) else {
+        return false;
+    };
+    let Ok(inside) = to.strip_prefix(&root) else {
+        return false;
+    };
+    listing.app_files().any(|entry| {
+        Path::new(&entry.relative) == inside
+            && !listing.is_test_code(&entry.relative)
+            && named_as(&entry.relative) == named_as(link)
+    })
+}
+
 impl Folder {
     /// Reads every file of the folder the rules use. Test code is left out, as `sv` leaves it out.
     pub fn read(root: &Path) -> Folder {
@@ -168,6 +203,31 @@ impl Folder {
                 continue;
             }
             folder.take(entry);
+        }
+        // What the walk met and did not open is said too: without it a `Dockerfile` that is a link read as no
+        // `Dockerfile` at all (backlog 0879).
+        for (paths, why) in [
+            (
+                &listing.links,
+                "it is a link to another place, and cv follows none",
+            ),
+            (
+                &listing.special,
+                "it is not a plain file (a named pipe, a socket, or a device)",
+            ),
+        ] {
+            for path in paths {
+                if named_as(path).is_some()
+                    && !path.starts_with(".github/")
+                    && !listing.is_test_code(path)
+                    && !read_under_its_own_name(&listing, path)
+                {
+                    folder.unread(path, why.to_owned());
+                }
+            }
+        }
+        for path in &listing.unopened {
+            folder.unread(path, "it is a folder that could not be opened".to_owned());
         }
         folder
     }
@@ -191,14 +251,7 @@ impl Folder {
         let text = match entry.read_text() {
             Ok(text) => text,
             Err(why) => {
-                // Only a file whose name alone says the rules need it is worth naming as unread.
-                if is_dockerfile(name)
-                    || compose::is_compose(name)
-                    || lower == "package.json"
-                    || nginx::named_nginx(relative)
-                    || caddy::is_caddyfile(name)
-                    || platforms::Kind::of(name).is_some()
-                {
+                if named_as(relative).is_some() {
                     self.unread.push(Unread {
                         file: relative.to_owned(),
                         why: why.explain().to_owned(),
