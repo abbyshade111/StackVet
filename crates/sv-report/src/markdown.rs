@@ -450,7 +450,7 @@ fn compliance_as(report: &Report, pdf: bool) -> String {
             ));
         } else {
             out.push_str(&format!(
-                "{}\n\n| tool | what happened | version | found | agreed with StackVet | took |\n|---|---|---|---:|---:|---:|\n",
+                "{}\n\n| tool | what happened | version | found | agreed with another check | took |\n|---|---|---|---:|---:|---:|\n",
                 crate::OUTSIDE_TOOLS_SECTION
             ));
             for r in &tools {

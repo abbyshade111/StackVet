@@ -219,6 +219,21 @@ fn a_file_that_holds_no_rules_is_not_given_to_the_tool() {
         &made.run(Some("folders"), &["ai"]),
         &["not an ordinary file"],
     );
+    // A file made long without writing it out: 64 MB is the most, and one byte more is refused.
+    made.write("large/one.yml", "rules: []\n");
+    let large = std::fs::OpenOptions::new()
+        .write(true)
+        .open(made.dir.join("large/one.yml"))
+        .unwrap();
+    large.set_len(64 * 1024 * 1024 + 1).unwrap();
+    refused(
+        &made,
+        &made.run(Some("large"), &["ai"]),
+        &["far larger than one"],
+    );
+    large.set_len(64 * 1024 * 1024).unwrap();
+    let run = made.run(Some("large"), &["ai"]);
+    assert_eq!(run.tools[0].1.rules.len(), 1, "{:?}", run.tools[0].1);
 }
 
 #[test]
