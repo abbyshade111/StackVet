@@ -3,7 +3,7 @@
 use super::*;
 use sv_frameworks::scratch::Scratch;
 
-fn app(label: &str, files: &[(&str, &str)]) -> Scratch {
+pub(super) fn app(label: &str, files: &[(&str, &str)]) -> Scratch {
     let dir = Scratch::unmade(format!("sv-crypto-bom-{label}-{}", std::process::id()));
     std::fs::remove_dir_all(&dir).ok();
     for (name, text) in files {
@@ -14,7 +14,7 @@ fn app(label: &str, files: &[(&str, &str)]) -> Scratch {
     dir
 }
 
-fn made() -> Made {
+pub(super) fn made() -> Made {
     Made {
         at: "2026-12-28T21:14:03Z".into(),
         serial: "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79".into(),
@@ -22,19 +22,19 @@ fn made() -> Made {
     }
 }
 
-fn bom(dir: &Scratch, not_the_app: &[&str]) -> CryptoBom {
+pub(super) fn bom(dir: &Scratch, not_the_app: &[&str]) -> CryptoBom {
     let folders: Vec<String> = not_the_app.iter().map(|f| (*f).to_owned()).collect();
     read(&Listing::of(dir), &folders)
 }
 
-fn component<'a>(list: &'a Value, name: &str) -> &'a Value {
+pub(super) fn component<'a>(list: &'a Value, name: &str) -> &'a Value {
     let all = list["components"].as_array().unwrap();
     all.iter()
         .find(|c| c["name"] == name)
         .unwrap_or_else(|| panic!("no {name} in {list:#}"))
 }
 
-fn said<'a>(list: &'a Value, name: &str) -> Vec<&'a str> {
+pub(super) fn said<'a>(list: &'a Value, name: &str) -> Vec<&'a str> {
     let all = list["metadata"]["properties"].as_array().unwrap();
     all.iter()
         .filter(|p| p["name"] == name)
@@ -66,7 +66,7 @@ fn an_algorithm_is_listed_once_with_every_place_it_is_used() {
     );
     assert_eq!(
         places[40],
-        json!({ "location": "b.py", "line": 1, "symbol": "hashlib.sha256" })
+        json!({ "location": "b.py", "line": 1, "symbol": "hashlib.sha256", "additionalContext": "Which library this is from is not shown." })
     );
     assert!(hash["cryptoProperties"]["algorithmProperties"]["nistQuantumSecurityLevel"].is_null());
     let rsa = component(&list, "RSA-2048");
@@ -88,9 +88,15 @@ fn an_algorithm_is_listed_once_with_every_place_it_is_used() {
 
 #[test]
 fn no_app_however_simple_gets_a_list_that_says_it_is_complete() {
-    let simple = app("simple", &[("a.py", "h = hashlib.sha256(x)\n")]);
+    let simple = app(
+        "simple",
+        &[("a.py", "import hashlib\nh = hashlib.sha256(x)\n")],
+    );
     let empty = app("empty", &[("notes.txt", "nothing here\n")]);
-    let unnamed = app("unnamed", &[("a.py", "h = hashlib.new(which)\n")]);
+    let unnamed = app(
+        "unnamed",
+        &[("a.py", "import hashlib\nh = hashlib.new(which)\n")],
+    );
     let swift = app("swift", &[("a.swift", "let a = 1\n")]);
     let not_text = app("not-text", &[("a.py", "h = 1\n")]);
     std::fs::write(not_text.join("b.py"), [0xff, 0xfe, 0x00, 0xd8, 0x80]).unwrap();

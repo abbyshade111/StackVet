@@ -277,6 +277,14 @@ fn php_csharp_and_rust() {
                 "bcrypt-pbkdf",
             ),
             (
+                "pbkdf2::pbkdf2_hmac::<Sha256>(pw, salt, n, &mut k);",
+                "PBKDF2-HMAC-SHA-256",
+            ),
+            (
+                "pbkdf2::pbkdf2::<Hmac<Sha1>>(pw, salt, n, &mut k);",
+                "PBKDF2-HMAC-SHA-1",
+            ),
+            (
                 "LessSafeKey::new(UnboundKey::new(&aead::AES_256_GCM, k))",
                 "AES-256-GCM",
             ),

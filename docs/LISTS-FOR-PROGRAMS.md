@@ -21,6 +21,7 @@ agencies are asked for this. ASVS asks for a list like it too, in V11.1.2 and V1
 - **Each use `sv` could not name.** Code can say "encrypt this" and leave the choice of algorithm to a setting. The list says where that is, and does not guess.
 - **Key files and secret settings, by name only.** `sv` does not open the files or look for the settings' values. No key is in the list.
 - **The cryptography packages the app uses,** with their versions.
+- **Which library each use is from,** when the code and the app's list of packages show it. That can be a package, or what comes with the language, such as Node's own `crypto`.
 - **When it was made, and from which commit,** when the app is kept in git. If something was changed and not committed, the list says so. Make a new list when the code changes.
 
 **What a quantum computer would break** is marked, from NIST's own document on the subject, NIST IR 8547. A marked algorithm still works today. NIST calls it deprecated after 2030
@@ -49,7 +50,15 @@ To list the algorithms marked as breakable by a quantum computer, each with how 
 sv sbom . --crypto 2>/dev/null | jq -r '.components[] | select(.cryptoProperties.algorithmProperties.nistQuantumSecurityLevel == 0) | "\(.name): \(.evidence.occurrences | length)"'
 ```
 
-Do not make a pipeline pass because that prints nothing. Look first at what the list says is missing:
+To list which library offers which algorithms:
+
+```bash
+sv sbom . --crypto 2>/dev/null | jq -r '.dependencies[] | "\(.ref): \(.provides | map(sub("crypto:algorithm:"; "")) | join(", "))"'
+```
+
+**This does not say a library is validated,** as FIPS 140 has it. Look that up by the library's exact version and build.
+
+Do not make a pipeline pass because the first of these prints nothing. Look first at what the list says is missing:
 
 ```bash
 sv sbom . --crypto 2>/dev/null | jq -r '.metadata.properties[] | select(.name == "stackvet:missing") | .value'

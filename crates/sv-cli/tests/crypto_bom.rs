@@ -75,7 +75,7 @@ fn everything() -> Scratch {
             ),
             (
                 "app.py",
-                "import hashlib\nh = hashlib.sha256(x)\nk = rsa.generate_private_key(public_exponent=65537, key_size=2048)\n\
+                "import hashlib\nimport jwt\nh = hashlib.sha256(x)\nk = rsa.generate_private_key(public_exponent=65537, key_size=2048)\n\
                  c = Cipher(algorithms.AES256(key), modes.CBC(iv))\nn = secrets.token_bytes(32)\n\
                  t = jwt.encode(claims, key, algorithm='ES256')\nu = hashlib.new(which)\nd = bcrypt.hashpw(p, s)\n\
                  e = x25519.X25519PrivateKey.generate()\ns = os.environ['JWT_SECRET']\n",
@@ -257,4 +257,16 @@ fn each_list_has_its_time_a_serial_number_of_its_own_and_the_commit() {
     let (changed, _) = printed(&["sbom", path, "--crypto"]);
     assert!(changed["metadata"]["component"]["version"].is_null());
     assert!(changed.to_string().contains("not of that commit alone"));
+}
+
+/// Backlog 1022: the link is in what the command prints, and is right by CycloneDX's own schema.
+#[test]
+fn the_printed_list_ties_an_algorithm_to_its_package_and_to_the_language_s_own_library() {
+    let dir = everything();
+    let (list, _) = printed(&["sbom", dir.to_str().unwrap(), "--crypto"]);
+    assert_eq!(schema_errors(&list), Vec::<String>::new());
+    let refs: Vec<&str> = (list["dependencies"].as_array().unwrap().iter())
+        .map(|d| d["ref"].as_str().unwrap())
+        .collect();
+    assert_eq!(refs, ["crypto:built-in:python", "pkg:pypi/pyjwt@2.9.0"]);
 }

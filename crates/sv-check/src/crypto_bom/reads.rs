@@ -3,6 +3,7 @@
 //! was given is kept, since it may be a key.
 
 use super::names::{self, Algorithm};
+use super::origins::{Origin, Origins};
 use regex::{Captures, Regex};
 use std::ops::Range;
 use std::sync::LazyLock;
@@ -42,6 +43,8 @@ pub struct Use {
     pub does: &'static str,
     /// The call's own name, without anything it was given.
     pub call: String,
+    /// The libraries it comes from, each as everything the file says it could be. Empty when the file does not say.
+    pub from: Vec<Vec<Origin>>,
 }
 
 /// The most of a call's text that is read, so one left open by mistake does not take in the rest of the file.
@@ -687,6 +690,12 @@ static ROWS: LazyLock<Vec<Row>> = LazyLock::new(|| {
             "cipher",
             |c| one(c, names::cipher(&format!("{}ctr", c.word))),
         ),
+        row(
+            RS,
+            r"\bpbkdf2(?:_hmac)?::<\s*(?:Hmac\s*<\s*)?(\w+)\s*>{1,2}\s*\(",
+            "keyderive",
+            |c| derived(c, "PBKDF2", Some(c.word)),
+        ),
         row(RS, r"\bbcrypt_pbkdf\s*\(", "keyderive", |c| {
             one(c, Some(names::derivation("bcrypt-pbkdf")))
         }),
@@ -1030,6 +1039,7 @@ pub fn in_text(language: &str, source: &str) -> Vec<Use> {
     // Each with the bytes of its call, so one written inside another is not a second use.
     let mut found: Vec<(Range<usize>, Use)> = Vec::new();
     let imports = crate::crypto_inventory::import_lines(source);
+    let origins = Origins::of(language, source);
     for row in ROWS.iter().filter(|r| r.languages.contains(&language)) {
         for m in row.pattern.captures_iter(source) {
             let whole = m.get(0).expect("a match has its whole");
@@ -1064,12 +1074,13 @@ pub fn in_text(language: &str, source: &str) -> Vec<Use> {
                         said,
                         does: row.does,
                         call: whole.as_str().trim_end_matches('(').trim_end().to_owned(),
+                        from: origins.at(&whole.range()),
                     },
                 ));
             }
         }
     }
-    found.extend(by_imported_name(language, source));
+    found.extend(by_imported_name(language, source, &origins));
     let spans: Vec<Range<usize>> = found.iter().map(|(span, _)| span.clone()).collect();
     let mut out: Vec<Use> = (found.into_iter())
         .filter(|(span, _)| {
@@ -1086,10 +1097,15 @@ pub fn in_text(language: &str, source: &str) -> Vec<Use> {
             let call = call.trim_matches('`').to_owned();
             // A hash handed on without being called, `{"MD5": hashlib.md5}`, is named all the same.
             let hash = call.rsplit(['.', ':']).next().and_then(names::hash);
+            let line_start: usize = (source.split_inclusive('\n').take(place.line - 1))
+                .map(str::len)
+                .sum();
+            let at = (source[line_start..].find(&call)).map(|i| line_start + i);
             out.push(Use {
                 line: place.line,
                 does: if hash.is_some() { "digest" } else { "unknown" },
                 said: hash.map_or_else(|| Said::NotNamed(kind.to_owned()), Said::Named),
+                from: at.map_or_else(Vec::new, |at| origins.at(&(at..at + call.len()))),
                 call,
             });
         }
@@ -1121,7 +1137,7 @@ static ONE_NAME: LazyLock<Regex> =
 
 /// Calls by a short name the file imported, which no pattern above can tell from a function of the app's own: `sha256(x)`
 /// after `from hashlib import sha256` (backlog 1021).
-fn by_imported_name(language: &str, source: &str) -> Vec<(Range<usize>, Use)> {
+fn by_imported_name(language: &str, source: &str, origins: &Origins) -> Vec<(Range<usize>, Use)> {
     let mut brought: Vec<(&str, &str)> = Vec::new();
     if language == "python" {
         for m in HASHLIB_NAMES.captures_iter(source) {
@@ -1166,6 +1182,7 @@ fn by_imported_name(language: &str, source: &str) -> Vec<(Range<usize>, Use)> {
                             said,
                             does,
                             call: format!("{real} from {package}"),
+                            from: origins.at(&(name.start()..whole.end())),
                         },
                     )
                 }));

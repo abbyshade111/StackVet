@@ -12,6 +12,7 @@
 use crate::list_file::{ListFile, Made, property};
 use crate::sbom::{self, Component, VersionSource};
 use names::{Algorithm, NIST_IR_8547, Quantum};
+use origins::{BuiltIn, Origin};
 use reads::Said;
 use serde_json::{Map, Value, json};
 use std::borrow::Cow;
@@ -19,6 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use sv_scan::files::Listing;
 
 pub mod names;
+pub mod origins;
 pub mod reads;
 
 /// What `sv` cannot see from an app's files, whatever the app.
@@ -31,7 +33,9 @@ const KEY_FILE: &str = "The file's name says it holds a key or a certificate. It
 /// What the list is, for whoever is sent it.
 const WHAT_THIS_IS: &str = "A list to start from, read from the app's code by StackVet without running it. It says where \
      cryptography is used, not whether it is used well, what each key protects, or who holds it. A use named in text or in \
-     a comment beside code can be in it by mistake. It is not evidence that any requirement is met.";
+     a comment beside code can be in it by mistake. Where the code and the app's lists of packages show which library a use \
+     is from, it says so. It does not say whether a library is validated, as FIPS 140 has it: that is looked up by the \
+     library's exact version and build. It is not evidence that any requirement is met.";
 
 const NO_MARK: &str = "An algorithm with no such mark is one those tables do not settle. That does not say it is safe.";
 
@@ -99,6 +103,144 @@ pub struct Place {
     pub line: usize,
     /// The call's own name, or nothing for a setting.
     pub call: String,
+    /// The libraries it is from. Empty when that is not shown, and for a setting.
+    pub from: BTreeSet<Library>,
+}
+
+/// A library a use of cryptography is from.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Library {
+    BuiltIn(BuiltIn),
+    /// One of the app's packages, at each version its lists have.
+    Package {
+        ecosystem: String,
+        name: String,
+        versions: BTreeSet<String>,
+    },
+}
+
+impl Library {
+    fn component(&self, version: &str) -> Option<Component> {
+        match self {
+            Library::BuiltIn(_) => None,
+            Library::Package {
+                ecosystem, name, ..
+            } => Some(Component {
+                name: name.clone(),
+                version: version.to_owned(),
+                ecosystem: ecosystem.clone(),
+                source: VersionSource::Locked,
+            }),
+        }
+    }
+
+    /// Its `bom-ref`. A package at one version has the one its own entry has.
+    fn reference(&self) -> String {
+        match self {
+            Library::BuiltIn(b) => format!("crypto:built-in:{}", b.id),
+            Library::Package { versions, .. } => {
+                let first = versions.iter().next().map_or("", String::as_str);
+                let purl = self.component(first).map_or(String::new(), |c| c.purl());
+                if versions.len() == 1 {
+                    purl
+                } else {
+                    without_version(&purl).to_owned()
+                }
+            }
+        }
+    }
+
+    fn in_words(&self) -> String {
+        match self {
+            Library::BuiltIn(b) => b.name.to_owned(),
+            Library::Package { name, versions, .. } if versions.len() == 1 => {
+                format!(
+                    "{name} {}",
+                    versions.iter().next().map_or("", String::as_str)
+                )
+            }
+            Library::Package { name, .. } => format!("{name}, version not known"),
+        }
+    }
+
+    /// Its entry, when none of the app's packages is one already.
+    fn entry(&self) -> Option<Value> {
+        let (name, about) = match self {
+            Library::BuiltIn(b) => (
+                b.name,
+                format!("Not a package, so no lockfile has it. {}", b.about),
+            ),
+            Library::Package { name, versions, .. } if versions.len() > 1 => (
+                name.as_str(),
+                format!(
+                    "The app's packages have it at more than one version ({}), and the code does not say which this is.",
+                    versions.iter().cloned().collect::<Vec<_>>().join(", ")
+                ),
+            ),
+            Library::Package { .. } => return None,
+        };
+        let mut out = json!({
+            "type": "library",
+            "bom-ref": self.reference(),
+            "name": name,
+            "description": about,
+            "properties": [property("stackvet:version-not-known", about.as_str())],
+        });
+        if matches!(self, Library::Package { .. }) {
+            out["purl"] = json!(self.reference());
+        }
+        Some(out)
+    }
+}
+
+fn without_version(purl: &str) -> &str {
+    purl.rsplit_once('@').map_or(purl, |(name, _)| name)
+}
+
+/// The app's packages, to say which of them a module named in code is.
+struct Packages<'a>(&'a [Component]);
+
+impl Packages<'_> {
+    /// The one library `could_be` is: `None` when no list of the app's has it, or when it could be more than one.
+    fn library(&self, could_be: &[Origin]) -> Option<Library> {
+        let mut found: BTreeSet<Library> = BTreeSet::new();
+        for origin in could_be {
+            match origin {
+                Origin::BuiltIn(b) => {
+                    found.insert(Library::BuiltIn(*b));
+                }
+                Origin::Package { ecosystem, names } => {
+                    found.extend(names.iter().filter_map(|n| self.installed(ecosystem, n)));
+                }
+            }
+        }
+        (found.len() == 1).then(|| found.pop_first()).flatten()
+    }
+
+    fn installed(&self, ecosystem: &str, name: &str) -> Option<Library> {
+        // Registries take `_` and `-`, and capitals, as the same name.
+        let plain = |n: &str| match ecosystem {
+            "Go" => n.to_owned(),
+            _ => n.to_lowercase().replace('_', "-"),
+        };
+        let wanted = plain(name);
+        let is_it = |c: &&Component| {
+            let has = plain(&c.name);
+            // A Go import can name a folder inside the module that is listed.
+            c.ecosystem == ecosystem
+                && (has == wanted || (ecosystem == "Go" && wanted.starts_with(&format!("{has}/"))))
+        };
+        // The longest name is the innermost module, when one is inside another.
+        let listed = (self.0.iter().filter(is_it)).max_by_key(|c| c.name.len())?;
+        Some(Library::Package {
+            ecosystem: ecosystem.to_owned(),
+            name: listed.name.clone(),
+            versions: (self.0.iter())
+                .filter(|c| c.ecosystem == ecosystem && c.name == listed.name)
+                .map(|c| c.version.clone())
+                .collect(),
+        })
+    }
 }
 
 /// One algorithm, or one kind of use `sv` could not name, with every place it is.
@@ -137,6 +279,7 @@ pub struct CryptoBom {
 /// The list for an app: its own files, with test code and the folders in `not_the_app` left out (ADR-140).
 pub fn read(listing: &Listing, not_the_app: &[String]) -> CryptoBom {
     let (ours, _) = listing.split(not_the_app);
+    let packages = sbom::build_app_in(listing, not_the_app);
     let mut bom = CryptoBom {
         not_the_app: not_the_app.to_vec(),
         ..CryptoBom::default()
@@ -154,7 +297,12 @@ pub fn read(listing: &Listing, not_the_app: &[String]) -> CryptoBom {
             continue;
         };
         match entry.read_text() {
-            Ok(source) => bom.take(&entry.relative, language, &source),
+            Ok(source) => bom.take(
+                &entry.relative,
+                language,
+                &source,
+                &Packages(&packages.components),
+            ),
             Err(why) => (bom.not_read).push((entry.relative.clone(), why.explain().to_owned())),
         }
     }
@@ -165,19 +313,38 @@ pub fn read(listing: &Listing, not_the_app: &[String]) -> CryptoBom {
             ours.unopened.join(", ")
         ));
     }
-    let packages = sbom::build_app_in(listing, not_the_app);
     for (_, why) in &packages.unread {
         bom.also_missing
             .push(format!("cryptography libraries among these: {why}"));
     }
+    // Those known for cryptography, and any other the code was seen to take it from.
+    let used: BTreeSet<Library> = bom.used_libraries().cloned().collect();
+    let is_used = |c: &Component| {
+        used.iter().any(|l| {
+            matches!(l, Library::Package { ecosystem, name, .. } if *ecosystem == c.ecosystem && *name == c.name)
+        })
+    };
     bom.libraries = (packages.components.into_iter())
-        .filter(|c| is_library(&c.name.to_lowercase()))
+        .filter(|c| is_library(&c.name.to_lowercase()) || is_used(c))
         .collect();
     bom
 }
 
 impl CryptoBom {
-    fn take(&mut self, file: &str, language: &'static str, source: &str) {
+    /// Every library a use was seen to be from.
+    fn used_libraries(&self) -> impl Iterator<Item = &Library> {
+        self.uses().flat_map(|p| p.from.iter())
+    }
+
+    /// Every place cryptography is used, named or not.
+    fn uses(&self) -> impl Iterator<Item = &Place> {
+        (self.algorithms.values().map(|(_, used)| used))
+            .chain([&self.random])
+            .chain(self.not_named.values())
+            .flat_map(|used| used.places.iter())
+    }
+
+    fn take(&mut self, file: &str, language: &'static str, source: &str, packages: &Packages) {
         let app_part = crate::crypto_inventory::without_rust_tests(Some(language), source);
         self.with_tests_inside += usize::from(matches!(app_part, Cow::Owned(_)));
         let source = app_part.as_ref();
@@ -209,6 +376,9 @@ impl CryptoBom {
                 file: file.to_owned(),
                 line: found.line,
                 call: found.call,
+                from: (found.from.iter())
+                    .filter_map(|could_be| packages.library(could_be))
+                    .collect(),
             });
         }
         for setting in crate::crypto_inventory::in_text(file, source).1 {
@@ -220,6 +390,7 @@ impl CryptoBom {
                     file: setting.file,
                     line: setting.line,
                     call: String::new(),
+                    from: BTreeSet::new(),
                 });
         }
     }
@@ -232,6 +403,13 @@ impl CryptoBom {
             out.push(format!(
                 "{} whose algorithm the code does not say in words `sv` reads",
                 sbom::count(unnamed, "use of cryptography", "uses of cryptography")
+            ));
+        }
+        let unplaced = self.uses().filter(|p| p.from.is_empty()).count();
+        if unplaced > 0 {
+            out.push(format!(
+                "the library behind {}, which the code and the lists of packages do not show",
+                sbom::count(unplaced, "use of cryptography", "uses of cryptography")
             ));
         }
         for (language, files) in &self.languages_not_read {
@@ -285,8 +463,25 @@ impl CryptoBom {
             left_out,
             properties: vec![property("stackvet:quantum-source", quantum.as_str())],
             components: self.components(),
+            dependencies: self.provided(),
         }
         .write()
+    }
+
+    /// CycloneDX's `provides`: each library, with the algorithms the code uses from it. Only those that are named.
+    fn provided(&self) -> Vec<Value> {
+        let mut by_library: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for (key, (_, used)) in &self.algorithms {
+            for library in used.places.iter().flat_map(|p| &p.from) {
+                by_library
+                    .entry(library.reference())
+                    .or_default()
+                    .insert(format!("crypto:algorithm:{key}"));
+            }
+        }
+        (by_library.into_iter())
+            .map(|(library, algorithms)| json!({ "ref": library, "provides": algorithms }))
+            .collect()
     }
 
     fn components(&self) -> Vec<Value> {
@@ -375,6 +570,8 @@ impl CryptoBom {
                 )],
             ));
         }
+        let used: BTreeSet<&Library> = self.used_libraries().collect();
+        out.extend(used.into_iter().filter_map(Library::entry));
         // One package can be in two lists at one version: it is one component.
         let mut seen = BTreeSet::new();
         for library in (self.libraries.iter()).filter(|l| seen.insert(l.purl())) {
@@ -411,6 +608,12 @@ fn asset(
             let mut at = json!({ "location": p.file, "line": p.line });
             if !p.call.is_empty() {
                 at["symbol"] = json!(p.call);
+                let from: Vec<String> = p.from.iter().map(Library::in_words).collect();
+                at["additionalContext"] = json!(if from.is_empty() {
+                    "Which library this is from is not shown.".to_owned()
+                } else {
+                    format!("From {}.", from.join(", and "))
+                });
             }
             at
         })
@@ -522,5 +725,7 @@ fn quantum_line(quantum: Quantum) -> Option<Value> {
     Some(property("stackvet:quantum", said))
 }
 
+#[cfg(test)]
+mod library_tests;
 #[cfg(test)]
 mod tests;
