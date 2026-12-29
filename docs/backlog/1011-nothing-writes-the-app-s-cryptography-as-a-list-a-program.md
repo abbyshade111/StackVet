@@ -1,6 +1,6 @@
 # Nothing writes the app's cryptography as a list a program can read
 
-**Status:** open
+**Status:** claimed by funny-user-view (216226f2), 28 December 2026
 
 **Found** 28 December 2026: the owner asked whether `sv` should write other bills of materials, such as one for cryptography or for hardware, and after hearing what each
 would take, said to add this one ("I agree, yes please").
