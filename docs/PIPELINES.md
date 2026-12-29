@@ -41,7 +41,7 @@ The script does the first four for you. The others need something from your pipe
 ## Two examples
 
 These were written from each service's own documentation on 29 December 2026, and **have not been run on either service**. The script itself is tested. Name the image by its digest (`@sha256:...`) so that each run uses the one you chose, and
-check its signature first ([how](../README.md)).
+check its signature first ([how](../README.md#without-installing-rust-the-container)).
 
 **GitLab**
 
