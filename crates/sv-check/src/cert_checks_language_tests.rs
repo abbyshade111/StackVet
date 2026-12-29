@@ -76,3 +76,15 @@ fn deno_s_flag_is_a_command_line_flag_and_counts_in_any_file() {
     assert_eq!(found_in(&dir), ["main.ts", "run.py"]);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// Text with none of `WORDS` is passed over, so a setting or switch written with no such word would never be found.
+#[test]
+fn every_setting_and_switch_is_written_with_a_word_looked_for_first() {
+    for (name, _) in SETTINGS {
+        assert!(WORDS.contains(name), "{name}");
+    }
+    for (pattern, what, ..) in SWITCHES.iter() {
+        let plain = pattern.as_str().replace('\\', "");
+        assert!(WORDS.iter().any(|w| plain.contains(w)), "{what}");
+    }
+}

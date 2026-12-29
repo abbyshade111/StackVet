@@ -105,6 +105,16 @@ static SWITCHES: LazyLock<Vec<Switch>> = LazyLock::new(|| {
     .collect()
 });
 
+/// A word each of the settings and switches above is written with. Text that holds none of them holds no switch-off, and is
+/// not read line by line: an app with large files of data has millions of lines, and this check reads nearly every file.
+const WORDS: &[&str] = &[
+    "NODE_TLS_REJECT_UNAUTHORIZED",
+    "PYTHONHTTPSVERIFY",
+    "_create_default_https_context",
+    "rejectUnauthorized",
+    "--unsafely-ignore-certificate-errors",
+];
+
 /// Files of prose, where a setting is described rather than made.
 const PROSE: &[&str] = &["md", "markdown", "rst", "txt", "adoc"];
 
@@ -156,6 +166,9 @@ fn switches_in(
     language: Option<&str>,
 ) -> Vec<(usize, String, &'static str)> {
     let mut out = Vec::new();
+    if !WORDS.iter().any(|word| text.contains(word)) {
+        return out;
+    }
     let mut named: Option<&str> = None;
     for (i, line) in text.lines().enumerate() {
         let number = first_line + i;
