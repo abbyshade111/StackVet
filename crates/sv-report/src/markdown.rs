@@ -1416,20 +1416,30 @@ mod test_information_tests;
 mod fix_list_path_tests;
 
 fn finding_section(out: &mut String, report: &Report, finding: &sv_check::Finding) {
-    finding_block(out, Some(report), finding);
+    finding_block(out, Some(report), Some(&report.set_aside), finding);
 }
 
 /// One finding in full, for a report not `sv`'s own (backlog 0735: `cv`'s pages), in the same words as `sv`'s
-/// `security.md`, without what only `sv`'s report holds.
-pub fn finding_in_full(finding: &sv_check::Finding) -> String {
+/// `security.md`, without what only `sv`'s report holds. `set_aside` is what a person set aside in `[[finding-review]]`,
+/// where that report reads it (`cv check`'s: backlog 0903), and `None` where a finding cannot be set aside (`cv live`'s).
+pub fn finding_in_full(
+    finding: &sv_check::Finding,
+    set_aside: Option<&[sv_check::review::SetAside]>,
+) -> String {
     let mut out = String::new();
-    finding_block(&mut out, None, finding);
+    finding_block(&mut out, None, set_aside, finding);
     out
 }
 
 /// One finding in full. With no report (backlog 0735: `cv`'s pages), what only `sv`'s report holds is left out: the
-/// next step, an accepted risk, the baseline, the code lines, what the running app showed, and how to set it aside.
-fn finding_block(out: &mut String, report: Option<&Report>, finding: &sv_check::Finding) {
+/// next step, the baseline, the code lines, and what the running app showed; and with no `set_aside`, an accepted risk
+/// and how to set the finding aside.
+fn finding_block(
+    out: &mut String,
+    report: Option<&Report>,
+    set_aside: Option<&[sv_check::review::SetAside]>,
+    finding: &sv_check::Finding,
+) {
     out.push_str(&format!(
         "### [{}] {}\n\n",
         finding.severity.name(),
@@ -1440,7 +1450,7 @@ fn finding_block(out: &mut String, report: Option<&Report>, finding: &sv_check::
         code(&crate::one_line(&finding.location.file)),
         finding.location.line
     ));
-    if let Some(accepted) = report.and_then(|r| crate::accepted_note(r, finding)) {
+    if let Some(accepted) = set_aside.and_then(|s| crate::accepted_among(s, finding)) {
         out.push_str(&format!("**{}**\n\n", inert(&accepted)));
     }
     if let Some(held) = report.and_then(|r| crate::baseline_note(r, finding)) {
@@ -1453,7 +1463,7 @@ fn finding_block(out: &mut String, report: Option<&Report>, finding: &sv_check::
         // A plain address only (`kept_help_uri`): no space, bracket, or parenthesis to end the link early.
         out.push_str(&format!("[{}]({uri})\n\n", crate::RULE_PAGE));
     }
-    for note in if report.is_some() {
+    for note in if set_aside.is_some() {
         crate::finding_notes(finding)
     } else {
         crate::finding_notes_outside_sv(finding)

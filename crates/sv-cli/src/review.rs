@@ -98,6 +98,9 @@ fn sealed_report(folder: &Path) -> Result<serde_json::Value, String> {
 #[path = "review/answer_day_tests.rs"]
 mod answer_day_tests;
 #[cfg(test)]
+#[path = "review/configvet_entry_tests.rs"]
+mod configvet_entry_tests;
+#[cfg(test)]
 #[path = "review/confirmed_name_tests.rs"]
 mod confirmed_name_tests;
 #[cfg(test)]
@@ -1614,9 +1617,14 @@ fn record_finding(
         [] => writeln!(
             out,
             "  No line of the file has this fingerprint ({}) now. It may be a finding about the \
-             app as a whole rather than one line, or the line has changed; `sv report` lists each \
+             app as a whole rather than one line, or the line has changed; `{}` lists each \
              finding with its fingerprint.",
-            shown(&entry.fingerprint)
+            shown(&entry.fingerprint),
+            if sv_check::lapses::is_configvets(&entry.rule) {
+                "cv check"
+            } else {
+                "sv report"
+            }
         )?,
         many => {
             // A fingerprint in the form used before 5 October 2026 named a line by its text alone,

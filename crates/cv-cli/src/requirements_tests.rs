@@ -29,6 +29,7 @@ fn rows_of(checked: &cv_rules::Checked) -> Vec<Value> {
     rows(
         &checked.rules,
         &findings,
+        &[],
         &checked.evidence.verified,
         &|id| (id == "V3.3.1").then(|| "its words".to_owned()),
     )
@@ -103,4 +104,20 @@ fn cv_never_writes_checked() {
             assert_ne!(row["status"], "checked", "{test}: {row}");
         }
     }
+}
+
+/// A requirement only an outside tool's finding cites, and that finding set aside as a false alarm (backlog 0903): the row
+/// stays, not verified, rather than going from the list as if nothing had been asked.
+#[test]
+fn a_requirement_only_a_false_alarm_cites_stays_in_the_list_and_is_not_verified() {
+    let c = checked("false-alarm", "SESSION_COOKIE_SECURE = False\n");
+    let mut theirs = c.evidence.findings[0].clone();
+    theirs.rule_id = "trivy.DS-0002".into();
+    theirs.requirement_ids = vec!["V13.2.2".into()];
+    assert!(
+        !rows_of(&c).iter().any(|r| r["id"] == "V13.2.2"),
+        "the setup: no rule of cv's cites it"
+    );
+    let rows = rows(&c.rules, &[], &[&theirs], &c.evidence.verified, &|_| None);
+    assert_eq!(status_of(&rows, "V13.2.2"), "not-verified");
 }

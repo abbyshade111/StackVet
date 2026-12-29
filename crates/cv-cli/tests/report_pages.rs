@@ -12,14 +12,9 @@ const PAGES: [&str; 4] = [
     "not-examined.md",
 ];
 
-/// Words true only of `sv`'s reports: a `cv` report has no manifest, no `sv review`, and no way to set a finding aside.
-const SV_ONLY: [&str; 5] = [
-    "finding-review",
-    "stackvet.toml",
-    "sv review",
-    "Fingerprint",
-    "report.pdf",
-];
+/// Words a `cv check` report of a folder with no `stackvet.toml` has no use for: nothing was set aside there, and a
+/// `cv` report is no PDF. How to set a finding aside is said beside each one since backlog 0903.
+const NOT_HERE: [&str; 3] = ["sv review", "Set aside in", "report.pdf"];
 
 fn scratch(test: &str) -> sv_frameworks::scratch::Scratch {
     let root = sv_frameworks::scratch::Scratch::unmade(format!(
@@ -194,9 +189,16 @@ fn a_finding_a_credit_and_a_setting_not_assessed_each_land_where_they_belong() {
 
     for name in PAGES {
         let text = page(&root, name);
-        for not in SV_ONLY {
+        for not in NOT_HERE {
             assert!(!text.contains(not), "{name} says {not:?}");
         }
+        // Each page that gives a finding in full gives the name an entry in `[[finding-review]]` uses, once each.
+        let in_full = ["security.md", "report.html"].contains(&name);
+        assert_eq!(
+            text.matches("Fingerprint: `v2-").count(),
+            if in_full { findings.len() } else { 0 },
+            "{name}"
+        );
         assert!(
             text.contains("cv check"),
             "{name} does not say what wrote it"
