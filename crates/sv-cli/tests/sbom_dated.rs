@@ -64,7 +64,7 @@ fn subject(dir: &Scratch) -> Value {
 fn the_lists_of_one_app_at_one_commit_are_about_the_same_thing() {
     let dir = app(
         "same",
-        Some("manifest-version = 1\n[app]\nname = \"Example\"\nlevel = 1\n"),
+        Some("manifest-version = 1\n[app]\nname = \"Example\"\n"),
     );
     assert_eq!(
         subject(&dir),
