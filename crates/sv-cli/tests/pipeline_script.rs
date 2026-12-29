@@ -36,11 +36,7 @@ impl Place {
         let mut place = Self::new(label);
         place.sv = place.root.join("bin");
         std::fs::create_dir_all(&place.sv).unwrap();
-        let text = format!(
-            "#!/bin/sh
-{script}
-"
-        );
+        let text = format!("#!/bin/sh\n{script}\n");
         sv_check::test_support::executable(&place.sv.join("sv"), &text);
         place
     }
