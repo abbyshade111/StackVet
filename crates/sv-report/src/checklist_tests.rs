@@ -339,3 +339,6 @@ fn an_older_tick_on_a_question_or_a_finding_is_not_shown_done() {
         assert_eq!(row.get("done_on").is_some(), row["tick"] == true, "{row}");
     }
 }
+
+#[path = "checklist_key_tests.rs"]
+mod key_tests;
