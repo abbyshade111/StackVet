@@ -1,6 +1,6 @@
 # A database beside the app is PostgreSQL or Redis only, so an app on MySQL, MongoDB, or pgvector still cannot be started
 
-**Status:** partly done: pgvector, whose image is not one of Docker's own official ones: whom to trust for it is the owner's choice.
+**Status:** claimed by cloud session funny-thompson, 2026-12-29
 
 **Found,** by cloud session funny-thompson, building 0889, 28 December 2026.
 
