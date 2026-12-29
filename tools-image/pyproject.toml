@@ -1,0 +1,13 @@
+# How `uv pip compile` makes requirements.txt out of requirements.in: it reads this file from the folder it is run in, and so
+# does Dependabot, which runs the same command (backlog 1017, ADR-182). Nothing here is a Python project of its own.
+[tool.uv]
+# Newer than Semgrep asks for, on purpose: the versions it asks for have known vulnerabilities (backlog 1019). Without this
+# line the next update of Semgrep brings them back without a word. When Semgrep asks for others, the image stops building
+# (tools-image/Dockerfile), and whether these are still needed is looked at again.
+override-dependencies = ["mcp>=1.30.0,<2", "wcmatch>=13.0.1,<14"]
+# Never an older Semgrep: asked for a package that this one does not take, uv goes back through its releases until one does.
+constraint-dependencies = ["semgrep>=1.189.0"]
+
+[tool.uv.pip]
+# Ready-built packages only, as the image installs them, so making the list runs no package's own code.
+only-binary = [":all:"]

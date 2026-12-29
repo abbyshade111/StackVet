@@ -1,10 +1,10 @@
 # Semgrep and Bandit, with every package they pull in, for the container image that carries them (tools-image/Dockerfile,
 # ADR-182), each pinned to one version and to the fingerprints (hashes) of its published files, so pip refuses any file it
-# was not told of here. Dependabot moves these pins (`.github/dependabot.yml`). `mcp` and `wcmatch` are newer than Semgrep
-# asks for, on purpose: the versions it asks for have known vulnerabilities (backlog 1019). To make this file again by hand:
-#   printf 'mcp>=1.30.0,<2\nwcmatch>=13.0\n' > /tmp/newer
-#   printf 'semgrep\nbandit\nbandit-sarif-formatter\n' | uv pip compile - --override /tmp/newer --universal --generate-hashes \
-#     --python-version 3.13 --no-annotate --no-header --exclude-newer <a date two weeks back> -o tools-image/requirements.txt
+# was not told of here. The packages have to fit each other, so the list is made from requirements.in, by the rules in
+# pyproject.toml beside it, and never edited line by line. Dependabot makes it again (`.github/dependabot.yml`), reading from
+# this comment that it is to use `--universal` and `--python-version 3.13`, and keeps the comment. By hand, in this folder:
+#   uv pip compile requirements.in -o requirements.txt --universal --python-version 3.13 --generate-hashes --no-annotate \
+#     --no-header --exclude-newer <a date two weeks back> --upgrade-package semgrep
 # then put this comment back at the top.
 annotated-types==0.8.0 \
     --hash=sha256:13b2beaad985e05e2d6407ee4c4f35590b11f8d693a258a561055cac8f64cab7 \
