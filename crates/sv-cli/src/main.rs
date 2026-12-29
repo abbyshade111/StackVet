@@ -1960,17 +1960,6 @@ fn cmd_dashboard(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// The time now, a new serial number, and the commit, for a list `sv sbom` prints as CycloneDX 1.6.
-fn list_made(app_dir: &Path) -> Result<sv_check::list_file::Made> {
-    let seconds = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .context("this computer's clock is set to before 1970, so the list cannot be dated")?;
-    let at = sv_cli::bundle::utc_time(seconds);
-    sv_check::list_file::Made::new(at, app_dir)
-        .map_err(|e| anyhow::anyhow!("could not make the list's serial number: {e}"))
-}
-
 /// `sv sbom --crypto` (ADR-183): the list on standard output, and what it holds and lacks beside it, for a person.
 fn print_crypto(
     bom: &sv_check::crypto_bom::CryptoBom,
@@ -2139,21 +2128,21 @@ fn cmd_sbom(args: &[String]) -> Result<()> {
         );
         list.also_missing.extend(settings_unread);
         let name = manifest.as_ref().map(|m| m.app.name.as_str());
-        return print_services(&list, name, &list_made(&app_dir)?);
+        return print_services(&list, name, &sv_cli::dated_list::now(&app_dir)?);
     }
     if asked("--models") {
         let given = manifest.as_ref().map_or(&[][..], |m| m.model.as_slice());
         let mut bom = sv_check::ai_bom::read(&listing, &folders, given);
         bom.also_missing.extend(settings_unread);
         let name = manifest.as_ref().map(|m| m.app.name.as_str());
-        return print_models(&bom, name, &list_made(&app_dir)?);
+        return print_models(&bom, name, &sv_cli::dated_list::now(&app_dir)?);
     }
     if asked("--crypto") {
         let name = manifest.as_ref().map(|m| m.app.name.as_str());
         return print_crypto(
             &sv_check::crypto_bom::read(&listing, &folders),
             name,
-            &list_made(&app_dir)?,
+            &sv_cli::dated_list::now(&app_dir)?,
         );
     }
     let sbom = sbom::build_app_in(&listing, &folders);
@@ -2168,8 +2157,10 @@ fn cmd_sbom(args: &[String]) -> Result<()> {
     );
     println!(
         "{}",
-        sv_report::visible_json(&serde_json::to_string_pretty(&sbom::to_cyclonedx_with(
-            &sbom, &runs_on
+        sv_report::visible_json(&serde_json::to_string_pretty(&sbom::to_cyclonedx(
+            &sbom,
+            &runs_on,
+            &sv_cli::dated_list::now(&app_dir)?
         ))?)
     );
 

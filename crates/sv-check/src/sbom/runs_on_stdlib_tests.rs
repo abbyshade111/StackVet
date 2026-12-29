@@ -1,6 +1,7 @@
 //! The bill of materials when the list of Python's own modules cannot be read (backlog 0445): it says so, and never
 //! reads as an app that imports nothing of Python's own library.
 
+use super::dated_tests::made;
 use super::*;
 
 use crate::test_support::scratch;
@@ -65,7 +66,7 @@ fn the_bill_says_the_modules_were_not_read_not_that_there_are_none() {
         language: Some(python),
         ..RunsOn::default()
     };
-    let doc = serde_json::to_value(to_cyclonedx_with(&Sbom::default(), &runs)).unwrap();
+    let doc = serde_json::to_value(to_cyclonedx(&Sbom::default(), &runs, &made())).unwrap();
     let platform = doc["components"]
         .as_array()
         .unwrap()

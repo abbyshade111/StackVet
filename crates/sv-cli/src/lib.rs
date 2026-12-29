@@ -47,6 +47,7 @@ pub mod code_lines;
 pub mod compare;
 pub mod crash;
 pub mod crash_notes;
+pub mod dated_list;
 // The opt-in log of stages, named by SV_LOG (backlog 0237).
 pub mod exit;
 // A public project fetched from its GitHub or GitLab address (backlog 0670, ADR-154).

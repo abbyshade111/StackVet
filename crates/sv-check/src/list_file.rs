@@ -1,5 +1,6 @@
 //! What every list `sv sbom` prints as CycloneDX 1.6 has around its own components: when it was made and from which
-//! commit, what it is about, how whole it is, and what it cannot say (ADR-183).
+//! commit, what it is about, how whole it is, and what it cannot say (ADR-183). The list of packages is CycloneDX 1.5 and
+//! has its own form (`crate::sbom`), with the first two from here (backlog 1023).
 //!
 //! The caveats are given twice. `stackvet:` properties are for a program that knows `sv`. The `annotations` and each component's
 //! `description` are CycloneDX's own fields for words, which any reader can show (backlog 1021): a caveat only `sv`'s own
@@ -39,6 +40,35 @@ impl Made {
             serial: serial(bytes),
             commit,
         })
+    }
+}
+
+impl Commit {
+    /// The app's version, when the commit names what was read: nothing git tracks was changed since.
+    pub fn as_version(&self) -> Option<&str> {
+        (self.changed == Some(false)).then_some(self.name.as_str())
+    }
+
+    /// The `stackvet:commit` property's words.
+    pub fn in_words(&self) -> String {
+        let name = &self.name;
+        match self.changed {
+            Some(false) => {
+                format!("{name}. A file git does not track, if there is one, was read too.")
+            }
+            Some(true) => format!(
+                "{name}, with changes since that are not committed, so this list is not of that commit alone"
+            ),
+            None => format!("{name}. Whether anything was changed since could not be told."),
+        }
+    }
+}
+
+/// What a list is about, as every list names it, so that a program can tell two are of one app: the `bom-ref`, and the name.
+pub fn subject(app: Option<&str>) -> (String, &str) {
+    match app.map(str::trim).filter(|name| !name.is_empty()) {
+        Some(name) => (format!("app:{name}"), name),
+        None => ("app".to_owned(), "The app (stackvet.toml gives no name)"),
     }
 }
 
@@ -99,35 +129,17 @@ impl ListFile<'_> {
             property("stackvet:what-this-is", self.what_this_is),
             property("stackvet:never-seen", self.never_seen),
         ];
-        let name = self.app.filter(|n| !n.is_empty());
-        let subject = name.map_or("app".to_owned(), |n| format!("app:{n}"));
+        let (subject, name) = subject(self.app);
         let mut about = json!({
             "type": "application",
             "bom-ref": subject,
-            "name": name.unwrap_or("The app (stackvet.toml gives no name)"),
+            "name": name,
         });
         if let Some(commit) = &self.made.commit {
-            // The commit names what was read only when nothing git tracks was changed since.
-            if commit.changed == Some(false) {
-                about["version"] = json!(commit.name);
+            if let Some(version) = commit.as_version() {
+                about["version"] = json!(version);
             }
-            properties.push(property(
-                "stackvet:commit",
-                match commit.changed {
-                    Some(false) => format!(
-                        "{}. A file git does not track, if there is one, was read too.",
-                        commit.name
-                    ),
-                    Some(true) => format!(
-                        "{}, with changes since that are not committed, so this list is not of that commit alone",
-                        commit.name
-                    ),
-                    None => format!(
-                        "{}. Whether anything was changed since could not be told.",
-                        commit.name
-                    ),
-                },
-            ));
+            properties.push(property("stackvet:commit", commit.in_words()));
         }
         properties.extend(self.properties.iter().cloned());
         for missing in &self.missing {

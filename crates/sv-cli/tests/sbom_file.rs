@@ -36,8 +36,8 @@ fn the_report_folder_holds_the_bill_of_materials_sv_sbom_prints() {
         "{}",
         String::from_utf8_lossy(&printed.stderr)
     );
-    let written: serde_json::Value = serde_json::from_str(&written).expect("CycloneDX JSON");
-    let printed: serde_json::Value =
+    let mut written: serde_json::Value = serde_json::from_str(&written).expect("CycloneDX JSON");
+    let mut printed: serde_json::Value =
         serde_json::from_slice(&printed.stdout).expect("CycloneDX JSON");
     // The setup: the bill lists the one package the app declares, so the two agreeing is about something.
     assert_eq!(written["bomFormat"], "CycloneDX");
@@ -45,9 +45,23 @@ fn the_report_folder_holds_the_bill_of_materials_sv_sbom_prints() {
         written["components"].to_string().contains("flask"),
         "{written}"
     );
+    // The bill's time is the report's own, and every document has a serial number of its own (backlog 1023).
+    let report = std::fs::read_to_string(dir.join("stackvet-report/report.json")).unwrap();
+    let report: serde_json::Value = serde_json::from_str(&report).unwrap();
+    let own = |list: &mut serde_json::Value| {
+        let time = list["metadata"]["timestamp"].take();
+        (time, list["serialNumber"].take())
+    };
+    let ((made, serial), (_, another)) = (own(&mut written), own(&mut printed));
+    assert!(made.is_string(), "{made}");
+    assert_eq!(made, report["run_record"]["started"]);
+    assert!(
+        serial.is_string() && serial != another,
+        "{serial}, {another}"
+    );
     assert_eq!(
         written, printed,
-        "the report's bill is the one `sv sbom` prints"
+        "but for those two, the report's bill is the one `sv sbom` prints"
     );
     // And what the app runs on beside its packages (backlog 0402): the app, its image, Python, and sqlite3 under it.
     assert_eq!(written["metadata"]["component"]["name"], "x", "{written}");

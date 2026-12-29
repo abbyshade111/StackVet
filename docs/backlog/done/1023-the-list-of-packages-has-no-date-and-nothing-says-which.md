@@ -1,6 +1,6 @@
 # The list of packages has no date, and nothing says which commit it is of
 
-**Status:** claimed by the cryptography list session, 29 December 2026
+**Status:** done, 29 December 2026
 
 **Found** 28 December 2026: the session that reads `sv`'s lists into the owner's tool for security plans could not tell a fresh list from an old one. Checked: `sv sbom`, and the
 `sbom.cdx.json` beside each report, have no `metadata.timestamp` and no `serialNumber`.

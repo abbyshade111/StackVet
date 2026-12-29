@@ -1,6 +1,7 @@
 //! The tests of `sbom.rs` that were `mod tests` inside it until 8 October 2026, moved out so
 //! two sessions adding a test do not meet in one file (the architecture assessment of that day, item 11).
 
+use super::dated_tests::made;
 use super::*;
 use std::fs;
 
@@ -182,7 +183,7 @@ fn the_caveats_travel_with_the_document() {
     let dir = scratch("caveats");
     fs::write(dir.join("requirements.txt"), "flask==3.0.0\n").unwrap();
     let sbom = build(&dir);
-    let json = serde_json::to_string(&to_cyclonedx(&sbom)).unwrap();
+    let json = serde_json::to_string(&to_cyclonedx(&sbom, &RunsOn::default(), &made())).unwrap();
     assert!(json.contains("securevibe:complete"), "{json}");
     assert!(json.contains("\"value\":\"false\""), "{json}");
     assert!(json.contains("asked for"), "{json}");
@@ -416,7 +417,7 @@ fn a_manifest_that_disagrees_with_its_lockfile_is_named_in_the_document() {
             ),
         ]
     );
-    let doc = serde_json::to_value(to_cyclonedx(&sbom)).unwrap();
+    let doc = serde_json::to_value(to_cyclonedx(&sbom, &RunsOn::default(), &made())).unwrap();
     let property = |name: &str| {
         doc["metadata"]["properties"]
             .as_array()
@@ -456,7 +457,7 @@ fn a_manifest_that_disagrees_with_its_lockfile_is_named_in_the_document() {
         "{:?}",
         in_step.disagreements
     );
-    let doc = serde_json::to_string(&to_cyclonedx(&in_step)).unwrap();
+    let doc = serde_json::to_string(&to_cyclonedx(&in_step, &RunsOn::default(), &made())).unwrap();
     assert!(!doc.contains("manifest-"), "{doc}");
     fs::remove_dir_all(&dir).ok();
 }
@@ -530,7 +531,7 @@ fn a_lockfile_passed_over_is_named_in_the_document_and_leaves_it_complete() {
         sbom.is_complete(),
         "a full reading of one lockfile: {sbom:?}"
     );
-    let doc = serde_json::to_value(to_cyclonedx(&sbom)).unwrap();
+    let doc = serde_json::to_value(to_cyclonedx(&sbom, &RunsOn::default(), &made())).unwrap();
     let said = doc["metadata"]["properties"]
         .as_array()
         .unwrap()
