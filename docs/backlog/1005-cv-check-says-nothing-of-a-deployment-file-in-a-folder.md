@@ -1,6 +1,6 @@
 # cv check says nothing of a deployment file in a folder named like test code
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-29
 
 `cv check` leaves out every file in a folder named `tests`, `fixtures`, `examples`, `samples`, and the like
 (`crates/cv-rules/src/lib.rs`, `Folder::read`), and gives the outside tools only the files it read. It does not say so
