@@ -67,7 +67,10 @@ fn check_within(listing: &Listing, rules: &SecretRules, limits: Limits, report: 
     );
     let now = where_now(listing, rules, &seen);
     let short = match read {
-        None => Some("git could not read this repository's whole history.".to_owned()),
+        None => Some(match crate::git::not_asked(app_dir) {
+            Some(why) => format!("This repository's history was not read: {why}."),
+            None => "git could not read this repository's whole history.".to_owned(),
+        }),
         Some(Read { cut: true, commits }) => Some(format!(
             "Only the newest {commits} commit(s) were read, as this history is longer than `sv` reads in one run."
         )),

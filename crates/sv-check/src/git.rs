@@ -77,7 +77,8 @@ pub(crate) const ENV_OVERRIDES: [(&str, &str); 14] = [
 ];
 
 /// `git` with the overrides, run in `app_dir`, told to fetch nothing and to ask nobody anything.
-fn git(app_dir: &Path) -> Command {
+/// Always asked through `ask::Git`, which comes to an end whatever is in the repository (backlog 0879).
+fn git(app_dir: &Path) -> ask::Git {
     let mut command = Command::new("git");
     command
         .args(OVERRIDES)
@@ -86,7 +87,7 @@ fn git(app_dir: &Path) -> Command {
         .env("GIT_NO_LAZY_FETCH", "1")
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(std::process::Stdio::null());
-    command
+    ask::Git::new(command, app_dir)
 }
 
 /// The files git tracks under `app_dir`, named from it: `None` when git could not say.
@@ -96,7 +97,7 @@ fn git(app_dir: &Path) -> Command {
 /// the name read was not the file's, and a committed secrets file in such a folder was not seen (the
 /// review of 6 October, item 11).
 pub fn ls_files(app_dir: &Path) -> Option<Vec<String>> {
-    let out = git(app_dir).args(["ls-files", "-z"]).output().ok()?;
+    let out = git(app_dir).args(["ls-files", "-z"]).answer()?;
     if !out.status.success() {
         return None;
     }
@@ -141,8 +142,7 @@ pub fn ever_added(app_dir: &Path, only: &[String]) -> Option<Vec<String>> {
         ])
         .args(if only.is_empty() { None } else { Some("--") })
         .args(only)
-        .output()
-        .ok()?;
+        .answer()?;
     if !out.status.success() {
         return None;
     }
@@ -180,8 +180,7 @@ pub fn every_version(app_dir: &Path, path: &str) -> Option<Vec<Option<Vec<u8>>>>
             "--",
             path,
         ])
-        .output()
-        .ok()?;
+        .answer()?;
     if !out.status.success() {
         return None;
     }
@@ -205,10 +204,7 @@ pub fn every_version(app_dir: &Path, path: &str) -> Option<Vec<Option<Vec<u8>>>>
         blobs
             .iter()
             .map(|blob| {
-                let read = git(app_dir)
-                    .args(["cat-file", "blob", blob])
-                    .output()
-                    .ok()?;
+                let read = git(app_dir).args(["cat-file", "blob", blob]).answer()?;
                 read.status.success().then_some(read.stdout)
             })
             .collect(),
@@ -223,10 +219,7 @@ pub fn file_at(app_dir: &Path, commit: &str, path: &str, parent: bool) -> Option
         return None;
     }
     let rev = format!("{commit}{}:{path}", if parent { "^" } else { "" });
-    let out = git(app_dir)
-        .args(["cat-file", "blob", &rev])
-        .output()
-        .ok()?;
+    let out = git(app_dir).args(["cat-file", "blob", &rev]).answer()?;
     out.status.success().then_some(out.stdout)
 }
 
@@ -235,8 +228,7 @@ pub fn file_at(app_dir: &Path, commit: &str, path: &str, parent: bool) -> Option
 pub fn is_shallow(app_dir: &Path) -> Option<bool> {
     let out = git(app_dir)
         .args(["rev-parse", "--is-shallow-repository"])
-        .output()
-        .ok()?;
+        .answer()?;
     if !out.status.success() {
         return None;
     }
@@ -278,24 +270,13 @@ pub fn is_commit_name(name: &str) -> bool {
 /// (`for-each-ref --contains`). `git_nothing_is_fetched_tests.rs` and `git_named_commit_tests.rs` plant a
 /// program each way a repository can name one and watch for its mark.
 pub fn named_commit(app_dir: &Path, name: &str) -> Option<NamedCommit> {
-    use std::io::Write as _;
     if !is_commit_name(name) {
         return None;
     }
-    let mut child = git(app_dir)
+    let out = git(app_dir)
         .args(["cat-file", "--batch-check"])
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .ok()?;
-    // Dropped after the write, so git sees the end of its input.
-    child
-        .stdin
-        .take()?
-        .write_all(format!("{name}^{{commit}}\n").as_bytes())
-        .ok()?;
-    let out = child.wait_with_output().ok()?;
+        .told(format!("{name}^{{commit}}\n"))
+        .answer()?;
     if !out.status.success() {
         return None;
     }
@@ -313,8 +294,7 @@ pub fn named_commit(app_dir: &Path, name: &str) -> Option<NamedCommit> {
     let out = git(app_dir)
         .args(["for-each-ref", "--format=%(refname)", "--contains", full])
         .args(["refs/heads", "refs/remotes"])
-        .output()
-        .ok()?;
+        .answer()?;
     if !out.status.success() {
         return None;
     }
@@ -340,8 +320,7 @@ pub fn named_commit(app_dir: &Path, name: &str) -> Option<NamedCommit> {
 pub fn head_commit(app_dir: &Path) -> Option<String> {
     let out = git(app_dir)
         .args(["rev-parse", "--verify", "--quiet", "HEAD"])
-        .output()
-        .ok()?;
+        .answer()?;
     if !out.status.success() {
         return None;
     }
@@ -363,8 +342,7 @@ pub fn has_uncommitted_changes(app_dir: &Path) -> Option<bool> {
     use sha1::Digest as _;
     let out = git(app_dir)
         .args(["ls-tree", "-r", "-z", "HEAD"])
-        .output()
-        .ok()?;
+        .answer()?;
     if !out.status.success() {
         return None;
     }
@@ -448,8 +426,8 @@ fn default_branch(app_dir: &Path) -> &'static str {
         .find(|b| {
             git(app_dir)
                 .args(["rev-parse", "--verify", "--quiet", b])
-                .output()
-                .is_ok_and(|o| o.status.success())
+                .answer()
+                .is_some_and(|o| o.status.success())
         })
         .unwrap_or("HEAD")
 }
@@ -497,8 +475,7 @@ pub fn ai_commits_off_merge(app_dir: &Path) -> Option<Vec<AiCommit>> {
                 branch,
                 "--",
             ])
-            .output()
-            .ok()
+            .answer()
             .filter(|out| out.status.success())
             .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
     };
@@ -555,6 +532,10 @@ fn records_by_hash(text: &str, hashes: &[String]) -> Vec<AiCommit> {
     found
 }
 
+#[path = "git_ask.rs"]
+mod ask;
+pub use ask::not_asked;
+
 #[path = "git_changes.rs"]
 pub mod changes;
 
@@ -580,6 +561,10 @@ mod separator_tests;
 #[cfg(test)]
 #[path = "git_submodule_diff_tests.rs"]
 mod submodule_diff_tests;
+
+#[cfg(test)]
+#[path = "git_ask_tests.rs"]
+mod ask_tests;
 
 #[cfg(test)]
 #[path = "git_named_commit_tests.rs"]

@@ -345,7 +345,7 @@ pub(crate) fn compliance_as(report: &Report, pdf: bool) -> Written {
                 // In a span its own backticks cannot close (`code`). Until 23 December 2026 this was `cell` between
                 // two backticks: `cell` leaves a balanced pair of backticks alone as a code span, the two added
                 // here paired with them instead, and what stood between the file name's own was live Markdown.
-                code(&f.location.file),
+                code(&crate::one_line(&f.location.file)),
                 f.location.line
             ));
         }
@@ -1348,7 +1348,7 @@ fn test_information_section(out: &mut Written, report: &Report) {
         out.push_str(&format!(
             "- {} in {} line {}: {} (fingerprint {})\n",
             code(&f.rule_id),
-            code(&f.location.file),
+            code(&crate::one_line(&f.location.file)),
             f.location.line,
             inert(&f.title).replace(['\n', '\r'], " "),
             code(&f.fingerprint)
@@ -1437,7 +1437,7 @@ fn finding_block(out: &mut String, report: Option<&Report>, finding: &sv_check::
     ));
     out.push_str(&format!(
         "**Where:** {} line {}\n\n",
-        code(&finding.location.file),
+        code(&crate::one_line(&finding.location.file)),
         finding.location.line
     ));
     if let Some(accepted) = report.and_then(|r| crate::accepted_note(r, finding)) {

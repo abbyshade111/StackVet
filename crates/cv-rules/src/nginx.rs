@@ -137,15 +137,30 @@ fn tokens(text: &str) -> Result<Vec<Token>, String> {
 pub fn parse(text: &str) -> Result<Vec<Directive>, String> {
     let tokens = tokens(text)?;
     let mut at = 0;
-    let directives = block(&tokens, &mut at, None)?;
+    let directives = block(&tokens, &mut at, None, 0)?;
     Ok(directives)
+}
+
+/// How many blocks inside one another are read, in this file and in a Caddyfile. People write five or six; each level is
+/// one more call of a function to itself, and a file made to go down without end used the whole stack (backlog 0879).
+pub(crate) const MOST_INSIDE: usize = 100;
+
+pub(crate) fn too_deep(opened: Option<usize>) -> String {
+    format!(
+        "the block opened on line {} is more than {MOST_INSIDE} levels deep, further than cv reads",
+        opened.unwrap_or(0)
+    )
 }
 
 fn block(
     tokens: &[Token],
     at: &mut usize,
     opened: Option<usize>,
+    depth: usize,
 ) -> Result<Vec<Directive>, String> {
+    if depth > MOST_INSIDE {
+        return Err(too_deep(opened));
+    }
     let mut out = Vec::new();
     let mut words: Vec<(String, usize)> = Vec::new();
     while *at < tokens.len() {
@@ -172,7 +187,7 @@ fn block(
                 let (name, first) = (name.clone(), *first);
                 let args = args.iter().map(|(w, _)| w.clone()).collect();
                 words.clear();
-                let inner = block(tokens, at, Some(*line))?;
+                let inner = block(tokens, at, Some(*line), depth + 1)?;
                 out.push(Directive {
                     name,
                     args,

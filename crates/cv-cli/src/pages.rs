@@ -52,6 +52,10 @@ pub(crate) const FILES: [(&str, &str, &str); 4] = [
 
 /// The four pages, as file names and bytes for `write_sealed`.
 pub(crate) fn write(mut p: Pages) -> Vec<(&'static str, Vec<u8>)> {
+    // Each is one line of a list, whatever a file's name in it holds.
+    for line in &mut p.not_examined {
+        *line = sv_report::one_line(line);
+    }
     p.findings.sort_by(|a, b| {
         a.severity
             .cmp(&b.severity)
@@ -59,12 +63,17 @@ pub(crate) fn write(mut p: Pages) -> Vec<(&'static str, Vec<u8>)> {
             .then_with(|| a.location.line.cmp(&b.location.line))
     });
     let p = &p;
-    vec![
-        ("report.html", html(p).into_bytes()),
-        ("security.md", security(p).into_bytes()),
-        ("fix-now.md", fix_now(p).into_bytes()),
-        ("not-examined.md", not_examined(p).into_bytes()),
+    // Characters that move a terminal's cursor, or hide or reorder text, are written out, as on the screen: a page is
+    // often read with `cat` (backlog 0879).
+    [
+        ("report.html", html(p)),
+        ("security.md", security(p)),
+        ("fix-now.md", fix_now(p)),
+        ("not-examined.md", not_examined(p)),
     ]
+    .into_iter()
+    .map(|(name, text)| (name, sv_report::visible(&text).into_owned().into_bytes()))
+    .collect()
 }
 
 fn made_by(p: &Pages) -> String {
@@ -189,7 +198,7 @@ fn fix_now(p: &Pages) -> String {
             "### [{}] {}\n\n**Where:** {} line {}\n\n**What to do.** {}\n\n",
             f.severity.name(),
             inert(&f.title).replace(['\n', '\r'], " "),
-            code(&f.location.file),
+            code(&sv_report::one_line(&f.location.file)),
             f.location.line,
             inert(&f.fix)
         ));
