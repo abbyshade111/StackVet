@@ -4,3 +4,10 @@
 # remove it.
 [env]
 SV_NO_TOOLS_FOR_TEST = "1"
+
+# The checkout being built. Two checkouts may share one `cargo` target folder to save disk, and `cargo` takes their
+# crates for the same ones and tells what is out of date by the files' times alone, so one was tested with the other's
+# code and nothing said so (backlog 1004). The crates every other rests on read this name (`sv-frameworks`, `sv-yaml`),
+# and `cargo` builds a crate again when a name it reads has changed. `force`, so that a `cargo` started by another
+# checkout's test is told of its own. `crates/sv-cli/tests/two_checkouts.rs` holds it.
+SV_CHECKOUT = { value = ".", relative = true, force = true }
