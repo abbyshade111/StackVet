@@ -196,6 +196,7 @@ impl ModelBom {
             left_out,
             properties: Vec::new(),
             components: self.components(),
+            services: None,
             dependencies: Vec::new(),
         }
         .write()

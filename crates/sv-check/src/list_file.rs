@@ -71,6 +71,8 @@ pub struct ListFile<'a> {
     /// Properties of this list's own.
     pub properties: Vec<Value>,
     pub components: Vec<Value>,
+    /// CycloneDX's `services`, for a list that is about them.
+    pub services: Option<Vec<Value>>,
     /// CycloneDX's `dependencies`, or nothing.
     pub dependencies: Vec<Value>,
 }
@@ -144,7 +146,7 @@ impl ListFile<'_> {
                 self.missing.join("; ")
             );
         }
-        json!({
+        let mut out = json!({
             "bomFormat": "CycloneDX",
             "specVersion": "1.6",
             "serialNumber": self.made.serial,
@@ -164,7 +166,11 @@ impl ListFile<'_> {
                 "timestamp": self.made.at,
                 "text": words,
             }],
-        })
+        });
+        if let Some(services) = self.services {
+            out["services"] = json!(services);
+        }
+        out
     }
 }
 

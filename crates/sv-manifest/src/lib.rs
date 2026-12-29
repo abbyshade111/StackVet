@@ -1932,6 +1932,24 @@ pub struct Manifest {
     /// the app uses AI, or hosts or trains a model, is `[capabilities.ai]`'s to say.
     #[serde(default)]
     pub model: Vec<ModelEntry>,
+    /// What is known of each outside service, for `sv sbom --services` alone (ADR-185). It answers nothing else: which
+    /// services the app calls is `external-apis`' to say.
+    #[serde(default)]
+    pub outside_service: Vec<OutsideService>,
+}
+
+/// One outside service, as `[[outside-service]]` in stackvet.toml (ADR-185). Listed as this file gives it, and never as
+/// checked.
+#[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct OutsideService {
+    /// Its host name, as `external-apis` has it.
+    pub name: String,
+    #[serde(default)]
+    pub purpose: Option<String>,
+    /// What the app sends to it, in words.
+    #[serde(default)]
+    pub sends: Vec<String>,
 }
 
 /// One AI model, as `[[model]]` in stackvet.toml (ADR-184). Listed as this file gives it, and never as checked.

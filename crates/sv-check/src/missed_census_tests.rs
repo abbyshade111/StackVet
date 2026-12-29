@@ -141,6 +141,11 @@ const DIRECT: &[(&str, usize, &str)] = &[
          many were",
     ),
     (
+        "service_list.rs",
+        1,
+        "each code file not read is named in the list, which then says it is known not to be whole",
+    ),
+    (
         "session_settings.rs",
         1,
         "a list for a person to read, of code files only: a code file not read is named by the code scan",

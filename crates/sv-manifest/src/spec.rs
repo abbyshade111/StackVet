@@ -433,6 +433,14 @@ tls = "terminated-upstream"   # off | self | terminated-upstream
 # datasets = ["..."]                # what it was trained on, by name
 # data-origin = "..."               # where that data came from
 
+# What is known of each outside service the app calls, for the list `sv sbom --services` prints. `sv` lists it as this file
+# gives it, not checked, so write only what a person says or the code shows, and leave out what is not known. It credits
+# nothing. Name the service under `external-apis` too: that is the list the app is compared with.
+# [[outside-service]]
+# name = "api.example.com"          # its host name alone, never a whole address, which can hold a key
+# purpose = "..."                   # what the app uses it for
+# sends = ["..."]                   # what is sent to it: email addresses, order details
+
 # A folder the owner leaves out of the checks, with the reason the report prints beside it. It
 # counts only once the owner confirms it in `sv review` in their own terminal; until then it is
 # read as `not-the-app`. Once confirmed, no finding there counts except a key or password, which

@@ -463,6 +463,7 @@ impl CryptoBom {
             left_out,
             properties: vec![property("stackvet:quantum-source", quantum.as_str())],
             components: self.components(),
+            services: None,
             dependencies: self.provided(),
         }
         .write()
