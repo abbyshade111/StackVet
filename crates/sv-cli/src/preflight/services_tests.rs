@@ -1,4 +1,4 @@
-//! ADR-177: the preflight names the dependency file that says the app may need PostgreSQL or Redis, and how to ask for one.
+//! ADR-177: the preflight names the dependency file that says which database the app may need, and how to ask for one.
 
 use super::*;
 
@@ -62,6 +62,32 @@ fn each_way_a_dependency_file_names_one_is_said_with_what_to_write() {
             "ioredis",
             "redis",
         ),
+        // Names in Python's list are written with capitals or without.
+        ("requirements.txt", "PyMySQL==1.1\n", "pymysql", "mysql"),
+        (
+            "package.json",
+            "{\"dependencies\": {\"mysql2\": \"^3\"}}",
+            "mysql2",
+            "mysql",
+        ),
+        (
+            "go.mod",
+            "require github.com/go-sql-driver/mysql v1.9.0\n",
+            "mysql",
+            "mysql",
+        ),
+        (
+            "package.json",
+            "{\"dependencies\": {\"mongoose\": \"^8\"}}",
+            "mongoose",
+            "mongodb",
+        ),
+        (
+            "go.mod",
+            "require go.mongodb.org/mongo-driver v1.17.0\n",
+            "mongodb",
+            "mongodb",
+        ),
     ] {
         let found = said("", &[(file, text)]);
         assert_eq!(found.len(), 1, "{file}: {found:?}");
@@ -92,6 +118,12 @@ fn nothing_is_said_of_one_already_asked_for_or_not_needed() {
         ),
         ("README.md", "Uses redis and postgres.\n"),
         ("tests/requirements.txt", "redis==5.0\n"),
+        // A database made for tests alone, a host's own service, and a word of something else.
+        (
+            "package.json",
+            "{\"dependencies\": {\"mongodb-memory-server\": \"10\", \"@planetscale/database\": \"1\"}}",
+        ),
+        ("requirements.txt", "motor-control==1.0\nmotor==3.6\n"),
     ] {
         assert!(said("", &[(file, text)]).is_empty(), "{file}");
     }
@@ -99,9 +131,32 @@ fn nothing_is_said_of_one_already_asked_for_or_not_needed() {
 
 #[test]
 fn a_name_sv_cannot_start_is_said_before_the_run_stops_on_it() {
-    let found = said("services = [\"mysql\"]\n", &[]);
+    let found = said("services = [\"mariadb\"]\n", &[]);
     assert!(
-        found.len() == 1 && found[0].contains("can start `postgres` and `redis`"),
+        found.len() == 1
+            && found[0].contains("can start `postgres`, `redis`, `mysql`, and `mongodb`"),
         "{found:?}"
+    );
+}
+
+#[test]
+fn an_app_for_mariadb_is_told_that_mysql_stands_in_for_it() {
+    let found = said(
+        "",
+        &[("package.json", "{\"dependencies\": {\"mariadb\": \"3\"}}")],
+    );
+    assert!(
+        found.len() == 1
+            && found[0].contains("`services = [\\\"mysql\\\"]`")
+            && found[0].contains("MySQL stands in for MariaDB here."),
+        "{found:?}"
+    );
+    let plain = said(
+        "",
+        &[("package.json", "{\"dependencies\": {\"mysql2\": \"3\"}}")],
+    );
+    assert!(
+        plain.len() == 1 && !plain[0].contains("MariaDB"),
+        "{plain:?}"
     );
 }

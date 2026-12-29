@@ -10,8 +10,12 @@ fn started(service: Service) -> Started {
     }
 }
 
-fn both() -> Vec<Started> {
+fn all() -> Vec<Started> {
     Service::ALL.map(started).into()
+}
+
+fn both() -> Vec<Started> {
+    vec![started(Service::Postgres), started(Service::Redis)]
 }
 
 #[test]
@@ -22,9 +26,18 @@ fn only_the_databases_on_the_list_are_started_each_once() {
         asked_for(&names(&["redis", "postgres", "redis"])),
         Ok(vec![Service::Postgres, Service::Redis])
     );
+    assert_eq!(
+        asked_for(&names(&["mongodb", "mysql"])),
+        Ok(vec![Service::Mysql, Service::Mongodb])
+    );
+    assert_eq!(
+        names_listed(),
+        "`postgres`, `redis`, `mysql`, and `mongodb`"
+    );
     // An image, an option of Docker's, and a name in another case are not names on the list.
     for other in [
-        "mysql",
+        "mariadb",
+        "mongo",
         "postgres:17",
         "evil/postgres",
         "--privileged",
@@ -38,7 +51,7 @@ fn only_the_databases_on_the_list_are_started_each_once() {
 /// The hardening every container shares is put on where each is started (`prepared`); this is what is each one's own.
 #[test]
 fn each_is_on_the_fenced_network_alone_keeps_nothing_and_does_not_run_as_root() {
-    for database in both() {
+    for database in all() {
         let (args, secrets) = database.start_args("the-net");
         let after = |flag: &str| {
             args.iter()
@@ -70,13 +83,16 @@ fn each_is_on_the_fenced_network_alone_keeps_nothing_and_does_not_run_as_root() 
             !args.iter().any(|a| a.contains(&database.password)),
             "the password stands on Docker's command line"
         );
-        assert_eq!(secrets.is_empty(), database.service == Service::Redis);
+        assert_eq!(
+            secrets.is_empty(),
+            matches!(database.service, Service::Redis | Service::Mongodb)
+        );
     }
 }
 
 #[test]
 fn the_app_is_told_where_each_is_in_the_usual_names() {
-    let env: Vec<String> = both().iter().flat_map(Started::env).collect();
+    let env = told(&both());
     assert_eq!(
         env,
         [
@@ -91,6 +107,55 @@ fn the_app_is_told_where_each_is_in_the_usual_names() {
             "REDIS_PORT=6379",
         ]
     );
+    assert_eq!(
+        told(&[started(Service::Mysql)]),
+        [
+            "DATABASE_URL=mysql://root:0123abcd@sv-1-mysql:3306/app",
+            "MYSQL_URL=mysql://root:0123abcd@sv-1-mysql:3306/app",
+            "MYSQL_HOST=sv-1-mysql",
+            "MYSQL_PORT=3306",
+            "MYSQL_USER=root",
+            "MYSQL_PASSWORD=0123abcd",
+            "MYSQL_DATABASE=app",
+        ]
+    );
+    assert_eq!(
+        told(&[started(Service::Mongodb)]),
+        [
+            "DATABASE_URL=mongodb://sv-1-mongodb:27017/app",
+            "MONGODB_URI=mongodb://sv-1-mongodb:27017/app",
+            "MONGO_URL=mongodb://sv-1-mongodb:27017/app",
+        ]
+    );
+}
+
+/// Docker keeps the last of two, so telling it both would give the app whichever stood later on the list.
+#[test]
+fn of_two_databases_the_first_on_the_list_is_the_one_called_database_url() {
+    let addresses = |services: &[Service]| -> Vec<String> {
+        told(&services.iter().copied().map(started).collect::<Vec<_>>())
+            .into_iter()
+            .filter(|pair| pair.starts_with("DATABASE_URL="))
+            .collect()
+    };
+    use Service::{Mongodb, Mysql, Postgres, Redis};
+    for (services, starts) in [
+        (
+            &[Postgres, Redis, Mysql, Mongodb][..],
+            "DATABASE_URL=postgresql://",
+        ),
+        (&[Mysql, Mongodb], "DATABASE_URL=mysql://"),
+        (&[Redis, Mongodb], "DATABASE_URL=mongodb://"),
+    ] {
+        let said = addresses(services);
+        assert!(said.len() == 1 && said[0].starts_with(starts), "{said:?}");
+    }
+    // The second is still told under its own names.
+    assert!(
+        told(&[started(Mysql), started(Mongodb)])
+            .iter()
+            .any(|pair| pair.starts_with("MONGODB_URI="))
+    );
 }
 
 #[test]
@@ -104,13 +169,21 @@ fn a_value_is_filled_in_from_what_it_cites_and_nothing_else_in_it_changes() {
             "{redis:host}:{redis:port}, {postgres:host}",
             "sv-1-redis:6379, sv-1-postgres",
         ),
+        (
+            "mysql+pymysql://{mysql:user}:{mysql:password}@{mysql:host}:{mysql:port}/{mysql:database}",
+            "mysql+pymysql://root:0123abcd@sv-1-mysql:3306/app",
+        ),
+        (
+            "{mongodb:url}?directConnection=true",
+            "mongodb://sv-1-mongodb:27017/app?directConnection=true",
+        ),
         ("/tmp/app.db", "/tmp/app.db"),
         (
             "{id} {postgres} {seed:NAME} {postgres:host",
             "{id} {postgres} {seed:NAME} {postgres:host",
         ),
     ] {
-        assert_eq!(filled(value, &both()), expected);
+        assert_eq!(filled(value, &all()), expected);
         assert_eq!(wrong_in(value, &Service::ALL), None, "{value}");
     }
 }
@@ -124,6 +197,10 @@ fn a_part_that_is_not_there_and_a_database_not_asked_for_are_said() {
     );
     assert!(
         said("{redis:password}", &Service::ALL).contains("the parts of Redis are url, host, port")
+    );
+    assert!(
+        said("{mongodb:password}", &Service::ALL)
+            .ends_with("the parts of MongoDB are url, host, port, database")
     );
     assert!(
         said("{postgres:url}", &[Service::Redis])
@@ -147,7 +224,7 @@ fn only_a_value_that_is_one_part_and_nothing_more_carries_no_credential() {
 
 #[test]
 fn what_a_stopped_app_printed_names_the_database_it_wanted() {
-    use Service::{Postgres, Redis};
+    use Service::{Mongodb, Mysql, Postgres, Redis};
     for (output, expected) in [
         ("Error: connect ECONNREFUSED 127.0.0.1:5432", Some(Postgres)),
         (
@@ -164,6 +241,14 @@ fn what_a_stopped_app_printed_names_the_database_it_wanted() {
         ),
         ("redis.exceptions.ConnectionError", Some(Redis)),
         ("postgres and redis are both down", Some(Postgres)),
+        ("Can't connect to server on '127.0.0.1' (3306)", Some(Mysql)),
+        ("pymysql.err.OperationalError: (2003, ...)", Some(Mysql)),
+        ("MariaDB error: connection refused", Some(Mysql)),
+        (
+            "MongooseServerSelectionError: connect ECONNREFUSED",
+            Some(Mongodb),
+        ),
+        ("connect ECONNREFUSED 127.0.0.1:27017", Some(Mongodb)),
         ("KeyError: 'PORT'; redistributed 54321 rows on 16379", None),
     ] {
         assert_eq!(spoken_of(output, &[]), expected, "{output}");

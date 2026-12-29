@@ -1,9 +1,9 @@
-//! Whether the app's dependency files name PostgreSQL or Redis and stackvet.toml does not ask for one (backlog 0889,
+//! Whether the app's dependency files name a database `sv` can start and stackvet.toml does not ask for one (backlog 0889,
 //! ADR-177): an app that needs a database to start stops without it, and everything about the running app is then not
 //! assessed. Read from the text, like the rest of the preflight; it decides nothing.
 
 use super::{Answer, Item, Listing, Manifest, sv};
-use sv_run::services::{Service, asked_for};
+use sv_run::services::{Service, asked_for, names_listed};
 
 /// Where the common tools write what an app is built on, by the file's name.
 const DEPENDENCY_FILES: &[&str] = &[
@@ -36,6 +36,28 @@ fn libraries(service: Service) -> &'static [&'static str] {
             "pq",
         ],
         Service::Redis => &["redis", "ioredis", "aioredis", "go-redis"],
+        Service::Mysql => &[
+            "mysql",
+            "mysql2",
+            "mysqlclient",
+            "pymysql",
+            "aiomysql",
+            "asyncmy",
+            "mysql-connector-python",
+            "mysql-connector-j",
+            "mariadb",
+            "mariadb-java-client",
+        ],
+        // `motor` is left out: it is a word of other things too.
+        Service::Mongodb => &[
+            "mongodb",
+            "mongoose",
+            "pymongo",
+            "mongoengine",
+            "beanie",
+            "mongoid",
+            "spring-boot-starter-data-mongodb",
+        ],
     }
 }
 
@@ -60,7 +82,11 @@ fn named_in(service: Service, files: &[(String, String)]) -> Option<(&str, &'sta
     files.iter().find_map(|(file, text)| {
         let found = text
             .split(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '@')))
-            .find_map(|word| libraries(service).iter().find(|l| **l == word))?;
+            .find_map(|word| {
+                libraries(service)
+                    .iter()
+                    .find(|l| l.eq_ignore_ascii_case(word))
+            })?;
         Some((file.as_str(), *found))
     })
 }
@@ -73,9 +99,10 @@ pub(super) fn items(manifest: &Manifest, listing: &Listing) -> Vec<Item> {
             return vec![Item::new(
                 "services",
                 Answer::Look,
-                vec![sv(
-                    "`services` under `[stack.run]` names something `sv` cannot start, so `sv run` will stop there. It can start `postgres` and `redis`.",
-                )],
+                vec![sv(format!(
+                    "`services` under `[stack.run]` names something `sv` cannot start, so `sv run` will stop there. It can start {}.",
+                    names_listed()
+                ))],
             )];
         }
     };
@@ -85,11 +112,17 @@ pub(super) fn items(manifest: &Manifest, listing: &Listing) -> Vec<Item> {
         .filter(|service| !asked.contains(service))
         .filter_map(|service| {
             let (file, library) = named_in(service, &files)?;
+            // MariaDB is not on the list: an app written for it is served by MySQL, which it grew out of.
+            let instead = if library.starts_with("mariadb") {
+                " MySQL stands in for MariaDB here."
+            } else {
+                ""
+            };
             Some(Item::new(
                 "services",
                 Answer::Look,
                 vec![sv(format!(
-                    "`{file}` names `{library}`, so the app may need {} to start, and there is none where `sv` runs it. If it does, write `services = [\"{}\"]` under `[stack.run]`: `sv` starts an empty one beside the app and gives the app its address.",
+                    "`{file}` names `{library}`, so the app may need {} to start, and there is none where `sv` runs it. If it does, write `services = [\"{}\"]` under `[stack.run]`: `sv` starts an empty one beside the app and gives the app its address.{instead}",
                     service.shown(),
                     service.name(),
                 ))],

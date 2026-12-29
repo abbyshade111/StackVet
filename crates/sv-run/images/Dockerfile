@@ -3,7 +3,7 @@
 # they are named: `crates/sv-run/src/docker.rs` reads it when `sv` is compiled, each line by its name after `AS`;
 # CI fetches what it lists before the tests (`.github/workflows/rust.yml`); and Dependabot proposes a new fingerprint
 # here each week (`.github/dependabot.yml`), which CI then runs the whole suite against before it can merge.
-# Keep each line as `FROM <image> AS <name>`, with the six names below; a missing one stops `sv` compiling.
+# Keep each line as `FROM <image> AS <name>`, with the eight names below; a missing one stops `sv` compiling.
 
 # The probes, and the health check: tiny.
 FROM docker.io/library/busybox:1.38@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5 AS probe
@@ -16,3 +16,5 @@ FROM docker.io/chromedp/headless-shell:160.0.8195.19@sha256:d37e2e4618c3c2616e71
 # The databases an app may ask for with `services` under `[stack.run]`, each started only when it is named (ADR-177).
 FROM docker.io/library/postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8 AS postgres
 FROM docker.io/library/redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2 AS redis
+FROM docker.io/library/mysql:8.4@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea AS mysql
+FROM docker.io/library/mongo:8@sha256:34be06c7f5c32c92e765027e9a06b6dd7765906e724a809e3e988155695bf236 AS mongodb

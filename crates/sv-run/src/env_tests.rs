@@ -95,14 +95,14 @@ fn a_part_of_a_database_may_stand_under_a_credentials_name_and_nothing_else_may(
             other => panic!("{run}: refused expected, got {:?}", other.map(|p| p.env)),
         }
     }
-    let refused = plan("services = [\"postgres\", \"mysql\"]\n").map(|p| p.services);
+    let refused = plan("services = [\"postgres\", \"mariadb\"]\n").map(|p| p.services);
     let Err(refused @ CannotRun::BadService { .. }) = refused else {
         panic!("refused expected, got {refused:?}")
     };
     let said = refused.explain();
     assert!(
-        said.contains("\"mysql\"")
-            && said.contains("can start `postgres` and `redis`")
+        said.contains("\"mariadb\"")
+            && said.contains("can start `postgres`, `redis`, `mysql`, and `mongodb`, so")
             && said.contains("not assessed"),
         "{said}"
     );
