@@ -2,27 +2,39 @@
 //! `sv`'s own short list, each fenced and hardened as every helper is, empty at the start, with its data in memory and
 //! gone when the run ends. What the app is told of each is here, and what `env` may cite of it.
 
-use crate::docker::{POSTGRES_IMAGE, REDIS_IMAGE};
+use crate::docker::{MONGODB_IMAGE, MYSQL_IMAGE, POSTGRES_IMAGE, REDIS_IMAGE};
 
 /// A database on `sv`'s list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Service {
     Postgres,
     Redis,
+    Mysql,
+    Mongodb,
 }
 
-/// PostgreSQL's one account and its one database, for the run alone.
+/// PostgreSQL's one account, for the run alone, and MySQL's: the one its image makes with every right, as PostgreSQL's has.
 const USER: &str = "sv";
+const MYSQL_USER: &str = "root";
+/// The one database each starts with, empty. MongoDB makes its own when the app first writes to it.
 const DATABASE: &str = "app";
 
 impl Service {
-    pub const ALL: [Service; 2] = [Service::Postgres, Service::Redis];
+    /// When more than one would be told to the app as `DATABASE_URL`, the first here is.
+    pub const ALL: [Service; 4] = [
+        Service::Postgres,
+        Service::Redis,
+        Service::Mysql,
+        Service::Mongodb,
+    ];
 
     /// As stackvet.toml names it.
     pub fn name(self) -> &'static str {
         match self {
             Service::Postgres => "postgres",
             Service::Redis => "redis",
+            Service::Mysql => "mysql",
+            Service::Mongodb => "mongodb",
         }
     }
 
@@ -31,6 +43,8 @@ impl Service {
         match self {
             Service::Postgres => "PostgreSQL",
             Service::Redis => "Redis",
+            Service::Mysql => "MySQL",
+            Service::Mongodb => "MongoDB",
         }
     }
 
@@ -38,6 +52,8 @@ impl Service {
         match self {
             Service::Postgres => POSTGRES_IMAGE,
             Service::Redis => REDIS_IMAGE,
+            Service::Mysql => MYSQL_IMAGE,
+            Service::Mongodb => MONGODB_IMAGE,
         }
     }
 
@@ -45,14 +61,19 @@ impl Service {
         match self {
             Service::Postgres => 5432,
             Service::Redis => 6379,
+            Service::Mysql => 3306,
+            Service::Mongodb => 27017,
         }
     }
 
     /// The parts of its address `env` may cite, as `{postgres:host}`.
     fn parts(self) -> &'static [&'static str] {
         match self {
-            Service::Postgres => &["url", "host", "port", "user", "password", "database"],
+            Service::Postgres | Service::Mysql => {
+                &["url", "host", "port", "user", "password", "database"]
+            }
             Service::Redis => &["url", "host", "port"],
+            Service::Mongodb => &["url", "host", "port", "database"],
         }
     }
 
@@ -63,11 +84,20 @@ impl Service {
                 word.starts_with("postgres") || word.starts_with("psycopg") || word == "asyncpg"
             }
             Service::Redis => matches!(word, "redis" | "ioredis" | "aioredis" | "rediserror"),
+            Service::Mysql => {
+                word.starts_with("mysql")
+                    || word.starts_with("mariadb")
+                    || matches!(word, "pymysql" | "aiomysql" | "asyncmy")
+            }
+            Service::Mongodb => word.starts_with("mongo") || word == "pymongo",
         }
     }
 
     /// The question, asked inside its own container, that it answers once an app can use it. PostgreSQL is asked over the
     /// network rather than its socket: while it sets itself up it answers on the socket alone, then stops and starts again.
+    /// MySQL does the same, and is asked by signing in, since its own `ping` is answered to anybody. MongoDB is made a
+    /// group of one (a replica set) the first time it is asked, as every hosted one is a group, and Prisma and anything
+    /// that uses transactions refuse one that is not; it is ready once it takes writes.
     pub(crate) fn ready_command(self) -> &'static [&'static str] {
         match self {
             Service::Postgres => &[
@@ -81,8 +111,28 @@ impl Service {
                 DATABASE,
             ],
             Service::Redis => &["redis-cli", "ping"],
+            Service::Mysql => &[
+                "sh",
+                "-c",
+                "MYSQL_PWD=\"$MYSQL_ROOT_PASSWORD\" exec mysql -h 127.0.0.1 -u root -e 'select 1' app",
+            ],
+            Service::Mongodb => &[
+                "mongosh",
+                "--quiet",
+                "--norc",
+                "--eval",
+                "try { rs.status() } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: os.hostname() + ':27017' }] }) } \
+                 if (!db.hello().isWritablePrimary) quit(1)",
+            ],
         }
     }
+}
+
+/// The names stackvet.toml may give, as a sentence lists them.
+pub fn names_listed() -> String {
+    let names = Service::ALL.map(|s| format!("`{}`", s.name()));
+    let (last, rest) = names.split_last().expect("the list is not empty");
+    format!("{}, and {last}", rest.join(", "))
 }
 
 /// The databases `names` asks for, each once, in the list's own order; or the first name that is not on the list.
@@ -102,7 +152,7 @@ pub(crate) struct Started {
     pub service: Service,
     /// Its container's name, which is its address on the fenced network.
     pub host: String,
-    /// New every run. Redis has none.
+    /// New every run. Redis and MongoDB have none.
     pub password: String,
 }
 
@@ -120,6 +170,14 @@ impl Started {
                     )
                 }
                 (Service::Redis, "url") => format!("redis://{host}:{port}/0"),
+                (Service::Mysql, "url") => {
+                    format!(
+                        "mysql://{MYSQL_USER}:{}@{host}:{port}/{DATABASE}",
+                        self.password
+                    )
+                }
+                (Service::Mongodb, "url") => format!("mongodb://{host}:{port}/{DATABASE}"),
+                (Service::Mysql, "user") => MYSQL_USER.to_owned(),
                 (_, "host") => host.clone(),
                 (_, "port") => port.to_string(),
                 (_, "user") => USER.to_owned(),
@@ -143,6 +201,20 @@ impl Started {
                 ("REDIS_URL", "url"),
                 ("REDIS_HOST", "host"),
                 ("REDIS_PORT", "port"),
+            ],
+            Service::Mysql => &[
+                ("DATABASE_URL", "url"),
+                ("MYSQL_URL", "url"),
+                ("MYSQL_HOST", "host"),
+                ("MYSQL_PORT", "port"),
+                ("MYSQL_USER", "user"),
+                ("MYSQL_PASSWORD", "password"),
+                ("MYSQL_DATABASE", "database"),
+            ],
+            Service::Mongodb => &[
+                ("DATABASE_URL", "url"),
+                ("MONGODB_URI", "url"),
+                ("MONGO_URL", "url"),
             ],
         };
         names
@@ -197,9 +269,72 @@ impl Started {
                 ]);
                 Vec::new()
             }
+            Service::Mysql => {
+                args.extend([
+                    "--user",
+                    "mysql",
+                    "--tmpfs",
+                    "/var/lib/mysql:uid=999,gid=999,mode=700,size=512m",
+                    "--tmpfs",
+                    "/var/run/mysqld:uid=999,gid=999,mode=700,size=1m",
+                    "--tmpfs",
+                    "/tmp:size=64m",
+                    "-e",
+                    "MYSQL_DATABASE=app",
+                    "-e",
+                    "MYSQL_ROOT_PASSWORD",
+                    MYSQL_IMAGE,
+                    "mysqld",
+                    // Its second way in, which no app here is told of, and the logs that a copy of it would follow.
+                    "--mysqlx=OFF",
+                    "--skip-log-bin",
+                    // Less of its memory, which its data shares, spent on itself.
+                    "--performance-schema=OFF",
+                    "--innodb-redo-log-capacity=32M",
+                ]);
+                vec![("MYSQL_ROOT_PASSWORD", self.password.clone())]
+            }
+            Service::Mongodb => {
+                args.extend([
+                    // The name it gives itself in its group of one, which is where the app is then sent.
+                    "--hostname",
+                    &self.host,
+                    "--user",
+                    "mongodb",
+                    "--tmpfs",
+                    "/data/db:uid=999,gid=999,mode=700,size=512m",
+                    "--tmpfs",
+                    "/data/configdb:uid=999,gid=999,mode=700,size=1m",
+                    "--tmpfs",
+                    "/tmp:size=16m",
+                    // Where the program that asks it whether it is ready keeps its own notes.
+                    "-e",
+                    "HOME=/tmp",
+                    MONGODB_IMAGE,
+                    "mongod",
+                    "--bind_ip_all",
+                    "--replSet",
+                    "rs0",
+                    "--wiredTigerCacheSizeGB",
+                    "0.25",
+                ]);
+                Vec::new()
+            }
         };
         (args.into_iter().map(str::to_owned).collect(), secrets)
     }
+}
+
+/// What the app is told of all of them. A name two would give is the first one's: `DATABASE_URL`, when it has two databases.
+pub(crate) fn told(started: &[Started]) -> Vec<String> {
+    let mut told: Vec<String> = Vec::new();
+    for pair in started.iter().flat_map(Started::env) {
+        let name = &pair[..=pair.find('=').unwrap_or(0)];
+        if !told.iter().any(|t| t.starts_with(name)) {
+            told.push(pair);
+        }
+    }
+    told
 }
 
 /// Each `{service:part}` cited in `value`, with where it stands.

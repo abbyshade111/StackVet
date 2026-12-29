@@ -12,15 +12,27 @@ const BOTH: &str = "services = [\"redis\", \"postgres\"]\nenv = { APP_DB_HOST = 
 
 /// The fixture, in the PostgreSQL image `sv` pins, with `run` as the rest of `[stack.run]`.
 fn plan(run: &str) -> RunPlan {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/database-app");
+    app(
+        "database-app",
+        Service::Postgres.image(),
+        "sh server.sh",
+        run,
+    )
+}
+
+/// The app in `fixture`, in `image`, with `run` as the rest of `[stack.run]`.
+fn app(fixture: &str, image: &str, start: &str, run: &str) -> RunPlan {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(fixture);
+    let program = start.rsplit(' ').next().expect("a program");
     assert!(
-        dir.join("server.sh").is_file(),
+        dir.join(program).is_file(),
         "the setup: the fixture is here"
     );
     let text = format!(
-        "manifest-version = 1\n[app]\nname = \"Visits\"\n[stack]\nlanguages = [\"shell\"]\n[stack.run]\nimage = \"{}\"\n\
-         start = \"sh server.sh\"\n{run}",
-        Service::Postgres.image()
+        "manifest-version = 1\n[app]\nname = \"Visits\"\n[stack]\nlanguages = [\"shell\"]\n[stack.run]\nimage = \"{image}\"\n\
+         start = '{start}'\n{run}"
     );
     let manifest = Manifest::parse(&text, &dir.join("stackvet.toml")).unwrap();
     RunPlan::from_manifest(&manifest, &dir).unwrap()
@@ -109,7 +121,9 @@ fn an_app_that_needs_one_nobody_named_says_which_and_how_to_name_it() {
 #[test]
 fn each_runs_hardened_with_no_volume_and_no_way_out() {
     let Some(backend) = backend() else { return };
-    let mut plan = plan(BOTH);
+    let mut plan = plan(
+        "services = [\"redis\", \"postgres\", \"mysql\", \"mongodb\"]\nenv = { APP_DB_HOST = \"{postgres:host}\", APP_DB_PASSWORD = \"{postgres:password}\" }\n",
+    );
     let mark = format!("svc-look-{}", std::process::id());
     plan.env.push(("LOOKED_FOR".to_owned(), mark.clone()));
     let docker = |args: &[&str]| {
@@ -120,7 +134,7 @@ fn each_runs_hardened_with_no_volume_and_no_way_out() {
     plan.test = Some("sleep 8".to_owned());
     std::thread::scope(|s| {
         let run = s.spawn(|| backend.run(&plan, &[]));
-        let app = (0..150)
+        let app = (0..600)
             .find_map(|_| {
                 std::thread::sleep(std::time::Duration::from_millis(200));
                 docker(&["ps", "--format", "{{.Names}}", "--filter", "name=-app"])
@@ -166,4 +180,72 @@ fn each_runs_hardened_with_no_volume_and_no_way_out() {
         let left = docker(&["ps", "-aq", "--filter", &format!("name={run_id}")]);
         assert!(left.is_empty(), "still there after the run: {left}");
     });
+}
+
+/// An app that counts its visits in `service`, run twice: it came up, so it reached and signed in to one that takes writes,
+/// and each time the database was empty and `sv`'s own.
+fn counts_its_visits(plan: &RunPlan, service: Service) {
+    let Some(backend) = backend() else { return };
+    let ask = |id: &str| ProbeRequest {
+        id: id.into(),
+        method: "GET".into(),
+        path: "/".into(),
+        headers: Vec::new(),
+        body: None,
+    };
+    for _ in 0..2 {
+        let out = backend
+            .run(plan, &[ask("one"), ask("two")])
+            .unwrap_or_else(|e| panic!("the app should come up: {}", e.reason.explain()));
+        let said = |id: &str| -> u32 {
+            let r = out.probe_responses.iter().find(|r| r.id == id).expect(id);
+            let mut words = r.body.split_whitespace();
+            assert_eq!(words.next(), Some(service.name()), "{}", r.body);
+            words.next().and_then(|n| n.parse().ok()).expect("a number")
+        };
+        let (one, two) = (said("one"), said("two"));
+        assert_eq!(two, one + 1);
+        assert!(one < 10, "it was empty at the start: {one}");
+        let told = out.container.sentences().unwrap();
+        assert!(
+            told.contains(&format!(
+                "Beside it ran {} (`docker.io/library/",
+                service.shown()
+            )),
+            "{told}"
+        );
+        assert!(
+            out.container.not_removed.is_empty(),
+            "{:?}",
+            out.container.not_removed
+        );
+    }
+}
+
+/// Backlog 1009. The app signs in as MySQL 8 asks by default, over the plain connection, and makes a table and a trigger.
+#[test]
+fn an_app_on_mysql_signs_in_and_makes_its_own_tables() {
+    let node = sv_run::docker::HELPER_IMAGES
+        .iter()
+        .find(|i| i.contains("/node:"))
+        .expect("the setup: the Node image");
+    let plan = app(
+        "mysql-app",
+        node,
+        "node server.mjs",
+        "services = [\"mysql\"]\n",
+    );
+    counts_its_visits(&plan, Service::Mysql);
+}
+
+/// Backlog 1009. The app writes in a transaction, which Prisma does for every write that touches two things.
+#[test]
+fn an_app_on_mongodb_writes_in_a_transaction() {
+    let plan = app(
+        "mongodb-app",
+        Service::Mongodb.image(),
+        "HOME=/tmp mongosh \"$MONGODB_URI\" --quiet --norc server.js",
+        "services = [\"mongodb\"]\n",
+    );
+    counts_its_visits(&plan, Service::Mongodb);
 }

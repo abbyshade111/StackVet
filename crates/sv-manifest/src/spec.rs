@@ -41,16 +41,20 @@ health = "/"              # a path that returns 200 once the app is up
 # signaling = { path = "/ws", message = '{"type":"ping"}', answer = "pong" }   # only for video or voice calls
 #   (WebRTC): the signaling WebSocket, a message it answers, and a word in the answer; malformed messages are sent
 #   there, and the normal one must still be answered after them (V17.3.2)
-# services = ["postgres"]   # the databases it needs to start: "postgres", "redis", or both: see below
+# services = ["postgres"]   # the databases it needs to start, of "postgres", "redis", "mysql", and "mongodb": see below
 # env = { DATABASE_PATH = "/tmp/app.db" }  # set only in the copy of the app `sv` runs: see below
 #   `services`: `sv` starts each one named beside the app, empty, on the same closed network, and
 #   throws it away afterwards. The app must make its own tables (in `start`, before it serves, or in
 #   `seed`) and read where the database is from the environment: DATABASE_URL (`postgresql://...`)
-#   or PGHOST, PGPORT, PGUSER, PGPASSWORD, and PGDATABASE; REDIS_URL, or REDIS_HOST and REDIS_PORT.
+#   or PGHOST, PGPORT, PGUSER, PGPASSWORD, and PGDATABASE; REDIS_URL, or REDIS_HOST and REDIS_PORT;
+#   DATABASE_URL (`mysql://...`), MYSQL_URL, or MYSQL_HOST, MYSQL_PORT, MYSQL_USER, MYSQL_PASSWORD, and
+#   MYSQL_DATABASE, for MariaDB too; DATABASE_URL (`mongodb://...`), MONGODB_URI, or MONGO_URL.
+#   With two of them, DATABASE_URL is the first in that order.
 #   It must not insist on an encrypted (TLS) connection to it here. For another name, or an address
 #   in another form, cite the parts in `env`: {postgres:url}, {postgres:host}, {postgres:port},
 #   {postgres:user}, {postgres:password}, {postgres:database}, {redis:url}, {redis:host},
-#   {redis:port}, as in
+#   {redis:port}, the six {mysql:...} parts named as PostgreSQL's are, {mongodb:url}, {mongodb:host},
+#   {mongodb:port}, {mongodb:database}, as in
 #   env = { DB_URL = "postgresql+asyncpg://{postgres:user}:{postgres:password}@{postgres:host}/{postgres:database}" }
 #   Never the address of a real database: nothing in the app's container can reach one.
 #   `env`: the app's folder is read-only while `sv` runs it, and its container can write only /tmp.

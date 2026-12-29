@@ -167,6 +167,8 @@ const BROWSER_IMAGE: &str = helper_image("browser");
 /// The databases `services` may name (`crate::services`, ADR-177).
 pub(crate) const POSTGRES_IMAGE: &str = helper_image("postgres");
 pub(crate) const REDIS_IMAGE: &str = helper_image("redis");
+pub(crate) const MYSQL_IMAGE: &str = helper_image("mysql");
+pub(crate) const MONGODB_IMAGE: &str = helper_image("mongodb");
 
 pub const HELPER_IMAGES: &[&str] = &[
     PROBE_IMAGE,
@@ -175,6 +177,8 @@ pub const HELPER_IMAGES: &[&str] = &[
     BROWSER_IMAGE,
     POSTGRES_IMAGE,
     REDIS_IMAGE,
+    MYSQL_IMAGE,
+    MONGODB_IMAGE,
 ];
 
 /// The digest the owner's app image was pulled by, from the local Docker, for the run record (backlog 0238): the one
@@ -231,8 +235,9 @@ const MAIL_API_PORT: u16 = 8025;
 const MAIL_WAIT_SECONDS: u64 = 10;
 
 /// How long a database may take to answer once Docker says it started. Measured on 28 December 2026: PostgreSQL makes its
-/// files and answers in under a second here, and a busy or emulated machine is given sixty times that.
-const DATABASE_WAIT_SECONDS: u64 = 60;
+/// files and answers in under a second here. On 29 December: MongoDB in two, and MySQL in eight, on a machine doing other
+/// work. A slower one is given fifteen times the longest.
+const DATABASE_WAIT_SECONDS: u64 = 120;
 /// What every container `sv` starts may use at most: memory (with no swap beyond it), processes, and
 /// processors. The app is code `sv` was asked to check, not code it trusts, and without these an app
 /// that leaks memory or starts processes without end could take this computer down with it (the deep
@@ -938,7 +943,7 @@ impl DockerBackend {
             .iter()
             .map(|(k, v)| format!("{k}={}", crate::services::filled(v, &databases)))
             .collect();
-        let database_env: Vec<String> = databases.iter().flat_map(|d| d.env()).collect();
+        let database_env: Vec<String> = crate::services::told(&databases);
         let mut args: Vec<&str> = app_args(&app, &network, &mount, &port_env);
         // Before stackvet.toml's own, so an app that needs `DATABASE_URL` in another form can say so there: Docker keeps the
         // last.

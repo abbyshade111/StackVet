@@ -201,9 +201,7 @@ impl CannotRun {
                 "stackvet.toml names {name:?} in `services` under `[stack.run]`, and `sv` can start {}, so the app was not \
                  started and everything that needs it running is reported as not assessed. An app that needs anything \
                  else to start cannot be run by `sv` yet.",
-                services::Service::ALL
-                    .map(|s| format!("`{}`", s.name()))
-                    .join(" and "),
+                services::names_listed(),
             ),
             CannotRun::ServiceNotReady { service, detail } => format!(
                 "stackvet.toml names `{}` in `services` under `[stack.run]`, and the {} `sv` starts for the run did not \

@@ -589,16 +589,18 @@ image again whenever the list of packages changes, since StackVet runs whatever 
 
 ## If your app needs a database to start
 
-The app runs with no way to reach a database, so one that needs PostgreSQL or Redis stops as it starts. Add this line under
-`[stack.run]` in `stackvet.toml`, naming the one it needs, or both:
+The app runs with no way to reach a database, so one that needs a database stops as it starts. Add this line under
+`[stack.run]` in `stackvet.toml`, naming each one it needs. StackVet can start PostgreSQL (`postgres`), Redis (`redis`), MySQL
+(`mysql`, for an app on MariaDB too), and MongoDB (`mongodb`). The last two are in the repository and in no release yet.
 
 ```toml
 services = ["postgres", "redis"]
 ```
 
-StackVet starts an empty one beside your app for the run, tells the app where it is in `DATABASE_URL` or `REDIS_URL`, and throws
-it away afterwards. Your app has to make its own tables, as it would on a new computer. Your real database is never touched, and
-how it is set up is not checked. Docker downloads the database's image the first time. No other kind can be started yet.
+StackVet starts an empty one beside your app for the run, tells the app where it is in `DATABASE_URL`, `REDIS_URL`, `MYSQL_URL`, or
+`MONGODB_URI`, and throws it away afterwards. Your app has to make its own tables, as it would on a new computer. Your real database is never touched, and
+how it is set up is not checked. Docker downloads the database's image the first time; MySQL's and
+MongoDB's are large, about 1 GB each on disk. No other kind can be started yet.
 
 ## Keeping StackVet up to date
 
