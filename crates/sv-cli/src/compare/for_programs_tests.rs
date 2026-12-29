@@ -32,7 +32,7 @@ fn each_requirement_says_how_it_changed_and_what_to_read_again() {
     // V1.2.4 relates to SI-10(6), V1.1.1 was read and relates to none, and C2.1.1 is not in the crosswalk.
     let said = compared(
         report(json!([
-            one("V2.1.1", "checked"),
+            one("V1.1.2", "checked"),
             one("V1.1.1", "checked"),
             one("V1.2.3", "not-verified")
         ])),
@@ -53,7 +53,7 @@ fn each_requirement_says_how_it_changed_and_what_to_read_again() {
     assert_eq!(of("V1.2.4")["change"], "began-to-apply");
     assert_eq!(of("V1.2.4")["then"], Value::Null);
     assert_eq!(of("V1.2.4")["now"], "not-verified");
-    assert_eq!(of("V2.1.1")["change"], "stopped-applying");
+    assert_eq!(of("V1.1.2")["change"], "stopped-applying");
     assert_eq!(of("V1.1.1")["change"], "moved");
     assert_eq!(of("V1.2.3"), Value::Null, "it did not move");
     assert_eq!(
