@@ -96,7 +96,10 @@ fn firebase_part(one: &str) -> Lets {
 /// Whom a Realtime Database rule lets in: the text of a `.read` or `.write`.
 pub(super) fn realtime(condition: &str) -> Lets {
     static ANYBODY: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"^true$").expect("a fixed pattern"));
+        // The date the test mode writes, in milliseconds, lets everybody in until that day.
+        LazyLock::new(|| {
+            Regex::new(r"^(?:true|now\s*<=?\s*[0-9]+)$").expect("a fixed pattern")
+        });
     static SIGNED_IN: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
             r"^(?:auth(?:\.uid|\.token)?\s*!==?\s*null|null\s*!==?\s*auth(?:\.uid)?|auth\.token\.email_verified(?:\s*===?\s*true)?)$",
@@ -110,6 +113,70 @@ pub(super) fn realtime(condition: &str) -> Lets {
 
 /// Whom the condition of a Supabase policy lets in: what is between the brackets of `using (...)`.
 pub(super) fn policy(condition: &str) -> Lets {
+    policy_with(condition, &|_| None)
+}
+
+/// The same for a policy on `storage.objects`, where every file of every bucket is a row: whom it lets in to the files of
+/// `bucket`. A part that only says which bucket asks nothing of who somebody is.
+pub(super) fn storage_policy(condition: &str, bucket: &str) -> Lets {
+    policy_with(condition, &|one| {
+        let (named, is) = bucket_part(one)?;
+        // Names are compared without their case, as the condition is read.
+        let ours = named.iter().any(|n| n.eq_ignore_ascii_case(bucket));
+        Some(if ours == is {
+            Lets::Anybody
+        } else {
+            Lets::Fewer
+        })
+    })
+}
+
+/// The buckets a condition says it is about, as they are written.
+pub(super) fn buckets(condition: &str) -> Vec<String> {
+    static NAMED: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(&format!(
+            r#"(?i)\b"?bucket_id"?\s*(?:{ONE_OF}|=\s*{QUOTED})|{QUOTED}\s*=\s*"?bucket_id\b"#
+        ))
+        .expect("a fixed pattern")
+    });
+    let mut all: Vec<String> = Vec::new();
+    for said in NAMED.find_iter(condition) {
+        for name in quoted(said.as_str()) {
+            if !all.contains(&name) {
+                all.push(name);
+            }
+        }
+    }
+    all
+}
+
+/// A text in quotes, with the type a dump writes after it.
+const QUOTED: &str = r#"'[^']*'(?:\s*::\s*"?text"?)?"#;
+/// `in ('a', 'b')`, and the same as a dump writes it.
+const ONE_OF: &str =
+    r#"in\s*\((?:[^()']|'[^']*')*\)|=\s*any\s*\(\s*\(?\s*array\s*\[(?:[^\]']|'[^']*')*\]"#;
+
+fn quoted(text: &str) -> Vec<String> {
+    static TEXT: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"'([^']*)'").expect("a fixed pattern"));
+    TEXT.captures_iter(text).map(|c| c[1].to_owned()).collect()
+}
+
+/// The buckets one part of a condition names, and whether it says the file is in one of them or in none. `None` when the
+/// part is about something else, or about more than that.
+fn bucket_part(one: &str) -> Option<(Vec<String>, bool)> {
+    static WHICH: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"^(?:(?:storage\.)?(?:objects\.)?bucket_id ?(?:(=|<>|!=) ?'[^']*'|in ?\( ?'[^']*'(?: ?, ?'[^']*')* ?\)|= ?any ?\( ?\(? ?array ?\[ ?'[^']*'(?: ?, ?'[^']*')* ?\] ?\)? ?\))|'[^']*' ?= ?bucket_id)$",
+        )
+        .expect("a fixed pattern")
+    });
+    let c = WHICH.captures(one)?;
+    let is = !matches!(c.get(1).map(|m| m.as_str()), Some("<>" | "!="));
+    Some((quoted(one), is))
+}
+
+fn policy_with(condition: &str, also: &dyn Fn(&str) -> Option<Lets>) -> Lets {
     static ANYBODY: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"^true$").expect("a fixed pattern"));
     static SIGNED_IN: LazyLock<Regex> = LazyLock::new(|| {
@@ -129,11 +196,13 @@ pub(super) fn policy(condition: &str) -> Lets {
         .collect::<Vec<_>>()
         .join(" ")
         .to_lowercase()
+        // A dump of a database writes every name in quotes: `"auth"."uid"()`.
+        .replace('"', "")
         .replace("auth.uid ()", "auth.uid()");
     let plain = CAST.replace_all(&plain, "");
     let plain = SELECTED.replace_all(&plain, "$1");
     combined(&plain, (" or ", " and "), &|one| {
-        part(one, &ANYBODY, &SIGNED_IN)
+        also(one).unwrap_or_else(|| part(one, &ANYBODY, &SIGNED_IN))
     })
 }
 

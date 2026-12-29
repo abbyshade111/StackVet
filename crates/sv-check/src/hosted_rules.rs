@@ -38,6 +38,7 @@ pub const PUBLIC_BUCKET: &str = "config.supabase-bucket-public";
 pub fn check(listing: &Listing, report: &mut ConfigReport) {
     // Each project's migrations, by the folder they are in and then by name, which is the order they run in.
     let mut projects: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+    let mut schemas: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
     let mut buckets = Vec::new();
     // A file of these kinds that is there and could not be read is said, each kind under the check that reads it
     // (backlog 0876): until 25 December 2026 it was passed over without a word.
@@ -48,9 +49,13 @@ pub fn check(listing: &Listing, report: &mut ConfigReport) {
         let name = entry.file_name();
         let file = entry.relative.as_str();
         if name.ends_with(".sql")
-            && let Some(folder) = project_of(file)
+            && let Some((folder, written_as)) = project_of(file)
         {
             if let Some(text) = unread_migrations.text(entry) {
+                let projects = match written_as {
+                    WrittenAs::Migration => &mut projects,
+                    WrittenAs::Schema => &mut schemas,
+                };
                 projects
                     .entry(folder.to_owned())
                     .or_default()
@@ -89,29 +94,56 @@ pub fn check(listing: &Listing, report: &mut ConfigReport) {
         "which tables have row-level security switched on was not worked out: that file may create a table, or \
          switch it on for one",
     );
+    // The migrations are made from the schema files and hold what they hold, so those are read only where there are no
+    // migrations.
+    for (folder, files) in schemas {
+        projects.entry(folder).or_insert(files);
+    }
+    let made_in_code = buckets::in_code(listing);
+    let public_elsewhere: Vec<String> = buckets
+        .iter()
+        .chain(&made_in_code)
+        .map(|b| b.name.clone())
+        .collect();
     let mut meant = supabase::MayBeMeant::default();
     for files in projects.values() {
         let mut project = migrations::Project::default();
         for (file, sql) in files {
             project.run(file, sql);
         }
-        supabase::policies(&project, report, &mut meant);
+        supabase::policies(&project, &public_elsewhere, report, &mut meant);
         if all_read {
             supabase::tables(&project, report);
         }
         buckets.append(&mut project.buckets);
     }
     meant.say(report);
-    buckets.extend(buckets::in_code(listing));
+    buckets.extend(made_in_code);
     buckets::judge(buckets, report);
 }
 
-/// The folder of the Supabase project a migration is in, as the Supabase CLI lays it out: empty at the top.
-fn project_of(path: &str) -> Option<&str> {
-    if path.starts_with("supabase/migrations/") {
-        return Some("");
-    }
-    path.find("/supabase/migrations/").map(|at| &path[..at])
+/// How a Supabase project's tables are written: as steps, or as what they should be, from which the Supabase CLI makes the
+/// steps (`supabase db diff`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WrittenAs {
+    Migration,
+    Schema,
+}
+
+/// The folder of the Supabase project a file of SQL is in, as the Supabase CLI lays it out: empty at the top.
+fn project_of(path: &str) -> Option<(&str, WrittenAs)> {
+    [
+        ("supabase/migrations/", WrittenAs::Migration),
+        ("supabase/schemas/", WrittenAs::Schema),
+    ]
+    .into_iter()
+    .find_map(|(folder, written_as)| {
+        if path.starts_with(folder) {
+            return Some(("", written_as));
+        }
+        let at = path.find(&format!("/{folder}"))?;
+        Some((&path[..at], written_as))
+    })
 }
 
 /// Whether a `.rules` file is Firebase's: it names the service it guards.
@@ -242,7 +274,14 @@ fn realtime(file: &str, text: &str) -> Vec<Finding> {
             match conditions::realtime(condition) {
                 Lets::Fewer => None,
                 Lets::Anybody => {
-                    let what = format!("`\".{}\": {condition}`", &c[1]);
+                    let what = if condition.starts_with("now") {
+                        format!(
+                            "`\".{}\": \"{condition}\"`, only a date, as Firebase's test mode writes it",
+                            &c[1]
+                        )
+                    } else {
+                        format!("`\".{}\": {condition}`", &c[1])
+                    };
                     Some(open_rule(file, line, &what, &named))
                 }
                 Lets::SignedIn => {
@@ -589,3 +628,7 @@ mod signed_in_tests;
 #[cfg(test)]
 #[path = "hosted_rules_supabase_tests.rs"]
 mod supabase_tests;
+
+#[cfg(test)]
+#[path = "hosted_rules_storage_tests.rs"]
+mod storage_tests;

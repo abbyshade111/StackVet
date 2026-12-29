@@ -50,6 +50,8 @@ pub(super) struct Policy {
     pub(super) roles: Vec<String>,
     pub(super) using: Option<String>,
     pub(super) with_check: Option<String>,
+    /// `as restrictive`: it lets nobody in, and takes away from what the others let in.
+    pub(super) restrictive: bool,
 }
 
 /// A storage bucket that is public after every migration.
@@ -68,6 +70,8 @@ pub(super) struct Project {
     pub(super) switched_off: BTreeMap<String, Place>,
     pub(super) policies: Vec<Policy>,
     pub(super) buckets: Vec<Bucket>,
+    /// The buckets a migration makes, or changes to be, private.
+    pub(super) private_buckets: BTreeSet<String>,
 }
 
 /// What one statement does, for the statements that matter here.
@@ -126,6 +130,24 @@ impl Project {
             .map_or(&[], |t| &t.columns)
     }
 
+    /// A table keeps its rows, its row-level security, and its policies under its new name.
+    fn rename_table(&mut self, from: &str, to: &str) {
+        if let Some(table) = self.tables.remove(from) {
+            self.tables.insert(to.to_owned(), table);
+        }
+        if self.protected.remove(from) {
+            self.protected.insert(to.to_owned());
+        }
+        if let Some(at) = self.switched_off.remove(from) {
+            self.switched_off.insert(to.to_owned(), at);
+        }
+        for policy in &mut self.policies {
+            if bare(&policy.table) == from {
+                to.clone_into(&mut policy.table);
+            }
+        }
+    }
+
     fn forget_policy(&mut self, table: &str, name: &str) {
         let table = bare(table);
         self.policies
@@ -149,7 +171,7 @@ fn end_of_statement(text: &str) -> usize {
 }
 
 /// A table's name without quotes, in lowercase, and without `public.`, which a name with no schema means.
-fn bare(name: &str) -> String {
+pub(super) fn bare(name: &str) -> String {
     let name = name.replace('"', "").to_lowercase();
     name.strip_prefix("public.")
         .map_or(name.clone(), str::to_owned)
@@ -247,6 +269,15 @@ fn alter_table(project: &mut Project, statement: &str, at: Place) {
     static ADD: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?i)^add\s+(?:column\s+)?(?:if\s+not\s+exists\s+)?").expect("a fixed pattern")
     });
+    static RENAME_TABLE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(&format!(r"(?i)^\s*rename\s+to\s+{TABLE_NAME}")).expect("a fixed pattern")
+    });
+    static RENAME_COLUMN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r#"(?i)^\s*rename\s+(?:column\s+)?"?([A-Za-z_][\w$]*)"?\s+to\s+"?([A-Za-z_][\w$]*)"#,
+        )
+        .expect("a fixed pattern")
+    });
     let Some(c) = ALTER.captures(statement) else {
         return;
     };
@@ -267,7 +298,19 @@ fn alter_table(project: &mut Project, statement: &str, at: Place) {
             _ => {}
         }
     }
+    if let Some(to) = RENAME_TABLE.captures(rest) {
+        project.rename_table(&key, &bare(&to[1]));
+        return;
+    }
     if let Some(table) = project.tables.get_mut(&key) {
+        if let Some(c) = RENAME_COLUMN.captures(rest) {
+            let (from, to) = (c[1].to_lowercase(), c[2].to_lowercase());
+            for column in table.columns.iter_mut().filter(|c| c.name == from) {
+                column.of_a_person |= names_an_owner(&to);
+                column.name.clone_from(&to);
+            }
+            return;
+        }
         for part in split_outside(rest, ",") {
             if let Some(add) = ADD.find(part) {
                 table.columns.extend(column(&part[add.end()..]));
@@ -303,6 +346,8 @@ fn create_policy(project: &mut Project, statement: &str, at: Place) {
     static FOR: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?i)\bfor\s+(all|select|insert|update|delete)\b").expect("a fixed pattern")
     });
+    static RESTRICTIVE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)\bas\s+restrictive\b").expect("a fixed pattern"));
     let named = CREATE.captures(statement);
     let rest = &statement[named.as_ref().and_then(|c| c.get(0)).map_or(0, |m| m.end())..];
     project.policies.push(Policy {
@@ -320,6 +365,7 @@ fn create_policy(project: &mut Project, statement: &str, at: Place) {
         roles: roles(rest).unwrap_or_else(|| vec!["public".to_owned()]),
         using: clause(rest, &USING),
         with_check: clause(rest, &WITH_CHECK),
+        restrictive: RESTRICTIVE.is_match(&rest[..rest.find('(').unwrap_or(rest.len())]),
     });
 }
 
@@ -414,16 +460,19 @@ fn insert_buckets(project: &mut Project, statement: &str, at: Place) {
         .map(|c| c.replace('"', "").to_lowercase())
         .collect();
     let place = |column: &str| named.iter().position(|c| c == column);
-    let Some((id, public)) = place("id").or(place("name")).zip(place("public")) else {
+    let Some(id) = place("id").or(place("name")) else {
         return;
     };
+    // A bucket is private unless the statement says otherwise.
+    let public = place("public");
     let Some(values) = VALUES.find(statement) else {
         return;
     };
     let mut open = values.end() - 1;
     while let Some(row) = inside(statement, open) {
         let row_at = split_outside(row, ",");
-        if let (Some(name), Some(is)) = (row_at.get(id), row_at.get(public)) {
+        let is = public.map_or(Some("false"), |at| row_at.get(at).copied());
+        if let (Some(name), Some(is)) = (row_at.get(id), is) {
             set_public(
                 project,
                 unquoted(name),
@@ -448,7 +497,10 @@ fn unquoted(value: &str) -> &str {
 
 fn set_public(project: &mut Project, name: &str, public: bool, at: &Place) {
     project.buckets.retain(|b| b.name != name);
-    if public {
+    project.private_buckets.remove(name);
+    if !public {
+        project.private_buckets.insert(name.to_owned());
+    } else {
         project.buckets.push(Bucket {
             name: name.to_owned(),
             at: at.clone(),
@@ -475,7 +527,10 @@ fn update_buckets(project: &mut Project, statement: &str, at: Place) {
     match where_bucket(statement) {
         Some(name) => set_public(project, &name, public, &at),
         // Every bucket made private is every bucket; any other condition is not followed.
-        None if !public && !statement.to_lowercase().contains("where") => project.buckets.clear(),
+        None if !public && !statement.to_lowercase().contains("where") => {
+            let all = project.buckets.drain(..).map(|b| b.name);
+            project.private_buckets.extend(all);
+        }
         None => {}
     }
 }
@@ -483,5 +538,6 @@ fn update_buckets(project: &mut Project, statement: &str, at: Place) {
 fn delete_buckets(project: &mut Project, statement: &str, _: Place) {
     if let Some(name) = where_bucket(statement) {
         project.buckets.retain(|b| b.name != name);
+        project.private_buckets.remove(&name);
     }
 }

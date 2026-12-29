@@ -38,7 +38,7 @@ const PRIVATE: &[&str] = &[
     "export",
 ];
 
-fn sounds_private(name: &str) -> bool {
+pub(super) fn sounds_private(name: &str) -> bool {
     name.to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
         .any(|word| {
