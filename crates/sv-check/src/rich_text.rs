@@ -14,6 +14,7 @@ use crate::config::ConfigReport;
 use crate::finding::{Confidence, Finding, Location, Severity};
 use crate::sbom::Sbom;
 use crate::verified::Verified;
+use std::collections::BTreeMap;
 use sv_scan::files::Listing;
 
 pub const RICH_TEXT: &str = "config.rich-text-without-sanitizer";
@@ -179,24 +180,33 @@ fn declared_where_unread(listing: &Listing, sbom: &Sbom) -> (Vec<(String, String
     if sbom.unread.is_empty() {
         return (declared, unreadable);
     }
-    let detected = sv_scan::ecosystems::detect_in(listing);
-    for (ecosystem, why) in &sbom.unread {
-        let mut read_one = false;
-        for eco in detected.iter().filter(|e| &e.name == ecosystem) {
-            let names = sv_frameworks::plain::read_to_string(listing.root.join(&eco.manifest))
-                .ok()
-                .and_then(|text| {
-                    crate::manifest_lock::declared_names(
-                        sv_scan::ecosystems::file_name(&eco.manifest),
-                        &text,
-                    )
-                });
-            if let Some(names) = names {
-                read_one = true;
-                declared.extend(names.into_iter().map(|n| (ecosystem.clone(), n)));
-            }
+    // One entry for each project that was not read, so an app of many projects names its ecosystem many times. Each
+    // ecosystem's manifests are read once: read again for every project, 600 projects took 360,000 reads, and the
+    // packages were counted 600 times over (backlog 1029).
+    let mut met: BTreeMap<&str, bool> = sbom
+        .unread
+        .iter()
+        .map(|(ecosystem, _)| (ecosystem.as_str(), false))
+        .collect();
+    for eco in sv_scan::ecosystems::detect_in(listing) {
+        let Some(read_one) = met.get_mut(eco.name.as_str()) else {
+            continue;
+        };
+        let names = sv_frameworks::plain::read_to_string(listing.root.join(&eco.manifest))
+            .ok()
+            .and_then(|text| {
+                crate::manifest_lock::declared_names(
+                    sv_scan::ecosystems::file_name(&eco.manifest),
+                    &text,
+                )
+            });
+        if let Some(names) = names {
+            *read_one = true;
+            declared.extend(names.into_iter().map(|n| (eco.name.clone(), n)));
         }
-        if !read_one {
+    }
+    for (ecosystem, why) in &sbom.unread {
+        if !met[ecosystem.as_str()] {
             unreadable.push(format!("{ecosystem} ({why})"));
         }
     }
@@ -341,6 +351,10 @@ pub fn check(listing: &Listing, sbom: &Sbom, report: &mut ConfigReport) {
             .into(),
     }));
 }
+
+#[cfg(test)]
+#[path = "rich_text_many_projects_tests.rs"]
+mod many_projects_tests;
 
 #[cfg(test)]
 mod tests {
