@@ -15,6 +15,7 @@ hand). Where to start, by who you are, is the reading order in the project's
 | [`ALL-YOUR-APPS.md`](ALL-YOUR-APPS.md) | The page that shows all your apps, and what changed between checks. | live |
 | [`KNOWN-VULNERABILITIES.md`](KNOWN-VULNERABILITIES.md) | Checking the app's packages against known vulnerabilities, with data you download. | live |
 | [`LISTS-FOR-PROGRAMS.md`](LISTS-FOR-PROGRAMS.md) | The lists `sv sbom` prints for another program or an assessor: the app's packages, its cryptography, its AI models, and the outside services it depends on. | live |
+| [`PIPELINES.md`](PIPELINES.md) | Running StackVet each time the code changes, on any service, with a tested script; and which file goes to which step of the NIST Risk Management Framework. | live |
 | [`REVIEW.md`](REVIEW.md) | Recording your own word with `sv review`, and the seals that keep it. | live |
 | [`PROMPTS.md`](PROMPTS.md) | Prompts to paste into your AI coding tool, each tried with and without. | live |
 | [`GLOSSARY.md`](GLOSSARY.md) | The words StackVet uses, each in a sentence or two. | live |

@@ -653,6 +653,9 @@ report folder kept with the run as an artifact.
   otherwise (`fetch-depth: 0` for all of it), and the checks for a secrets file, or a key since taken
   out, committed in the past read that history.
 
+**On another service** (GitLab, Woodpecker, or any that runs a container), [`docs/PIPELINES.md`](docs/PIPELINES.md) has a
+script to copy, what to get right, and which file goes to which step of the NIST Risk Management Framework.
+
 ### For a compliance pipeline: OSCAL
 
 If an organization asks for the results in NIST's format for security assessments (OSCAL), for an authorization to
