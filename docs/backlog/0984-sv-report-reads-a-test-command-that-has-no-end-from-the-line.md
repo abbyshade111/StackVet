@@ -1,6 +1,6 @@
 # sv report reads a test command that has no end from the line's one-line copy
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-29
 
 **Found,** by reading, in the fourteenth weekly review of the decision records (0981), 28 December 2026. Not reproduced by running.
 

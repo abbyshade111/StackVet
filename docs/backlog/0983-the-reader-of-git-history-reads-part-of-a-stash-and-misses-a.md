@@ -1,6 +1,6 @@
 # The reader of git history reads part of a stash, and misses a key in a file that replaced a link
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-29
 
 **Found,** by reading, in the fourteenth weekly review of the decision records (0981), 28 December 2026. The git half was reproduced in a throwaway repository; `sv` itself was not run.
 

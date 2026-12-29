@@ -1,6 +1,6 @@
 # An MCP check answered with only what changed keeps no room for the list of the app's text
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-29
 
 **Found,** by reading, in the fourteenth weekly review of the decision records (0981), 28 December 2026. Not reproduced by running.
 

@@ -1,6 +1,6 @@
 # What sv connect says before the hook is added leaves out what the hook has kept since 24 December
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-29
 
 **Found,** by reading, in the fourteenth weekly review of the decision records (0981), 28 December 2026.
 
