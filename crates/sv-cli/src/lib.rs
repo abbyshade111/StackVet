@@ -467,8 +467,10 @@ pub struct ReportOptions {
     /// And wait out the session timeouts the owner states. Opt-in: it takes as long as they are.
     pub slow: bool,
     /// Run the language's own security tools: on for `sv report` and `sv bundle` unless `--no-tools` (ADR-111), and
-    /// never from the MCP server (ADR-066).
+    /// from the MCP server only when the person started it with `--tools` (ADR-182).
     pub run_tools: bool,
+    /// When the tools must have finished, for a caller with a time limit of its own (`sv mcp --tools`).
+    pub tools_finish_by: Option<std::time::Instant>,
     /// Said in the report when the app was not started, in the words of whoever built it.
     pub why_not_run: String,
     /// Said in the report when the tools were not run.
@@ -495,6 +497,7 @@ impl ReportOptions {
             run_the_app: false,
             slow: false,
             run_tools: false,
+            tools_finish_by: None,
             why_not_run: format!("{caller} does not start the app."),
             why_no_tools: format!("{caller} does not run other people's tools."),
             advisories: None,
@@ -523,6 +526,7 @@ impl ReportOptions {
             run_the_app,
             slow,
             run_tools,
+            tools_finish_by: None,
             why_not_run: format!("{caller} does not start the app unless you pass --run."),
             why_no_tools: format!(
                 "{caller} ran none of the outside tools, because --no-tools was given; without it they run."

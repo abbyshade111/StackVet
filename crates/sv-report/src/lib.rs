@@ -1493,8 +1493,8 @@ pub fn not_run_this_time(
     if !tools_run {
         not_run.push("tools");
         kinds.push(
-            "outside tools such as Semgrep (they run with `sv report` at a terminal; the MCP server never \
-             runs them)"
+            "outside tools such as Semgrep (they run with `sv report` at a terminal, and from the MCP server only \
+             when you set it up to run them)"
                 .to_owned(),
         );
     }
@@ -2063,6 +2063,10 @@ pub fn outside_tools(report: &Report) -> Vec<ToolRow> {
                 ExaminedState::NothingToExamine => format!("Nothing for it to read: {why}"),
             };
             let tool = e.tool.as_ref();
+            let what = match tool.filter(|t| ran && !t.rules.is_empty()) {
+                Some(t) => format!("{what} {}", rules_read(&t.rules)),
+                None => what,
+            };
             Some(ToolRow {
                 name: match tool {
                     Some(t) if ran && !t.program.is_empty() && &t.program != name => {
@@ -2088,6 +2092,21 @@ pub fn outside_tools(report: &Report) -> Vec<ToolRow> {
             })
         })
         .collect()
+}
+
+/// What a tool given its rules as files read them from (ADR-182): an old file of rules knows nothing newer than itself.
+fn rules_read(rules: &[sv_check::adapters::rules_folder::RulesRead]) -> String {
+    let each: Vec<String> = rules
+        .iter()
+        .map(|r| match &r.changed {
+            Some(day) => format!("`{}` (last changed {day})", r.file),
+            None => format!("`{}`", r.file),
+        })
+        .collect();
+    format!(
+        "Its rules were read from files downloaded beforehand: {}.",
+        each.join(", ")
+    )
 }
 
 /// "Found by Bandit, rule `B613`." for a finding an outside tool raised, by the tool's name and its own rule id; `None`
