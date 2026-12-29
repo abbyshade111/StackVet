@@ -12,11 +12,7 @@ pub fn render(report: &Report) -> String {
     // Every finding the file carries: those still counted, and the false alarms a person set aside,
     // which go in marked as suppressed with the person's reason, so a tool reading the file (GitHub's
     // Security tab among them) shows what the report shows.
-    let false_alarms: Vec<&sv_check::review::SetAside> = report
-        .set_aside
-        .iter()
-        .filter(|s| s.verdict == sv_check::review::FALSE_ALARM)
-        .collect();
+    let false_alarms = false_alarms(&report.set_aside);
     // Each problem a result of its own, as the tools that read SARIF expect: one gathered into
     // another on its line (`one_per_line`) is listed again beside it, under its own rule.
     let every: Vec<&sv_check::Finding> = crate::each_problem(&report.findings)
@@ -27,30 +23,16 @@ pub fn render(report: &Report) -> String {
     let results: Vec<Value> = every
         .iter()
         .map(|f| {
-            let set_aside = false_alarms
-                .iter()
-                .find(|s| std::ptr::eq(&s.finding, *f));
-            let accepted = report.set_aside.iter().find(|s| {
-                s.verdict == sv_check::review::ACCEPTED_RISK
-                    && s.finding.fingerprint == f.fingerprint
-                    && s.finding.rule_id == f.rule_id
-            });
             let mut result = base_result(f, &report.manifest_file);
             // SARIF's own word for what `--baseline` found (ADR-029, Later, 9 October 2026).
             if report.baseline.is_some() {
-                result["baselineState"] =
-                    json!(if report.in_baseline(f) { "unchanged" } else { "new" });
+                result["baselineState"] = json!(if report.in_baseline(f) {
+                    "unchanged"
+                } else {
+                    "new"
+                });
             }
-            if let Some(s) = set_aside {
-                result["suppressions"] = json!([{
-                    "kind": "external",
-                    "status": "accepted",
-                    "justification": format!("False alarm, set aside by {} on {}: {}", s.by, s.on, s.why),
-                }]);
-            }
-            if let Some(s) = accepted {
-                result["properties"]["acceptedRisk"] = json!({ "by": s.by, "on": s.on, "why": s.why });
-            }
+            say_set_aside(&mut result, f, &report.set_aside);
             result
         })
         .collect();
@@ -77,6 +59,40 @@ pub fn render(report: &Report) -> String {
     serde_json::to_string_pretty(&document).expect("a JSON value serializes")
 }
 
+/// The false alarms among what a person set aside.
+fn false_alarms(set_aside: &[sv_check::review::SetAside]) -> Vec<&sv_check::review::SetAside> {
+    set_aside
+        .iter()
+        .filter(|s| s.verdict == sv_check::review::FALSE_ALARM)
+        .collect()
+}
+
+/// Says on `f`'s result what a person decided about it, if they did: a false alarm is the finding the entry holds, and
+/// goes in as suppressed; an accepted risk is one still listed, and says who accepted it.
+fn say_set_aside(
+    result: &mut Value,
+    f: &sv_check::Finding,
+    set_aside: &[sv_check::review::SetAside],
+) {
+    if let Some(s) = false_alarms(set_aside)
+        .into_iter()
+        .find(|s| std::ptr::eq(&s.finding, f))
+    {
+        result["suppressions"] = json!([{
+            "kind": "external",
+            "status": "accepted",
+            "justification": format!("False alarm, set aside by {} on {}: {}", s.by, s.on, s.why),
+        }]);
+    }
+    if let Some(s) = set_aside.iter().find(|s| {
+        s.verdict == sv_check::review::ACCEPTED_RISK
+            && s.finding.fingerprint == f.fingerprint
+            && s.finding.rule_id == f.rule_id
+    }) {
+        result["properties"]["acceptedRisk"] = json!({ "by": s.by, "on": s.on, "why": s.why });
+    }
+}
+
 /// Who made a SARIF file: `sv`, or `cv` (backlog 0735), each with its version and commit.
 pub struct Driver<'a> {
     pub name: &'a str,
@@ -87,14 +103,26 @@ pub struct Driver<'a> {
 /// The findings of a run with no report of `sv`'s behind it, as SARIF 2.1.0: `cv check`'s (backlog 0735; ADR-157,
 /// Later, 10 December 2026). Each result is made as `sv`'s are, by the same function, and `not_examined` says what the
 /// run did not read, as a `note` each, so an empty `results` array is never read as a clean run. `anchor` is the file
-/// a finding with no file of its own is pointed at.
+/// a finding with no file of its own is pointed at. `counted` are the findings still counted; the false alarms among
+/// `set_aside` go in beside them as suppressed, as `render` puts `sv`'s (backlog 0903).
 pub fn findings(
     driver: &Driver,
-    every: &[&sv_check::Finding],
+    counted: &[&sv_check::Finding],
+    set_aside: &[sv_check::review::SetAside],
     not_examined_said: &[String],
     anchor: &str,
 ) -> String {
-    let results: Vec<Value> = every.iter().map(|f| base_result(f, anchor)).collect();
+    let every: Vec<&sv_check::Finding> = (counted.iter().copied())
+        .chain(false_alarms(set_aside).iter().map(|s| &s.finding))
+        .collect();
+    let results: Vec<Value> = every
+        .iter()
+        .map(|f| {
+            let mut result = base_result(f, anchor);
+            say_set_aside(&mut result, f, set_aside);
+            result
+        })
+        .collect();
     let notifications: Vec<Value> = not_examined_said
         .iter()
         .map(|what| not_examined(driver.name, what))
@@ -103,7 +131,7 @@ pub fn findings(
         "executionSuccessful": true,
         "toolExecutionNotifications": notifications,
     });
-    let document = document(driver, rule_entries(every), invocation, results);
+    let document = document(driver, rule_entries(&every), invocation, results);
     serde_json::to_string_pretty(&document).expect("a JSON value serializes")
 }
 

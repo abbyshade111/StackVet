@@ -1007,6 +1007,13 @@ pub fn crosswalk_path() -> PathBuf {
 impl ReviewLookup<'_> {
     fn looked(&self, rule: &str, file: &str) -> sv_check::review::Looked {
         use sv_check::review::Looked;
+        // ConfigVet's rules: `cv check` reads the same entries and says in its own report which count (backlog 0903).
+        if sv_check::lapses::is_configvets(rule) {
+            return Looked::NotThisTime(
+                "`cv check` looks for it, not `sv`, and says in its own report whether the entry counts"
+                    .to_owned(),
+            );
+        }
         if !self.known(rule) {
             return Looked::Unknown;
         }

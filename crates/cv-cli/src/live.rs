@@ -513,6 +513,7 @@ fn pages<'a>(
                     .map(|why| format!("The reading stopped: {why}")),
             )
             .collect(),
+        reviewed: None,
         sarif: false,
         since: None,
     }

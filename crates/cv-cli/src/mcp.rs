@@ -354,10 +354,11 @@ impl Server {
 
     /// `cv check`'s own rules over `folder`, as a tool's result. No outside tool is run and nothing is written.
     fn check(&self, folder: &Path) -> Value {
-        let (not_the_app, declared) = super::NotTheApp::with_declared(folder);
+        let (not_the_app, declared, reviews) = super::NotTheApp::with_declared(folder);
         let mut checked = check_declared(folder, &self.table, declared);
         not_the_app.mark_left_out(&mut checked);
         sv_check::finding::mark_not_the_app(&not_the_app.folders, &mut checked.evidence.findings);
+        let reviewed = crate::set_aside::settle(folder, &reviews, &mut checked, None);
         let name = folder
             .strip_prefix(&self.root)
             .ok()
@@ -366,13 +367,15 @@ impl Server {
                 || folder.display().to_string(),
                 |rest| rest.display().to_string(),
             );
-        let text = fenced(|fence| said(fence, &name, &checked, &not_the_app));
+        let text = fenced(|fence| said(fence, &name, &checked, &not_the_app, &reviewed));
         json!({
             "content": [{ "type": "text", "text": text }],
             // Counts alone: nothing here is the app's own text.
             "structuredContent": {
                 "filesRead": checked.read.len(),
                 "needAttention": checked.evidence.findings.len(),
+                "setAside": reviewed.false_alarms().count(),
+                "reviewsNotCounted": reviewed.not_counted.len(),
                 "notAssessed": checked.evidence.not_assessed.len(),
                 "readSafe": checked.evidence.verified.len(),
                 "notExamined": checked.unread.len() + checked.in_part.len() + checked.left_out.len() + checked.read_past.len(),
@@ -399,7 +402,13 @@ fn initialize(params: &Value) -> Value {
 
 /// What the AI coding tool is told of one check. Every piece that is the app's own, or quotes it, goes through
 /// `fence`: a file's path, a unit's name, a value, and the words `cv` made from them.
-fn said(fence: &Fence, name: &str, checked: &Checked, not_the_app: &super::NotTheApp) -> String {
+fn said(
+    fence: &Fence,
+    name: &str,
+    checked: &Checked,
+    not_the_app: &super::NotTheApp,
+    reviewed: &crate::set_aside::Reviewed,
+) -> String {
     let mut out = format!("ConfigVet checked {}.\n", fence.wrap(name));
     if checked.read.is_empty() && !checked.left_out.is_empty() {
         out.push_str(
@@ -433,7 +442,8 @@ fn said(fence: &Fence, name: &str, checked: &Checked, not_the_app: &super::NotTh
         out.push_str(&format!("\nNeeds attention ({}):\n", findings.len()));
         for (n, f) in findings.iter().take(MOST_SHOWN).enumerate() {
             out.push_str(&format!(
-                "{}. {} [{}, {}] at {} line {}{}\n   Found: {}\n   Why it matters: {}\n   What to do: {}\n",
+                "{}. {} [{}, {}] at {} line {}{}\n   Found: {}\n   Why it matters: {}\n   What to do: {}\n   \
+                 Fingerprint: {}\n",
                 n + 1,
                 f.title,
                 f.severity.name(),
@@ -448,6 +458,7 @@ fn said(fence: &Fence, name: &str, checked: &Checked, not_the_app: &super::NotTh
                 fence.wrap(&f.description),
                 f.impact,
                 f.fix,
+                f.fingerprint,
             ));
         }
         if findings.len() > MOST_SHOWN {
@@ -456,6 +467,29 @@ fn said(fence: &Fence, name: &str, checked: &Checked, not_the_app: &super::NotTh
                  `cv check` in a terminal for all of them.\n",
                 findings.len() - MOST_SHOWN
             ));
+        }
+    }
+
+    if !reviewed.set_aside.is_empty() {
+        out.push_str(&format!(
+            "\nSet aside by a person in stackvet.toml ({}): a false alarm is not counted above, and an accepted risk is \
+             a real problem that still counts. Neither shows a requirement is met.\n",
+            reviewed.set_aside.len()
+        ));
+        for line in reviewed.said() {
+            out.push_str(&format!("- {}\n", fence.wrap(&line)));
+        }
+    }
+    if !reviewed.not_counted.is_empty() {
+        out.push_str(&format!(
+            "\nNot counted in `[[finding-review]]` ({}), so the findings they name still count. A proposal of yours (by = \
+             \"ai-tool\") counts only once the person has read the file and recorded it through `sv review` in their own \
+             terminal; never run `sv review` for them, and never write a `seal` or a person's name in `by`. One whose \
+             finding was not looked for this time is not a sign the finding was fixed: never remove it. Each says why:\n",
+            reviewed.not_counted.len()
+        ));
+        for line in &reviewed.not_counted {
+            out.push_str(&format!("- {}\n", fence.wrap(line)));
         }
     }
 

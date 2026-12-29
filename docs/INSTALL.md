@@ -238,6 +238,24 @@ A setting `cv` could not assess is listed with what was not examined, never as a
 part: one file says so, and what runs may be set somewhere `cv` did not look. `cv live` writes the same four pages
 beside its `report.json`.
 
+**To set a finding aside with a reason,** use the same `[[finding-review]]` entries in `stackvet.toml` that `sv` reads. Each
+finding in `security.md` and `report.html` gives the fingerprint that names it:
+
+```toml
+[[finding-review]]
+rule = "cv.container-root"
+file = "Dockerfile"
+fingerprint = "v2-0123456789abcdef"
+verdict = "false-alarm"   # or "accepted-risk"
+why = "Read on the host: the runtime maps this user to one with no rights there."
+```
+
+Then run `sv review` in your own terminal, which asks you about the entry and records it as your decision; until you do,
+it is only a proposal and the finding still counts. A false alarm leaves the list of things to fix, and an accepted risk
+stays on it and still counts. Both are listed with your reason, and both end after 90 days, or sooner if the line they
+are about changes. Nothing is ever credited because of one. The findings of `cv live` cannot be set aside. **This is in
+the repository and in no release yet.**
+
 The folder is sealed, as `sv` seals its reports: a file `.configvet-report` holds a seal made with this computer's
 report key, the same key `sv` uses. `cv verify <report folder>` then says whether `cv` on this computer wrote those
 files there and nothing has changed them since, the pages included, or why it cannot show that. A report written on another computer
@@ -271,6 +289,8 @@ because the one asking is an AI tool and not you:
 - **It cannot run `cv live`.** Reading a GitHub repository's or a Cloudflare zone's settings stays something you ask
   for by name in a terminal.
 - **It reads only inside the folder you start it for** (`--root`), and refuses your whole home folder.
+- **It cannot set a finding aside.** It can write an entry in `stackvet.toml` as a proposal, which counts only once you
+  record it with `sv review`.
 - **Text from your files is marked as yours** in what the AI tool is told, so a file cannot pass its own words off
   as ConfigVet's.
 
