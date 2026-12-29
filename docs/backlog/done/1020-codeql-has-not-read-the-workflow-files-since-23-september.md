@@ -1,6 +1,6 @@
 # CodeQL has not read the workflow files since 23 September 2026
 
-**Status:** claimed by confident-feynman, 29 December 2026
+**Status:** done, 29 December 2026
 
 **Found,** 29 December 2026, from a warning the owner saw on GitHub's Security page. GitHub's built-in CodeQL setup last read `main` on
 23 September 2026, the day `.github/workflows/codeql.yml` took its place. That workflow has run on each push since, so the code
