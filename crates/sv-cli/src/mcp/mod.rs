@@ -8,10 +8,11 @@
 //!
 //! **Only what `sv report` does, and never more of it than the owner would get at a terminal by
 //! default.** `stackvet_check` is `assemble_report` — the function `sv report` calls — so what the
-//! tool is told is exactly what the written report says. Starting the app (`--run`) and running
-//! other people's security tools (`--tools`) are not offered at all: each runs code, and that stays
-//! a decision a person makes at a terminal rather than one a model makes in a loop. The result says
-//! they were not done, the same way the report does.
+//! tool is told is exactly what the written report says. Starting the app (`--run`) is not offered at
+//! all, and other people's security tools run only when the person started the server with `--tools`
+//! (ADR-182): each runs code, and that stays a decision a person makes rather than one a model makes
+//! in a loop, so no tool of the server's takes either as an argument. The result says what was not
+//! done, the same way the report does.
 //!
 //! **Only inside the folder it was started for.** `--root` fixes a folder when the server starts;
 //! every path a tool is given is resolved against it and refused if it lands outside, `..` and
@@ -362,6 +363,7 @@ const TIME_LIMIT_SECONDS: u64 = 50;
 pub fn cmd_mcp(args: &[String]) -> Result<()> {
     let mut root = PathBuf::from(".");
     let mut time_limit = TIME_LIMIT_SECONDS;
+    let mut tools = false;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
@@ -378,6 +380,7 @@ pub fn cmd_mcp(args: &[String]) -> Result<()> {
                         format!("--time-limit is a whole number of seconds, above 0: {given}")
                     })?;
             }
+            "--tools" => tools = true,
             other => anyhow::bail!("unknown option for `sv mcp`: {other}"),
         }
     }
@@ -385,6 +388,7 @@ pub fn cmd_mcp(args: &[String]) -> Result<()> {
     // `SV_BUILD_LOOP_RECORD=off` is for a test that points it at the repository's own examples.
     let server = Server::new(&root)?
         .with_time_limit(std::time::Duration::from_secs(time_limit))
+        .running_tools(tools)
         .recording(std::env::var("SV_BUILD_LOOP_RECORD").as_deref() != Ok("off"));
     eprintln!(
         "sv mcp: serving {} over stdio; paths outside it are refused",
@@ -395,7 +399,26 @@ pub fn cmd_mcp(args: &[String]) -> Result<()> {
     // November 2026). Turned on only here, once the server is about to serve: a test that builds a server, or calls
     // this with options it refuses, writes no note into the folder of whoever runs the tests.
     av_record::outside_note::ON.store(server.recording, std::sync::atomic::Ordering::Relaxed);
-    serve(&server, std::io::stdin().lock(), std::io::stdout().lock())
+    if tools {
+        stop_when_asked();
+    }
+    // Not `stdout().lock()`: held for as long as the server runs, it would keep a stop asked for on another thread (Ctrl-C
+    // while a tool runs) waiting forever for its last words to be written.
+    serve(&server, std::io::stdin().lock(), std::io::stdout())
+}
+
+/// Ends the server on Ctrl-C or a polite `kill`, as it would end without this. Running a tool has `sv` catch both, to stop
+/// the tool first, and a server waiting for its next request would then never end.
+fn stop_when_asked() {
+    sv_run::catch_interrupts();
+    std::thread::spawn(|| {
+        while !sv_run::interrupted() {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        // A check with a tool running stops it, removes its private folder, and ends the server itself.
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        crate::exit::exit_with(crate::exit::INTERRUPTED);
+    });
 }
 
 impl Server {
@@ -439,6 +462,23 @@ impl Server {
 
     pub fn with_time_limit(mut self, limit: std::time::Duration) -> Self {
         self.time_limit = limit;
+        self
+    }
+
+    /// Whether a check runs the outside tools: the person's choice when they start the server, never a call's (ADR-182).
+    /// They are given four fifths of the check's time, so that one too slow for it costs its own answer and not the rest.
+    pub fn running_tools(mut self, on: bool) -> Self {
+        if on {
+            let given = self.time_limit.mul_f64(0.8);
+            self.check = std::sync::Arc::new(move |app_dir, loaded, starting| {
+                assemble_with(
+                    app_dir,
+                    loaded,
+                    starting,
+                    Some(std::time::Instant::now() + given),
+                )
+            });
+        }
         self
     }
 
@@ -1002,6 +1042,17 @@ fn assemble(
     loaded: &crate::Loaded,
     starting: &dyn Fn(usize, &'static str),
 ) -> Result<sv_report::Report> {
+    assemble_with(app_dir, loaded, starting, None)
+}
+
+/// `assemble`, with the outside tools too when the person started the server with `--tools`: `tools_until` is then when
+/// they must have finished.
+fn assemble_with(
+    app_dir: &Path,
+    loaded: &crate::Loaded,
+    starting: &dyn Fn(usize, &'static str),
+    tools_until: Option<std::time::Instant>,
+) -> Result<sv_report::Report> {
     let (advisories, why_no_advisories) =
         crate::advisory_folder::choose(app_dir, None).or_say(&format!(
             "The MCP server compares the packages only when the person has named a default folder of downloaded \
@@ -1016,9 +1067,12 @@ fn assemble(
                 at_a_terminal(&app_dir.to_string_lossy(), "--run")
             ),
             why_no_tools: format!(
-                "The MCP server never runs other people's tools; the person can, with {}.",
+                "The MCP server runs other people's tools only when the person starts it with `--tools`; they can also \
+                 run them with {}.",
                 at_a_terminal(&app_dir.to_string_lossy(), "--tools")
             ),
+            run_tools: tools_until.is_some(),
+            tools_finish_by: tools_until,
             advisories,
             why_no_advisories,
             ..crate::ReportOptions::reading_only("The MCP server")

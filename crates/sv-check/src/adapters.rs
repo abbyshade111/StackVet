@@ -32,6 +32,8 @@ use std::process::Command;
 #[cfg(unix)]
 use sv_frameworks::paths::Canonical;
 
+pub mod rules_folder;
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Invocation {
@@ -133,6 +135,15 @@ pub struct Adapter {
     /// clean; its findings still stand.
     #[serde(default)]
     pub unfinished_when: Vec<Unfinished>,
+    /// How this tool is given its rules from files instead of fetching them, when `rules_folder` is set (ADR-182).
+    #[serde(default)]
+    pub rules_files: Option<rules_folder::RulesFiles>,
+    /// The person's folder of rules they downloaded. Set for a run (`Adapters::reading_rules_from`), never in the data.
+    #[serde(skip)]
+    pub rules_folder: Option<PathBuf>,
+    /// When it must have finished, for a check that has a time limit of its own (`Adapters::finishing_by`).
+    #[serde(skip)]
+    pub finish_by: Option<std::time::Instant>,
     /// The `[tools]` setting in stackvet.toml that turns this tool on, for a tool that runs only
     /// when the owner says so (CodeQL, whose license allows only some uses; ADR-115). Off, it is not
     /// run and not named. Absent for a tool that runs whenever the outside tools do.
@@ -438,6 +449,9 @@ impl Adapters {
                     );
                 }
             }
+            if let Some(wrong) = rules_folder::wrong_with(adapter) {
+                anyhow::bail!("adapter `{}` {wrong}", adapter.id);
+            }
             if let Some(other) = &adapter.stand_in {
                 // A stand-in replaces one command; a tool run in two steps has two.
                 if adapter.prepare.is_some() {
@@ -544,6 +558,22 @@ impl Adapters {
                 .cloned()
                 .collect(),
         }
+    }
+
+    /// These, each given its rules from `folder` when it is one that fetches them (ADR-182).
+    pub fn reading_rules_from(mut self, folder: &Path) -> Self {
+        for adapter in &mut self.adapters {
+            adapter.rules_folder = Some(folder.to_path_buf());
+        }
+        self
+    }
+
+    /// These, each stopped if it has not finished by then: one slow tool then costs its own answer, not the whole check's.
+    pub fn finishing_by(mut self, when: std::time::Instant) -> Self {
+        for adapter in &mut self.adapters {
+            adapter.finish_by = Some(when);
+        }
+        self
     }
 
     /// The conditions some adapter adds arguments for that are known not to hold for this app, given
@@ -1245,6 +1275,9 @@ pub struct ToolRun {
     /// kept only when asked, redacted, in `seen.json`.
     #[serde(skip)]
     pub output: Option<String>,
+    /// The files its rules were read from, when it was given them that way (ADR-182).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<rules_folder::RulesRead>,
     /// Whether that report was kept in `seen.json`, for a program reading `report.json`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub output_kept: bool,
@@ -1325,7 +1358,7 @@ fn run_one_recorded(
         ),
         _ => (adapter, present, None, programs, own_version),
     };
-    let run_args = adapter.run_args(not_holding);
+    let mut run_args = adapter.run_args(not_holding);
     record.program = adapter.name.clone();
     record.version = version.map(|line| said(rules, &line, PRESENCE_CHARS));
     record.args = run_args.clone();
@@ -1403,6 +1436,17 @@ fn run_one_recorded(
             cause: NotRunCause::LeftOut,
         };
     }
+
+    match rules_folder::given(adapter, run_args, app_dir, own.path(), record) {
+        Ok(args) => run_args = args,
+        Err(why) => {
+            return Outcome::NotRun {
+                why: format!("{} was not run: {why}.", adapter.name),
+                cause: NotRunCause::CouldNotRead,
+            };
+        }
+    }
+    record.args = run_args.clone();
 
     let scanned_path = report_path.with_extension("scanned.json");
     let names_files = run_args.iter().any(|a| a == "{files}");
@@ -1537,13 +1581,24 @@ fn run_one_recorded(
             text.to_owned()
         }
     };
-    let limit = adapter.time_limit_seconds.unwrap_or(TOOL_SECONDS);
+    let most = adapter.time_limit_seconds.unwrap_or(TOOL_SECONDS);
+    let left = adapter
+        .finish_by
+        .map(|by| by.saturating_duration_since(std::time::Instant::now()));
+    let (limit, limit_is) = match left.map(|left| left.as_secs().max(1)) {
+        Some(left) if left < most => (left, "all that was left of the time this check has"),
+        _ => (most, "the most `sv` gives one tool"),
+    };
     let fill = |arg: &str| {
         arg.replace("{dir}", &tool_dir.to_string_lossy())
             .replace("{output}", &report_path.to_string_lossy())
             .replace("{scanned}", &scanned_path.to_string_lossy())
             .replace("{database}", &database.to_string_lossy())
             .replace("{config}", &settings.to_string_lossy())
+            .replace(
+                rules_folder::PLACE,
+                &own.path().join("rules").to_string_lossy(),
+            )
     };
     if let Some(prepare) = &adapter.prepare {
         let mut command = Command::new(
@@ -1556,7 +1611,7 @@ fn run_one_recorded(
         command.current_dir(own.path());
         let failed = match finish(prepared(&mut command, adapter), limit) {
             Ok(ran) if ran.timed_out => Some(format!(
-                "it was stopped after {}, the most `sv` gives one tool",
+                "it was stopped after {}, {limit_is}",
                 minutes(limit)
             )),
             Ok(ran) if ran.interrupted => Some(STOPPED_WITH_CTRL_C.to_owned()),
@@ -1625,8 +1680,7 @@ fn run_one_recorded(
         std::fs::remove_file(report_path).ok();
         return Outcome::NotRun {
             why: format!(
-                "{} was stopped after {}, the most `sv` gives one tool, so whatever it had \
-                 written is not read",
+                "{} was stopped after {}, {limit_is}, so whatever it had written is not read",
                 adapter.name,
                 minutes(limit)
             ),
@@ -2971,3 +3025,6 @@ mod private_copy_tests;
 mod progress_tests;
 #[cfg(all(test, unix))]
 mod tool_run_tests;
+
+#[cfg(all(test, unix))]
+mod rules_folder_tests;

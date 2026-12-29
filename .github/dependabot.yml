@@ -74,6 +74,19 @@ updates:
       - dependency-name: library/node
         update-types: ['version-update:semver-major']
 
+  # Semgrep and Bandit, with what each pulls in, for the container image that carries them (tools-image/, ADR-182), pinned
+  # with their files' hashes. Its base is StackVet's own image, given when it is built, so there is no fingerprint to move.
+  - package-ecosystem: pip
+    directory: /tools-image
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 14
+    groups:
+      outside-tools:
+        patterns: ['*']
+
   # py7zr, which only the CI steps that run the archive tests install (ADR-089), and each package it pulls in, pinned
   # with their files' hashes in tools/py7zr-requirements.txt (backlog 0288). Each update moves a version and its hashes
   # together; the suite on Linux and the Windows workflow both run on a pull request that changes the file.

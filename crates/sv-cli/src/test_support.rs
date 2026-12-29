@@ -18,11 +18,12 @@ use std::process::Command;
 /// The settings `sv` reads that a computer may hold for its own use, each of which changes what a run does or
 /// writes. `SV_TRUSTED_SEALS` is here too, though a test that reads trusted keys inside its own process cannot
 /// remove it, and asserts it is unset instead (`review::ticks_tests`).
-pub const OWN_SETTINGS: [&str; 5] = [
+pub const OWN_SETTINGS: [&str; 6] = [
     "SV_LOG",
     "SV_IN_CONTAINER",
     sv_frameworks::paths::HOST_FOLDER_ENV,
     "SV_ADVISORY_DIR",
+    "SV_SEMGREP_RULES",
     sv_check::signed::TRUSTED_VARIABLE,
 ];
 
