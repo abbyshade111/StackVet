@@ -42,6 +42,8 @@ fn schema_errors(document: &Value) -> Vec<String> {
     let at = |name: &str| format!("http://cyclonedx.org/schema/{name}");
     let mut schemas = boon::Schemas::new();
     let mut compiler = boon::Compiler::new();
+    // So that a time or a serial number not written as one is turned away.
+    compiler.enable_format_assertions();
     for name in ["spdx.SNAPSHOT.schema.json", "jsf-0.82.SNAPSHOT.schema.json"] {
         compiler.add_resource(&at(name), read(name)).unwrap();
     }
@@ -204,4 +206,55 @@ fn a_list_in_the_app_s_folder_changes_no_requirement_s_status() {
     assert!(String::from_utf8_lossy(&list).contains("\"aggregate\": \"complete\""));
     std::fs::write(dir.join("cbom.cdx.json"), list).unwrap();
     assert_eq!(statuses(&dir), before);
+}
+
+/// Backlog 1021: a reader has to be able to tell a fresh list from an old one, and which commit it is of.
+#[test]
+fn each_list_has_its_time_a_serial_number_of_its_own_and_the_commit() {
+    let dir = everything();
+    let path = dir.to_str().unwrap();
+    let (first, _) = printed(&["sbom", path, "--crypto"]);
+    let (second, _) = printed(&["sbom", path, "--crypto"]);
+    let time = first["metadata"]["timestamp"].as_str().unwrap();
+    assert!(
+        time.starts_with("20") && time.ends_with('Z') && time.contains('T'),
+        "{time}"
+    );
+    assert_ne!(first["serialNumber"], second["serialNumber"]);
+    assert!(
+        first["metadata"]["component"]["version"].is_null(),
+        "not a git checkout"
+    );
+    let git = |args: &[&str]| {
+        let run = std::process::Command::new("git")
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.com",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        assert!(
+            run.status.success(),
+            "{}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        String::from_utf8(run.stdout).unwrap().trim().to_owned()
+    };
+    git(&["init", "-q"]);
+    git(&["add", "-A"]);
+    git(&["commit", "-q", "-m", "one"]);
+    let commit = git(&["rev-parse", "HEAD"]);
+    let (clean, _) = printed(&["sbom", path, "--crypto"]);
+    assert_eq!(clean["metadata"]["component"]["version"], commit.as_str());
+    assert_eq!(schema_errors(&clean), Vec::<String>::new());
+    std::fs::write(dir.join("app.py"), "h = hashlib.sha512(x)\n").unwrap();
+    let (changed, _) = printed(&["sbom", path, "--crypto"]);
+    assert!(changed["metadata"]["component"]["version"].is_null());
+    assert!(changed.to_string().contains("not of that commit alone"));
 }

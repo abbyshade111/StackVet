@@ -21,6 +21,7 @@ agencies are asked for this. ASVS asks for a list like it too, in V11.1.2 and V1
 - **Each use `sv` could not name.** Code can say "encrypt this" and leave the choice of algorithm to a setting. The list says where that is, and does not guess.
 - **Key files and secret settings, by name only.** `sv` does not open the files or look for the settings' values. No key is in the list.
 - **The cryptography packages the app uses,** with their versions.
+- **When it was made, and from which commit,** when the app is kept in git. If something was changed and not committed, the list says so. Make a new list when the code changes.
 
 **What a quantum computer would break** is marked, from NIST's own document on the subject, NIST IR 8547. A marked algorithm still works today. NIST calls it deprecated after 2030
 and disallowed after 2035. An algorithm with no mark is one NIST's tables do not settle, which does not mean it is safe.
@@ -33,7 +34,7 @@ and disallowed after 2035. An algorithm with no mark is one NIST's tables do not
 - an algorithm chosen by a setting, or by a package's default.
 
 When `sv` knows of something missing, such as a file it could not read or a language it does not read for this, the list says so and is marked `incomplete`. Otherwise it is marked
-`unknown`. It can also list something by mistake, when code is quoted in text.
+`unknown`. It can also list something by mistake, when code is quoted in text. Test code is left out, and the list says how much.
 
 **What to do with it.** Read it through, and ask your AI coding tool about each use that has no name. Add what `sv` cannot see. Then write down what each key protects, where it is
 kept, and who else has it, which only you know.

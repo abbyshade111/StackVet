@@ -63,6 +63,7 @@ pub mod lapses;
 pub mod last_resort;
 pub mod launch;
 pub mod level_hints;
+pub mod list_file;
 pub mod live_tls;
 pub mod locate;
 pub mod logged_ids;

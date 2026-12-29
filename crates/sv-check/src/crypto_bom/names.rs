@@ -138,7 +138,7 @@ pub fn curve(text: &str) -> Option<&'static str> {
 }
 
 /// An elliptic-curve key or exchange. `exchange` when the call says it is for agreeing on a key, and `signs` when it says
-/// it is for signatures; a key made on a curve can be for either.
+/// it is for signatures; a key made on a curve can be for either, and is named by its curve alone.
 pub fn elliptic(on: Option<&'static str>, exchange: bool, signs: bool) -> Algorithm {
     if let Some(on @ ("Ed25519" | "Ed448")) = on {
         let mut a = Algorithm::new(on, "signature").broken("EdDSA");
@@ -149,7 +149,7 @@ pub fn elliptic(on: Option<&'static str>, exchange: bool, signs: bool) -> Algori
     let (word, primitive, family) = match (exchange, signs) {
         (true, _) => ("ECDH", "key-agree", "Elliptic Curve DH and MQV"),
         (_, true) => ("ECDSA", "signature", "ECDSA"),
-        _ => ("EC key", "unknown", "ECDSA, or Elliptic Curve DH and MQV"),
+        _ => ("EC", "unknown", "ECDSA, or Elliptic Curve DH and MQV"),
     };
     let mut a = Algorithm::new(
         on.map_or(word.to_owned(), |on| format!("{word} {on}")),
