@@ -589,7 +589,7 @@ pub fn page(report: &Report) -> String {
         } else {
             b.push_str(&format!(
                 "<p>{}</p>\n<table>\n<tr><th>tool</th><th>what happened</th><th>version</th><th class=\"n\">found</th>\
-                 <th class=\"n\">agreed with StackVet</th><th class=\"n\">took</th></tr>\n",
+                 <th class=\"n\">agreed with another check</th><th class=\"n\">took</th></tr>\n",
                 escape(crate::OUTSIDE_TOOLS_SECTION)
             ));
             for r in &tools {
