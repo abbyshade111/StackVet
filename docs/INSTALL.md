@@ -407,7 +407,8 @@ Two things it reads are kept by something you install first:
   record too.
   Since 10 December 2026 (first in sv 0.4.0), after a command that runs `git commit`, the hook also asks git which
   commit the app's folder then stands at and keeps that commit's name on the command's line, and nothing else about it.
-  It fetches nothing.
+  It fetches nothing. Since 24 December 2026 (after sv 0.4.0: in a copy built from `main`, in no release yet) it asks
+  the same before such a command, so that a commit made while the command ran can be told from one already there.
   Also since 10 December 2026 (first in sv 0.4.0), for a command Claude Code leaves running in the background, the hook
   keeps that it was left running. Claude Code runs the hook when such a command starts and not when it ends, so a report
   says "started and left running", never "finished without an error", and a claim that rests on it could not be checked.

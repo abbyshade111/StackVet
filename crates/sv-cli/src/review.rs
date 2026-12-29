@@ -254,7 +254,10 @@ fn what_the_report_reads(app_dir: &Path) -> Vec<Option<Vec<u8>>> {
             paths.push(app_dir.join(&catalog.file));
         }
     }
-    paths.iter().map(|p| std::fs::read(p).ok()).collect()
+    paths
+        .iter()
+        .map(|p| sv_frameworks::plain::read(p).ok())
+        .collect()
 }
 
 /// Reads one line from the terminal without showing what is typed: a passphrase. Where the terminal cannot
@@ -3124,8 +3127,8 @@ fn save(
 /// through, and a run cut short leaves the file as it was.
 fn save_text(path: &Path, text: &str, counts: &dyn Fn() -> bool) -> Result<()> {
     crate::refuse_link(path, crate::FILE_LINK)?;
-    let before =
-        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    let before = sv_frameworks::plain::read_to_string(path)
+        .with_context(|| format!("reading {}", path.display()))?;
     let dir = path.parent().unwrap_or_else(|| Path::new(""));
     let name = path
         .file_name()

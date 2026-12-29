@@ -1555,7 +1555,7 @@ fn run_one_recorded(
         if let Err(why) = private_copy(app_dir, &copied, &copy) {
             return Outcome::NotRun {
                 why: format!(
-                    "{} was not run: it is given a private copy of the files it reads and nothing else of the                      folder's, and that copy could not be made ({why})",
+                    "{} was not run: it is given a private copy of the files it reads and nothing else of the folder's, and that copy could not be made ({why})",
                     adapter.name
                 ),
                 cause: NotRunCause::Stopped,
@@ -2031,8 +2031,8 @@ pub fn run_all_in(
 /// and found nothing. Where a tool can be made to look anyway, `adapters.json` asks it to, and
 /// what it finds under a suppression is reported like anything else; this is for what is left.
 ///
-/// A settings file of the app's that a tool obeys whatever it is told is not among them since
-/// 23 December 2026: such a tool is not started at all (`obeyed_settings_file`).
+/// A settings file of the app's that a tool obeys whatever it is told is not among them: such a file is never given
+/// to the tool, which reads a private copy of the files it is handed (`switched_off_by`, ADR-165).
 pub fn looked_away(sarif: &str) -> Vec<String> {
     let mut out = Vec::new();
     if let Ok(document) = serde_json::from_str::<serde_json::Value>(sarif) {

@@ -56,6 +56,11 @@ pub const ANSWER_BUDGET: usize = 40_000;
 /// every answer's list to it.
 pub const APP_TEXT_ROOM: usize = 1_000;
 
+/// Whether an answer given whole fits one answer: its text, and its structured result with room for `appText`.
+pub fn fits_whole(text: &str, structured: &Value) -> bool {
+    text.len() <= ANSWER_BUDGET && structured.to_string().len() + APP_TEXT_ROOM <= ANSWER_BUDGET
+}
+
 /// The most the pages in one answer hold together, leaving the rest of [`ANSWER_BUDGET`] for what frames them: the
 /// list of sections, the line naming each page, what the fence's tags mean, and the fields every part carries.
 pub const PAGE_BUDGET: usize = 30_000;
@@ -252,9 +257,7 @@ pub fn respond(answer: &Answer, ask: &Ask) -> Result<Value> {
         Ask::All => return Ok(whole()),
         Ask::First => {
             let text = sv_report::fence::fenced(answer.whole_text);
-            if text.len() <= ANSWER_BUDGET
-                && answer.whole_structured.to_string().len() + APP_TEXT_ROOM <= ANSWER_BUDGET
-            {
+            if fits_whole(&text, &answer.whole_structured) {
                 return Ok(whole());
             }
             let mut order: Vec<usize> = answer.first.iter().filter_map(|n| index(n)).collect();
@@ -452,6 +455,9 @@ fn list_of_parts(
     }
     out
 }
+
+#[cfg(test)]
+mod fits_tests;
 
 #[cfg(test)]
 mod tests {

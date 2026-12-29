@@ -96,3 +96,43 @@ fn a_push_a_fetch_and_a_read_of_a_note_are_not_listed() {
         assert_eq!(touched(command), None, "{command}");
     }
 }
+
+#[test]
+fn a_symbolic_ref_is_listed_when_it_writes_and_not_when_it_reads() {
+    // One name asks what the note says; a second name, a deletion, or a reason for the log is a change.
+    for command in [
+        "git symbolic-ref refs/remotes/origin/HEAD",
+        "git symbolic-ref --short refs/remotes/origin/HEAD",
+        "git symbolic-ref -q refs/remotes/origin/HEAD 2>/dev/null",
+        "git symbolic-ref refs/remotes/origin/HEAD 2> /dev/null",
+        "git symbolic-ref refs/remotes/origin/HEAD > base.txt",
+        "git symbolic-ref refs/remotes/origin/HEAD | sed 's@^refs/remotes/origin/@@'",
+        "BASE=$(git symbolic-ref --short refs/remotes/origin/HEAD) && git diff $BASE",
+    ] {
+        assert_eq!(remote_note(command), None, "{command}");
+    }
+    for command in [
+        "git symbolic-ref refs/remotes/origin/main refs/heads/main",
+        "git symbolic-ref -q refs/remotes/origin/main refs/heads/main",
+        "git symbolic-ref -d refs/remotes/origin/HEAD",
+        "git symbolic-ref --delete refs/remotes/origin/HEAD",
+        "git symbolic-ref --del refs/remotes/origin/HEAD",
+        "git symbolic-ref -qd refs/remotes/origin/HEAD",
+        "git symbolic-ref -m why refs/remotes/origin/main refs/heads/main",
+        "git symbolic-ref refs/remotes/origin/main \"$MINE\"",
+        "git symbolic-ref 2>/dev/null refs/remotes/origin/main refs/heads/main",
+        // One word to a reader, and two names once the shell has written it out.
+        "git symbolic-ref refs/remotes/origin/{main,mine}",
+        "git symbolic-ref refs/remotes/origin/main$MINE",
+        "git symbolic-ref refs/remotes/origin/mai?",
+        "git symbolic-ref refs/remotes/origin/*",
+        "git symbolic-ref refs/remotes/origin/mai[n]",
+        // Several lines on one, as the record keeps them: what follows may be a second name, so it is listed.
+        "git symbolic-ref refs/remotes/origin/HEAD git push",
+    ] {
+        assert!(
+            remote_note(command).is_some_and(|why| why.contains(WRITES)),
+            "{command}"
+        );
+    }
+}

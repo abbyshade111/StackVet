@@ -1504,16 +1504,25 @@ pub fn write_bundle(
     // What goes in, decided from what the credential scan found and could not read.
     let rules = SecretRules::shared().map_err(anyhow::Error::msg)?;
     let scan = scan_dir(rules, app_abs);
-    let plan = bundle::plan(app_abs, &scan);
+    let mut plan = bundle::plan(app_abs, &scan);
     let categories = Manifest::load_in(app_abs)
         .map(|(m, _)| m.data.listed().to_vec())
         .unwrap_or_default();
 
     let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
-    for rel in &plan.include {
-        let bytes = sv_frameworks::plain::read(app_abs.join(rel))
-            .with_context(|| format!("reading {rel}"))?;
-        entries.push((format!("{folder}/app/{rel}"), bytes));
+    for rel in std::mem::take(&mut plan.include) {
+        match sv_frameworks::plain::read(app_abs.join(&rel)) {
+            Ok(bytes) => {
+                entries.push((format!("{folder}/app/{rel}"), bytes));
+                plan.include.push(rel);
+            }
+            // A video past what is read of one file, or a file that turned into something else since it was listed:
+            // left out by name, where it used to end the whole bundle (backlog 0986).
+            Err(e) => match sv_frameworks::plain::refusal(&e) {
+                Some(why) => plan.left_out.push((rel, why)),
+                None => return Err(e).with_context(|| format!("reading {rel}")),
+            },
+        }
     }
     // The report on its way into the zip is written to a folder of this run's own in the system's
     // temporary folder, readable by this user alone and named so nobody can guess it, and removed
@@ -1721,7 +1730,7 @@ pub fn write_notes(app_dir: &Path, record: Option<(&str, &str)>) -> Result<Notes
     refuse_link(&out_path, FILE_LINK)?;
     // A file that is there but cannot be read as text is refused, never treated as absent: written
     // over with a fresh template, every answer in it would be gone (deep review R7).
-    let existing = match std::fs::read(&out_path) {
+    let existing = match sv_frameworks::plain::read(&out_path) {
         Ok(bytes) => Some(String::from_utf8(bytes).map_err(|_| {
             anyhow::anyhow!(
                 "{} is not plain text (UTF-8), so `sv` cannot keep what is in it and has written \

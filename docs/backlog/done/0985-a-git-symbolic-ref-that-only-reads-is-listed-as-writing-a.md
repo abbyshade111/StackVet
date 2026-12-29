@@ -1,6 +1,6 @@
 # A git symbolic-ref that only reads is listed as writing a remote's note by hand
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-29
+**Status:** done, 2026-12-29
 
 **Found,** by reading, in the fourteenth weekly review of the decision records (0981), 28 December 2026. Not reproduced by running.
 

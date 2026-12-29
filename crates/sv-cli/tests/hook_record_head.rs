@@ -272,8 +272,8 @@ fn the_person_is_told_that_the_hook_asks_git_before_they_add_it() {
     let told = String::from_utf8_lossy(&printed.stderr);
     assert!(
         told.contains(
-            "After a command that runs `git commit` it asks git which commit this folder then stands at, and keeps \
-             that commit's name; it fetches nothing."
+            "Before and after a command that runs `git commit` it asks git which commit this folder stands at, and \
+             keeps that commit's name; it fetches nothing."
         ),
         "{told}"
     );

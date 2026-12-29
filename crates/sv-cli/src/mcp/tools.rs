@@ -189,10 +189,7 @@ impl Server {
             // went, the confirmation the fix took, so it is sent though it is longer (backlog 0452).
             let full = sv_report::fence::fenced(|fence| summary_with(&report, fence, false));
             let only_gone = report.findings.is_empty() && !delta.gone.is_empty();
-            if (text.len() < full.len() || only_gone)
-                && text.len() <= crate::parts::ANSWER_BUDGET
-                && data.to_string().len() <= crate::parts::ANSWER_BUDGET
-            {
+            if (text.len() < full.len() || only_gone) && crate::parts::fits_whole(&text, &data) {
                 // The new ones come in full, and the unchanged were given in full before.
                 shown(&|_| true);
                 return Ok(json!({

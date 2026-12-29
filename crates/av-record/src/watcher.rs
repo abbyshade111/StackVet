@@ -100,11 +100,14 @@ pub fn remote_note(command: &str) -> Option<&'static str> {
                          writes one by hand; its text does not say whether a note was changed";
     for part in &shell::parts(command) {
         let words: Vec<&str> = part.words.iter().map(String::as_str).collect();
-        // `git update-ref refs/remotes/origin/main HEAD`, and `git symbolic-ref` the same.
+        // `git update-ref refs/remotes/origin/main HEAD`, and `git symbolic-ref` when it changes one.
         let by_name = words
             .iter()
             .position(|w| matches!(*w, "update-ref" | "symbolic-ref"))
-            .is_some_and(|at| words[at..].iter().any(|w| w.starts_with("refs/remotes/")));
+            .is_some_and(|at| {
+                words[at..].iter().any(|w| w.starts_with("refs/remotes/"))
+                    && (words[at] == "update-ref" || symbolic_ref_writes(&words[at + 1..]))
+            });
         // `git push . HEAD:refs/remotes/origin/main`, and `git fetch .` the same: the folder's own git, asked to
         // write the note as a push to a remote would.
         let by_itself = words
@@ -126,6 +129,41 @@ pub fn remote_note(command: &str) -> Option<&'static str> {
         return Some(NAMES);
     }
     None
+}
+
+/// Whether `git symbolic-ref`, given `rest`, changes a note: with one name it only says what the note holds, the usual
+/// way to ask for a remote's default branch, and it changes one with a second name, a deletion, or a reason for the
+/// log (backlog 0985). A word that is not plainly a redirection counts as a name, and one the shell may write out as
+/// several as a change, so what cannot be told is listed.
+fn symbolic_ref_writes(rest: &[&str]) -> bool {
+    let mut names = 0;
+    let mut after_a_redirection = false;
+    for word in rest {
+        if std::mem::take(&mut after_a_redirection) {
+            continue;
+        }
+        let bare = word.trim_start_matches(|c: char| c.is_ascii_digit() || c == '&');
+        if bare.starts_with(['<', '>']) {
+            // `2>/dev/null` holds where it goes, and `2> /dev/null` says it in the next word.
+            after_a_redirection = bare.trim_start_matches(['<', '>', '&', '|']).is_empty();
+        } else if let Some(long) = word.strip_prefix("--") {
+            // `--delete`, which git takes cut short as well.
+            if long.starts_with('d') {
+                return true;
+            }
+        } else if let Some(short) = word.strip_prefix('-') {
+            // `-d` and `-m`, by themselves or among others, as in `-qd`.
+            if short.contains(['d', 'm']) {
+                return true;
+            }
+        } else if word.contains(['{', '$', '*', '?', '[', '`']) {
+            // The shell may make two names of it, as of `refs/remotes/origin/{main,mine}`.
+            return true;
+        } else {
+            names += 1;
+        }
+    }
+    names > 1
 }
 
 #[cfg(test)]

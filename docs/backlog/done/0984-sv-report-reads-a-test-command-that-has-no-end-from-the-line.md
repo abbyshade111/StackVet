@@ -1,6 +1,6 @@
 # sv report reads a test command that has no end from the line's one-line copy
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-29
+**Status:** done, 2026-12-29
 
 **Found,** by reading, in the fourteenth weekly review of the decision records (0981), 28 December 2026. Not reproduced by running.
 
@@ -14,3 +14,6 @@ credit, which backlog 0803 forbids. Use `Runs::of_line(&value).tests` there, wit
 **Beside it, the careful side:** a line with no word for a hidden result is read by its copy whether it is an old line or
 one where the hook read the whole command and found nothing hidden (`Hides::of_line(..).or_else(..)`, and
 `Hides::of_git`). So `pytest -q || exit 2`, a new line, and `echo done` may read as hiding a result the hook found shown.
+
+**Done note.** The first half is mended. The second, a hidden result read from the line's copy when the hook wrote no
+word for one, is left as it is on purpose: ADR-122, Later, 29 December 2026, says why.

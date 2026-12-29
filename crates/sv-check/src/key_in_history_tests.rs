@@ -588,3 +588,6 @@ fn the_check_of_an_app_s_settings_runs_it() {
     let ours = |f: &&Finding| f.rule_id == RULE;
     assert_eq!(report.findings.iter().filter(ours).count(), 1, "{report:?}");
 }
+
+#[path = "key_in_history_stash_tests.rs"]
+mod stash_tests;
