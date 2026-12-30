@@ -680,6 +680,10 @@ mod platforms_tests;
 mod kubernetes_privileged_tests;
 
 #[cfg(test)]
+#[path = "node_env_tests.rs"]
+mod node_env_tests;
+
+#[cfg(test)]
 #[path = "spellings_tests.rs"]
 mod spellings_tests;
 

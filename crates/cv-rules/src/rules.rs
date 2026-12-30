@@ -716,13 +716,20 @@ fn node_env(folder: &Folder, table: &Table) -> Vec<Assessed> {
     let Some(express_major) = express(folder) else {
         return Vec::new();
     };
-    let in_scope: Vec<Target> = targets(folder)
-        .into_iter()
+    let said: Vec<Assessed> = targets(folder)
+        .iter()
         // What an init container is given, the app is not.
         .filter(|t| !matches!(t, Target::Unit(u) if u.helper))
-        .filter(|t| runs_node(folder, t))
+        .filter_map(|target| {
+            let (outcome, by) = if runs_node(folder, target) {
+                node_env_of(folder, table, target, express_major)
+            } else {
+                (unknown(may_run_node(folder, target)?), None)
+            };
+            Some(assessed(&NODE_ENV, target, outcome, by))
+        })
         .collect();
-    if in_scope.is_empty() {
+    if said.is_empty() {
         return vec![Assessed {
             rule_id: NODE_ENV.id,
             setting: NODE_ENV.setting,
@@ -739,13 +746,7 @@ fn node_env(folder: &Folder, table: &Table) -> Vec<Assessed> {
             reported_by: None,
         }];
     }
-    in_scope
-        .iter()
-        .map(|target| {
-            let (outcome, by) = node_env_of(folder, table, target, express_major);
-            assessed(&NODE_ENV, target, outcome, by)
-        })
-        .collect()
+    said
 }
 
 /// Whether a target runs Node.js, as far as the files show: it names `NODE_ENV`, or it starts from the official node
@@ -765,6 +766,43 @@ fn runs_node(folder: &Folder, target: &Target) -> bool {
     }
 }
 
+/// Why `cv` cannot tell whether a target that is not known to run Node.js runs the app all the same, when it is something
+/// the files do not hold that leaves it open (backlog 1048). `None` for one that is another program's by its image, and
+/// for one whose image and environment are both written out and say nothing of Node.js.
+fn may_run_node(folder: &Folder, target: &Target) -> Option<String> {
+    let image = match start(folder, target) {
+        Start::Built(_, eff) => Image::parse(&eff.base),
+        Start::Image(image) => image,
+        Start::BuildUnread(file) => {
+            return Some(format!(
+                "it is built from {file}, which cv could not read, so whether it runs the Express app is not known"
+            ));
+        }
+        Start::Nothing => {
+            return Some(
+                "it names no image and no build, so whether it runs the Express app is not known"
+                    .to_owned(),
+            );
+        }
+    };
+    if image.unread() {
+        return Some(format!(
+            "which image it starts from is not written in the file (`{}`), so whether it runs the Express app, and \
+             whether that image sets NODE_ENV, is not known",
+            image.repository
+        ));
+    }
+    let Target::Unit(u) = target else {
+        return None;
+    };
+    let elsewhere = u.env_open().filter(|_| !image.is_another_program())?;
+    Some(format!(
+        "NODE_ENV may be set in `{elsewhere}`, which cv does not read, and whether the image `{}` runs the Express app is \
+         not known",
+        image.repository
+    ))
+}
+
 fn node_env_of(
     folder: &Folder,
     table: &Table,
@@ -780,7 +818,7 @@ fn node_env_of(
             };
             return (set_to(var.value.as_deref(), "production", at), None);
         }
-        if let Some(elsewhere) = &u.env_elsewhere {
+        if let Some(elsewhere) = u.env_open() {
             return (
                 unknown(format!(
                     "NODE_ENV may be set in `{elsewhere}`, which the file points to and cv does not read"
