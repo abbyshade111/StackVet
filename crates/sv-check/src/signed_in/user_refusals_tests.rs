@@ -206,3 +206,17 @@ fn a_404_is_a_refusal_at_the_pages_own_address_and_not_at_the_marked_one() {
     assert_eq!(refusals.len(), 1);
     assert_eq!((refusals[0].status, &refusals[0].marker), (404, &None));
 }
+
+/// Neither is the app deciding who may see the page (ADR-021).
+#[test]
+fn a_rate_limiters_answer_or_a_crash_is_not_a_refusal() {
+    for status in [429, 500, 503] {
+        let out = asked(|app| Answers {
+            app,
+            at: "/admin",
+            status,
+            times: 9,
+        });
+        assert_eq!(out.log_markers.refused_signed_in, [], "{status}");
+    }
+}

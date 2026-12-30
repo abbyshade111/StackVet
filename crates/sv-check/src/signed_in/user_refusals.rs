@@ -59,7 +59,8 @@ pub(super) fn plant_user_refusals(
             ));
             continue;
         }
-        let Some(status) = refused.filter(|s| (300..500).contains(s)) else {
+        // A crash is no refusal, and nor is a rate limiter's 429 (ADR-021).
+        let Some(status) = refused.filter(|s| (300..500).contains(s) && *s != 429) else {
             continue;
         };
         // A 404 at the marked address may be an app that compares whole addresses saying it has no such page.
