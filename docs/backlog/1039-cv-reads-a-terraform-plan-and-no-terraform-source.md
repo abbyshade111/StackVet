@@ -1,6 +1,6 @@
 # cv reads a Terraform plan and no Terraform source
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-30
 
 **Found,** building backlog 0905 on 30 December 2026, which was about every format `cv` does not read. Helm and Kustomize
 were built first.
