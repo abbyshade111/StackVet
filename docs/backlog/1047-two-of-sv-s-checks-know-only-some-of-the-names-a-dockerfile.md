@@ -1,6 +1,6 @@
 # Two of sv's checks know only some of the names a Dockerfile goes by
 
-**Status:** open
+**Status:** claimed by user-and-rmf, 29 December 2026
 
 **Found,** on 29 December 2026, while building backlog 1041.
 
