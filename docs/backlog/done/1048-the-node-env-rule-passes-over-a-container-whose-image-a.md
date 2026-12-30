@@ -1,6 +1,6 @@
 # The NODE_ENV rule passes over a container whose image a variable names, with no word
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-30
+**Status:** done, 2026-12-30
 
 **Found,** building backlog 1045 on 30 December 2026, by comparing what `cv` said of random tasks in `.tf` files with what it said of the
 plans Terraform made of them.
