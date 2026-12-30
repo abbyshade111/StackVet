@@ -79,14 +79,17 @@ Eight more are for web servers and hosting platforms: nginx sending its version,
 than 1.2, Fly.io not sending plain HTTP on to HTTPS or allowing old TLS, a Render database open to the whole
 internet, Vercel's image optimizer serving SVG, and an HSTS header that lasts less than a year.
 
-**Four rules read two layers together,** because some weaknesses are in neither file alone:
+**Five rules read two layers together,** because some weaknesses are in neither file alone:
 
 - **A header anyone can fake.** Django trusts the proxy's `X-Forwarded-Proto` header, but the service publishes the
   app's port to the network, so a visitor can go around the proxy and send the header themselves.
 - **A sign-in anyone can fake.** `stackvet.toml` says a proxy in front of the app signs people in and names them in a
   header, but the service publishes the app's port to the network, so a visitor can go around the proxy and write
-  anyone's name in the header. The proxy's own setup is always listed as not examined: no rule reads it yet, and for
-  some proxies (Tailscale Serve, for one) it is in no file at all.
+  anyone's name in the header. For some proxies (Tailscale Serve, for one) the proxy's own setup is in no file at all,
+  and it is always listed as not examined.
+- **A sign-in the proxy lets anyone fake.** The same header, where the proxy is nginx or Caddy and its file is in the
+  folder. Both pass a visitor's own headers on unless they are told not to, so each place that sends requests to the
+  app has to set the header or take it out. ConfigVet names the place that does not, and says when it cannot tell.
 - **A secret key from the code.** Django's `SECRET_KEY` falls back to a value written in the settings, and nothing
   that runs the app sets the variable, so anyone with the code knows the key. The report names the variable, never
   the value.
@@ -95,7 +98,8 @@ internet, Vercel's image optimizer serving SVG, and an HSTS header that lasts le
 
 Where a layer can't be read in full, for example a port written with a variable, the rule is not assessed. Where both
 layers are read and nothing is wrong, that is not counted as a pass either: one way in being closed is not the same
-as the requirement being met.
+as the requirement being met. The one exception is the header an nginx or Caddy file sets in every place that sends
+requests to the app. That counts as part of the evidence for its requirement, never as all of it.
 
 - The readers: ADR-157, "As built", part 2, and its Later entries of 10 December 2026 (nginx, Caddy, and the
   platforms' files). The list is the usage text's.
@@ -114,8 +118,9 @@ as the requirement being met.
   `crates/cv-rules/src/proxies.rs` (`cv.nginx-server-tokens`, `cv.nginx-tls-protocols`, `cv.caddy-tls-protocols`) and
   five in `crates/cv-rules/src/platforms.rs` (`cv.fly-https-not-forced`, `cv.fly-old-tls`,
   `cv.render-datastore-open`, `cv.vercel-svg-images`, `cv.platform-hsts-weak`).
-- The four that read two layers are `crates/cv-rules/src/joins.rs`: `cv.django-proxy-header-open-port`,
+- The five that read two layers are `crates/cv-rules/src/joins.rs`: `cv.django-proxy-header-open-port`,
   `cv.django-secret-key-fallback`, `cv.identity-header-open-port` (ADR-157, Later, 27 December 2026; backlog 0821),
+  `cv.identity-header-passed-on` (ADR-157, Later, 30 December 2026; backlog 0965),
   and `cv.cloudflare-flexible-under-django-hsts`, which runs only in `cv live cloudflare --app` (ADR-157, Later,
   9 December 2026, and backlog 0739's record).
 

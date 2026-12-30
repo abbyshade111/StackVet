@@ -1,6 +1,6 @@
 # cv has no rule for whether an nginx or Caddy file sets the header an app takes sign-in from
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-30
+**Status:** done, 2026-12-30
 
 Found 27 December 2026 by cloud session funny-thompson, building backlog 0821.
 

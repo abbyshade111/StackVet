@@ -214,3 +214,51 @@ fn the_tool_server_reads_the_same_answer() {
     assert!(said.contains(RULE), "{said}");
     assert!(said.contains("Tailscale-User-Login"), "{said}");
 }
+
+const CADDY: &str = "cv.identity-header-passed-on";
+
+/// Whether the Caddyfile lets a visitor write the header itself (backlog 0965), as a person sees it: where it does, a
+/// finding; where it takes the header out in every place, a part of what the requirement needs and no more.
+#[test]
+fn what_a_caddyfile_does_with_the_header_is_said_beside_the_port() {
+    let by_caddy = BY_PROXY.replace("Tailscale-User-Login", "X-User");
+    let root = folder("caddy", Some(&by_caddy), HOST_ONLY);
+    let caddyfile = root.join("app/Caddyfile");
+    std::fs::write(
+        &caddyfile,
+        "example.com {\n\thandle /api/* {\n\t\treverse_proxy web:8770\n\t}\n\thandle {\n\t\treverse_proxy web:8770 {\n\t\t\t\
+         header_up X-User {http.auth.user.id}\n\t\t}\n\t}\n}\n",
+    )
+    .unwrap();
+    let ran = cv(&root);
+    assert_eq!(ran.code, 1, "{}", ran.stdout);
+    let findings = ran.report["checked"]["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(findings[0]["rule_id"], CADDY);
+    assert_eq!(findings[0]["location"]["file"], "Caddyfile");
+    assert_eq!(findings[0]["location"]["line"], 3);
+    assert_eq!(row(&ran.report)["status"], "needs-attention");
+    assert!(
+        ran.fix_now.contains(
+            "The proxy passes on a visitor's own copy of the header that says who is signed in"
+        ),
+        "{}",
+        ran.fix_now
+    );
+
+    std::fs::write(
+        &caddyfile,
+        "example.com {\n\trequest_header -X-User\n\treverse_proxy web:8770\n}\n",
+    )
+    .unwrap();
+    let ran = cv(&root);
+    assert_eq!(ran.code, 0, "{}", ran.stdout);
+    assert_eq!(row(&ran.report)["status"], "checked-in-part");
+    // What no file shows is still listed.
+    assert!(
+        ran.not_examined
+            .contains("says on a line of its own what that does with the header"),
+        "{}",
+        ran.not_examined
+    );
+}
