@@ -28,6 +28,8 @@ pub struct KnownDefault {
 
 /// The versions a default was read for. One of three forms: a range of major versions of a package
 /// (`from_major`..=`to_major`), a range of `major.minor` releases (`from`..=`to`), or a list of an image's majors.
+/// Traefik's give a range of releases and the majors it holds for, so that `2` alone, an image tag that moves, is judged
+/// only where every release of it does the same.
 /// `any` is for a platform whose default the vendor states without a version.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize, Serialize)]
 pub struct Versions {

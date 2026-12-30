@@ -582,6 +582,18 @@ pub fn run(folder: &Folder, table: &Table) -> Vec<(&'static Rule, Vec<Assessed>)
             &crate::systemd::SERVICE_ROOT,
             crate::systemd::service_root(folder, table),
         ),
+        (
+            &crate::traefik_rules::TRAEFIK_API_OPEN,
+            crate::traefik_rules::api_open(folder, table),
+        ),
+        (
+            &crate::traefik_rules::TRAEFIK_CERTIFICATE_UNCHECKED,
+            crate::traefik_rules::certificate_unchecked(folder),
+        ),
+        (
+            &crate::traefik_rules::TRAEFIK_TLS_VERSIONS,
+            crate::traefik_rules::tls_versions(folder, table),
+        ),
     ];
     out.extend(crate::pods::run(folder, table));
     out

@@ -794,7 +794,7 @@ fn host_folder(path: &str) -> Option<(&'static str, bool)> {
 
 /// The parts of a short-form mount, split at each colon that is not inside a variable's braces
 /// (`${SOCK:-/var/run/docker.sock}:/var/run/docker.sock` is two parts).
-fn short_parts(text: &str) -> Vec<&str> {
+pub(crate) fn short_parts(text: &str) -> Vec<&str> {
     let mut parts = Vec::new();
     let (mut depth, mut start) = (0usize, 0usize);
     for (at, c) in text.char_indices() {

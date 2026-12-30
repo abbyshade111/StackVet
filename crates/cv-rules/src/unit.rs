@@ -32,6 +32,8 @@ pub enum Layer {
     Platform,
     /// A systemd service, or a drop-in for one (backlog 1053).
     Systemd,
+    /// A file of Traefik's own (backlog 1051).
+    Traefik,
     /// A Cloudflare zone, as `cv live cloudflare` read it (a join's other side, backlog 0733).
     CloudflareZone,
     /// `stackvet.toml`, for the one answer in it a join reads: that a proxy names who is signed in (backlog 0821).
@@ -55,6 +57,7 @@ impl Layer {
             Layer::Caddyfile => "Caddyfile",
             Layer::Platform => "hosting platform file",
             Layer::Systemd => "systemd service",
+            Layer::Traefik => "Traefik configuration",
             Layer::CloudflareZone => "Cloudflare zone",
             Layer::Manifest => "stackvet.toml",
         }

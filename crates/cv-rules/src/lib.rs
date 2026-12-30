@@ -50,6 +50,8 @@ pub mod systemd_env;
 pub mod terraform;
 pub mod terraform_follow;
 pub mod terraform_source;
+pub mod traefik;
+pub mod traefik_rules;
 pub mod unit;
 
 use serde::Serialize;
@@ -174,6 +176,8 @@ pub struct Folder {
     /// systemd's services, and the drop-ins that change them (backlog 1053).
     pub services: Vec<systemd::Unit>,
     pub drop_ins: Vec<systemd::Unit>,
+    /// What gives Traefik its settings (backlog 1051).
+    pub traefik: Vec<traefik::Source>,
     /// The charts and overlays that finish a manifest before it is deployed (backlog 0905).
     pub built: built::Built,
 }
@@ -328,6 +332,11 @@ impl Folder {
         // Last, since a file that was not read can change what another says.
         terraform_source::judge(&mut folder, listing);
         systemd::alone(&mut folder);
+        for past in &mut folder.read_past {
+            let here = traefik::read_here(&folder.traefik, &past.file, &past.part);
+            past.settings.retain(|s| !here.contains(&s.as_str()));
+        }
+        folder.read_past.retain(|past| !past.settings.is_empty());
         folder
     }
 
@@ -368,7 +377,8 @@ impl Folder {
             || caddy::is_caddyfile(name)
             || platforms::Kind::of(name).is_some()
             || cloudformation::may_be_template(name)
-            || no_reader::may_be_one(name)
+            || lower.ends_with(".toml")
+            || no_reader::kind(relative).is_some()
             || systemd::is_service(name)
             || systemd::is_drop_in(relative)
             || terraform_source::is_source(name);
@@ -400,7 +410,7 @@ impl Folder {
                         file: relative.to_owned(),
                         why: why.explain().to_owned(),
                     });
-                } else if let Some(kind) = no_reader::kind(relative, "") {
+                } else if let Some(kind) = no_reader::kind(relative) {
                     self.no_reader(relative, kind);
                 }
                 return;
@@ -487,6 +497,7 @@ impl Folder {
         {
             // Read, or said not to be.
         } else if yaml && compose::is_compose(name) {
+            self.traefik.extend(traefik::of_compose(relative, &text));
             match compose::read(relative, &text) {
                 Ok((units, not_read)) => {
                     self.read_past
@@ -540,6 +551,8 @@ impl Folder {
                             }
                         }));
                     self.pods.extend(pods::read(relative, &documents));
+                    self.traefik
+                        .extend(traefik::of_manifest(relative, layer, &documents));
                     let mut units = kubernetes::units(relative, &documents);
                     if built.other_images(relative) {
                         for unit in &mut units {
@@ -569,8 +582,10 @@ impl Folder {
             self.python_deps.push((relative.to_owned(), text));
         } else if is_django_settings(relative) {
             self.django_settings.push((relative.to_owned(), text));
-        } else if let Some(kind) = no_reader::kind(relative, &text) {
+        } else if let Some(kind) = no_reader::kind(relative) {
             self.no_reader(relative, kind);
+        } else if traefik::is_one(relative, &text) {
+            traefik::read(self, relative, &text);
         }
     }
 
@@ -678,6 +693,10 @@ mod systemd_tests;
 #[cfg(test)]
 #[path = "systemd_env_tests.rs"]
 mod systemd_env_tests;
+
+#[cfg(test)]
+#[path = "traefik_tests.rs"]
+mod traefik_tests;
 
 #[cfg(test)]
 #[path = "built_tests.rs"]

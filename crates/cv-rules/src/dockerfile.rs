@@ -209,7 +209,7 @@ fn env_settings(rest: &str, line: usize) -> Vec<Setting> {
 }
 
 /// Splits on spaces outside quotes, keeping the quotes for `unquote`.
-fn words(text: &str) -> Vec<String> {
+pub(crate) fn words(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut word = String::new();
     let mut quote: Option<char> = None;
@@ -237,7 +237,7 @@ fn words(text: &str) -> Vec<String> {
     out
 }
 
-fn unquote(value: &str) -> String {
+pub(crate) fn unquote(value: &str) -> String {
     let mut out = String::new();
     let mut quote: Option<char> = None;
     for c in value.chars() {
