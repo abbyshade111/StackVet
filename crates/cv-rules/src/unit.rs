@@ -223,6 +223,17 @@ impl Unit {
         self.env.iter().rev().find(|v| v.name == name)
     }
 
+    /// Where its environment may hold variables that the file does not name: a file it points to, or an entry whose
+    /// name is filled in later.
+    pub fn env_open(&self) -> Option<&str> {
+        self.env_elsewhere.as_deref().or_else(|| {
+            self.env
+                .iter()
+                .map(|v| v.name.as_str())
+                .find(|name| filled_in(name))
+        })
+    }
+
     /// How a report names it: "compose service `web` in compose.yaml".
     pub fn describe(&self) -> String {
         format!("{} in {}", self.name, self.file)
@@ -240,10 +251,25 @@ pub struct Image {
 impl Image {
     pub fn parse(name: &str) -> Image {
         let without_digest = name.split('@').next().unwrap_or(name);
-        // A tag follows the last colon, unless that colon is a registry's port (a slash after it).
-        let (repository, tag) = match without_digest.rsplit_once(':') {
-            Some((repo, tag)) if !tag.contains('/') => (repo, Some(tag.to_owned())),
-            _ => (without_digest, None),
+        // A tag follows the last colon, unless that colon is a registry's port (a slash after it), or stands inside a
+        // variable (`node:${TAG:-22}`, `${IMAGE:-node:22}`; backlog 1048).
+        let mut depth = 0_usize;
+        let mut colon = None;
+        for (at, c) in without_digest.char_indices() {
+            match c {
+                '{' => depth += 1,
+                '}' => depth = depth.saturating_sub(1),
+                ':' if depth == 0 => colon = Some(at),
+                '/' if depth == 0 => colon = None,
+                _ => {}
+            }
+        }
+        let (repository, tag) = match colon {
+            Some(at) => (
+                &without_digest[..at],
+                Some(without_digest[at + 1..].to_owned()),
+            ),
+            None => (without_digest, None),
         };
         let repository = repository
             .strip_prefix("docker.io/")
@@ -251,9 +277,26 @@ impl Image {
             .unwrap_or(repository);
         let repository = repository.strip_prefix("library/").unwrap_or(repository);
         Image {
-            repository: repository.to_ascii_lowercase(),
+            // A variable's name keeps its letters' case, since a report quotes it.
+            repository: if Image::names_variable(repository) {
+                repository.to_owned()
+            } else {
+                repository.to_ascii_lowercase()
+            },
             tag,
         }
+    }
+
+    /// Whether which image it is cannot be told from the file: a variable, or something Helm fills in, stands in its
+    /// name. One in the tag alone (`node:${TAG}`) leaves the name known.
+    pub fn unread(&self) -> bool {
+        filled_in(&self.repository)
+    }
+
+    /// Whether it is, by its name, a program that is not a Node.js app: a database, a proxy, another language.
+    pub fn is_another_program(&self) -> bool {
+        let last = self.repository.rsplit('/').next().unwrap_or_default();
+        NOT_NODE.contains(&last)
     }
 
     /// The Docker Hub official image of that name.
@@ -273,6 +316,73 @@ impl Image {
         name.contains('$')
     }
 }
+
+/// Whether a text holds a variable, or a mark for something Helm fills in.
+pub fn filled_in(text: &str) -> bool {
+    Image::names_variable(text) || crate::helm::marked(text)
+}
+
+/// The last part of the names of images that people run beside an app, or build other apps on, and that run no Node.js
+/// app of theirs. It only keeps a report from saying of a database that how Express runs in it was not assessed: a name
+/// that is missing here is named in a report, never passed over (backlog 1048).
+const NOT_NODE: [&str; 56] = [
+    "adminer",
+    "alertmanager",
+    "caddy",
+    "cassandra",
+    "clickhouse-server",
+    "cockroach",
+    "consul",
+    "couchdb",
+    "dotnet",
+    "elasticsearch",
+    "envoy",
+    "etcd",
+    "golang",
+    "grafana",
+    "haproxy",
+    "httpd",
+    "influxdb",
+    "jaeger",
+    "kafka",
+    "keycloak",
+    "keydb",
+    "kibana",
+    "localstack",
+    "loki",
+    "mailhog",
+    "mailpit",
+    "mariadb",
+    "memcached",
+    "minio",
+    "mongo",
+    "mongodb",
+    "mssql-server",
+    "mysql",
+    "mysql-server",
+    "nats",
+    "nginx",
+    "nginx-unprivileged",
+    "opensearch",
+    "percona",
+    "pgadmin4",
+    "pgbouncer",
+    "pgvector",
+    "php",
+    "phpmyadmin",
+    "postgis",
+    "postgres",
+    "postgresql",
+    "prometheus",
+    "python",
+    "rabbitmq",
+    "redis",
+    "ruby",
+    "traefik",
+    "valkey",
+    "vault",
+    "zookeeper",
+];
 
 /// A path relative to the folder, from a path written in a file in `dir` (itself relative to the folder). `None` when
 /// it leaves the folder.
