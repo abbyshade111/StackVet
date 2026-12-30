@@ -1,6 +1,6 @@
 # Lines in what ConfigVet concludes that could be wrong without a test going red
 
-**Status:** claimed by oscal-lasting-ids session, 30 December 2026
+**Status:** partly done: the 16 lines other than judge.rs:314
 
 **Found,** by the trial for backlog 0971 on 30 December 2026: `cargo mutants` 27.1.0 on the Mac made each of the 116
 changes in the four files the new part `cv-judges` takes in (ADR-170, Later, 30 December 2026). `cv-live`'s and `cv-rules`'
@@ -49,3 +49,5 @@ remedy is a test beside the function:
 
 **What to do.** For each line, break it by hand as the list says, and either write the test that goes red (in a sibling
 test file, not at the end of a module's `mod tests`) or say why the change makes no difference.
+
+**Done so far,** 30 December 2026, at the owner's word to take it first: `judge.rs:314`. `a_classic_count_not_read_is_not_assessed` in `crates/cv-live/src/judge_review_tests.rs` gives classic protection with no count, an empty one, and one that is not a number, and holds that none is credited or a finding; a count that was read is credited, which is the setup. With the guard taken out it goes red. The code was right and is unchanged. The other 16 lines are open.
