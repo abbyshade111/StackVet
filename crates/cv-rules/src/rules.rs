@@ -29,8 +29,9 @@
 use crate::defaults::{KnownDefault, Table, Version};
 use crate::dockerfile::{self, Effective};
 use crate::outcome::{Assessed, Outcome, Place, Rule};
+use crate::started::{self, Says};
 use crate::unit::{Image, Layer, Unit};
-use crate::{Dockerfile, Folder};
+use crate::{Dockerfile, Folder, env_file};
 use sv_core::Severity;
 
 /// `sv`'s rule for a Dockerfile's final stage setting a development mode (`sv-check`'s `launch::DEV_SERVER`), named
@@ -770,6 +771,39 @@ fn node_env(folder: &Folder, table: &Table) -> Vec<Assessed> {
     said
 }
 
+/// The names of what a container starts, in a Dockerfile and in each file that runs one.
+pub(crate) const STARTS: [&str; 6] = [
+    "CMD",
+    "ENTRYPOINT",
+    "command",
+    "entrypoint",
+    "entryPoint",
+    "args",
+];
+
+/// Each container, and the Dockerfile it is built from, whose start was read for `NODE_ENV` (backlog 1061), so that it is not
+/// also said to be read past.
+pub(crate) fn starts_judged(folder: &Folder) -> Vec<Place> {
+    if express(folder).is_none() {
+        return Vec::new();
+    }
+    let mut judged = Vec::new();
+    for target in targets(folder)
+        .iter()
+        .filter(|t| !matches!(t, Target::Unit(u) if u.helper) && runs_node(folder, t))
+    {
+        judged.push(target.place());
+        if let Start::Built(d, eff) = start(folder, target) {
+            judged.push(Place {
+                file: d.file.clone(),
+                line: eff.base_line,
+                layer: Layer::Dockerfile,
+            });
+        }
+    }
+    judged
+}
+
 /// Whether a target runs Node.js, as far as the files show: it names `NODE_ENV`, or it starts from the official node
 /// image.
 fn runs_node(folder: &Folder, target: &Target) -> bool {
@@ -830,6 +864,13 @@ fn node_env_of(
     target: &Target,
     express_major: Option<u32>,
 ) -> (Outcome, Option<&'static str>) {
+    // What it starts is over what it is given (backlog 1061).
+    let (started, says) = what_starts(folder, target);
+    match says {
+        Says::Sets(value, at) => return (crate::systemd_env::set_to(&value, at), None),
+        Says::Open(why) => return (unknown(why), None),
+        Says::Nothing => {}
+    }
     if let Target::Unit(u) = target {
         if let Some(var) = u.env("NODE_ENV") {
             let at = Place {
@@ -870,6 +911,7 @@ fn node_env_of(
                     folder,
                     Some(d),
                     target,
+                    &started,
                     missing_node_env(table, &Image::parse(&eff.base), express_major),
                 ),
                 None,
@@ -881,7 +923,10 @@ fn node_env_of(
         ),
         Start::Image(image) if image.is_official("node") => {
             let missing = missing_node_env(table, &image, express_major);
-            (unless_env_file(folder, None, target, missing), None)
+            (
+                unless_env_file(folder, None, target, &started, missing),
+                None,
+            )
         }
         Start::Image(image) => (
             unknown(format!(
@@ -894,11 +939,54 @@ fn node_env_of(
     }
 }
 
+/// What a target starts, and what that says `NODE_ENV` is. A script is looked for in the `package.json` files of the folder
+/// its image is built from, or in every one where that has none; and in none for an image that is not built here, but for
+/// the official node image, which runs the app as it is mounted.
+fn what_starts(folder: &Folder, target: &Target) -> (String, Says) {
+    let unit = match target {
+        Target::Unit(unit) => Some(*unit),
+        Target::Docker(_) => None,
+    };
+    let from = start(folder, target);
+    let built = match &from {
+        Start::Built(d, eff) => Some((*d, eff)),
+        _ => None,
+    };
+    let Some((starts, at)) = started::started(built.map(|(d, eff)| (d.file.as_str(), eff)), unit)
+    else {
+        return (String::new(), Says::Nothing);
+    };
+    let dirs = built.map(|(d, _)| env_file::context_dirs(folder, d, unit));
+    let in_context = |file: &str| {
+        dirs.iter()
+            .flatten()
+            .any(|dir| env_file::is_below(dir, file))
+    };
+    let some_there = folder
+        .package_jsons
+        .iter()
+        .any(|(file, _)| in_context(file));
+    let here = built.is_some() || matches!(&from, Start::Image(image) if image.is_official("node"));
+    let packages = folder
+        .package_jsons
+        .iter()
+        .filter(|(file, _)| here && (!some_there || in_context(file)));
+    let of_image = built.iter().flat_map(|(_, eff)| &eff.env);
+    let set = of_image.map(|(setting, _)| setting.name.as_str()).chain(
+        unit.iter()
+            .flat_map(|u| &u.env)
+            .map(|var| var.name.as_str()),
+    );
+    let says = started::Reader::new(packages, set).says(&starts, &at);
+    (starts.text, says)
+}
+
 /// A finding for a value nothing sets, or why it is not one: a `.env` file may set it (backlog 1058).
 fn unless_env_file(
     folder: &Folder,
     built: Option<&Dockerfile>,
     target: &Target,
+    started: &str,
     missing: Outcome,
 ) -> Outcome {
     let unit = match target {
@@ -908,7 +996,7 @@ fn unless_env_file(
     if !matches!(missing, Outcome::MissingDefaultUnsafe { .. }) {
         return missing;
     }
-    crate::env_file::may_set_it(folder, built, unit).map_or(missing, unknown)
+    crate::env_file::may_set_it(folder, built, unit, started).map_or(missing, unknown)
 }
 
 /// A set value: safe when it is `safe` to the letter, as Express compares it, unknown when it comes from a variable or another place.

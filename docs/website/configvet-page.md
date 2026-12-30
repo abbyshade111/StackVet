@@ -68,7 +68,7 @@ reads:
   servers behind it, and which TLS versions it accepts.
 - **Hosting platforms' own files:** `vercel.json`, `netlify.toml`, `fly.toml`, and `render.yaml`.
 - **The app itself:** `package.json`, for which version of Express the defaults are for and whether the app reads a `.env`
-  file, and a Django app's settings.
+  file, and whether the script that starts it sets `NODE_ENV`; and a Django app's settings.
 - **`.dockerignore`:** whether a `.env` file, which can set an Express app's mode, could be in the image. ConfigVet never
   opens a `.env` file.
 

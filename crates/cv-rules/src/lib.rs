@@ -46,6 +46,7 @@ pub mod platforms;
 pub mod pods;
 pub mod proxies;
 pub mod rules;
+mod started;
 pub mod systemd;
 pub mod systemd_env;
 pub mod terraform;
@@ -91,7 +92,7 @@ pub struct InPart {
 /// Settings a file sets that `cv` read past and has no rule for, so they were not assessed (backlog 0820): a compose
 /// service's settings other than those `compose::READ` names, each of its mounts that is not the Docker socket, as
 /// `volumes: SOURCE:TARGET` (backlog 0920), nor one of the host's own folders or a place where keys are kept that a rule speaks of (backlog 0928 and 0929), each of its devices that is no disk and no memory of the host, as
-/// `devices: SOURCE:TARGET` or `device_cgroup_rules: RULE` (backlog 0921), or a Dockerfile's instructions other than `FROM`, `ENV`, and `USER`. Said with what was not examined, never counted as safe.
+/// `devices: SOURCE:TARGET` or `device_cgroup_rules: RULE` (backlog 0921), or a Dockerfile's instructions other than `FROM`, `ENV`, and `USER`. What starts an Express app is read, and so not named (backlog 1061). Said with what was not examined, never counted as safe.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ReadPast {
     pub file: String,
@@ -681,6 +682,16 @@ pub fn check_declared(root: &Path, table: &defaults::Table, declared: Declared) 
             assessed.push(one);
         }
     }
+    let judged = rules::starts_judged(&folder);
+    for past in &mut folder.read_past {
+        if judged.iter().any(|at| {
+            at.file == past.file && (at.layer == unit::Layer::Dockerfile || at.line == past.line)
+        }) {
+            past.settings
+                .retain(|s| !rules::STARTS.contains(&s.as_str()));
+        }
+    }
+    folder.read_past.retain(|past| !past.settings.is_empty());
     Checked {
         assessed,
         evidence,

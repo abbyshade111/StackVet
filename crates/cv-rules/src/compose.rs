@@ -7,7 +7,7 @@
 //! kernel's guards (`security_opt`), shares more of the host's namespaces (`userns_mode`, `cgroup`, `uts`), or is
 //! handed a disk or the memory of the host (`devices`, `device_cgroup_rules`; backlog 0921).
 
-use crate::unit::{Build, EnvVar, HostAddress, Layer, Published, Unit, dir_of, join};
+use crate::unit::{Build, EnvVar, HostAddress, Layer, Published, Starts, Unit, dir_of, join};
 use std::collections::BTreeMap;
 use sv_yaml::{Value, parse_marking_aliases};
 
@@ -88,7 +88,8 @@ pub fn read(relative: &str, text: &str) -> Result<(Vec<Unit>, Vec<NotRead>), Str
             .get("working_dir")
             .and_then(Value::text)
             .map(str::to_owned);
-        unit.starts = words_of(service, &["entrypoint", "command"]);
+        unit.entry = starts_of(service, "entrypoint");
+        unit.command = starts_of(service, "command");
         if let Some(Value::Seq(ports)) = service.get("ports") {
             unit.published = ports.iter().filter_map(published).collect();
         }
@@ -463,17 +464,22 @@ pub(crate) fn mounted(service: &Value) -> Vec<String> {
     out
 }
 
-/// What a container starts, by the first two of its settings that say so: its words, one after another.
-pub(crate) fn words_of(container: &Value, settings: &[&str]) -> Option<String> {
-    let words: Vec<&str> = settings
-        .iter()
-        .filter_map(|name| container.get(name))
-        .flat_map(|value| match value {
-            Value::Seq(items) => items.iter().filter_map(Value::text).collect(),
-            other => other.text().into_iter().collect::<Vec<&str>>(),
-        })
-        .collect();
-    (!words.is_empty()).then(|| words.join(" "))
+/// An entry point or a command, as a compose file or a manifest writes it.
+pub(crate) fn starts_of(container: &Value, setting: &str) -> Option<Starts> {
+    let value = container.get(setting)?;
+    let line = value.line().or(container.line())?;
+    let words: Vec<&str> = match value {
+        Value::Null => return None,
+        // Written elsewhere: nothing is said of it, and it still takes the place of the image's.
+        other if other.has_unread() => vec!["*"],
+        Value::Seq(items) => items.iter().filter_map(Value::text).collect(),
+        other => other.text().into_iter().collect(),
+    };
+    Some(Starts {
+        text: words.join(" "),
+        shell: false,
+        line,
+    })
 }
 
 /// What one entry of a service's `volumes` is, as far as `cv` has a rule for it (backlog 0920).
