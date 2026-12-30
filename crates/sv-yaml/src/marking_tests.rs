@@ -63,3 +63,16 @@ fn parse_still_refuses_the_whole_file() {
     let why = parse(COMPOSE).unwrap_err();
     assert!(why.contains("anchor, alias, or tag"), "{why}");
 }
+
+/// `[Ref: Image]` is a list of one mapping, as CloudFormation's templates write it (backlog 1036).
+#[test]
+fn a_pair_in_a_list_on_one_line_is_a_mapping_of_one() {
+    let read = parse("a: [Ref: Image, plain, b: ]\n").expect("read, not refused");
+    let Some(Value::Seq(items)) = read.get("a") else {
+        panic!("not a list: {read:?}");
+    };
+    assert_eq!(items.len(), 3);
+    assert_eq!(items[0].get("Ref").and_then(Value::text), Some("Image"));
+    assert_eq!(items[1].text(), Some("plain"));
+    assert!(matches!(items[2].get("b"), Some(Value::Null)));
+}

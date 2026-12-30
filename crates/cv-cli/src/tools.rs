@@ -391,6 +391,8 @@ fn layer_kind(layer: Layer) -> &'static str {
         Layer::TerraformPlan => "terraform_plan",
         // No tool is handed one yet, and each that could be says so (`source_not_given`).
         Layer::TerraformSource => "terraform_source",
+        // The same (`source_not_given`; backlog 1036).
+        Layer::CloudFormation => "cloudformation",
         Layer::DjangoSettings => "django_settings",
         // No tool `cv` runs reads either (backlog 0737).
         Layer::Nginx => "nginx",
@@ -404,12 +406,16 @@ fn layer_kind(layer: Layer) -> &'static str {
 }
 
 /// What is said of a tool that reads Terraform and was not given the folder's `.tf` files (backlog 1039): each is a piece
-/// of a module, and how a tool takes a module's files handed to it one by one has not been measured (backlog 1043).
+/// of a module, and how a tool takes a module's files handed to it one by one has not been measured (backlog 1043). Nor
+/// its CloudFormation templates (backlog 1036), which the same tools read, and how they do has not been measured either.
 fn source_not_given(adapter: &Adapter, read: &[(Layer, String)]) -> Option<String> {
     let reads = adapter
         .language
         .split(',')
         .any(|kind| kind.trim() == layer_kind(Layer::TerraformPlan));
+    if !reads {
+        return None;
+    }
     let files = read
         .iter()
         .filter(|(layer, file)| {
@@ -417,12 +423,24 @@ fn source_not_given(adapter: &Adapter, read: &[(Layer, String)]) -> Option<Strin
             *layer == Layer::TerraformSource && cv_rules::terraform_source::is_source(file)
         })
         .count();
-    (reads && files > 0).then(|| {
+    let templates = read
+        .iter()
+        .filter(|(layer, _)| *layer == Layer::CloudFormation)
+        .count();
+    let kinds: Vec<String> = [
+        ("Terraform's own files", files),
+        ("CloudFormation templates", templates),
+    ]
+    .into_iter()
+    .filter(|(_, here)| *here > 0)
+    .map(|(what, here)| {
         format!(
-            "cv does not give {} Terraform's own files, so it did not look at the {files} here",
+            "cv does not give {} {what}, so it did not look at the {here} here",
             adapter.name
         )
     })
+    .collect();
+    (!kinds.is_empty()).then(|| kinds.join(". "))
 }
 
 /// Runs every tool over the folder, folding into `own` each tool finding one of `cv`'s rules made too.

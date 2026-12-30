@@ -21,6 +21,8 @@ pub enum Layer {
     /// Terraform's own file, `.tf` or OpenTofu's `.tofu` (backlog 1039): what a person wrote, before Terraform works out
     /// its variables.
     TerraformSource,
+    /// An AWS CloudFormation template (backlog 1036).
+    CloudFormation,
     DjangoSettings,
     /// nginx's configuration (backlog 0737).
     Nginx,
@@ -45,12 +47,23 @@ impl Layer {
             Layer::Kustomization => "Kustomize file",
             Layer::TerraformPlan => "Terraform plan",
             Layer::TerraformSource => "Terraform source",
+            Layer::CloudFormation => "CloudFormation template",
             Layer::DjangoSettings => "Django settings",
             Layer::Nginx => "nginx configuration",
             Layer::Caddyfile => "Caddyfile",
             Layer::Platform => "hosting platform file",
             Layer::CloudflareZone => "Cloudflare zone",
             Layer::Manifest => "stackvet.toml",
+        }
+    }
+}
+
+impl Layer {
+    /// What works out, when it runs, a value that a file of this layer does not write out.
+    pub fn works_out(self) -> &'static str {
+        match self {
+            Layer::CloudFormation => "CloudFormation",
+            _ => "Terraform",
         }
     }
 }

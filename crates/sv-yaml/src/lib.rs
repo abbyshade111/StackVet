@@ -273,6 +273,17 @@ fn value_in(node: Node, source: &str, aliases: Aliases) -> Result<Value, String>
                             }
                         });
                     }
+                    // `[Ref: Image]` is a list of one mapping of one pair (backlog 1036).
+                    "flow_pair" => {
+                        let part = |name| match item.child_by_field_name(name) {
+                            Some(part) => value(part, source),
+                            None => Ok(Value::Null),
+                        };
+                        let Value::Scalar(key, _) = part("key")? else {
+                            return Err(format!("a key on line {line} is not plain text"));
+                        };
+                        items.push(Value::Map(vec![(key, part("value")?)]));
+                    }
                     _ => items.push(value(item, source)?),
                 }
             }

@@ -118,7 +118,7 @@ fn says_nothing(name: &str, value: &Value) -> bool {
     };
     unset
         || SAYS_NOTHING.contains(&name)
-        || ecs::NAMESPACES.contains(&name)
+        || ecs::namespaces(Layer::TerraformPlan).contains(&name)
         || (name == "volume" && only_the_host())
 }
 

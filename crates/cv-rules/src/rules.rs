@@ -155,7 +155,7 @@ pub const ECS_PRIVILEGED: Rule = Rule {
              SYS_ADMIN undoes much of what keeps a container apart.",
     fix: "Remove `privileged` and the capabilities under `linuxParameters.capabilities.add` from the container \
           definition, and `pid_mode`, `ipc_mode`, and `network_mode` set to `host` from the \
-          `aws_ecs_task_definition`; an app that answers requests needs none of them. For the network, set \
+          `aws_ecs_task_definition` (`PidMode`, `IpcMode`, and `NetworkMode` in a CloudFormation template); an app that answers requests needs none of them. For the network, set \
           `network_mode` to `awsvpc`, which gives the task an address of its own. Running the task on Fargate \
           takes the shared computer away: AWS allows none of these there but the capability SYS_PTRACE.",
     scope: "The privileges of",
@@ -173,7 +173,7 @@ pub const ECS_HOST_PATH: Rule = Rule {
              as good as the whole of it: the socket Docker takes orders on, a folder of its own system that the \
              container may change, or a place where keys are kept. Whoever takes over the app's process can then \
              take over that computer, and every other container on it, or sign in elsewhere with the keys.",
-    fix: "Remove the volume's `host_path` and its mount. For data the app keeps, use a volume on Amazon EFS or Amazon \
+    fix: "Remove the volume's `host_path` (`SourcePath` in a CloudFormation template) and its mount. For data the app keeps, use a volume on Amazon EFS or Amazon \
           EBS, and for a key it needs, name it under `secrets`, from AWS Secrets Manager or Parameter Store. If \
           the task is an agent that truly needs the folder, mount only the part it needs, with `readOnly` set to \
           true, and keep it apart from anything the internet reaches.",
@@ -744,7 +744,7 @@ fn node_env(folder: &Folder, table: &Table) -> Vec<Assessed> {
                 layer: Layer::Dockerfile,
             },
             outcome: unknown(
-                "the app depends on Express, and no Dockerfile, compose file, Kubernetes manifest, or Terraform file \
+                "the app depends on Express, and no Dockerfile, compose file, Kubernetes manifest, Terraform file, or CloudFormation template \
                  in the folder runs it on the official node image or sets NODE_ENV for it",
             ),
             reported_by: None,
@@ -1376,7 +1376,7 @@ fn root_of(folder: &Folder, table: &Table, target: &Target) -> Outcome {
     if let (Target::Unit(u), Outcome::SetSafe { .. }) = (target, &outcome)
         && matches!(
             u.layer,
-            Layer::Compose | Layer::TerraformPlan | Layer::TerraformSource
+            Layer::Compose | Layer::TerraformPlan | Layer::TerraformSource | Layer::CloudFormation
         )
     {
         let compose = u.layer == Layer::Compose;
