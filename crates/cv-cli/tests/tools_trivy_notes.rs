@@ -88,6 +88,31 @@ fn trivy(report: &serde_json::Value) -> &serde_json::Value {
         .unwrap_or_else(|| panic!("Trivy is in the report: {report}"))
 }
 
+/// Trivy reads `.tf` files, and `cv` gives it none (backlog 1039). Its run over what it was given is whole, and beside it
+/// is said what it did not look at.
+#[test]
+fn a_terraform_file_it_was_not_given_is_said_beside_its_run() {
+    let app = App::new("terraform", &[("web/Dockerfile", DOCKERFILE)]);
+    let report = app.with_the_stand_in();
+    assert_eq!(
+        trivy(&report)["status"],
+        "ran",
+        "the setup: {}",
+        trivy(&report)
+    );
+    app.write("infra/main.tf", "resource \"aws_s3_bucket\" \"a\" {}\n");
+    let report = app.with_the_stand_in();
+    let trivy = trivy(&report);
+    assert_eq!(trivy["status"], "ran", "{trivy}");
+    assert!(
+        trivy["said"][0]
+            .as_str()
+            .unwrap()
+            .contains("cv does not give Trivy Terraform's own files"),
+        "{trivy}"
+    );
+}
+
 #[test]
 fn a_comment_that_can_hide_a_finding_makes_the_run_partial_and_its_place_is_named() {
     let app = App::new("commented", &[("web/Dockerfile", DOCKERFILE)]);

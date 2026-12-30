@@ -352,6 +352,8 @@ fn layer_kind(layer: Layer) -> &'static str {
         Layer::KustomizePatch => "kustomize_patch",
         Layer::Kustomization => "kustomization",
         Layer::TerraformPlan => "terraform_plan",
+        // No tool is handed one yet, and each that could be says so (`source_not_given`).
+        Layer::TerraformSource => "terraform_source",
         Layer::DjangoSettings => "django_settings",
         // No tool `cv` runs reads either (backlog 0737).
         Layer::Nginx => "nginx",
@@ -362,6 +364,25 @@ fn layer_kind(layer: Layer) -> &'static str {
         // Read by `cv` itself for one answer, and never handed to a tool.
         Layer::Manifest => "manifest",
     }
+}
+
+/// What is said of a tool that reads Terraform and was not given the folder's `.tf` files (backlog 1039): each is a piece
+/// of a module, and how a tool takes a module's files handed to it one by one has not been measured (backlog 1043).
+fn source_not_given(adapter: &Adapter, read: &[(Layer, String)]) -> Option<String> {
+    let reads = adapter
+        .language
+        .split(',')
+        .any(|kind| kind.trim() == layer_kind(Layer::TerraformPlan));
+    let files = read
+        .iter()
+        .filter(|(layer, _)| *layer == Layer::TerraformSource)
+        .count();
+    (reads && files > 0).then(|| {
+        format!(
+            "cv does not give {} Terraform's own files, so it did not look at the {files} here",
+            adapter.name
+        )
+    })
 }
 
 /// Runs every tool over the folder, folding into `own` each tool finding one of `cv`'s rules made too.
@@ -388,6 +409,11 @@ pub fn run(
     };
     for adapter in adapters.all() {
         let files = handed(adapter, read);
+        let source = source_not_given(adapter, read);
+        let with_source = |why: String| match &source {
+            Some(source) => format!("{why}. {source}"),
+            None => why,
+        };
         let gives_folder = !adapter.run.args.iter().any(|a| a == "{files}");
         if gives_folder && files.is_empty() {
             // Given the folder, a tool would read files `cv` did not, and finding nothing there would vouch for none.
@@ -395,7 +421,10 @@ pub fn run(
                 status: Status::NothingToRead,
                 ..not_run(
                     adapter,
-                    format!("this folder has none of the files {} reads", adapter.name),
+                    with_source(format!(
+                        "this folder has none of the files cv gives {}",
+                        adapter.name
+                    )),
                 )
             });
             continue;
@@ -405,7 +434,7 @@ pub fn run(
         let version = record.version.clone().filter(|v| !v.is_empty());
         match outcome {
             Outcome::NotRun { why, cause } => {
-                let mut line = not_run(adapter, why);
+                let mut line = not_run(adapter, with_source(why));
                 if cause != NotRunCause::NotInstalled {
                     line.version = version;
                 }
@@ -441,17 +470,19 @@ pub fn run(
                     }
                 }
                 let measured = measured(adapter, version.as_deref());
+                // Of what it was given, which no `.tf` file is among.
+                let status = if looked_away.is_empty() {
+                    Status::Ran
+                } else {
+                    Status::InPart
+                };
                 out.tools.push(ToolLine {
                     id: adapter.id.clone(),
                     name: adapter.name.clone(),
-                    status: if looked_away.is_empty() {
-                        Status::Ran
-                    } else {
-                        Status::InPart
-                    },
+                    status,
                     measured,
                     version,
-                    said: looked_away,
+                    said: looked_away.into_iter().chain(source).collect(),
                     handed,
                     findings: made,
                     agreed,

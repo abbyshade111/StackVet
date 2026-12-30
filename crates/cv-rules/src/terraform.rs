@@ -1,7 +1,7 @@
 //! A Terraform plan as JSON (`terraform show -json plan.out`), read for the containers it will run: today, the
 //! container definitions of each `aws_ecs_task_definition` in `planned_values`, child modules included.
 //!
-//! A plan is read rather than the `.tf` files because it holds the values after Terraform has worked out the variables
+//! A plan says more than the `.tf` files (`terraform_source`) because it holds the values after Terraform has worked out the variables
 //! and modules, which reading `.tf` text cannot. A container definitions value that is still unknown at plan time
 //! (shown in `after_unknown`, absent from `planned_values`) is simply not there, and nothing is said about it.
 
@@ -101,6 +101,12 @@ pub fn read(relative: &str, text: &str) -> Result<Vec<Unit>, String> {
                 .get("user")
                 .and_then(Value::as_str)
                 .map(|u| (u.to_owned(), line));
+            // No rule here reports it; a privileged container's user is never credited as not root.
+            unit.privileged = container
+                .get("privileged")
+                .and_then(Value::as_bool)
+                .filter(|on| *on)
+                .map(|_| line);
             out.push(unit);
         }
     }

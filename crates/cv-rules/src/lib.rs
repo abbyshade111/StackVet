@@ -2,7 +2,7 @@
 //! entry's build order). Files only: nothing in this crate opens a network connection.
 //!
 //! A run reads the folder once (`sv_scan::files::Listing`, the walk `sv` uses), turns each deployment layer into
-//! [`unit::Unit`]s (a Dockerfile, a compose file, Kubernetes manifests, a Terraform plan as JSON), and asks each rule
+//! [`unit::Unit`]s (a Dockerfile, a compose file, Kubernetes manifests, a Terraform plan as JSON or its source), and asks each rule
 //! of [`rules`] about every unit. Each answer is one of five outcomes ([`outcome::Outcome`]), and each outcome becomes
 //! evidence in `sv`'s own types (`sv_core::Finding`, `sv_core::Verified`) or a line saying what was not assessed.
 //!
@@ -29,6 +29,7 @@ pub mod caddy;
 pub mod compose;
 pub mod defaults;
 pub mod dockerfile;
+pub mod hcl;
 pub mod helm;
 pub mod joins;
 pub mod kubernetes;
@@ -39,6 +40,7 @@ pub mod pods;
 pub mod proxies;
 pub mod rules;
 pub mod terraform;
+pub mod terraform_source;
 pub mod unit;
 
 use serde::Serialize;
@@ -144,6 +146,8 @@ pub struct Folder {
     pub caddyfiles: Vec<(String, Vec<Directive>)>,
     /// Terraform plans as JSON, with their text, for drift against a live account (backlog 0733).
     pub plans: Vec<(String, String)>,
+    /// Terraform's own files, until `terraform_source::judge` has made units of them (backlog 1039).
+    pub sources: Vec<terraform_source::Source>,
     /// The hosting platforms' own files, read (backlog 0776).
     pub platforms: Vec<platforms::PlatformFile>,
     /// The deployment files read, by layer.
@@ -190,6 +194,8 @@ fn named_as(relative: &str) -> Option<&'static str> {
         ("Caddyfile", caddy::is_caddyfile(name)),
         ("platform", platforms::Kind::of(name).is_some()),
         ("Kustomize", built::is_kustomization(name)),
+        ("Terraform", terraform_source::is_source(name)),
+        ("Terraform JSON", terraform_source::is_json(name)),
     ]
     .into_iter()
     .find_map(|(what, is)| is.then_some(what))
@@ -303,6 +309,8 @@ impl Folder {
         for path in &listing.unopened {
             folder.unread(path, "it is a folder that could not be opened".to_owned());
         }
+        // Last, since a file that was not read can change what another says.
+        terraform_source::judge(&mut folder);
         folder
     }
 
@@ -318,7 +326,8 @@ impl Folder {
             || is_django_settings(relative)
             || nginx::is_nginx(relative)
             || caddy::is_caddyfile(name)
-            || platforms::Kind::of(name).is_some();
+            || platforms::Kind::of(name).is_some()
+            || terraform_source::is_source(name);
         if built::is_kustomization(name) {
             // Read by `built`, before any manifest it changes.
             if self.built.kustomizations.iter().any(|k| k == relative) {
@@ -328,6 +337,15 @@ impl Folder {
             return;
         }
         if !wanted || relative.starts_with(".github/") {
+            return;
+        }
+        // What `terraform init` downloads. Each module it is for is named among what was read past.
+        if relative.split('/').any(|part| part == ".terraform") {
+            return;
+        }
+        if terraform_source::is_json(name) {
+            let why = "it is Terraform's language written as JSON, which cv does not read";
+            self.unread(relative, why.to_owned());
             return;
         }
         let text = match entry.read_text() {
@@ -358,6 +376,18 @@ impl Folder {
                 Ok(file) => {
                     self.read.push((unit::Layer::Platform, relative.to_owned()));
                     self.platforms.push(file);
+                }
+                Err(why) => self.unread(relative, why),
+            }
+        } else if terraform_source::is_source(name) {
+            match hcl::parse(&text) {
+                Ok(body) => {
+                    self.read
+                        .push((unit::Layer::TerraformSource, relative.to_owned()));
+                    self.sources.push(terraform_source::Source {
+                        file: relative.to_owned(),
+                        body,
+                    });
                 }
                 Err(why) => self.unread(relative, why),
             }
@@ -571,6 +601,14 @@ mod built_tests;
 #[cfg(test)]
 #[path = "helm_tests.rs"]
 mod helm_tests;
+
+#[cfg(test)]
+#[path = "hcl_tests.rs"]
+mod hcl_tests;
+
+#[cfg(test)]
+#[path = "terraform_source_tests.rs"]
+mod terraform_source_tests;
 
 #[cfg(test)]
 #[path = "parsers_tests.rs"]
