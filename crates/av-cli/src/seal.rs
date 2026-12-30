@@ -86,3 +86,7 @@ pub(crate) fn verify_with(keys: &Path, dir: &Path) -> Result<Place, String> {
 #[cfg(test)]
 #[path = "seal_tests.rs"]
 mod seal_tests;
+
+#[cfg(test)]
+#[path = "seal_lines_tests.rs"]
+mod lines_tests;
