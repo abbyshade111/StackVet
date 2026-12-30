@@ -103,6 +103,17 @@ pub fn fingerprint(app_dir: &Path, f: &Finding) -> String {
     Texts::new(app_dir).fingerprint(f, &f.rule_id)
 }
 
+/// Gives each finding that has no fingerprint its own, as `fingerprint` does for one. For more than one finding: each file
+/// is read and masked once, however many findings are in it (backlog 1038).
+pub fn name_each<'a>(app_dir: &Path, findings: impl IntoIterator<Item = &'a mut Finding>) {
+    let mut texts = Texts::new(app_dir);
+    for f in findings {
+        if f.fingerprint.is_empty() {
+            f.fingerprint = texts.fingerprint(f, &f.rule_id);
+        }
+    }
+}
+
 /// A line of code as a review names and shows it: trimmed, with every credential in it masked as the
 /// report masks it, its first four characters and its length (`Secret::redact`). Empty when the
 /// credential rules could not be read, which they always are where `sv` finds its data: the line is then
@@ -140,7 +151,9 @@ pub fn is_earlier_form(fingerprint: &str) -> bool {
     fingerprint.len() == 16 && fingerprint.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// The fingerprint of line `index` (from 0) of `lines`, under `rule` in `file`.
+/// The fingerprint of line `index` (from 0) of `lines`, under `rule` in `file`, worked out for that line alone. `Lines`
+/// gives the same one without going through the file again for each line; this is what the tests hold it to.
+#[cfg(test)]
 fn line_fingerprint(rule: &str, file: &str, lines: &[String], index: usize) -> String {
     use sha2::{Digest, Sha256};
     let what = lines[index].trim();
@@ -160,63 +173,7 @@ fn line_fingerprint(rule: &str, file: &str, lines: &[String], index: usize) -> S
     format!("{FINGERPRINT_V2}{hex}")
 }
 
-/// Every line's fingerprint, as `line_fingerprint` gives each, in one pass (backlog 0675): each line's reaching lines
-/// are worked out once, and the earlier lines that read the same with the same reaching lines are counted as they
-/// go by, rather than worked out again for every later line. On `data/reach.json`, whose lines repeat by the hundred,
-/// one line at a time took `sv review` about two minutes.
-fn fingerprints(rule: &str, file: &str, lines: &[String]) -> Vec<String> {
-    use sha2::{Digest, Sha256};
-    let mut seen: std::collections::HashMap<(&str, Vec<String>), usize> =
-        std::collections::HashMap::new();
-    // For each name, the lines that assign it or add to it, found once for the whole file: which they are does not
-    // depend on the line asking, only which of them are above it does.
-    let mut setting: std::collections::HashMap<&str, Option<Vec<(usize, bool)>>> =
-        std::collections::HashMap::new();
-    let mut out = Vec::with_capacity(lines.len());
-    for (index, line) in lines.iter().enumerate() {
-        let what = line.trim();
-        let mut reaching = Vec::new();
-        for name in names_in(line) {
-            let at = setting.entry(name).or_insert_with(|| {
-                let re = assignment(name)?;
-                Some(
-                    lines
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, l)| l.contains(name))
-                        .filter_map(|(i, l)| re.captures(l).map(|m| (i, m.get(1).is_some())))
-                        .collect(),
-                )
-            });
-            let Some(at) = at else {
-                continue;
-            };
-            let above = at.partition_point(|&(i, _)| i < index);
-            let mut kept = 0;
-            for &(i, adds_to) in at[..above].iter().rev() {
-                reaching.push(format!("{name}: {}", lines[i].trim()));
-                kept += 1;
-                if !adds_to || kept == MOST_ASSIGNMENTS {
-                    break;
-                }
-            }
-        }
-        let occurrence = seen.entry((what, reaching.clone())).or_insert(0);
-        let digest = Sha256::digest(
-            format!(
-                "v2\n{rule}\n{file}\n{what}\n{}\n{}\n{occurrence}",
-                reaching.len(),
-                reaching.join("\n")
-            )
-            .as_bytes(),
-        );
-        *occurrence += 1;
-        let hex: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
-        out.push(format!("{FINGERPRINT_V2}{hex}"));
-    }
-    out
-}
-
+#[cfg(test)]
 fn reaching_eq(lines: &[String], index: usize, reaching_of_other: &[String]) -> bool {
     reaching(lines, index) == reaching_of_other
 }
@@ -228,6 +185,7 @@ fn reaching_eq(lines: &[String], index: usize, reaching_of_other: &[String]) -> 
 /// Read as text, the same in every language: a line that assigns the name inside a string, or
 /// passes it as a keyword argument, counts too. That only ever adds a line to watch, so a false
 /// alarm comes back for looking at again more often, never less.
+#[cfg(test)]
 fn reaching(lines: &[String], index: usize) -> Vec<String> {
     let mut out = Vec::new();
     for name in names_in(&lines[index]) {
@@ -291,7 +249,7 @@ fn assignment(name: &str) -> Option<regex::Regex> {
 /// The app's files as a review reads them, each read once.
 struct Texts<'a> {
     app_dir: &'a Path,
-    read: std::collections::HashMap<String, Option<Vec<String>>>,
+    read: std::collections::HashMap<String, Option<Lines>>,
 }
 
 impl<'a> Texts<'a> {
@@ -305,7 +263,7 @@ impl<'a> Texts<'a> {
     /// The lines of `file`, each masked (`masked`), or `None` when it is outside the app folder or
     /// cannot be read. The only way this module reads a file's lines for a fingerprint, so no
     /// fingerprint is ever computed over a credential as written.
-    fn lines(&mut self, file: &str) -> Option<&[String]> {
+    fn lines(&mut self, file: &str) -> Option<&mut Lines> {
         let app_dir = self.app_dir;
         self.read
             .entry(file.to_owned())
@@ -318,9 +276,9 @@ impl<'a> Texts<'a> {
                 }
                 sv_frameworks::plain::read_to_string(app_dir.join(file))
                     .ok()
-                    .map(|t| t.lines().map(|l| masked_in(file, l)).collect())
+                    .map(|t| Lines::of(t.lines().map(|l| masked_in(file, l)).collect()))
             })
-            .as_deref()
+            .as_mut()
     }
 
     /// `f`'s fingerprint as if `rule` had reported it.
@@ -330,8 +288,8 @@ impl<'a> Texts<'a> {
         }
         let n = f.location.line;
         match self.lines(&f.location.file) {
-            Some(lines) if n >= 1 && n <= lines.len() => {
-                line_fingerprint(rule, &f.location.file, lines, n - 1)
+            Some(lines) if n >= 1 && n <= lines.text.len() => {
+                lines.fingerprint(rule, &f.location.file, n - 1)
             }
             _ => named(rule, &f.location.file, &format!("line {n}")),
         }
@@ -345,7 +303,7 @@ impl<'a> Texts<'a> {
         let n = f.location.line;
         let what = self
             .lines(&f.location.file)
-            .and_then(|lines| lines.get(n.saturating_sub(1)))
+            .and_then(|lines| lines.text.get(n.saturating_sub(1)))
             .cloned()
             .unwrap_or_else(|| format!("line {n}"));
         named(rule, &f.location.file, &what)
@@ -377,8 +335,8 @@ pub enum StillReads {
 /// thing (`"0.0.0.0"` to `""`) is not found by this: only one that reads the same.
 ///
 /// The file's lines are read masked, as every fingerprint is made (`Texts::lines`), and the fingerprint of each is made
-/// as a finding's is: the search costs the file's length squared at worst, so the caller keeps it to the few findings
-/// that went.
+/// as a finding's is. Each line whose comment for a scanner is taken off is worked out in a copy of the file, so the caller
+/// keeps the search to the few findings that went.
 pub fn still_reads(
     app_dir: &Path,
     rule: &str,
@@ -389,14 +347,15 @@ pub fn still_reads(
         return None;
     }
     let mut texts = Texts::new(app_dir);
-    let lines = texts.lines(file)?.to_vec();
+    let read = texts.lines(file)?;
+    let lines = read.text.clone();
     let extension = file
         .rsplit_once('.')
         .map(|(_, e)| e.to_ascii_lowercase())
         .unwrap_or_default();
     let scanner_on = |i: usize| crate::look_away::on_line(&lines[i], &extension).map(|(s, _)| s);
     for i in 0..lines.len() {
-        if line_fingerprint(rule, file, &lines, i) == fingerprint {
+        if read.fingerprint(rule, file, i) == fingerprint {
             let how = match scanner_on(i).or_else(|| i.checked_sub(1).and_then(scanner_on)) {
                 Some(scanner) => StillReads::LookAway {
                     scanner: scanner.to_owned(),
@@ -415,7 +374,7 @@ pub fn still_reads(
         };
         let mut as_it_was = lines.clone();
         as_it_was[i] = before;
-        if line_fingerprint(rule, file, &as_it_was, i) == fingerprint {
+        if Lines::of(as_it_was).fingerprint(rule, file, i) == fingerprint {
             return Some((
                 i + 1,
                 StillReads::LookAway {
@@ -433,8 +392,8 @@ pub fn still_reads(
 pub fn fingerprint_now(app_dir: &Path, rule: &str, file: &str, line: usize) -> Option<String> {
     let mut texts = Texts::new(app_dir);
     let lines = texts.lines(file)?;
-    let index = line.checked_sub(1).filter(|&i| i < lines.len())?;
-    Some(line_fingerprint(rule, file, lines, index))
+    let index = line.checked_sub(1).filter(|&i| i < lines.text.len())?;
+    Some(lines.fingerprint(rule, file, index))
 }
 
 /// The lines of `file` an entry's fingerprint names, as their numbers and their text with spaces
@@ -457,14 +416,13 @@ pub fn lines_with_fingerprint(
         return Vec::new();
     }
     if !earlier {
-        // Every line's fingerprint in one pass (backlog 0675), and the first that matches.
-        return fingerprints(rule, file, lines)
-            .iter()
-            .position(|f| f == fingerprint)
-            .map(|i| vec![(i + 1, lines[i].trim().to_owned())])
+        return (0..lines.text.len())
+            .find(|&i| lines.fingerprint(rule, file, i) == fingerprint)
+            .map(|i| vec![(i + 1, lines.text[i].trim().to_owned())])
             .unwrap_or_default();
     }
     lines
+        .text
         .iter()
         .enumerate()
         .filter(|(_, l)| named(rule, file, l.trim()) == fingerprint)
@@ -479,7 +437,7 @@ pub fn lines_with_fingerprint(
 pub fn file_fingerprint(app_dir: &Path, file: &str) -> Option<String> {
     let mut texts = Texts::new(app_dir);
     let lines = texts.lines(file)?;
-    let all = crate::report_seal::sha256(lines.join("\n").as_bytes());
+    let all = crate::report_seal::sha256(lines.text.join("\n").as_bytes());
     Some(format!("{FILE_FINGERPRINT}{all}"))
 }
 
@@ -499,7 +457,7 @@ pub fn todays_form(app_dir: &Path, rule: &str, file: &str, fingerprint: &str) ->
     };
     let mut texts = Texts::new(app_dir);
     let lines = texts.lines(file)?;
-    Some(line_fingerprint(rule, file, lines, n - 1))
+    Some(lines.fingerprint(rule, file, n - 1))
 }
 
 /// Whether an entry names, by the older unmasked fingerprint, a line of its file that holds a
@@ -884,6 +842,10 @@ mod still_reads_tests;
 #[cfg(test)]
 #[path = "review_renamed_title_tests.rs"]
 mod renamed_title_tests;
+
+#[path = "review_lines.rs"]
+mod lines;
+use lines::Lines;
 
 #[cfg(test)]
 #[path = "review_line_search_tests.rs"]

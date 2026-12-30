@@ -4,6 +4,7 @@
 use super::*;
 use crate::tools::ToolLine;
 use sv_check::seal::{App, Key, as_strs, finding_review_fields};
+use sv_core::Finding;
 
 const TODAY_WHY: &str = "Read on the host: the runtime maps this user to one with no rights there.";
 

@@ -16,7 +16,6 @@ use std::path::Path;
 use sv_check::advisories::Day;
 use sv_check::review::{ACCEPTED_RISK, COUNTS, FALSE_ALARM, Looked, SetAside};
 use sv_check::seal::Checker;
-use sv_core::Finding;
 use sv_manifest::FindingReview;
 
 /// What the entries came to in one run.
@@ -34,16 +33,6 @@ pub(crate) struct Reviewed {
 pub(crate) const OWN: &str = "cv.";
 /// The outside tools' families: `cv check` runs these, and `sv` runs them too.
 const TOOLS: [&str; 4] = ["hadolint.", "checkov.", "trivy.", "kube-linter."];
-
-/// Names each finding as `sv` names one for a review, so a pipeline can follow it across edits that move its line, and an
-/// entry can name it (backlog 0755): one function makes both.
-fn name(folder: &Path, findings: &mut [Finding]) {
-    for f in findings {
-        if f.fingerprint.is_empty() {
-            f.fingerprint = sv_check::review::fingerprint(folder, f);
-        }
-    }
-}
 
 /// Names every finding, and applies `entries` to them: a false alarm is taken out of the list it was in.
 pub(crate) fn settle(
@@ -64,10 +53,17 @@ fn settle_by(
     mut tools: Option<&mut Tools>,
     seals: &Checker,
 ) -> Reviewed {
-    name(folder, &mut checked.evidence.findings);
-    if let Some(tools) = tools.as_deref_mut() {
-        name(folder, &mut tools.findings);
-    }
+    // Each finding is named as `sv` names one for a review, so a pipeline can follow it across edits that move its line,
+    // and an entry can name it (backlog 0755): one function makes both. The tools' findings are in the same files.
+    let theirs = tools.as_deref_mut().map(|t| t.findings.iter_mut());
+    sv_check::review::name_each(
+        folder,
+        checked
+            .evidence
+            .findings
+            .iter_mut()
+            .chain(theirs.into_iter().flatten()),
+    );
     let mut out = Reviewed::default();
     let mut ours = Vec::new();
     for entry in entries {
