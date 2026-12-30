@@ -247,3 +247,44 @@ fn a_report_missing_its_sarif_file_is_refused() {
     assert_eq!(code, 1, "{err}");
     assert!(out.is_empty(), "{out}");
 }
+
+#[test]
+fn a_real_report_of_cv_says_in_words_what_was_found_and_gives_each_its_title() {
+    let run = Run::new("titles");
+    let (code, out, err) = run.export();
+    assert_eq!(code, 0, "{err}");
+    let document: Value = serde_json::from_str(&out).unwrap();
+    let result = &document["assessment-results"]["results"][0];
+    let report: Value =
+        serde_json::from_str(&std::fs::read_to_string(run.out().join("report.json")).unwrap())
+            .unwrap();
+    let found = report["checked"]["findings"].as_array().unwrap();
+    assert!(!found.is_empty(), "the setup: cv found the unsafe cookie");
+    for f in found {
+        let (rule, fingerprint) = (
+            f["rule_id"].as_str().unwrap(),
+            f["fingerprint"].as_str().unwrap(),
+        );
+        let observation = result["observations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| {
+                o["props"].as_array().is_some_and(|all| {
+                    all.iter()
+                        .any(|p| p["name"] == "finding-title" && p["value"] == f["title"])
+                })
+            })
+            .unwrap_or_else(|| panic!("no observation gives the title of {rule}"));
+        let concluded = result["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["title"] == observation["title"])
+            .expect("the finding beside it");
+        for of in [observation, concluded] {
+            let says = of["description"].as_str().unwrap().replace('\\', "");
+            assert!(says.contains(&format!("{rule} ({fingerprint})")), "{says}");
+        }
+    }
+}
