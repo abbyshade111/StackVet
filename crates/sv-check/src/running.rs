@@ -551,6 +551,22 @@ pub fn liveness_id(index: usize) -> String {
     format!("liveness-{}", index + 1)
 }
 
+/// The same evidence when a database the app needs did not last the run: whether the app stayed up is then not assessed,
+/// whatever it looked like, since an app that stops when its database does was not stopped by what it was sent.
+pub fn without_its_database(lost: &crate::script::DatabaseLost, out: &mut Evidence) {
+    let about = &APP_STOPPED_DURING_QUESTIONS_ABOUT;
+    out.findings.retain(|f| f.rule_id != about.rule_id);
+    out.verified.retain(|v| v.check_id != STAYED_UP);
+    out.not_assessed.retain(|(check, _)| check != STAYED_UP);
+    out.not_assessed.push((
+        about.requirement.to_owned(),
+        format!(
+            "{}. Whether the app stays up when it is asked these questions cannot be told from a run whose database did not.",
+            lost.when()
+        ),
+    ));
+}
+
 fn stayed_up(liveness: &[Liveness], out: &mut Evidence) {
     if liveness.is_empty() {
         return;

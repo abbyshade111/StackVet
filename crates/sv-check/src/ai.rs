@@ -432,7 +432,7 @@ pub struct Context<'a> {
 }
 
 /// The requirements asked here, for a reason that stops all of them.
-const ALL: &str = "C7.3.2, C7.3.3, C7.1.2, C2.1.3";
+pub(crate) const ALL: &str = "C7.3.2, C7.3.3, C7.1.2, C2.1.3";
 
 /// What the test model says arrived for one tag.
 #[derive(Debug, Default)]

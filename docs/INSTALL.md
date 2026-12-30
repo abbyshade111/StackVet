@@ -682,6 +682,11 @@ StackVet starts an empty one beside your app for the run, tells the app where it
 how it is set up is not checked. Docker downloads the database's image the first time; MySQL's and
 MongoDB's are large, about 1 GB each on disk. No other kind can be started yet.
 
+If one of them stops while StackVet is still asking your app questions, the report says which and why, and nothing your app showed
+without it is used: those requirements are *not assessed*, and your app is not blamed. The usual reason is that Docker has too
+little memory. In Docker Desktop, raise it under Settings, Resources; with Colima, run `colima stop` and then
+`colima start --memory 4`. Then make the report again. This is in the repository and in no release yet.
+
 ## Keeping StackVet up to date
 
 StackVet changes often, and a new container image is published each time a change is added to it.

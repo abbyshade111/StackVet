@@ -46,6 +46,7 @@ fn started(signed_in: bool) -> RunStatus {
         answered: 3,
         signed_in,
         tests: "not-declared".into(),
+        database_lost: None,
     }
 }
 

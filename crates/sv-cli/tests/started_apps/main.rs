@@ -9,6 +9,7 @@
 //! `killed_run.rs`, `report_lock.rs`, `run_progress.rs` and `report_suite_timings.rs`, which both run
 //! `examples/tested-notes` in place).
 
+mod database_stops;
 mod email_change_example;
 mod host_cookie;
 mod loopback_start;

@@ -32,6 +32,7 @@ fn result(exit_code: i32, stopped: bool) -> sv_run::TestResult {
         report: None,
         report_note: None,
         stopped_after: stopped.then(|| std::time::Duration::from_secs(600)),
+        database_lost: None,
     }
 }
 
@@ -148,4 +149,33 @@ fn no_test_command_is_said_as_such() {
         examined,
         sv_report::Examined::not_run("tests.", "stackvet.toml declares no test command")
     );
+}
+
+/// Tests that ran without the app's database are neither a pass nor a failure of the app's (backlog 1050).
+#[test]
+fn a_suite_whose_database_had_stopped_credits_nothing_and_blames_nothing() {
+    let loaded = Loaded::load().unwrap();
+    for exit_code in [0, 1] {
+        let (dir, listing) = app(&format!("database-{exit_code}"));
+        let (mut findings, mut gaps) = (Vec::new(), Vec::new());
+        let lost = "After the app's own tests, Redis had stopped, so what they printed is not used";
+        let (examined, output, verified) = own_tests(
+            &Some(sv_run::TestResult {
+                database_lost: Some(lost.to_owned()),
+                ..result(exit_code, false)
+            }),
+            &listing,
+            &loaded.frameworks,
+            loaded.secret_rules,
+            &mut findings,
+            &mut gaps,
+        );
+        std::fs::remove_dir_all(&dir).ok();
+        assert!(verified.is_empty() && findings.is_empty(), "{verified:?}");
+        assert!(output.is_none(), "nothing it printed is shown as a failure");
+        assert_eq!(examined, sv_report::Examined::not_run("tests.", lost));
+        let [gap] = &gaps[..] else { panic!("{gaps:?}") };
+        assert_eq!(gap.why, format!("{lost}."));
+        assert_eq!(gap.reason, sv_report::GapReason::Stopped);
+    }
 }

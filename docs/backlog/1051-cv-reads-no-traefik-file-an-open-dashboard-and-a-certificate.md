@@ -1,6 +1,6 @@
 # cv reads no Traefik file: an open dashboard and a certificate not checked
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-30
 
 **Found,** building backlog 1036 on 30 December 2026. `cv` names a Traefik file as one it has no reader for.
 
