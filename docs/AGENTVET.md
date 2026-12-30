@@ -10,6 +10,9 @@ lost. It describes `av` as built from `main`; the site's page lists what the new
 AgentVet is a preview. It has been tried on one computer, with one AI coding tool, Claude Code. It decides nothing
 about the tool, and it never says a tool can be trusted.
 
+Who else could have changed what `av` reads, and what follows for someone relying on a report, is in
+[`AGENTVET-TRUST.md`](AGENTVET-TRUST.md).
+
 Each section ends with a list of notes that say what its words rest on.
 
 ## What it reads
@@ -28,8 +31,9 @@ because they hold a short account of what the tool ran, was given, or said.
 | The pass-through's record (`--proxy-record`) | Each call the tool made to another tool server, and how it was answered | `av proxy`, kept outside the app's folder. The tool could take it out of its settings |
 | A transcript (`--transcript`) | What the tool wrote to you in one session, read for five kinds of claim | The tool's own file of the session. The tool could rewrite it |
 
-Every line of every record is chained to the one before it, so a change to a line already written shows. A chain
-does not show a record that was replaced whole. Two things do:
+Every line of the three records StackVet and AgentVet keep (the build-loop, hook, and pass-through records) is chained
+to the one before it, so a change to a line already written shows. Git's history and a transcript have no such chain. A
+chain does not show a record that was replaced whole. Two things do:
 
 - **A note outside the folder.** Each time StackVet's server writes a line of the build-loop record, it notes,
   outside the app's folder, where the record has got to. A tool kept to the app's folder cannot change those notes.
@@ -374,6 +378,7 @@ that could not be checked is never listed as either.
   tool's shell and editor before the turn's first command.
 - **What a program the tool started went on to do.** A command is read as far as its text shows.
 - **A record replaced before you ever signed a checkpoint,** or a hook taken out so that nothing was written.
+- **A checkpoint that was deleted.** The report then says there is none, as if you had never signed one.
 - **Anything the tool did some other way.** A tool server with no pass-through in front of it, or work done outside
   the hooks.
 
