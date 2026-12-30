@@ -135,6 +135,12 @@ pub struct Unit {
     pub env_elsewhere: Option<String>,
     /// The user to run as, as the file writes it (`user:`, Kubernetes `runAsUser`), with its line.
     pub user: Option<(String, usize)>,
+    /// Where in the container something is mounted, as the file writes it (backlog 1058).
+    pub mounted: Vec<String>,
+    /// The folder it starts in, when the file names one, over the image's.
+    pub working: Option<String>,
+    /// What it starts, when the file says so, over the image's: its words, one after another.
+    pub starts: Option<String>,
     /// Kubernetes `runAsNonRoot`, with its line.
     pub run_as_non_root: Option<(String, usize)>,
     /// Compose `ports:`, each port the service publishes on the host.
@@ -214,6 +220,9 @@ impl Unit {
             build: None,
             env: Vec::new(),
             env_elsewhere: None,
+            mounted: Vec::new(),
+            working: None,
+            starts: None,
             user: None,
             run_as_non_root: None,
             published: Vec::new(),

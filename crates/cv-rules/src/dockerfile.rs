@@ -25,6 +25,16 @@ pub struct Stage {
     pub env: Vec<Setting>,
     /// The last `USER` in the stage, as written, with its line.
     pub user: Option<(String, usize)>,
+    /// Its other instructions, which no rule judges: `env_file` follows what they copy.
+    pub steps: Vec<Step>,
+}
+
+/// An instruction as written, its word in capitals, with the line it starts on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Step {
+    pub word: String,
+    pub rest: String,
+    pub line: usize,
 }
 
 /// The instructions of a Dockerfile that `cv` reads past and so does not assess, each once, in the file's order
@@ -98,6 +108,7 @@ pub fn parse(text: &str) -> Result<Vec<Stage>, String> {
                     alias,
                     env: Vec::new(),
                     user: None,
+                    steps: Vec::new(),
                 });
             }
             "ENV" | "USER" if stages.is_empty() => {
@@ -111,7 +122,15 @@ pub fn parse(text: &str) -> Result<Vec<Stage>, String> {
                 let stage = stages.last_mut().expect("checked above");
                 stage.user = Some((rest.to_owned(), line));
             }
-            _ => {}
+            _ => {
+                if let Some(stage) = stages.last_mut() {
+                    stage.steps.push(Step {
+                        word,
+                        rest: rest.to_owned(),
+                        line,
+                    });
+                }
+            }
         }
     }
     if stages.is_empty() {
