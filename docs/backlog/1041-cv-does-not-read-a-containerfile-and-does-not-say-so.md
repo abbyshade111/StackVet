@@ -1,6 +1,6 @@
 # cv does not read a Containerfile, and does not say so
 
-**Status:** open
+**Status:** claimed by user-and-rmf, 29 December 2026
 
 **Found,** on 29 December 2026, while building backlog 1035.
 

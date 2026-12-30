@@ -1,0 +1,14 @@
+# A test of the services says only that one had stopped, and not why
+
+**Status:** open
+
+**Found,** on 29 December 2026, running every test on the owner's Mac for backlog 1034 and 1035.
+
+**What happens.** `each_runs_hardened_with_no_volume_and_no_way_out` (`crates/sv-run/tests/services.rs`) failed in two full runs out of two, and passed both times it was run alone. Each time MySQL's container was no longer running when the test looked at it, and every setting it checks was right. The
+message shows `false true [ALL] ...` beside `true true [ALL] ...`, and not why the container had stopped, so a real fault and a busy computer look the same.
+
+**Not known.** Why it stopped. Docker's machine there has about 2 GB of memory and `sv` allows each container up to 2 GB (`MEMORY_LIMIT` in `crates/sv-run/src/docker.rs`), and other tests had containers running at the same time, so memory is a guess. Docker's list of events showed no
+`oom` in the hour and a half before.
+
+**What to do.** Have the test say the container's exit code, whether Docker marks it as out of memory, and the last lines of its log when it is not running. Then run the whole suite again and read it. Do not loosen what it checks, and do not try again until it passes: a service that stops under
+`sv` would be a real fault.
