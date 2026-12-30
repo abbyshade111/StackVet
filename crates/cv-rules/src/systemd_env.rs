@@ -36,7 +36,8 @@ const START_NODE: [&str; 12] = [
 ];
 
 /// Programs that keep Node.js running, each app with the environment its own settings file gives it.
-const KEEPS_NODE: [&str; 5] = ["pm2", "pm2-runtime", "pm2-docker", "forever", "strongloop"];
+pub(crate) const KEEPS_NODE: [&str; 5] =
+    ["pm2", "pm2-runtime", "pm2-docker", "forever", "strongloop"];
 
 /// What has Node.js run something else before the app, or read a file of settings.
 const LOADS_FIRST: [&str; 7] = [
@@ -197,9 +198,9 @@ pub(crate) fn in_package_json(folder: &Folder, is: impl Fn(&serde_json::Value) -
         .any(|(_, text)| serde_json::from_str(text).is_ok_and(|json| is(&json)))
 }
 
-/// `production` to the letter, as Express compares it. A value with anything in it but a plain word is one that systemd or
+/// `production` to the letter, as Express compares it. A value with anything in it but a plain word is one that a shell, systemd, or
 /// another program fills in, or one cv cannot vouch for reading as they do.
-fn set_to(value: &str, at: Place) -> Outcome {
+pub(crate) fn set_to(value: &str, at: Place) -> Outcome {
     let plain = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.');
     if !value.bytes().all(plain) {
         return unknown(format!(
@@ -298,12 +299,12 @@ impl<'a> Command<'a> {
     }
 }
 
-fn name_of(path: &str) -> &str {
+pub(crate) fn name_of(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
 /// `node`, Debian's `nodejs`, or one with its version after it (`node22`).
-fn is_node(program: &str) -> bool {
+pub(crate) fn is_node(program: &str) -> bool {
     let bare = program.trim_end_matches(|c: char| c.is_ascii_digit());
     bare == "node" || program == "nodejs"
 }

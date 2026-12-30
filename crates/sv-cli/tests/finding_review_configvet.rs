@@ -27,6 +27,9 @@ fn an_entry_about_a_configvet_finding_is_left_to_cv_check() {
         .find(|l| l.contains("cv.container-root"))
         .unwrap_or_else(|| panic!("the entry is not named: {said}"));
     assert!(line.contains("not looked for this time"), "{line}");
-    assert!(line.contains("`cv check` looks for it, not `sv`"), "{line}");
+    assert!(
+        line.contains("`cv check` or `cv live` looks for it, not `sv`"),
+        "{line}"
+    );
     assert!(!line.contains("has no rule"), "{line}");
 }

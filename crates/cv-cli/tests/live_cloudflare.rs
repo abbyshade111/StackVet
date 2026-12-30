@@ -470,8 +470,6 @@ fn a_live_report_writes_the_four_pages_with_nothing_unread_as_a_pass() {
     ] {
         let text = read(name);
         assert!(!text.contains(&token), "{name} holds the token");
-        // Nothing `cv live` finds can be set aside, so its pages never say it can (backlog 0903).
-        assert!(!text.contains("finding-review"), "{name}");
         assert!(
             text.contains("stackvet.dev"),
             "{name} does not name the zone"

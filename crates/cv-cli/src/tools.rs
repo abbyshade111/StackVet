@@ -400,6 +400,7 @@ fn layer_kind(layer: Layer) -> &'static str {
         Layer::Platform => "platform",
         Layer::Systemd => "systemd",
         Layer::Traefik => "traefik",
+        Layer::PackageJson => "package_json",
         // Never a file `cv check` reads, so no tool is handed one.
         Layer::CloudflareZone => "cloudflare_zone",
         // Read by `cv` itself for one answer, and never handed to a tool.

@@ -151,6 +151,27 @@ pub fn is_earlier_form(fingerprint: &str) -> bool {
     fingerprint.len() == 16 && fingerprint.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
+/// What a fingerprint of one of `cv live`'s findings starts with (backlog 1032): a form of its own, since it is about an
+/// account's setting and there is no line of code to name.
+pub const LIVE_FINGERPRINT: &str = "live-v1-";
+
+/// The name a review gives a finding `cv live` made of `account`: over the account, so an entry about one never covers
+/// another's; the place in it; and what the finding says, which holds the setting's value, so an entry ends when that
+/// changes. `cv live` names its findings with this, and `sv review` finds by it the words a person is deciding about.
+pub fn live_fingerprint(account: &str, rule: &str, place: &str, says: &str) -> String {
+    use sha2::{Digest, Sha256};
+    // As a JSON list, so no part can run into the next, whatever an environment or a ruleset is called.
+    let parts = serde_json::json!([account, rule, place, says]).to_string();
+    let digest = Sha256::digest(parts.as_bytes());
+    let hex: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
+    format!("{LIVE_FINGERPRINT}{hex}")
+}
+
+/// Whether `entry` is about one of `cv live`'s findings, by its rule and the form of its fingerprint.
+pub fn is_live(entry: &FindingReview) -> bool {
+    crate::lapses::is_configvets(&entry.rule) && entry.fingerprint.starts_with(LIVE_FINGERPRINT)
+}
+
 /// The fingerprint of line `index` (from 0) of `lines`, under `rule` in `file`, worked out for that line alone. `Lines`
 /// gives the same one without going through the file again for each line; this is what the tests hold it to.
 #[cfg(test)]
@@ -698,6 +719,11 @@ pub fn apply(
 /// ask different things of the owner, and only the last is a sign the finding may be fixed.
 fn unmatched(named: &str, entry: &FindingReview, looked: Looked) -> String {
     match looked {
+        Looked::Ran if is_live(entry) => format!(
+            "{named}: no finding here has that fingerprint, and the setting was read. The setting changed, so what the \
+             finding says did too and it needs looking at again; or the finding is gone, or the entry is about another \
+             account, or another version of `cv` words it differently."
+        ),
         Looked::Ran => format!(
             "{named}: no finding matches it any more, and the check that reports it looked at this \
              file. The flagged line changed, or a line above it that sets a value it uses, so the \

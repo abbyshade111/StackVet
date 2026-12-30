@@ -1165,14 +1165,11 @@ fn outside_the_tables(report: &Report, b: &mut String) {
 }
 
 fn finding_section(b: &mut String, report: &Report, f: &sv_check::Finding) {
-    finding_block(b, Some(report), Some(&report.set_aside), f);
+    finding_block(b, Some(report), &report.set_aside, f);
 }
 
 /// One finding in full, for a report not `sv`'s own (backlog 0735: `cv`'s pages), as `markdown::finding_in_full`.
-pub fn finding_in_full(
-    f: &sv_check::Finding,
-    set_aside: Option<&[sv_check::review::SetAside]>,
-) -> String {
+pub fn finding_in_full(f: &sv_check::Finding, set_aside: &[sv_check::review::SetAside]) -> String {
     let mut b = String::new();
     finding_block(&mut b, None, set_aside, f);
     b
@@ -1182,7 +1179,7 @@ pub fn finding_in_full(
 fn finding_block(
     b: &mut String,
     report: Option<&Report>,
-    set_aside: Option<&[sv_check::review::SetAside]>,
+    set_aside: &[sv_check::review::SetAside],
     f: &sv_check::Finding,
 ) {
     b.push_str(&format!(
@@ -1195,7 +1192,7 @@ fn finding_block(
         escape(&crate::one_line(&f.location.file)),
         f.location.line
     ));
-    if let Some(accepted) = set_aside.and_then(|s| crate::accepted_among(s, f)) {
+    if let Some(accepted) = crate::accepted_among(set_aside, f) {
         b.push_str(&format!("<p><strong>{}</strong></p>\n", escape(&accepted)));
     }
     if let Some(held) = report.and_then(|r| crate::baseline_note(r, f)) {
@@ -1219,11 +1216,7 @@ fn finding_block(
     if !said.is_empty() {
         b.push_str(&format!("<p class=\"note\">{}</p>\n", said.join(" ")));
     }
-    for note in if set_aside.is_some() {
-        crate::finding_notes(f)
-    } else {
-        crate::finding_notes_outside_sv(f)
-    } {
+    for note in crate::finding_notes(f) {
         b.push_str(&format!("<p class=\"note\">{}</p>\n", escape(&note)));
     }
     if let Some(step) = report.and_then(|r| crate::next_step(r, f)) {

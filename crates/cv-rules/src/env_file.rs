@@ -21,13 +21,10 @@ pub(crate) fn may_set_it(
     folder: &Folder,
     built: Option<&Dockerfile>,
     unit: Option<&Unit>,
+    started: &str,
 ) -> Option<String> {
     let image = built.map(|d| in_the_image(folder, d, unit));
-    let started = unit
-        .and_then(|u| u.starts.clone())
-        .or_else(|| image.as_ref().map(|i| i.starts.clone()))
-        .unwrap_or_default();
-    if !reads_a_file(&started) && !the_app_reads_one(folder) {
+    if !reads_a_file(started) && !the_app_reads_one(folder) {
         return None;
     }
     let work = match (unit.and_then(|u| u.working.as_deref()), &image) {
@@ -93,12 +90,11 @@ struct Place {
     wherever: bool,
 }
 
-/// What a stage holds of that, the folder it works in, and what it starts.
+/// What a stage holds of that, and the folder it works in.
 #[derive(Clone, Default)]
 struct Held {
     places: Vec<Place>,
     work: String,
-    starts: String,
 }
 
 fn in_the_image(folder: &Folder, built: &Dockerfile, unit: Option<&Unit>) -> Held {
@@ -128,10 +124,8 @@ fn of_stage(built: &Dockerfile, stage: &Stage, before: &[Held], contexts: &[Cont
     for step in &stage.steps {
         match step.word.as_str() {
             "WORKDIR" => held.work = join(&held.work, &crate::dockerfile::unquote(&step.rest)),
-            "CMD" | "ENTRYPOINT" => {
-                held.starts.push(' ');
-                held.starts.push_str(&step.rest);
-            }
+            // What it starts is `Effective`'s.
+            "CMD" | "ENTRYPOINT" => {}
             "COPY" | "ADD" => {
                 let copy = Copy::read(&step.rest, &held.work);
                 let paths = match &copy.from {
@@ -315,8 +309,35 @@ impl Context {
 
 /// The folder a compose file names, or, for a Dockerfile built by itself, those it could be: the nearest at or above it that
 /// has a `.dockerignore`, and its own when the app is in it.
-fn contexts(folder: &Folder, built: &Dockerfile, unit: Option<&Unit>) -> Vec<Context> {
+pub(crate) fn context_dirs(
+    folder: &Folder,
+    built: &Dockerfile,
+    unit: Option<&Unit>,
+) -> Vec<String> {
     let own = parent(&built.file);
+    let has_one = |dir: &str| {
+        let file = joined(dir, ".dockerignore");
+        folder.ignores.iter().any(|(name, _)| *name == file)
+    };
+    match unit.and_then(|u| u.build.as_ref()) {
+        Some(build) => vec![build.context.trim_matches('/').to_owned()],
+        None => {
+            let mut above = vec![own.clone()];
+            while let Some(last) = above.last().filter(|dir| !dir.is_empty()) {
+                above.push(parent(last));
+            }
+            let nearest = above.into_iter().find(|dir| has_one(dir));
+            let mut dirs: Vec<String> = nearest.into_iter().collect();
+            let app_here = apps(folder).any(|dir| dir == own);
+            if dirs.is_empty() || (app_here && !dirs.contains(&own)) {
+                dirs.push(own);
+            }
+            dirs
+        }
+    }
+}
+
+fn contexts(folder: &Folder, built: &Dockerfile, unit: Option<&Unit>) -> Vec<Context> {
     let text = |file: String| {
         folder
             .ignores
@@ -325,22 +346,7 @@ fn contexts(folder: &Folder, built: &Dockerfile, unit: Option<&Unit>) -> Vec<Con
             .map(|(_, text)| text.as_str())
     };
     let ignore_of = |dir: &str| text(joined(dir, ".dockerignore"));
-    let dirs = match unit.and_then(|u| u.build.as_ref()) {
-        Some(build) => vec![build.context.trim_matches('/').to_owned()],
-        None => {
-            let mut above = vec![own.clone()];
-            while let Some(last) = above.last().filter(|dir| !dir.is_empty()) {
-                above.push(parent(last));
-            }
-            let nearest = above.into_iter().find(|dir| ignore_of(dir).is_some());
-            let mut dirs: Vec<String> = nearest.into_iter().collect();
-            let app_here = apps(folder).any(|dir| dir == own);
-            if dirs.is_empty() || (app_here && !dirs.contains(&own)) {
-                dirs.push(own);
-            }
-            dirs
-        }
-    };
+    let dirs = context_dirs(folder, built, unit);
     // One named for the Dockerfile counts in place of the folder's own.
     let named = text(format!("{}.dockerignore", built.file));
     dirs.into_iter()
@@ -373,6 +379,15 @@ fn apps(folder: &Folder) -> impl Iterator<Item = String> {
                 .is_ok_and(|json| json["dependencies"]["express"].is_string())
         })
         .map(|(file, _)| parent(file))
+}
+
+/// Whether a file of the folder is in the context `dir`, or below it.
+pub(crate) fn is_below(dir: &str, file: &str) -> bool {
+    let dir = dir.trim_matches('/');
+    matches!(dir, "" | ".")
+        || file
+            .strip_prefix(dir)
+            .is_some_and(|rest| rest.starts_with('/'))
 }
 
 fn parent(path: &str) -> String {

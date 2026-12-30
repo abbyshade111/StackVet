@@ -167,7 +167,7 @@ pub const RULES: &[Rule] = &[
 
 fn place(reading: &Reading, area: &str) -> Location {
     Location {
-        file: format!("github.com/{} settings: {area}", reading.repository),
+        file: crate::place_in(&reading.account(), area),
         line: 1,
     }
 }

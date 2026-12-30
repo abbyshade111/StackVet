@@ -281,6 +281,11 @@ An Express app that reads a `.env` file as it starts (it has the `dotenv` packag
 `.env` file. Where one could be in the container, by a `COPY` or a mount, it says that `NODE_ENV` was not assessed. A `.dockerignore` with
 a line `.env` shows that none is in the image, which is also where keys should not be. **This is in the repository and in no release yet.**
 
+The command that starts the app can set `NODE_ENV` too, and so can the script it runs: `"start": "NODE_ENV=production node app.js"` in
+`package.json`, with `CMD npm start`. `cv` follows one plain command to Node.js and says what it sets, which is over what the Dockerfile
+sets. Where it cannot follow one that names `NODE_ENV`, such as one of two joined by `&&`, it says that `NODE_ENV` was not assessed. **This
+is in the repository and in no release yet.**
+
 `cv` has no reader for a `wrangler.toml`. When it meets one it names it as not examined. That
 does not fail `cv check` when `cv` read another deployment file, unless you ask for `--fail-on not-assessed`. **Reading
 CloudFormation templates, and naming this file, is in the repository and in no release yet.**
@@ -326,8 +331,25 @@ why = "Read on the host: the runtime maps this user to one with no rights there.
 Then run `sv review` in your own terminal, which asks you about the entry and records it as your decision; until you do,
 it is only a proposal and the finding still counts. A false alarm leaves the list of things to fix, and an accepted risk
 stays on it and still counts. Both are listed with your reason, and both end after 90 days, or sooner if the line they
-are about changes. Nothing is ever credited because of one. The findings of `cv live` cannot be set aside. **This is in
-the repository and in no release yet.**
+are about changes. Nothing is ever credited because of one. **This is in the repository and in no release yet.**
+
+A finding of `cv live`, about a setting in a GitHub or Cloudflare account, is set aside the same way. Run `cv live` in the app's folder with
+`--app .`, which is how it finds that folder's `stackvet.toml`; without `--app` nothing is set aside, and the report says so. Copy the rule,
+the place, and the fingerprint from its report into the entry, with the place as `file`:
+
+```toml
+[[finding-review]]
+rule = "cv.cloudflare-old-tls-accepted"
+file = "dash.cloudflare.com example.com settings: Edge Certificates"
+fingerprint = "live-v1-0123456789abcdef"
+verdict = "accepted-risk"   # or "false-alarm"
+why = "One old payment terminal in the shop speaks nothing newer until March."
+```
+
+`sv review` then shows you what the finding says before you decide, read from the `cv-live-report` folder there. The entry covers that one
+setting of that one account, as it is now: when the setting changes, it is a finding again. With `--app`, `cv live` also compares the account with
+the folder's files, and lists what it could not compare as *not assessed*, so a run with `--fail-on not-assessed` can exit 2 where it did not
+before. **This is in the repository and in no release yet.**
 
 The folder is sealed, as `sv` seals its reports: a file `.configvet-report` holds a seal made with this computer's
 report key, the same key `sv` uses. `cv verify <report folder>` then says whether `cv` on this computer wrote those

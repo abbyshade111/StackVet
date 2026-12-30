@@ -6,6 +6,8 @@
 //! variable (`$NODE_ENV`, `${USER}`) is kept as written, and the rules treat it as unknown, since what it stands for is
 //! decided at build time.
 
+use crate::unit::Starts;
+
 /// One `KEY=value` (or `KEY value`) set by an `ENV`, with the line its instruction starts on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Setting {
@@ -71,6 +73,9 @@ pub struct Effective {
     /// final stage itself.
     pub env: Vec<(Setting, bool)>,
     pub user: Option<(String, usize)>,
+    /// The last `ENTRYPOINT` and the last `CMD` (backlog 1061).
+    pub entry: Option<Starts>,
+    pub command: Option<Starts>,
 }
 
 impl Effective {
@@ -155,6 +160,7 @@ pub fn effective(stages: &[Stage]) -> Effective {
     let first = stages[*chain.last().expect("never empty")].clone();
     let mut env = Vec::new();
     let mut user = None;
+    let (mut entry, mut command) = (None, None);
     for &index in chain.iter().rev() {
         let stage = &stages[index];
         for setting in &stage.env {
@@ -163,12 +169,41 @@ pub fn effective(stages: &[Stage]) -> Effective {
         if stage.user.is_some() {
             user.clone_from(&stage.user);
         }
+        let mut own_command = false;
+        for step in &stage.steps {
+            match step.word.as_str() {
+                "CMD" => {
+                    command = Some(starts(step));
+                    own_command = true;
+                }
+                "ENTRYPOINT" => {
+                    entry = Some(starts(step));
+                    // Docker drops the command of the image a stage is built from when the stage names an entry point.
+                    if !own_command {
+                        command = None;
+                    }
+                }
+                _ => {}
+            }
+        }
     }
     Effective {
         base: first.from,
         base_line: first.from_line,
         env,
         user,
+        entry,
+        command,
+    }
+}
+
+/// An `ENTRYPOINT` or a `CMD`: a list of words, or text for a shell, which is what Docker takes a list it cannot read for.
+fn starts(step: &Step) -> Starts {
+    let listed = serde_json::from_str::<Vec<String>>(&step.rest);
+    Starts {
+        shell: listed.is_err(),
+        text: listed.map_or_else(|_| step.rest.clone(), |words| words.join(" ")),
+        line: step.line,
     }
 }
 
