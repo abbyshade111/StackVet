@@ -32,6 +32,10 @@
 # redirect check are the fence around the only crate that reaches such an account. A change there is tested by its own
 # crate's tests alone, so a line that only a test of the `cv` program holds is listed too.
 #
+# Added the same day (backlog 0972; ADR-170, Later): the rest of crates/sv-report/src/lib.rs, 566 changes that day,
+# dealt between three jobs. It makes the counts and the gaps a report shows and the words beside them, so a line there
+# can be wrong with every requirement's own status right. `status_of` keeps a job and a floor of its own.
+#
 # Weekly and by hand, never on a pull request or a push: the owner's choice, 26 December 2026. It tests `main`, and it
 # is not a required check.
 #
@@ -74,7 +78,7 @@ jobs:
       matrix:
         # The `list` job below names the same parts, and fails when one is missing.
         part: [
-          status-of,
+          status-of, sv-report-1, sv-report-2, sv-report-3,
           av-record-1, av-record-2, av-record-3, av-record-4, av-record-5, av-record-6,
           sv-core-1, sv-core-2, sv-core-3, sv-core-4,
           applicability, resolve, av-cli-seal, cv-judges,
@@ -116,6 +120,10 @@ jobs:
             status-of)
               set -- --package sv-report --file crates/sv-report/src/lib.rs --re 'status_of'
               floor=10 ;;
+            sv-report-[1-3])
+              set -- --package sv-report --file crates/sv-report/src/lib.rs --exclude-re 'status_of' \
+                --shard "$(( ${PART#sv-report-} - 1 ))/3" --sharding round-robin
+              floor=90 ;;
             av-record-[1-6])
               set -- --package av-record --shard "$(( ${PART#av-record-} - 1 ))/6" --sharding round-robin
               floor=300 ;;
@@ -207,7 +215,7 @@ jobs:
           mkdir -p "$parts" "$all"
           missing=""
           tried=0
-          for part in status-of \
+          for part in status-of sv-report-1 sv-report-2 sv-report-3 \
               av-record-1 av-record-2 av-record-3 av-record-4 av-record-5 av-record-6 \
               sv-core-1 sv-core-2 sv-core-3 sv-core-4 \
               applicability resolve av-cli-seal cv-judges \
