@@ -90,29 +90,69 @@ pub const SKIPPED_BY_ANNOTATION: &[(&str, &[&str])] = &[(
     &["ignore-check.kube-linter.io/", "kube-linter.io/ignore-all"],
 )];
 
-/// The files handed to a tool that hold text telling it to skip checks, each with the first such text in it, as
-/// "file (text)". A file that cannot be read now is named too: what it holds is not known, so it is not vouched for.
-/// Looked for anywhere in the file, not only in an object's own metadata, so a mention elsewhere (a pod template, a
-/// comment) is named as well: the run is then called partial when it may have been whole, never the other way.
-pub fn annotated(adapter: &Adapter, folder: &Path, files: &[String]) -> Vec<String> {
-    let Some((_, marks)) = SKIPPED_BY_ANNOTATION
-        .iter()
-        .find(|(tool, _)| *tool == adapter.id)
-    else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for file in files {
-        match sv_frameworks::plain::read_to_string(folder.join(file)) {
-            Ok(text) => {
-                if let Some(mark) = marks.iter().find(|m| text.contains(**m)) {
-                    out.push(format!("{file} ({}...)", mark.trim_end_matches('/')));
-                }
-            }
-            Err(e) => out.push(format!("{file} (cv could not read it again: {e})")),
-        }
+/// The first words of a comment that tells Trivy to leave a finding out, with nothing in its report and no flag to
+/// disregard it (backlog 1034). Trivy 0.74.0, 29 December 2026: it takes a comment one word at a time, and reads a
+/// word as `name:value` pieces in any order, so `trivy:ignore:DS-0001`, `trivy:exp:2030-01-01:ignore:DS-0001`, and
+/// tfsec's older `tfsec:ignore:*` each hid what it named. It obeyed them in a Dockerfile, and disregarded them in a
+/// Kubernetes manifest and in a Terraform plan.
+const TRIVY_IGNORES: &[&str] = &["trivy:", "tfsec:"];
+
+/// The first line of a file that can tell Trivy to leave a finding out, with the comment's name for it.
+/// An image named `aquasec/trivy:0.74.0` is no such line: the word has to say `ignore` after a colon too.
+fn trivy_ignore(text: &str) -> Option<(usize, &'static str)> {
+    text.lines().zip(1..).find_map(|(line, number)| {
+        // Split at spaces alone, as Trivy does: a tab inside a word leaves it one word.
+        let name = line.split(' ').find_map(|word| {
+            TRIVY_IGNORES.iter().find(|name| {
+                word.find(**name)
+                    .is_some_and(|at| word[at + name.len() - 1..].contains(":ignore:"))
+            })
+        })?;
+        Some((number, *name))
+    })
+}
+
+/// What in one file can tell a tool to leave findings out unsaid, in words, if anything does.
+fn note_in(tool: &str, text: &str) -> Option<String> {
+    if tool == "trivy" {
+        return trivy_ignore(text)
+            .map(|(line, name)| format!("line {line}, a `{name}ignore` comment"));
     }
-    out
+    let (_, marks) = SKIPPED_BY_ANNOTATION.iter().find(|(id, _)| *id == tool)?;
+    marks
+        .iter()
+        .find(|mark| text.contains(**mark))
+        .map(|mark| format!("{}...", mark.trim_end_matches('/')))
+}
+
+/// What the report says when the files handed to a tool hold a note that can tell it to leave findings out unsaid:
+/// which files, each with the first such note in it. A file that cannot be read now is named too: what it holds is
+/// not known, so it is not vouched for. Looked for anywhere in the file, not only where the tool obeys it (a pod
+/// template, a manifest for Trivy), so a mention elsewhere is named as well: the run is then called partial when it
+/// may have been whole, never the other way. The app's own words are never repeated.
+pub fn left_out_by_a_note(adapter: &Adapter, folder: &Path, files: &[String]) -> Option<String> {
+    let how = match adapter.id.as_str() {
+        "kube-linter" => {
+            "the app's own annotations can tell kube-linter to skip its checks on an object"
+        }
+        "trivy" => "a comment in a file can tell Trivy to leave out what it finds there",
+        _ => return None,
+    };
+    let carrying: Vec<String> = files
+        .iter()
+        .filter_map(
+            |file| match sv_frameworks::plain::read_to_string(folder.join(file)) {
+                Ok(text) => note_in(&adapter.id, &text).map(|note| format!("{file} ({note})")),
+                Err(e) => Some(format!("{file} (cv could not read it again: {e})")),
+            },
+        )
+        .collect();
+    (!carrying.is_empty()).then(|| {
+        format!(
+            "{how}, with nothing in its report, and these files carry one: {}",
+            carrying.join(", ")
+        )
+    })
 }
 
 /// How far one tool's run went. What reads a run asks this, never the words of a sentence: until 23 December 2026 a
@@ -344,15 +384,7 @@ pub fn run(
                 handed,
                 ..
             } => {
-                let skipping = annotated(adapter, folder, &files);
-                if !skipping.is_empty() {
-                    looked_away.push(format!(
-                        "the app's own annotations can tell {} to skip its checks on an object, with nothing in its \
-                         report, and these files carry one: {}",
-                        adapter.name,
-                        skipping.join(", ")
-                    ));
-                }
+                looked_away.extend(left_out_by_a_note(adapter, folder, &files));
                 let plans: Vec<String> = read
                     .iter()
                     .filter(|(layer, _)| *layer == Layer::TerraformPlan)
@@ -620,3 +652,7 @@ mod tools_shared_tests;
 #[cfg(test)]
 #[path = "tools_plans_tests.rs"]
 mod tools_plans_tests;
+
+#[cfg(test)]
+#[path = "tools_notes_tests.rs"]
+mod tools_notes_tests;
