@@ -1,6 +1,6 @@
 # A private page that crashes for a stranger is counted as a refusal the app logged
 
-**Status:** claimed by oscal-lasting-ids session, 30 December 2026
+**Status:** done, 30 December 2026
 
 **Found,** on 30 December 2026, while building backlog 1054.
 
@@ -13,3 +13,5 @@ answering 500 to a stranger and its log saying so: the requirement was credited 
 other log checks take a status the same way: the refused bypass attempt (V16.3.3) counts any status of 300 or more too.
 
 **Not known.** Whether any real app's report has rested on this. It needs a private page that crashes for a stranger and opens for a user.
+
+**Built,** 30 December 2026 (ADR-021, Later). The refused bypass attempt had the same fault, shown by a test, and is mended with it. All three questions whose refusals are looked for in the log now ask the one rule, `answer_of`.

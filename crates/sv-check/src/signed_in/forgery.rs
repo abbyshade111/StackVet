@@ -437,7 +437,8 @@ pub(super) fn forgery_check(
                 if i == 0 {
                     first_refused = Some((control.clone(), read_back.clone()));
                 }
-                if let (Some(w), Some(r)) = (around, &response) {
+                // A crash stopped the request and refused nothing, so there is no refusal to look for in the log.
+                if let (Some(w), Answer::Answered(r)) = (around, answer_of(response.as_ref())) {
                     out.log_markers.bypass = Some((w, r.status));
                 }
             }

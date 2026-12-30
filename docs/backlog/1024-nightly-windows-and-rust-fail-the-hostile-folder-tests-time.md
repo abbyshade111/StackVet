@@ -31,3 +31,6 @@ So the pull request that brought it is #3052.
 #3057 (2feeae2, "Three checks pass over large files that cannot hold what they look for") landed at 05:21 UTC. Every
 Rust and Windows run on `main` from 2feeae2 to 9680c43 passed. What is left: confirm that tonight's scheduled Windows
 run passes too, and then close this item.
+
+**Seen again,** 30 December 2026, after the fix: Windows, push, da5cade91 (#3131, which changes documents alone), https://github.com/abbyshade111/StackVet/actions/runs/52816929340. `sv_report_holds_on_every_hostile_folder` alone, on the same folder: "still running after 100 s". The
+Windows runs before it and after it on `main` that had ended by then passed, so it comes and goes, and this item is not ready to close.

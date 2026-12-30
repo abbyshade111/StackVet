@@ -220,3 +220,87 @@ fn a_rate_limiters_answer_or_a_crash_is_not_a_refusal() {
         assert_eq!(out.log_markers.refused_signed_in, [], "{status}");
     }
 }
+
+/// The stand-in app in a whole run, where every answer `at` matches is `status`, and its log says so.
+struct LoggedAs {
+    app: FakeApp,
+    at: fn(&ProbeRequest, &ProbeResponse) -> bool,
+    status: u16,
+}
+
+impl Http for LoggedAs {
+    fn now(&mut self) -> u64 {
+        self.app.now()
+    }
+    fn wait(&mut self, seconds: u64) {
+        self.app.wait(seconds);
+    }
+    fn send(&mut self, r: &ProbeRequest) -> Option<ProbeResponse> {
+        let mut answer = self.app.send(r)?;
+        if (self.at)(r, &answer) {
+            if let Some(line) = self.app.log.last_mut() {
+                *line = line.replace(&format!(" {}", answer.status), &format!(" {}", self.status));
+            }
+            answer.status = self.status;
+        }
+        Some(answer)
+    }
+}
+
+/// What the log check makes of such a run: what it credits, with the words.
+fn log_credits(
+    at: fn(&ProbeRequest, &ProbeResponse) -> bool,
+    status: u16,
+) -> BTreeMap<String, String> {
+    let acc = accounts();
+    let mut app = FakeApp::new(Flaws::default());
+    app.log_style = Some(LogStyle::Full);
+    let admin = acc.admin.as_ref().unwrap();
+    for (account, is_admin) in [(&acc.a, false), (&acc.b, false), (admin, true)] {
+        app.users
+            .insert(account.user.clone(), (account.password.clone(), is_admin));
+    }
+    let mut http = LoggedAs { app, at, status };
+    let o = run(&mut http, &users(), &acc, true, &Default::default());
+    let log = http.app.log.join("\n");
+    (crate::logs::evaluate(&o.log_markers, &log)
+        .verified
+        .into_iter())
+    .map(|v| (v.check_id, v.scope))
+    .collect()
+}
+
+/// ADR-021, for the refusals looked for in the log (backlog 1059): a page that crashes for a stranger, and says so in
+/// the log, has refused nobody.
+#[test]
+fn a_private_page_that_crashes_for_a_stranger_is_no_logged_refusal() {
+    let a_stranger = |r: &ProbeRequest, a: &ProbeResponse| {
+        r.method == "GET" && r.path.starts_with("/account") && a.status == 302
+    };
+    let rule = "probe.authorization-failure-logged";
+    let refused = log_credits(a_stranger, 302);
+    assert!(refused[rule].contains("refused with 302"), "{refused:?}");
+    for status in [500, 503, 429] {
+        let credits = log_credits(a_stranger, status);
+        // The signed-in user's refusal still stands, and the words say no stranger's was found.
+        assert!(
+            credits[rule].starts_with("no refusal of somebody not signed in"),
+            "{status}: {credits:?}"
+        );
+    }
+}
+
+/// The same for the form sent as another site would send it (V16.3.3).
+#[test]
+fn a_form_that_crashes_when_another_site_sends_it_is_no_logged_refusal() {
+    let another_site = |r: &ProbeRequest, a: &ProbeResponse| {
+        r.method == "POST" && a.status == 403 && r.headers.iter().any(|(n, _)| n == "Origin")
+    };
+    let rule = "probe.bypass-attempt-logged";
+    let refused = log_credits(another_site, 403);
+    assert!(refused[rule].contains("refused with 403"), "{refused:?}");
+    for status in [500, 503, 429] {
+        let credits = log_credits(another_site, status);
+        assert!(!credits.contains_key(rule), "{status}: {credits:?}");
+    }
+}
