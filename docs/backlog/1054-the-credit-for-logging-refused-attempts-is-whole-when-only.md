@@ -1,6 +1,6 @@
 # The credit for logging refused attempts is whole when only visitors not signed in were refused
 
-**Status:** open
+**Status:** claimed by oscal-lasting-ids session, 30 December 2026
 
 **Found,** on 30 December 2026, by taking protections out of `examples/notes-with-users` one at a time (backlog 0973).
 
