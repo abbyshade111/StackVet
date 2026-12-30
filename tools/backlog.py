@@ -886,7 +886,8 @@ rules
     # The done folder (backlog 0228, part 6): `done` moves an item there and rewrites the paths to it; an item given
     # what remains moves back; the check names one in the wrong folder; a long item draws a warning, never a failure.
     with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as away:
-        root = Path(tmp)
+        # By the name the tool itself uses: Windows gives a temporary folder a short one as well (`RUNNER~1`).
+        root = Path(tmp).resolve()
         folder = root / "backlog"
         folder.mkdir()
         write_text(folder / "0001-a-thing.md", "# A thing\n\n**Status:** open\n\nText.\n")
