@@ -1,6 +1,6 @@
 # A cv live finding cannot be set aside with a reason
 
-**Status:** open
+**Status:** claimed by user-and-rmf, 30 December 2026
 
 **Found,** while building backlog 0903, 29 December 2026, by the cloud session funny-thompson.
 
