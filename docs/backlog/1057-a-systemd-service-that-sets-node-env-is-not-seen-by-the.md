@@ -1,6 +1,6 @@
 # A systemd service that sets NODE_ENV is not seen by the Express rule
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-30
 
 **Found,** building backlog 1053 on 30 December 2026. `cv.express-node-env` asks whether an Express app runs with `NODE_ENV=production`. It looks
 in Dockerfiles, compose files, Kubernetes manifests, and Terraform and CloudFormation containers. An app that systemd starts sets it in the
