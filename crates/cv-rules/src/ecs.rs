@@ -30,7 +30,7 @@ pub struct Task {
     pub layer: Layer,
     pub file: String,
     pub line: usize,
-    /// As Terraform names it: `aws_ecs_task_definition.web`.
+    /// As its file names it: `aws_ecs_task_definition.web` in Terraform, `Web` in a CloudFormation template.
     pub address: String,
     /// Each of the host's namespaces the task shares.
     pub escalated: Lines,
@@ -39,8 +39,13 @@ pub struct Task {
     pub doubts: Vec<Doubt>,
 }
 
-/// The settings of a task that share one of the host's namespaces when they are `host`, as Terraform names them.
-pub const NAMESPACES: [&str; 3] = ["pid_mode", "ipc_mode", "network_mode"];
+/// The settings of a task that share one of the host's namespaces when they are `host`, as a file of `layer` names them.
+pub fn namespaces(layer: Layer) -> [&'static str; 3] {
+    match layer {
+        Layer::CloudFormation => ["PidMode", "IpcMode", "NetworkMode"],
+        _ => ["pid_mode", "ipc_mode", "network_mode"],
+    }
+}
 
 impl Task {
     /// `setting` gives the value of a task's setting, and its line in the task's own file.
@@ -60,7 +65,7 @@ impl Task {
             unclear: Lines::new(),
             doubts: Vec::new(),
         };
-        for name in NAMESPACES {
+        for name in namespaces(layer) {
             let Some((value, line)) = setting(name).filter(|(v, _)| *v != Value::Null) else {
                 continue;
             };
@@ -144,7 +149,8 @@ pub fn container(around: &Around, line: usize, members: &[Member]) -> (Unit, Vec
     });
     if let Some(open) = members.iter().find(|m| m.key.is_none()) {
         unit.doubts.push(Doubt::Open(format!(
-            "it has a setting whose name Terraform works out ({file} line {})",
+            "it has a setting whose name {} works out ({file} line {})",
+            around.layer.works_out(),
             open.line
         )));
     }
@@ -173,7 +179,7 @@ pub fn container(around: &Around, line: usize, members: &[Member]) -> (Unit, Vec
         .collect();
     linux_parameters(&mut unit, &mut past, around, members);
     mounts(&mut unit, &mut past, around, members);
-    environment(&mut unit, file, members);
+    environment(&mut unit, around, members);
     (unit, past)
 }
 
@@ -320,11 +326,13 @@ fn mounts(unit: &mut Unit, past: &mut Vec<String>, around: &Around, members: &[M
     }
 }
 
-fn environment(unit: &mut Unit, file: &str, members: &[Member]) {
+fn environment(unit: &mut Unit, around: &Around, members: &[Member]) {
+    let file = around.file;
     let elsewhere = |unit: &mut Unit, setting: &str, line: usize| {
         unit.env_elsewhere.get_or_insert(setting.to_owned());
         unit.doubts.push(Doubt::Environment(format!(
-            "`{setting}` holds variables whose names Terraform works out ({file} line {line})"
+            "`{setting}` holds variables whose names {} works out ({file} line {line})",
+            around.layer.works_out()
         )));
     };
     for setting in ["environment", "secrets"] {
@@ -406,7 +414,10 @@ pub fn from_json(json: &serde_json::Value, line: usize) -> Value {
 // ---- The rules ----------------------------------------------------------------------------------------------------
 
 fn is_ecs(unit: &Unit) -> bool {
-    matches!(unit.layer, Layer::TerraformPlan | Layer::TerraformSource)
+    matches!(
+        unit.layer,
+        Layer::TerraformPlan | Layer::TerraformSource | Layer::CloudFormation
+    )
 }
 
 fn found(lines: &Lines, file: &str, layer: Layer) -> Option<Outcome> {
@@ -431,17 +442,25 @@ fn unknown(why: impl Into<String>) -> Outcome {
 /// one that writes none is not credited.
 pub fn privileged(folder: &Folder) -> Vec<Assessed> {
     let rule = &rules::ECS_PRIVILEGED;
-    let settle = |escalated: &Lines, unclear: &Lines, file: &str, layer, none: &str| {
+    let settle = |escalated: &Lines, unclear: &Lines, file: &str, layer: Layer, none: &str| {
         found(escalated, file, layer).unwrap_or_else(|| match unclear.first() {
-            Some((said, line)) => unknown(format!(
-                "the file writes `{said}` ({file} line {line}), which Terraform works out when it runs"
-            )),
+            Some((said, line)) => {
+                let why = if said.contains('$') {
+                    format!("{} works out when it runs", layer.works_out())
+                } else {
+                    "cv cannot read".to_owned()
+                };
+                unknown(format!(
+                    "the file writes `{said}` ({file} line {line}), which {why}"
+                ))
+            }
             None => unknown(none),
         })
     };
     let tasks = folder.ecs_tasks.iter().map(|task| {
-        let none = "the task sets none of `pid_mode`, `ipc_mode`, or `network_mode` to `host`; what a task that leaves them out shares with the host is not in cv's table of defaults, so that is not credited";
-        let outcome = settle(&task.escalated, &task.unclear, &task.file, task.layer, none);
+        let [pid, ipc, network] = namespaces(task.layer);
+        let none = format!("the task sets none of `{pid}`, `{ipc}`, or `{network}` to `host`; what a task that leaves them out shares with the host is not in cv's table of defaults, so that is not credited");
+        let outcome = settle(&task.escalated, &task.unclear, &task.file, task.layer, &none);
         Assessed {
             rule_id: rule.id,
             setting: rule.setting,

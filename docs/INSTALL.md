@@ -169,7 +169,7 @@ report's files stay in your app's folder either way. A copy installed on your co
 
 ## ConfigVet (`cv`), StackVet's companion for deployment files
 
-ConfigVet's `cv` reads an app's Dockerfiles, compose files, Kubernetes manifests, and Terraform files, and says for
+ConfigVet's `cv` reads an app's Dockerfiles, compose files, Kubernetes manifests, Terraform files, and CloudFormation templates, and says for
 each setting whether it is set safely, set unsafely, missing with a safe or an unsafe default, or not assessed. It is a
 preview, packaged from v0.3.0 the way `sv` is, and installed beside it or on its own.
 
@@ -200,7 +200,7 @@ cargo build --release --locked -p cv-cli
 ```
 
 `cv check <folder>` reads the folder's Dockerfiles (a `Containerfile` is one), compose files, Kubernetes manifests,
-Terraform files and plans (as JSON), nginx configuration, Caddyfiles, and the hosting platforms' own files
+Terraform files and plans (as JSON), AWS CloudFormation templates, nginx configuration, Caddyfiles, and the hosting platforms' own files
 (`vercel.json`, `netlify.toml`, `fly.toml`, and `render.yaml`). For nginx it judges whether its version is sent in every response
 (`server_tokens`) and which TLS versions it accepts (`ssl_protocols`), and for Caddy which TLS versions it accepts. A
 setting nginx inherits from a main configuration or an included file the folder does not hold is not assessed.
@@ -246,6 +246,14 @@ terraform plan -out plan.out && terraform show -json plan.out > plan.json && cv 
 
 A plan holds every value Terraform works out, passwords among them, in plain text: keep it out of what you commit. Checkov and Trivy are
 given the plan and not the `.tf` files, and the report says so. **Reading `.tf` files is in the repository and in no release yet.**
+
+From an AWS CloudFormation template (YAML or JSON) it judges the same containers (`AWS::ECS::TaskDefinition`), and names every
+other kind of resource as not assessed. A value CloudFormation works out when it deploys (`!Ref`, `!If`, `!Sub`) is not assessed, even
+where a parameter has a default, because whoever deploys can give another. The outside tools are not given the template.
+
+`cv` has no reader for a `wrangler.toml`, a systemd service, or a Traefik file. When it meets one it names it as not examined. That
+does not fail `cv check` when `cv` read another deployment file, unless you ask for `--fail-on not-assessed`. **Both of these are in the
+repository and in no release yet.**
 
 It also runs hadolint, Checkov, Trivy, and kube-linter over the same files where they are installed,
 and says so, with how to install each, where they are not; `--no-tools` leaves them out. kube-linter skips its checks

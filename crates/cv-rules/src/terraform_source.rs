@@ -473,7 +473,7 @@ fn comes_from(value: &Value) -> String {
 }
 
 /// A setting a container names more than once, whatever its letters' case: AWS's provider reads the names so.
-fn written_twice(members: &[Member]) -> Option<&str> {
+pub fn written_twice(members: &[Member]) -> Option<&str> {
     members.iter().enumerate().find_map(|(at, member)| {
         let key = member.key.as_deref()?;
         members[..at]
@@ -583,7 +583,10 @@ fn nothing_asked(source: &Source, out: &mut Vec<ReadPast>) {
                             .map(|b| &b.kind),
                     )
                     .map(String::as_str)
-                    .filter(|name| !SAYS_NOTHING.contains(name) && !ecs::NAMESPACES.contains(name))
+                    .filter(|name| {
+                        !SAYS_NOTHING.contains(name)
+                            && !ecs::namespaces(Layer::TerraformPlan).contains(name)
+                    })
                     .map(str::to_owned)
                     .collect();
                 let part = format!("`{TASK}.{name}`");
