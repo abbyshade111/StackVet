@@ -68,7 +68,8 @@ Usage:
   cv --version
 
 cv check reads the folder's Dockerfiles, compose files, Kubernetes manifests (a Helm chart's templates and what a
-Kustomize overlay patches only in part: give it what helm template or kubectl kustomize writes), Terraform plans (as JSON), nginx
+Kustomize overlay patches only in part: give it what helm template or kubectl kustomize writes), Terraform plans (as JSON) and Terraform's own .tf files (what is
+written out in them; a plan also holds what variables and modules come to), nginx
 configuration, Caddyfiles, and vercel.json, netlify.toml, fly.toml, and render.yaml, with the app's package.json and Django settings, and says for each setting whether it is set safely, set unsafely, missing with
 a safe or an unsafe default, or not assessed. It then runs hadolint, Checkov, Trivy, and kube-linter over the same files, where
 they are installed, unless --no-tools is given; a tool that is not installed is said so, never counted as a pass. It
@@ -448,7 +449,7 @@ fn examined(checked: &Checked, tools: Option<&tools::Tools>) -> Vec<Examined> {
             state: "nothing-to-examine",
             why: Some(
                 if checked.left_out.is_empty() {
-                    "no Dockerfile, compose file, Kubernetes manifest, or Terraform plan was found"
+                    "no Dockerfile, compose file, Kubernetes manifest, or Terraform file was found"
                 } else {
                     "every deployment file found was left out, being where test code is kept"
                 }
@@ -635,10 +636,10 @@ fn listing(folder: &Path, checked: &Checked, reviewed: &set_aside::Reviewed) -> 
     let mut out = format!("cv check {}\n", folder.display());
     if checked.read.is_empty() {
         out.push_str(if checked.unread.is_empty() && checked.left_out.is_empty() {
-            "No Dockerfile, compose file, Kubernetes manifest, or Terraform plan was found, so no deployment setting \
+            "No Dockerfile, compose file, Kubernetes manifest, or Terraform file was found, so no deployment setting \
              was assessed.\n"
         } else {
-            "No deployment setting was assessed: no Dockerfile, compose file, Kubernetes manifest, or Terraform plan was \
+            "No deployment setting was assessed: no Dockerfile, compose file, Kubernetes manifest, or Terraform file was \
              read. What is here and was not read is named below.\n"
         });
     } else {

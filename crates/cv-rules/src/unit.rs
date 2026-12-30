@@ -18,6 +18,9 @@ pub enum Layer {
     /// A `kustomization.yaml` (backlog 0905), which says what changes the manifests it names.
     Kustomization,
     TerraformPlan,
+    /// Terraform's own file, `.tf` or OpenTofu's `.tofu` (backlog 1039): what a person wrote, before Terraform works out
+    /// its variables.
+    TerraformSource,
     DjangoSettings,
     /// nginx's configuration (backlog 0737).
     Nginx,
@@ -41,6 +44,7 @@ impl Layer {
             Layer::KustomizePatch => "Kustomize patch",
             Layer::Kustomization => "Kustomize file",
             Layer::TerraformPlan => "Terraform plan",
+            Layer::TerraformSource => "Terraform source",
             Layer::DjangoSettings => "Django settings",
             Layer::Nginx => "nginx configuration",
             Layer::Caddyfile => "Caddyfile",
@@ -167,6 +171,8 @@ pub struct Unit {
     /// Each compose `devices` or `device_cgroup_rules` entry cv cannot read, as the file writes it, with its line: one
     /// a variable fills in when compose runs, say. A service with one is never passed over (backlog 0921).
     pub devices_unclear: Vec<(String, usize)>,
+    /// What a Terraform file says that puts in doubt whether this container is made as written (backlog 1039).
+    pub doubts: Vec<crate::terraform_source::Doubt>,
 }
 
 impl Unit {
@@ -199,6 +205,7 @@ impl Unit {
             confinement_unclear: Vec::new(),
             host_devices: Vec::new(),
             devices_unclear: Vec::new(),
+            doubts: Vec::new(),
         }
     }
 

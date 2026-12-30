@@ -618,7 +618,10 @@ fn assessed(
         setting: rule.setting,
         unit: target.describe(),
         unit_at: target.place(),
-        outcome,
+        outcome: match target {
+            Target::Unit(u) => crate::terraform_source::doubted(u, rule, outcome),
+            Target::Docker(_) => outcome,
+        },
         reported_by,
     }
 }
@@ -685,7 +688,7 @@ fn node_env(folder: &Folder, table: &Table) -> Vec<Assessed> {
                 layer: Layer::Dockerfile,
             },
             outcome: unknown(
-                "the app depends on Express, and no Dockerfile, compose file, Kubernetes manifest, or Terraform plan \
+                "the app depends on Express, and no Dockerfile, compose file, Kubernetes manifest, or Terraform file \
                  in the folder runs it on the official node image or sets NODE_ENV for it",
             ),
             reported_by: None,
@@ -1279,16 +1282,22 @@ fn container_root(folder: &Folder, table: &Table) -> Vec<Assessed> {
 
 fn root_of(folder: &Folder, table: &Table, target: &Target) -> Outcome {
     let outcome = user_of(folder, table, target);
-    // A privileged compose service's user holds the host's devices and every capability whatever its name or number,
+    // A privileged container's user holds the host's devices and every capability whatever its name or number,
     // so it is never credited as not root, whether the user is the compose file's or the Dockerfile's (backlog 0919,
-    // as backlog 0849 for Kubernetes): `COMPOSE_PRIVILEGED` has the finding. A finding that it is root stands.
+    // as backlog 0849 for Kubernetes): `COMPOSE_PRIVILEGED` has the finding for compose. An ECS container's the same,
+    // in a plan and in Terraform's source (backlog 1039), with no rule that reports it. A finding that it is root stands.
     if let (Target::Unit(u), Outcome::SetSafe { .. }) = (target, &outcome)
-        && u.layer == Layer::Compose
+        && matches!(
+            u.layer,
+            Layer::Compose | Layer::TerraformPlan | Layer::TerraformSource
+        )
     {
+        let compose = u.layer == Layer::Compose;
         if let Some(line) = u.privileged {
             return unknown(format!(
-                "the service is privileged ({} line {line}), so whatever user it runs as holds the host's devices \
+                "the {} is privileged ({} line {line}), so whatever user it runs as holds the host's devices \
                  and every capability",
+                if compose { "service" } else { "container" },
                 u.file
             ));
         }
@@ -1298,9 +1307,11 @@ fn root_of(folder: &Folder, table: &Table, target: &Target) -> Outcome {
             .find(|(said, _)| said.starts_with("privileged"))
         {
             return unknown(format!(
-                "the compose file writes `{said}` ({} line {line}), which cv cannot read as on or off, and a \
-                 privileged service's user holds the host's devices and every capability whatever its name or number",
-                u.file
+                "the {} writes `{said}` ({} line {line}), which cv cannot read as on or off, and a \
+                 privileged {}'s user holds the host's devices and every capability whatever its name or number",
+                if compose { "compose file" } else { "file" },
+                u.file,
+                if compose { "service" } else { "container" },
             ));
         }
     }

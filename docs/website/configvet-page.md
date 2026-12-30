@@ -54,8 +54,9 @@ reads:
 - **Helm charts and Kustomize overlays, in part.** Both are finished by another program before they are deployed, so
   ConfigVet reports only an unsafe setting that is written out, and says the rest was not assessed. Give it what
   `helm template` or `kubectl kustomize` writes, and it judges all of it.
-- **Terraform plans, saved as JSON.** A plan, not the `.tf` files, because a plan holds the values after variables
-  and modules are worked out.
+- **Terraform, as a plan or as the `.tf` files.** ConfigVet reads the containers an Amazon ECS task runs, and names
+  every other kind of resource as not assessed. In a `.tf` file it judges what is written out, and says that a value from
+  a variable, a function, or a module was not assessed. A plan saved as JSON holds those values too, so it judges more.
 - **nginx configuration and Caddyfiles:** whether nginx sends its version, and which TLS versions each accepts.
 - **Hosting platforms' own files:** `vercel.json`, `netlify.toml`, `fly.toml`, and `render.yaml`.
 - **The app itself:** `package.json`, for which version of Express the defaults are for, and a Django app's settings.
@@ -287,7 +288,7 @@ field's own terms.
   are not read.
 - **It reads two live accounts,** GitHub and Cloudflare, and none of the places apps are hosted, such as Vercel,
   Fly.io, Render, or a cloud provider.
-- **It reads Terraform plans, not Terraform source,** and no CloudFormation, systemd, or Traefik files.
+- **Of Terraform, it judges only Amazon ECS containers,** and it reads no CloudFormation, systemd, or Traefik files.
 - **It doesn't fill in a Helm chart or apply a Kustomize patch.** What those programs write is a file it reads, as
   above.
 - **It reads a short list of a compose file's settings.** Others, such as a read-only file system, dropped

@@ -169,7 +169,7 @@ report's files stay in your app's folder either way. A copy installed on your co
 
 ## ConfigVet (`cv`), StackVet's companion for deployment files
 
-ConfigVet's `cv` reads an app's Dockerfiles, compose files, Kubernetes manifests, and Terraform plans, and says for
+ConfigVet's `cv` reads an app's Dockerfiles, compose files, Kubernetes manifests, and Terraform files, and says for
 each setting whether it is set safely, set unsafely, missing with a safe or an unsafe default, or not assessed. It is a
 preview, packaged from v0.3.0 the way `sv` is, and installed beside it or on its own.
 
@@ -199,7 +199,7 @@ Or build it from StackVet's repository with Rust's `cargo`, and the program is `
 cargo build --release --locked -p cv-cli
 ```
 
-`cv check <folder>` reads the folder's Dockerfiles, compose files, Kubernetes manifests, Terraform plans (as JSON),
+`cv check <folder>` reads the folder's Dockerfiles, compose files, Kubernetes manifests, Terraform files and plans (as JSON),
 nginx configuration, Caddyfiles, and the hosting platforms' own files (`vercel.json`, `netlify.toml`, `fly.toml`, and
 `render.yaml`). For nginx it judges whether its version is sent in every response
 (`server_tokens`) and which TLS versions it accepts (`ssl_protocols`), and for Caddy which TLS versions it accepts. A
@@ -234,6 +234,17 @@ mkdir -p /tmp/built && helm template ./chart --values prod.yaml > /tmp/built/web
 ```bash
 mkdir -p /tmp/built && kubectl kustomize ./k8s/overlays/prod > /tmp/built/web.yaml && cv check /tmp/built
 ```
+
+From Terraform it judges the containers of each Amazon ECS task (`aws_ecs_task_definition`), and names every other kind of
+resource as not assessed. In a `.tf` file it judges what is written out, and a value that comes from a variable, a function,
+or a module is not assessed. A plan holds those values too, so with a plan in the folder `cv` can judge more:
+
+```bash
+terraform plan -out plan.out && terraform show -json plan.out > plan.json && cv check .
+```
+
+A plan holds every value Terraform works out, passwords among them, in plain text: keep it out of what you commit. Checkov and Trivy are
+given the plan and not the `.tf` files, and the report says so. **Reading `.tf` files is in the repository and in no release yet.**
 
 It also runs hadolint, Checkov, Trivy, and kube-linter over the same files where they are installed,
 and says so, with how to install each, where they are not; `--no-tools` leaves them out. kube-linter skips its checks
