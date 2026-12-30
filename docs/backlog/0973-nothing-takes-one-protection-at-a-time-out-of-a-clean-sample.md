@@ -1,6 +1,6 @@
 # Nothing takes one protection at a time out of a clean sample app to see whether sv stops calling the requirement checked
 
-**Status:** open
+**Status:** claimed by oscal-lasting-ids session, 30 December 2026
 
 **Asked for,** by the owner on 28 December 2026, as one of six ideas to file for a later session; the session that filed
 them was asked not to build them.
