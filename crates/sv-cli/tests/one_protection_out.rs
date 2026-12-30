@@ -3,7 +3,9 @@
 //! the app `sv` reads, to see whether `sv` does. The app is `examples/notes-with-users`, copied, never changed itself.
 //!
 //! A removal that broke the app would lose the credit too, and prove nothing. So each row names the finding `sv` must
-//! make, and a second requirement that must still be credited, which shows the app still ran and signed people in.
+//! make, and a second requirement that must still be credited, which shows the app still ran and signed people in. Where
+//! `sv` cannot call the absence a fault (a line missing from a log may be written elsewhere), the row says so, and the
+//! credit must drop from whole to part.
 //!
 //! A handful, not all of them: which others were tried by hand, and which never were, is in the backlog item.
 
@@ -20,7 +22,8 @@ struct Protection {
     out: &'static str,
     left: &'static str,
     requirement: &'static str,
-    finding: &'static str,
+    /// The check that must find it; `None` where the credit must drop from whole to part and nothing is found.
+    finding: Option<&'static str>,
     /// Credited before and after: the app still works.
     still: &'static str,
 }
@@ -31,7 +34,7 @@ const STARTED: &[Protection] = &[
         out: "        self.send_header(\"X-Content-Type-Options\", \"nosniff\")\n",
         left: "",
         requirement: "V3.4.4",
-        finding: "probe.security-headers",
+        finding: Some("probe.security-headers"),
         still: "V7.4.1",
     },
     Protection {
@@ -39,7 +42,7 @@ const STARTED: &[Protection] = &[
         out: "; HttpOnly",
         left: "",
         requirement: "V3.3.4",
-        finding: "probe.session-cookie-attributes",
+        finding: Some("probe.session-cookie-attributes"),
         still: "V7.4.1",
     },
     Protection {
@@ -47,7 +50,7 @@ const STARTED: &[Protection] = &[
         out: "return [(\"Cache-Control\", \"no-store\"), *extra]",
         left: "return [*extra]",
         requirement: "V14.3.2",
-        finding: "probe.private-page-cached",
+        finding: Some("probe.private-page-cached"),
         still: "V7.4.1",
     },
     Protection {
@@ -55,7 +58,7 @@ const STARTED: &[Protection] = &[
         out: "\"select text from notes where id = ? and owner = ?\",\n                (self.path.rsplit(\"/\", 1)[1], email),",
         left: "\"select text from notes where id = ?\",\n                (self.path.rsplit(\"/\", 1)[1],),",
         requirement: "V8.2.2",
-        finding: "probe.other-users-data",
+        finding: Some("probe.other-users-data"),
         still: "V7.4.1",
     },
     Protection {
@@ -63,7 +66,7 @@ const STARTED: &[Protection] = &[
         out: "if not admin or not admin[0]:",
         left: "if False:",
         requirement: "V8.2.1",
-        finding: "probe.admin-page-ordinary-user",
+        finding: Some("probe.admin-page-ordinary-user"),
         still: "V7.4.1",
     },
     Protection {
@@ -71,7 +74,7 @@ const STARTED: &[Protection] = &[
         out: "if len(password) < 8 or password in COMMON:",
         left: "if len(password) < 8:",
         requirement: "V6.2.4",
-        finding: "probe.common-password-accepted",
+        finding: Some("probe.common-password-accepted"),
         still: "V7.4.1",
     },
     Protection {
@@ -79,7 +82,7 @@ const STARTED: &[Protection] = &[
         out: "if self.path == \"/logout\":\n            with db() as conn:\n                conn.execute(\"delete from sessions where id = ?\", (sid,))",
         left: "if self.path == \"/logout\":",
         requirement: "V7.4.1",
-        finding: "probe.logout-keeps-session",
+        finding: Some("probe.logout-keeps-session"),
         still: "V8.2.1",
     },
     Protection {
@@ -87,7 +90,7 @@ const STARTED: &[Protection] = &[
         out: "    def forged(self, form, csrf):\n",
         left: "    def forged(self, form, csrf):\n        return False\n",
         requirement: "V3.5.1",
-        finding: "probe.cross-site-request-accepted",
+        finding: Some("probe.cross-site-request-accepted"),
         still: "V7.4.1",
     },
     Protection {
@@ -95,7 +98,15 @@ const STARTED: &[Protection] = &[
         out: "if name.lower().endswith(\".gif\") and",
         left: "if False and",
         requirement: "V5.2.2",
-        finding: "probe.file-contents-unchecked",
+        finding: Some("probe.file-contents-unchecked"),
+        still: "V7.4.1",
+    },
+    Protection {
+        name: "refusal-of-a-signed-in-user-logged",
+        out: "self.event(\"authorization-refused\", account=email, status=403)",
+        left: "pass",
+        requirement: "V16.3.2",
+        finding: None,
         still: "V7.4.1",
     },
 ];
@@ -106,7 +117,7 @@ const READ: Protection = Protection {
     out: "\"select admin from users where email = ?\", (email,)",
     left: "f\"select admin from users where email = '{email}'\"",
     requirement: "V1.2.4",
-    finding: "ast.sql-built-by-hand",
+    finding: Some("ast.sql-built-by-hand"),
     still: "V1.5.2",
 };
 
@@ -190,18 +201,34 @@ fn unnoticed(p: &Protection, before: &Value, after: &Value) -> Option<String> {
         }
     }
     let (status, found) = requirement(after, p.requirement);
+    let Some(finding) = p.finding else {
+        let was = requirement(before, p.requirement).0;
+        return if (was.as_str(), status.as_str()) != ("checked", "checked-in-part") {
+            Some(format!(
+                "{}: {} was {was} and is {status}, where checked and then checked-in-part was expected",
+                p.name, p.requirement
+            ))
+        } else {
+            broken(p, after)
+        };
+    };
     if credited(after, p.requirement) {
         return Some(format!(
             "{}: taken out, and {} is still {status}",
             p.name, p.requirement
         ));
     }
-    if !found.iter().any(|f| f == p.finding) {
+    if !found.iter().any(|f| f == finding) {
         return Some(format!(
-            "{}: {} is {status}, but not for {}: {found:?}",
-            p.name, p.requirement, p.finding
+            "{}: {} is {status}, but not for {finding}: {found:?}",
+            p.name, p.requirement
         ));
     }
+    broken(p, after)
+}
+
+/// Whether the removal broke the app, so that what it cost says nothing.
+fn broken(p: &Protection, after: &Value) -> Option<String> {
     if !credited(after, p.still) {
         let status = requirement(after, p.still).0;
         return Some(format!(

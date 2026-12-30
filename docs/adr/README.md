@@ -236,7 +236,7 @@ source files, and in two tests:
 | [ADR-185](ADR-185.md) | The outside services an app depends on are listed for a program to read, when asked, by host name alone, beside what `stackvet.toml` names (accepted, 29 December 2026) |
 | [ADR-186](ADR-186.md) | A package whose name is one letter from a well-known one is asked about, and never called safe or unsafe (accepted, 29 December 2026) |
 | [ADR-187](ADR-187.md) | What a person confirmed about a file is held to what the file said, not to its date (accepted, 29 December 2026) |
-| [ADR-188](ADR-188.md) | The credit for logging refused attempts is whole only when somebody signed in was refused too (proposed, 30 December 2026) |
+| [ADR-188](ADR-188.md) | The credit for logging refused attempts is whole only when somebody signed in was refused too (accepted, 30 December 2026) |
 
 ## Names in the records
 
