@@ -45,7 +45,7 @@ cv mcp [--root <folder>]
 `cv check` reads the files in a folder, and nothing else: reading a live account is a command of its own, below. It
 reads:
 
-- **Dockerfiles and compose files:** each stage's and each service's environment, user, and published ports, and
+- **Dockerfiles (`Containerfile` included) and compose files:** each stage's and each service's environment, user, and published ports, and
   whether a service is privileged, shares the host's namespaces, mounts the Docker socket, one of the host's own
   folders, a place where keys are kept, or an SSH agent's socket, turns off one of the kernel's guards around its
   container, or is handed a disk or the memory of the computer it runs on.

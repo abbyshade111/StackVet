@@ -72,6 +72,8 @@ pub struct Build {
     /// code under it (backlog 0733).
     pub context: String,
     pub dockerfile: String,
+    /// Whether the service names the file itself, and does not leave it to the builder to find.
+    pub named: bool,
     pub line: usize,
 }
 

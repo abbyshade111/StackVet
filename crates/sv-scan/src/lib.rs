@@ -27,6 +27,7 @@
 #![forbid(unsafe_code)]
 
 pub mod deps;
+pub mod dockerfiles;
 pub mod ecosystems;
 pub mod files;
 pub mod glob;

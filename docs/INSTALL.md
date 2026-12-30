@@ -199,9 +199,9 @@ Or build it from StackVet's repository with Rust's `cargo`, and the program is `
 cargo build --release --locked -p cv-cli
 ```
 
-`cv check <folder>` reads the folder's Dockerfiles, compose files, Kubernetes manifests, Terraform files and plans (as JSON),
-nginx configuration, Caddyfiles, and the hosting platforms' own files (`vercel.json`, `netlify.toml`, `fly.toml`, and
-`render.yaml`). For nginx it judges whether its version is sent in every response
+`cv check <folder>` reads the folder's Dockerfiles (a `Containerfile` is one), compose files, Kubernetes manifests,
+Terraform files and plans (as JSON), nginx configuration, Caddyfiles, and the hosting platforms' own files
+(`vercel.json`, `netlify.toml`, `fly.toml`, and `render.yaml`). For nginx it judges whether its version is sent in every response
 (`server_tokens`) and which TLS versions it accepts (`ssl_protocols`), and for Caddy which TLS versions it accepts. A
 setting nginx inherits from a main configuration or an included file the folder does not hold is not assessed.
 In the platforms' files it judges:

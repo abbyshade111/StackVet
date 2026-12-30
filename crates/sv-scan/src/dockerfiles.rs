@@ -1,0 +1,58 @@
+//! Which files are Dockerfiles, by name: one answer for `sv`'s checks and for ConfigVet (backlog 1041).
+//!
+//! `Containerfile` is the name Podman and Buildah look for first, and holds what a Dockerfile holds. Until 29 December
+//! 2026 three places each had a list of their own: `cv` knew no `Containerfile` at all and did not say so, and `sv`
+//! looked for unquoted keys in one named `Containerfile` and not in one named `Containerfile.prod`.
+
+/// The two words a Dockerfile is named with, in lower case.
+const WORDS: [&str; 2] = ["dockerfile", "containerfile"];
+
+/// Whether a file's name says it is a Dockerfile: `Dockerfile`, `Dockerfile.prod`, `api.Dockerfile`, and the same with
+/// `Containerfile`, in any case. `Dockerfile.dockerignore` says what one leaves out, and is none.
+pub fn is_dockerfile(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    if lower.ends_with(".dockerignore") || lower.ends_with(".containerignore") {
+        return false;
+    }
+    WORDS.iter().any(|word| {
+        lower
+            .strip_prefix(word)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+            || lower
+                .strip_suffix(word)
+                .is_some_and(|rest| rest.ends_with('.'))
+    })
+}
+
+/// Whether a file's name may be a Dockerfile's: one of those, or `Dockerfile-dev` and `Dockerfile_dev`, which builders
+/// take when they are told the name. A script can be named so too (`dockerfile-lint`), so what one of these holds
+/// settles it (`has_from`). With a dot after the dash it is some other file (`dockerfile_parser.py`).
+pub fn may_be_dockerfile(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    is_dockerfile(name)
+        || WORDS.iter().any(|word| {
+            lower
+                .strip_prefix(word)
+                .is_some_and(|rest| rest.starts_with(['-', '_']) && !rest.contains('.'))
+        })
+}
+
+/// Whether a line of the text is a `FROM` that names an image, which every Dockerfile has.
+pub fn has_from(text: &str) -> bool {
+    text.lines().any(|line| {
+        let mut words = line.split_whitespace();
+        words
+            .next()
+            .is_some_and(|word| word.eq_ignore_ascii_case("from"))
+            && words.next().is_some()
+    })
+}
+
+/// Whether the file is a Dockerfile, by its name and, where the name leaves it open, by what it holds.
+pub fn is_one(name: &str, text: &str) -> bool {
+    is_dockerfile(name) || (may_be_dockerfile(name) && has_from(text))
+}
+
+#[cfg(test)]
+#[path = "dockerfiles_tests.rs"]
+mod dockerfiles_tests;
