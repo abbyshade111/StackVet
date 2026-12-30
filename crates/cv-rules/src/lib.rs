@@ -24,10 +24,12 @@
 // No `unsafe` in this crate, and none can be added without taking this line out (backlog 0925).
 #![forbid(unsafe_code)]
 
+pub mod built;
 pub mod caddy;
 pub mod compose;
 pub mod defaults;
 pub mod dockerfile;
+pub mod helm;
 pub mod joins;
 pub mod kubernetes;
 pub mod nginx;
@@ -151,6 +153,8 @@ pub struct Folder {
     pub in_part: Vec<InPart>,
     /// The settings read past, with no rule for them (backlog 0820).
     pub read_past: Vec<ReadPast>,
+    /// The charts and overlays that finish a manifest before it is deployed (backlog 0905).
+    pub built: built::Built,
 }
 
 /// Whether a file's name says it is a Dockerfile: `Dockerfile`, `Dockerfile.prod`, `api.Dockerfile`.
@@ -185,6 +189,7 @@ fn named_as(relative: &str) -> Option<&'static str> {
         ("nginx", nginx::named_nginx(relative)),
         ("Caddyfile", caddy::is_caddyfile(name)),
         ("platform", platforms::Kind::of(name).is_some()),
+        ("Kustomize", built::is_kustomization(name)),
     ]
     .into_iter()
     .find_map(|(what, is)| is.then_some(what))
@@ -260,13 +265,19 @@ impl Folder {
     }
 
     fn of(listing: &Listing) -> Folder {
-        let mut folder = Folder::default();
+        let mut folder = Folder {
+            built: built::Built::of(listing),
+            ..Folder::default()
+        };
         for entry in listing.app_files() {
             if listing.is_test_code(&entry.relative) {
                 continue;
             }
             folder.take(entry);
         }
+        folder.unread.append(&mut folder.built.unread);
+        folder.in_part.append(&mut folder.built.in_part);
+        folder.in_part.extend(folder.built.charts_read());
         // What the walk met and did not open is said too: without it a `Dockerfile` that is a link read as no
         // `Dockerfile` at all (backlog 0879).
         for (paths, why) in [
@@ -308,6 +319,14 @@ impl Folder {
             || nginx::is_nginx(relative)
             || caddy::is_caddyfile(name)
             || platforms::Kind::of(name).is_some();
+        if built::is_kustomization(name) {
+            // Read by `built`, before any manifest it changes.
+            if self.built.kustomizations.iter().any(|k| k == relative) {
+                self.read
+                    .push((unit::Layer::Kustomization, relative.to_owned()));
+            }
+            return;
+        }
         if !wanted || relative.starts_with(".github/") {
             return;
         }
@@ -319,6 +338,17 @@ impl Folder {
                         file: relative.to_owned(),
                         why: why.explain().to_owned(),
                     });
+                }
+                return;
+            }
+        };
+        let template = yaml.then(|| self.built.template(relative, &text)).flatten();
+        let text = match template {
+            None => text,
+            Some(Ok(filled)) => filled,
+            Some(Err(why)) => {
+                if kubernetes::looks_like(&text) {
+                    self.unread(relative, why);
                 }
                 return;
             }
@@ -394,21 +424,50 @@ impl Folder {
                 Err(why) => self.unread(relative, why),
             }
         } else if yaml && kubernetes::looks_like(&text) {
+            let layer = self.built.layer(relative);
             match kubernetes::documents(&text) {
                 Ok(documents) => {
+                    let built = &self.built;
                     self.read_past
                         .extend(kubernetes::read_past(&documents).into_iter().map(
-                            |(part, line, settings)| ReadPast {
-                                file: relative.to_owned(),
-                                part,
-                                line,
-                                settings,
+                            |(part, line, settings)| {
+                                ReadPast {
+                                    file: relative.to_owned(),
+                                    part: built.restore(relative, &part),
+                                    line,
+                                    settings: settings
+                                        .iter()
+                                        .map(|s| built.restore(relative, s))
+                                        .collect(),
+                                }
                             },
                         ));
+                    self.in_part
+                        .extend(kubernetes::kinds_filled_in(&documents).map(|(kind, line)| {
+                            InPart {
+                                file: relative.to_owned(),
+                                part: format!(
+                                    "the object of kind `{}`",
+                                    built.restore(relative, kind)
+                                ),
+                                line,
+                                why: "Helm decides what kind of object it is".to_owned(),
+                            }
+                        }));
                     self.pods.extend(pods::read(relative, &documents));
-                    let units = kubernetes::units(relative, &documents);
-                    self.layer(unit::Layer::Kubernetes, relative, Ok(units));
+                    let mut units = kubernetes::units(relative, &documents);
+                    if built.other_images(relative) {
+                        for unit in &mut units {
+                            unit.image =
+                                unit.image.take().map(|i| unit::Image::parse(&i).repository);
+                        }
+                    }
+                    self.layer(layer, relative, Ok(units));
                 }
+                Err(why) if layer == unit::Layer::HelmTemplate => self.unread(
+                    relative,
+                    format!("it is a Helm template that is no YAML until Helm fills it in ({why})"),
+                ),
                 Err(why) => self.unread(relative, why),
             }
         } else if lower == "package.json" {
@@ -486,7 +545,10 @@ pub fn check_declared(root: &Path, table: &defaults::Table, declared: Declared) 
     for (rule, settled) in rules::run(&folder, table) {
         ran.push(rule);
         for one in settled {
+            let one = folder.built.settle(one);
+            let before = evidence.findings.len();
             evidence.add(rule, &one);
+            folder.built.temper(&mut evidence, before);
             assessed.push(one);
         }
     }
@@ -501,6 +563,14 @@ pub fn check_declared(root: &Path, table: &defaults::Table, declared: Declared) 
         rules: ran,
     }
 }
+
+#[cfg(test)]
+#[path = "built_tests.rs"]
+mod built_tests;
+
+#[cfg(test)]
+#[path = "helm_tests.rs"]
+mod helm_tests;
 
 #[cfg(test)]
 #[path = "parsers_tests.rs"]

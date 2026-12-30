@@ -309,7 +309,7 @@ fn list(value: Option<&Value>) -> &[Value] {
 
 /// Whether a value waits for a template or a variable to fill it in.
 fn templated(value: &str) -> bool {
-    value.contains("{{") || value.contains('$')
+    value.contains("{{") || value.contains('$') || crate::helm::marked(value)
 }
 
 /// The node's folders a container mounts (`hostPath`), those that give it the node or an account's keys apart from the
