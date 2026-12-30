@@ -147,6 +147,26 @@ pub fn container(around: &Around, line: usize, members: &[Member]) -> (Unit, Vec
         };
         (user, m.line)
     });
+    unit.working = get(members, "workingDirectory").map(|m| m.value.written());
+    let words: Vec<String> = ["entryPoint", "command"]
+        .iter()
+        .filter_map(|name| get(members, name))
+        .flat_map(|m| match &m.value {
+            Value::List(words) => words.iter().map(|word| word.value.written()).collect(),
+            other => vec![other.written()],
+        })
+        .collect();
+    unit.starts = (!words.is_empty()).then(|| words.join(" "));
+    if let Some(Value::List(points)) = get(members, "mountPoints").map(|m| &m.value) {
+        unit.mounted = points
+            .iter()
+            .filter_map(|point| match &point.value {
+                Value::Object(settings) => get(settings, "containerPath"),
+                _ => None,
+            })
+            .map(|path| path.value.written())
+            .collect();
+    }
     if let Some(open) = members.iter().find(|m| m.key.is_none()) {
         unit.doubts.push(Doubt::Open(format!(
             "it has a setting whose name {} works out ({file} line {})",

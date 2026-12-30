@@ -192,6 +192,15 @@ pub fn units(relative: &str, documents: &[Value]) -> Vec<Unit> {
                 .map(str::to_owned);
             unit.env = env(container.get("env"));
             unit.env_elsewhere = container.get("envFrom").map(|_| "envFrom".to_owned());
+            if let Some(Value::Seq(mounts)) = container.get("volumeMounts") {
+                let targets = mounts.iter().filter_map(|m| m.get("mountPath"));
+                unit.mounted = targets.filter_map(Value::text).map(str::to_owned).collect();
+            }
+            unit.working = container
+                .get("workingDir")
+                .and_then(Value::text)
+                .map(str::to_owned);
+            unit.starts = crate::compose::words_of(container, &["command", "args"]);
             let own = container.get("securityContext");
             unit.user = field(own, "runAsUser").or_else(|| field(pod_context, "runAsUser"));
             unit.run_as_non_root =

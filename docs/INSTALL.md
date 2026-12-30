@@ -277,6 +277,10 @@ With `minVersion` left out, what Traefik accepts depends on its version, so name
 `traefik:latest`. Where Traefik could be reading a settings file instead of its flags, they are not assessed, because it then
 ignores them. **Reading Traefik's settings is in the repository and in no release yet.**
 
+An Express app that reads a `.env` file as it starts (it has the `dotenv` package, say) can take `NODE_ENV` from there. `cv` never opens a
+`.env` file. Where one could be in the container, by a `COPY` or a mount, it says that `NODE_ENV` was not assessed. A `.dockerignore` with
+a line `.env` shows that none is in the image, which is also where keys should not be. **This is in the repository and in no release yet.**
+
 `cv` has no reader for a `wrangler.toml`. When it meets one it names it as not examined. That
 does not fail `cv check` when `cv` read another deployment file, unless you ask for `--fail-on not-assessed`. **Reading
 CloudFormation templates, and naming this file, is in the repository and in no release yet.**
