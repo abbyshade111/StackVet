@@ -1,6 +1,6 @@
 # A long manifest that repeats itself takes cv minutes to fingerprint
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-30
 
 **Found,** checking backlog 0905 against the real Helm on 30 December 2026.
 
