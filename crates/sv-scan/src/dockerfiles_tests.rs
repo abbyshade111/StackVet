@@ -48,3 +48,26 @@ fn a_dash_or_an_underscore_leaves_it_to_what_the_file_holds() {
         }
     }
 }
+
+#[test]
+fn a_from_line_names_an_image_and_a_sentence_does_not() {
+    for line in [
+        "FROM node:22",
+        "from node:22 as build",
+        "FROM --platform=$BUILDPLATFORM node:22 AS build",
+        "FROM {{ base_image }}",
+        "FROM ${BASE} AS build",
+        "FROM node:22 # the base",
+    ] {
+        assert!(has_from(line), "{line}");
+    }
+    for line in [
+        "From here on, read the wiki.",
+        "FROM",
+        "FROM --platform=linux/amd64",
+        "# FROM node:22",
+        "FROMAGE node:22",
+    ] {
+        assert!(!has_from(line), "{line}");
+    }
+}
