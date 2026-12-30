@@ -147,3 +147,35 @@ fn classic_protection_that_needs_no_approval_is_a_finding() {
             .contains("Classic branch protection")
     );
 }
+
+/// The same for classic protection, the older kind (backlog 1062). It binds administrators here, so with the count
+/// taken as read the review would be credited.
+#[test]
+fn a_classic_count_not_read_is_not_assessed() {
+    let with = |reviews: &str| {
+        let mut fake = whole_repository()
+            .ok(&format!("{R}/rules/branches/main"), r#"[{"type":"deletion"}]"#)
+            .ok(
+                &format!("{R}/branches/main/protection"),
+                &format!(r#"{{"required_pull_request_reviews":{reviews},"enforce_admins":{{"enabled":true}}}}"#),
+            );
+        judged(&mut fake)
+    };
+    // The setup: with a count that was read, this protection is credited.
+    let e = with(r#"{"required_approving_review_count":1}"#);
+    assert!(credited(&e), "{:?}", e.not_assessed);
+    for reviews in [
+        "{}",
+        r#"{"required_approving_review_count":null}"#,
+        r#"{"required_approving_review_count":"1"}"#,
+    ] {
+        let e = with(reviews);
+        assert!(!credited(&e), "{reviews}: {:?}", e.verified);
+        assert!(found(&e).is_none(), "{reviews}: {:?}", e.findings);
+        let why = not_assessed_why(&e).unwrap_or_else(|| panic!("{reviews}: {:?}", e.not_assessed));
+        assert!(
+            why.contains("how many approvals it needs was not read"),
+            "{why}"
+        );
+    }
+}
