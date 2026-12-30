@@ -155,6 +155,35 @@ pub fn left_out_by_a_note(adapter: &Adapter, folder: &Path, files: &[String]) ->
     })
 }
 
+/// What the report says when Trivy was handed a manifest holding a list of objects (backlog 1035). Trivy 0.74.0 looks at
+/// nothing in a list, and logs nothing, 29 December 2026: over a pod and a list of one pod in the same file it named the
+/// file as read, and found what was wrong with the first pod alone. Checkov 3.4.6 and kube-linter 0.8.3 looked in it.
+pub fn lists_not_looked_in(
+    adapter: &Adapter,
+    folder: &Path,
+    manifests: &[String],
+) -> Option<String> {
+    if adapter.id != "trivy" {
+        return None;
+    }
+    // One that cannot be read again is named by `left_out_by_a_note` already.
+    let holding: Vec<&str> = manifests
+        .iter()
+        .filter(|file| {
+            sv_frameworks::plain::read_to_string(folder.join(file))
+                .is_ok_and(|text| cv_rules::kubernetes::holds_a_list(&text))
+        })
+        .map(String::as_str)
+        .collect();
+    (!holding.is_empty()).then(|| {
+        format!(
+            "Trivy looks at nothing inside a list of Kubernetes objects (`kind: List`, as `kubectl get -o yaml` writes), \
+             and these files hold one: {}",
+            holding.join(", ")
+        )
+    })
+}
+
 /// How far one tool's run went. What reads a run asks this, never the words of a sentence: until 23 December 2026 a
 /// tool with nothing to read was told from one that could not run by a phrase in what it said, so rewording the
 /// sentence would have changed what the report concluded.
@@ -389,6 +418,12 @@ pub fn run(
                 ..
             } => {
                 looked_away.extend(left_out_by_a_note(adapter, folder, &files));
+                let manifests: Vec<String> = read
+                    .iter()
+                    .filter(|(layer, _)| *layer == Layer::Kubernetes)
+                    .map(|(_, file)| file.clone())
+                    .collect();
+                looked_away.extend(lists_not_looked_in(adapter, folder, &manifests));
                 let plans: Vec<String> = read
                     .iter()
                     .filter(|(layer, _)| *layer == Layer::TerraformPlan)

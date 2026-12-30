@@ -33,6 +33,8 @@ use std::process::Command;
 use sv_frameworks::paths::Canonical;
 
 pub mod rules_folder;
+pub mod what_it_read;
+use what_it_read::{ReadList, unread_by_trivy};
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -54,7 +56,8 @@ pub struct Adapter {
     /// How to ask whether the tool is here at all.
     pub version: Invocation,
     /// A step run before `run`, for a tool that works in two: CodeQL builds a database of the code
-    /// and then analyzes it. It writes nothing `sv` reads; if it fails, the tool did not run.
+    /// and then analyzes it, and ConfigVet's Trivy looks once and then writes what it saw as SARIF. It writes no
+    /// findings `sv` reads, only the list of files read (`scanned_is`); if it fails, the tool did not run.
     #[serde(default)]
     pub prepare: Option<Invocation>,
     pub run: Invocation,
@@ -155,6 +158,9 @@ pub struct Adapter {
     /// where every other tool's is before it is read, and read as theirs is, so a link in its place is still refused.
     #[serde(default)]
     pub report_in_database: Option<String>,
+    /// How the file at `{scanned}` says which files the tool read, for a tool whose list is not written as Semgrep's is.
+    #[serde(default)]
+    pub scanned_is: ReadList,
     /// Set for a tool whose report marks its run unsuccessful whenever it found something, as its way of failing a
     /// build: kube-linter 0.8.3 wrote `executionSuccessful` false with every finding and true with none (10 December
     /// 2026, backlog 0734). For such a tool that mark is disregarded only in a report holding findings; an error it
@@ -449,7 +455,9 @@ impl Adapters {
                     );
                 }
             }
-            if let Some(wrong) = rules_folder::wrong_with(adapter) {
+            if let Some(wrong) = rules_folder::wrong_with(adapter)
+                .or_else(|| what_it_read::wrong_with(adapter).map(Into::into))
+            {
                 anyhow::bail!("adapter `{}` {wrong}", adapter.id);
             }
             if let Some(other) = &adapter.stand_in {
@@ -1761,9 +1769,16 @@ fn run_one_recorded(
                 reasons.extend(read_log(adapter, &output.stderr, listing));
                 reasons.extend(unfinished(adapter, &output.stderr));
                 if lists_scanned {
-                    let loaded = loaded_rules(&text);
-                    let reads = |file: &str| read_by_a_loaded_rule(adapter, &loaded, file);
-                    reasons.extend(unread_files(&files, scanned.as_deref(), &reads));
+                    match adapter.scanned_is {
+                        ReadList::SemgrepPaths => {
+                            let loaded = loaded_rules(&text);
+                            let reads = |file: &str| read_by_a_loaded_rule(adapter, &loaded, file);
+                            reasons.extend(unread_files(&files, scanned.as_deref(), &reads));
+                        }
+                        ReadList::TrivyResults => {
+                            reasons.extend(unread_by_trivy(&copied, scanned.as_deref()));
+                        }
+                    }
                 }
                 // A tool that ran over an app holding a link did not read what it points at, as `sv`'s own checks did
                 // not (backlog 0752): one handed `{files}` is given regular files only (`handed_files`), CodeQL reads

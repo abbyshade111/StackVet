@@ -133,6 +133,7 @@ fn a_tool_is_handed_the_folder_named_and_not_the_one_named_like_test_code() {
     // has none of its own for, or the finding would be folded into cv's (backlog 0904).
     const STAND_IN: &str = r#"#!/bin/sh
 case "$1" in --version) echo "Version: 0.74.0"; exit 0 ;; esac
+step="$1"
 out=
 dir=
 while [ $# -gt 0 ]; do
@@ -140,12 +141,15 @@ while [ $# -gt 0 ]; do
   dir="$1"
   shift
 done
+# It looks once, naming what it read, and then writes what it found as SARIF.
+if [ "$step" = convert ]; then mv "$dir.sarif" "$out"; exit 0; fi
+printf '{"SchemaVersion":2}' > "$out"
 results=
 for file in $(cd "$dir" && find . -name deployment.yaml | sort | sed 's|^\./||'); do
   if [ -n "$results" ]; then results="$results,"; fi
   results="$results{\"ruleId\":\"KSV-0014\",\"level\":\"error\",\"message\":{\"text\":\"not read-only\"},\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":\"$file\"},\"region\":{\"startLine\":12}}}]}"
 done
-printf '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"Trivy","rules":[]}},"results":[%s]}]}' "$results" > "$out"
+printf '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"Trivy","rules":[]}},"results":[%s]}]}' "$results" > "$out.sarif"
 "#;
     let root = repository("stand-in");
     std::fs::create_dir_all(root.join("bin")).unwrap();

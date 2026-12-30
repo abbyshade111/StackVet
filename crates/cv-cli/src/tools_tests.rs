@@ -39,14 +39,28 @@ fn the_four_tools_load_and_each_is_kept_offline_and_from_the_app_s_settings() {
     let ids: Vec<&str> = adapters.all().iter().map(|a| a.id.as_str()).collect();
     assert_eq!(ids, ["hadolint", "checkov", "trivy", "kube-linter"]);
     for adapter in adapters.all() {
-        let args = adapter.run.args.join(" ");
+        // Every step that starts the tool, one where it only turns its own report into SARIF included.
+        let steps = [Some(&adapter.run), adapter.prepare.as_ref()];
+        let args = steps
+            .iter()
+            .flatten()
+            .map(|step| step.args.join(" "))
+            .collect::<Vec<_>>()
+            .join(" ; ");
         assert!(
             !adapter.network,
             "{} is said to reach the network",
             adapter.id
         );
         // Each is given a settings file of cv's own, measured to keep the app's from turning rules off.
-        assert!(args.contains("{config}"), "{}: {args}", adapter.id);
+        for step in steps.iter().flatten() {
+            assert!(
+                step.args.iter().any(|a| a == "{config}"),
+                "{}: {:?}",
+                adapter.id,
+                step.args
+            );
+        }
         let must: &[&str] = match adapter.id.as_str() {
             "hadolint" => &["--disable-ignore-pragma"],
             "checkov" => &["--skip-download"],

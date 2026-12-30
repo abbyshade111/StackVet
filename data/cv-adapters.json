@@ -157,7 +157,7 @@
           "--version"
         ]
       },
-      "run": {
+      "prepare": {
         "command": "trivy",
         "args": [
           "config",
@@ -169,15 +169,32 @@
           "--ignorefile",
           "{config}",
           "--format",
-          "sarif",
+          "json",
           "-o",
-          "{output}",
+          "{scanned}",
           "--quiet",
           "{dir}"
         ]
       },
+      "run": {
+        "command": "trivy",
+        "args": [
+          "convert",
+          "--config",
+          "{config}",
+          "--ignorefile",
+          "{config}",
+          "--format",
+          "sarif",
+          "-o",
+          "{output}",
+          "--quiet",
+          "{scanned}"
+        ]
+      },
+      "scanned_is": "trivy_results",
       "install": "brew install trivy",
-      "note": "Measured with Trivy 0.74.0 on 21 November 2026. Its configuration rules are the ones built into the program (`--skip-check-update`; the owner's choice, 21 November 2026), so a report names the version whose rules ran. With that alone it still connected to check.trivy.dev; `--skip-version-check` and `--disable-telemetry` stop that, with the same results. It reads `trivy.yaml` and `.trivyignore` from where it runs: the app's `trivy.yaml` turned the run into no results at all, and its `.trivyignore` hid DS-0026. It is given `cv`'s settings file for both, and every rule came back. A comment in a Dockerfile, `#trivy:ignore:<rule>`, hid that rule's finding with nothing in its report or its log, and it has no flag to disregard one (29 December 2026, backlog 1034); the pieces may come in another order (`#trivy:exp:<date>:ignore:<rule>`), and tfsec's `#tfsec:ignore:` does the same. In a Kubernetes manifest and a Terraform plan the comment hid nothing. So while a file it is handed carries one, `cv` says it ran in part and names the file (`cv-cli`'s `tools::left_out_by_a_note`). It is given the folder, since `trivy config` takes one target; it did not follow a link in it to a file outside. It exits 0 whether or not it finds something, and 1 when it fails. Tried on a real Terraform plan on 10 December 2026 (backlog 0736): it recognized the plan by what it holds in any `.json` file (not in a file named `tfplan` with no extension), and reported the security group open to SSH (AWS-0107) and two missing descriptions, not the container running as root and privileged. It reads a plan's `resource_changes`: with those taken out it found nothing and exited 0. It names a plan's findings as a `main.tf` it makes from the plan, with its own lines, and given two plans named both plans' findings so, with the same lines; `cv` puts them on the plan, or with several on the first, naming each (`cv-cli`'s `tools::place_plan_findings`; the owner's choice, 10 December 2026).",
+      "note": "Measured with Trivy 0.74.0 on 21 November 2026. Its configuration rules are the ones built into the program (`--skip-check-update`; the owner's choice, 21 November 2026), so a report names the version whose rules ran. With that alone it still connected to check.trivy.dev; `--skip-version-check` and `--disable-telemetry` stop that, with the same results. It reads `trivy.yaml` and `.trivyignore` from where it runs: the app's `trivy.yaml` turned the run into no results at all, and its `.trivyignore` hid DS-0026. It is given `cv`'s settings file for both, and every rule came back. A comment in a Dockerfile, `#trivy:ignore:<rule>`, hid that rule's finding with nothing in its report or its log, and it has no flag to disregard one (29 December 2026, backlog 1034); the pieces may come in another order (`#trivy:exp:<date>:ignore:<rule>`), and tfsec's `#tfsec:ignore:` does the same. In a Kubernetes manifest and a Terraform plan the comment hid nothing. So while a file it is handed carries one, `cv` says it ran in part and names the file (`cv-cli`'s `tools::left_out_by_a_note`). It is given the folder, since `trivy config` takes one target; it did not follow a link in it to a file outside. It exits 0 whether or not it finds something, and 1 when it fails. A file it cannot take in is passed over with exit 0 (29 December 2026, backlog 1035): a Dockerfile it cannot parse, with an error in the log `--quiet` leaves out; one named `dockerfile`, and a Kubernetes manifest with a key written twice, a value that is `{{ }}`, or a list for its object (`kind: List`), with nothing in the log at all. Its JSON report names each Dockerfile and manifest it read, clean ones too, and its SARIF names only those with findings. So it is run in two steps: `config` looks, and writes JSON (`{scanned}`), and `convert` turns that same report into SARIF, with the same findings as `config --format sarif` gave, and no connection. What the JSON does not name was not read (`scanned_is`, `sv-check`'s `adapters::what_it_read`). A list beside a pod in one file is passed over while the file is named, so `cv` looks for lists itself (`cv-cli`'s `tools::lists_not_looked_in`). Every plan is under the same names there, so of several it cannot be seen which were read. Tried on a real Terraform plan on 10 December 2026 (backlog 0736): it recognized the plan by what it holds in any `.json` file (not in a file named `tfplan` with no extension), and reported the security group open to SSH (AWS-0107) and two missing descriptions, not the container running as root and privileged. It reads a plan's `resource_changes`: with those taken out it found nothing and exited 0. It names a plan's findings as a `main.tf` it makes from the plan, with its own lines, and given two plans named both plans' findings so, with the same lines; `cv` puts them on the plan, or with several on the first, naming each (`cv-cli`'s `tools::place_plan_findings`; the owner's choice, 10 December 2026).",
       "finished_exits": [
         0
       ],
