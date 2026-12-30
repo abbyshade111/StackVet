@@ -1,6 +1,6 @@
 # Checkov and kube-linter pass over a manifest they cannot read, and cv says that they ran
 
-**Status:** open
+**Status:** claimed by user-and-rmf, 30 December 2026
 
 **Found,** on 29 December 2026, while building backlog 1035, with Checkov 3.4.6 and kube-linter 0.8.3.
 
