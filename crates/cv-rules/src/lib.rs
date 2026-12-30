@@ -31,6 +31,7 @@ pub mod compose;
 pub mod defaults;
 pub mod dockerfile;
 pub mod ecs;
+mod env_file;
 pub mod hcl;
 pub mod helm;
 pub mod joins;
@@ -150,6 +151,11 @@ pub struct Folder {
     pub ecs_tasks: Vec<ecs::Task>,
     /// `package.json` files, with their text.
     pub package_jsons: Vec<(String, String)>,
+    /// What each `.dockerignore` says, or one named for a Dockerfile (`web.Dockerfile.dockerignore`): what is left out of the
+    /// images built here (backlog 1058).
+    pub ignores: Vec<(String, String)>,
+    /// Every folder below this one that holds a file, for telling what a Dockerfile copies.
+    pub folders: std::collections::BTreeSet<String>,
     /// Python dependency files (`requirements*.txt`, `pyproject.toml`, `Pipfile`), with their text.
     pub python_deps: Vec<(String, String)>,
     /// Django settings modules (`settings.py`, or a `.py` file in a `settings` folder), with their text.
@@ -294,6 +300,13 @@ impl Folder {
             ..Folder::default()
         };
         for entry in listing.app_files() {
+            let mut inside = entry.relative.as_str();
+            while let Some((dir, _)) = inside.rsplit_once('/') {
+                if !folder.folders.insert(dir.to_owned()) {
+                    break;
+                }
+                inside = dir;
+            }
             if listing.is_test_code(&entry.relative) {
                 continue;
             }
@@ -379,6 +392,7 @@ impl Folder {
             || cloudformation::may_be_template(name)
             || lower.ends_with(".toml")
             || no_reader::kind(relative).is_some()
+            || lower.ends_with(".dockerignore")
             || systemd::is_service(name)
             || systemd::is_drop_in(relative)
             || terraform_source::is_source(name);
@@ -568,6 +582,8 @@ impl Folder {
                 ),
                 Err(why) => self.unread(relative, why),
             }
+        } else if lower.ends_with(".dockerignore") {
+            self.ignores.push((relative.to_owned(), text));
         } else if lower == "package.json" {
             self.package_jsons.push((relative.to_owned(), text));
         } else if lower.ends_with(".json") && terraform::looks_like(&text) {

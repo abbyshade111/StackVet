@@ -181,7 +181,7 @@ fn a_script_sets_it(folder: &Folder) -> bool {
 }
 
 /// Whether the app has the package that reads a `.env` file into its environment, under any of its names.
-fn depends_on_dotenv(folder: &Folder) -> bool {
+pub(crate) fn depends_on_dotenv(folder: &Folder) -> bool {
     in_package_json(folder, |json| {
         ["dependencies", "devDependencies"].iter().any(|list| {
             let list = json[list].as_object();
@@ -190,7 +190,7 @@ fn depends_on_dotenv(folder: &Folder) -> bool {
     })
 }
 
-fn in_package_json(folder: &Folder, is: impl Fn(&serde_json::Value) -> bool) -> bool {
+pub(crate) fn in_package_json(folder: &Folder, is: impl Fn(&serde_json::Value) -> bool) -> bool {
     folder
         .package_jsons
         .iter()

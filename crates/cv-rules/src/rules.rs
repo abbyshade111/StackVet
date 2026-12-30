@@ -866,7 +866,12 @@ fn node_env_of(
                 (outcome, svs.then_some(SV_DEV_SERVER))
             }
             None => (
-                missing_node_env(table, &Image::parse(&eff.base), express_major),
+                unless_env_file(
+                    folder,
+                    Some(d),
+                    target,
+                    missing_node_env(table, &Image::parse(&eff.base), express_major),
+                ),
                 None,
             ),
         },
@@ -875,7 +880,8 @@ fn node_env_of(
             None,
         ),
         Start::Image(image) if image.is_official("node") => {
-            (missing_node_env(table, &image, express_major), None)
+            let missing = missing_node_env(table, &image, express_major);
+            (unless_env_file(folder, None, target, missing), None)
         }
         Start::Image(image) => (
             unknown(format!(
@@ -886,6 +892,23 @@ fn node_env_of(
         ),
         Start::Nothing => (unknown("it names no image and no build"), None),
     }
+}
+
+/// A finding for a value nothing sets, or why it is not one: a `.env` file may set it (backlog 1058).
+fn unless_env_file(
+    folder: &Folder,
+    built: Option<&Dockerfile>,
+    target: &Target,
+    missing: Outcome,
+) -> Outcome {
+    let unit = match target {
+        Target::Unit(unit) => Some(*unit),
+        Target::Docker(_) => None,
+    };
+    if !matches!(missing, Outcome::MissingDefaultUnsafe { .. }) {
+        return missing;
+    }
+    crate::env_file::may_set_it(folder, built, unit).map_or(missing, unknown)
 }
 
 /// A set value: safe when it is `safe` to the letter, as Express compares it, unknown when it comes from a variable or another place.
