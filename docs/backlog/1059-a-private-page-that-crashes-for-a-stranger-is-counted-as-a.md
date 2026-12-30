@@ -1,6 +1,6 @@
 # A private page that crashes for a stranger is counted as a refusal the app logged
 
-**Status:** open
+**Status:** claimed by oscal-lasting-ids session, 30 December 2026
 
 **Found,** on 30 December 2026, while building backlog 1054.
 
