@@ -1,6 +1,6 @@
 # Lines in sv-check's seal.rs that could be wrong without a test going red
 
-**Status:** open
+**Status:** claimed by oscal-lasting-ids session, 30 December 2026
 
 **Found,** by the weekly run of changed lines (ADR-170), started by hand on 28 December 2026 once it took in the
 seals and the small shared pieces (backlog 0970): https://github.com/abbyshade111/StackVet/actions/runs/52213880161. The list is in the run's uploaded file, `mutants`.
