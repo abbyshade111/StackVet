@@ -51,6 +51,9 @@ reads:
   container, or is handed a disk or the memory of the computer it runs on.
 - **Kubernetes manifests:** each workload's containers, their environment, who they run as, and the settings
   Kubernetes' own Pod Security Standards speak of.
+- **Helm charts and Kustomize overlays, in part.** Both are finished by another program before they are deployed, so
+  ConfigVet reports only an unsafe setting that is written out, and says the rest was not assessed. Give it what
+  `helm template` or `kubectl kustomize` writes, and it judges all of it.
 - **Terraform plans, saved as JSON.** A plan, not the `.tf` files, because a plan holds the values after variables
   and modules are worked out.
 - **nginx configuration and Caddyfiles:** whether nginx sends its version, and which TLS versions each accepts.
@@ -284,8 +287,9 @@ field's own terms.
   are not read.
 - **It reads two live accounts,** GitHub and Cloudflare, and none of the places apps are hosted, such as Vercel,
   Fly.io, Render, or a cloud provider.
-- **It reads Terraform plans, not Terraform source,** and no CloudFormation, Helm, Kustomize, systemd, or Traefik
-  files.
+- **It reads Terraform plans, not Terraform source,** and no CloudFormation, systemd, or Traefik files.
+- **It doesn't fill in a Helm chart or apply a Kustomize patch.** What those programs write is a file it reads, as
+  above.
 - **It reads a short list of a compose file's settings.** Others, such as a read-only file system, dropped
   capabilities, or a memory limit, are named in the report as read past, not assessed.
 - **What it finds in a live account can't be set aside with a reason,** as its other findings and StackVet's can.

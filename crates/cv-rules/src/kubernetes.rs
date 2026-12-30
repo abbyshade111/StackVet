@@ -30,6 +30,18 @@ pub fn documents(text: &str) -> Result<Vec<Value>, String> {
     Ok(out)
 }
 
+/// The kinds a template leaves for Helm to say, of objects that have settings: such an object may be a workload, and is
+/// read as none.
+pub(crate) fn kinds_filled_in(documents: &[Value]) -> impl Iterator<Item = (&str, usize)> {
+    documents
+        .iter()
+        .filter(|d| d.get("spec").is_some())
+        .filter_map(|d| match d.get("kind")? {
+            Value::Scalar(kind, line) if crate::helm::marked(kind) => Some((kind.as_str(), *line)),
+            _ => None,
+        })
+}
+
 /// The pod a workload runs, with what the file calls the workload.
 pub(crate) struct Workload<'a> {
     pub kind: &'a str,

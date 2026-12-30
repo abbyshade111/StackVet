@@ -79,6 +79,10 @@ fn a_tool_is_handed_only_the_files_cv_read_of_the_kinds_it_reads() {
         (Layer::Compose, "compose.yaml".to_owned()),
         (Layer::Kubernetes, "k8s/web.yaml".to_owned()),
         (Layer::DjangoSettings, "app/settings.py".to_owned()),
+        // Pieces of what is deployed, which a tool would take for the whole (backlog 0905).
+        (Layer::HelmTemplate, "web/templates/web.yaml".to_owned()),
+        (Layer::KustomizePatch, "k8s/patch.yaml".to_owned()),
+        (Layer::Kustomization, "k8s/kustomization.yaml".to_owned()),
     ];
     let by = |id: &str| handed(adapters.all().iter().find(|a| a.id == id).unwrap(), &read);
     assert_eq!(by("hadolint"), ["Dockerfile"]);
