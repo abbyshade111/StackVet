@@ -1,6 +1,6 @@
 # A test of the services says only that one had stopped, and not why
 
-**Status:** open
+**Status:** claimed by user-and-rmf, 30 December 2026
 
 **Found,** on 29 December 2026, running every test on the owner's Mac for backlog 1034 and 1035.
 
