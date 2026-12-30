@@ -202,3 +202,26 @@ fn a_colon_inside_a_variable_starts_no_tag() {
     );
     assert_eq!(parts("host:5000/Web"), read("host:5000/web", None));
 }
+
+/// Express compares it to the letter: run with `Production`, it sends the stack trace (backlog 1057).
+#[test]
+fn production_in_other_letters_is_not_production() {
+    for (value, is) in [
+        ("production", "credit"),
+        ("Production", "finding"),
+        ("PRODUCTION", "finding"),
+    ] {
+        let compose = format!(
+            "services:\n  web:\n    image: node:22\n    environment:\n      NODE_ENV: {value}\n"
+        );
+        let docker = format!("FROM node:22\nENV NODE_ENV={value}\n");
+        for file in [
+            ("compose.yaml", compose.as_str()),
+            ("Dockerfile", docker.as_str()),
+        ] {
+            let said = said(&[file]);
+            assert_eq!(said.len(), 1, "{said:?}");
+            assert_eq!(said[0].1, is, "{value} in {}", file.0);
+        }
+    }
+}
