@@ -17,6 +17,7 @@
 use crate::finding::{Confidence, Finding, Location, Severity};
 use crate::probes::{ProbeRequest, ProbeResponse};
 use crate::verified::Verified;
+use sv_scan::dockerfiles;
 use sv_scan::files::Listing;
 
 pub const GRANTS: &str = "probe.retired-grants-offered";
@@ -109,7 +110,6 @@ fn private_kind(relative: &str) -> Option<(&'static str, bool, u8)> {
             | "requirements.txt"
             | "pyproject.toml"
             | "gemfile"
-            | "dockerfile"
             | "docker-compose.yml"
             | "compose.yaml"
             | "settings.py"
@@ -117,7 +117,8 @@ fn private_kind(relative: &str) -> Option<(&'static str, bool, u8)> {
             | "wp-config.php"
             | "appsettings.json"
             | "web.config"
-    ) {
+    ) || dockerfiles::may_be_dockerfile(name)
+    {
         return Some(("a file describing how the app is built or set up", false, 2));
     }
     if matches!(
@@ -168,6 +169,11 @@ pub fn private_files(listing: &Listing) -> Vec<PrivateFile> {
         let Ok(text) = entry.read_text() else {
             continue;
         };
+        // A script named `dockerfile-lint` says nothing of how the app is built.
+        let name = entry.file_name();
+        if dockerfiles::may_be_dockerfile(name) && !dockerfiles::is_one(name, &text) {
+            continue;
+        }
         let head: String = text
             .replace("\r\n", "\n")
             .trim()
@@ -967,3 +973,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "running_dockerfile_names_tests.rs"]
+mod dockerfile_names_tests;

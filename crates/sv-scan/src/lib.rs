@@ -71,6 +71,10 @@ pub struct Signature {
     /// Paths whose presence settles the condition: an exact relative path, or `*.ext`.
     #[serde(default)]
     pub files: Vec<String>,
+    /// Whether a Dockerfile settles the condition, by any name one goes by (`dockerfiles::shows_one`): some of the names
+    /// need the file read, which a pattern in `files` cannot ask for (backlog 1047).
+    #[serde(default)]
+    pub dockerfiles: bool,
     /// Set when no check is possible at all, rather than merely inconclusive.
     ///
     /// A claim about how the app is *deployed* — what else answers on its hostname — is not written
@@ -341,6 +345,12 @@ pub fn scan_listing_app(
         }
     }
 
+    // The first by path, so the same app gives the same answer every time.
+    let dockerfile = listing
+        .app_files()
+        .filter(|entry| ours(&entry.relative) && dockerfiles::shows_one(entry))
+        .map(|entry| entry.relative.as_str())
+        .min();
     for (i, sig) in signatures.signatures.iter().enumerate() {
         report.answers.push(evaluate(
             sig.condition,
@@ -350,6 +360,7 @@ pub fn scan_listing_app(
                 source: source_hits[i].as_ref(),
                 test: test_hits[i].as_ref(),
                 imports: &imports,
+                dockerfile,
             },
         ));
     }
@@ -439,6 +450,8 @@ struct Hits<'a> {
     /// The first match in a test file.
     test: Option<&'a (String, String)>,
     imports: &'a imports::Imports,
+    /// The app's first Dockerfile, by any of its names.
+    dockerfile: Option<&'a str>,
 }
 
 fn evaluate(condition: Condition, sig: &Signature, report: &ScanReport, hits: &Hits) -> Answer {
@@ -470,6 +483,17 @@ fn evaluate(condition: Condition, sig: &Signature, report: &ScanReport, hits: &H
 
     // 2. A file in the repository. Configuration is the clearest kind of evidence there is: it
     // either exists or it does not.
+    if sig.dockerfiles
+        && let Some(path) = hits.dockerfile
+    {
+        return Answer {
+            condition,
+            value: Some(true),
+            evidence: Evidence::File {
+                path: path.to_owned(),
+            },
+        };
+    }
     for pattern in &sig.files {
         if let Some(hit) = matching_path(&report.all_paths, pattern) {
             return Answer {
@@ -645,9 +669,9 @@ fn evaluate(condition: Condition, sig: &Signature, report: &ScanReport, hits: &H
 /// A path pattern: an exact relative path (or a folder at the root), `*.ext` matched against
 /// every path, or `**/name` matched against a file or folder of that name at any depth.
 ///
-/// `**/` is for names that are as often in a subfolder as at the root: a `Dockerfile` under
-/// `deploy/`, a `compose.yaml` under `docker/`, a `Chart.yaml` under `charts/app/`. A bare
-/// `Dockerfile` matched only at the root, so an app whose Dockerfile sat one folder down was
+/// `**/` is for names that are as often in a subfolder as at the root: a `compose.yaml` under
+/// `docker/`, a `Chart.yaml` under `charts/app/`. Until 9 October 2026 `Dockerfile` was looked
+/// for at the root only, so an app whose Dockerfile sat one folder down was
 /// answered "no infrastructure configuration" when its owner had said nothing (gap analysis of
 /// 7 October 2026, finding 16).
 fn matching_path(paths: &BTreeSet<String>, pattern: &str) -> Option<String> {

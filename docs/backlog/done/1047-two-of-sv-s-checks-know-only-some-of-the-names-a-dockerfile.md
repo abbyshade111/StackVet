@@ -1,6 +1,6 @@
 # Two of sv's checks know only some of the names a Dockerfile goes by
 
-**Status:** claimed by user-and-rmf, 29 December 2026
+**Status:** done, 29 December 2026
 
 **Found,** on 29 December 2026, while building backlog 1041.
 
@@ -12,3 +12,6 @@
 Both were read in the code; neither was tried.
 
 **What to do.** Try each. Have both use the shared names, and see whether the claim's file can name a kind of file in place of a list of patterns.
+
+**Done,** on 29 December 2026 (ADR-015, Later, that day). Both were tried first, and both were so: six of eight names were answered "no infrastructure files", and a `Containerfile` was not asked for. Both now use the shared names. The claim's file has a setting of its own, `"dockerfiles": true`, since `Dockerfile-prod`
+can also be a script's name and a pattern cannot look inside. The files `sv` asks a running app for are still at most sixteen, build files after keys and dumps and before server code, so in an app with many Dockerfiles fewer of its server code files are asked for.
