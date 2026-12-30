@@ -1,6 +1,6 @@
 # cv reads no wrangler file, CloudFormation, systemd unit, or Traefik file, and says nothing of one it meets
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-30
 
 **Found,** building backlog 0905 on 30 December 2026, which was about every format `cv` does not read. Helm and Kustomize
 were built first.
