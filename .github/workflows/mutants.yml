@@ -26,6 +26,12 @@
 # the time a test run may take is stated, since the tool would reckon it from tests that took no time and call
 # every change a run past its time.
 #
+# Added on 30 December 2026 (backlog 0971; ADR-170, Later): the code that decides what ConfigVet concludes, in one job.
+# outcome.rs in `cv-rules` (10 changes that day), which says what a rule's result is; and in `cv-live`, judge.rs (42)
+# and cloudflare_judge.rs (37), which say what a hosting account's answers mean, and lib.rs (27), whose limits and
+# redirect check are the fence around the only crate that reaches such an account. A change there is tested by its own
+# crate's tests alone, so a line that only a test of the `cv` program holds is listed too.
+#
 # Weekly and by hand, never on a pull request or a push: the owner's choice, 26 December 2026. It tests `main`, and it
 # is not a required check.
 #
@@ -71,7 +77,7 @@ jobs:
           status-of,
           av-record-1, av-record-2, av-record-3, av-record-4, av-record-5, av-record-6,
           sv-core-1, sv-core-2, sv-core-3, sv-core-4,
-          applicability, resolve, av-cli-seal,
+          applicability, resolve, av-cli-seal, cv-judges,
           sv-check-seals-1, sv-check-seals-2, sv-check-seals-3, sv-check-seals-4,
           sv-check-seals-5, sv-check-seals-6, sv-check-seals-7, sv-check-seals-8,
           sv-check-seals-9, sv-check-seals-10, sv-check-seals-11, sv-check-seals-12
@@ -128,6 +134,11 @@ jobs:
             av-cli-seal)
               set -- --package av-cli --file crates/av-cli/src/seal.rs
               floor=4 ;;
+            cv-judges)
+              set -- --package cv-rules --file crates/cv-rules/src/outcome.rs \
+                --package cv-live --file crates/cv-live/src/judge.rs \
+                --file crates/cv-live/src/cloudflare_judge.rs --file crates/cv-live/src/lib.rs
+              floor=60 ;;
             sv-check-seals-[1-9]|sv-check-seals-1[0-2])
               set -- --package sv-check --file crates/sv-check/src/seal.rs \
                 --file crates/sv-check/src/report_seal.rs --file crates/sv-check/src/owner_seals.rs \
@@ -199,7 +210,7 @@ jobs:
           for part in status-of \
               av-record-1 av-record-2 av-record-3 av-record-4 av-record-5 av-record-6 \
               sv-core-1 sv-core-2 sv-core-3 sv-core-4 \
-              applicability resolve av-cli-seal \
+              applicability resolve av-cli-seal cv-judges \
               sv-check-seals-1 sv-check-seals-2 sv-check-seals-3 sv-check-seals-4 \
               sv-check-seals-5 sv-check-seals-6 sv-check-seals-7 sv-check-seals-8 \
               sv-check-seals-9 sv-check-seals-10 sv-check-seals-11 sv-check-seals-12; do

@@ -2,7 +2,8 @@
 //! notices (backlog 0881; ADR-170): weekly and by hand, never on a pull request or a push, the owner's choice; a
 //! pinned tool; a token that reads and nothing more; and a list that is red when a part of it is missing or a part
 //! changed too few lines to have run. Since 28 December 2026 (backlog 0970) it takes in `sv-core`, applicability.rs,
-//! `resolve`, and the seals, each a part with a floor of its own.
+//! `resolve`, and the seals, each a part with a floor of its own; since 30 December 2026 (backlog 0971), the code that
+//! decides what ConfigVet concludes.
 //!
 //! The last two are held by running the workflow's own scripts, with a stand-in for `cargo` that writes the files
 //! `cargo mutants` writes and ends as it is told to. Nothing here runs `cargo mutants` or opens a connection.
@@ -60,8 +61,8 @@ fn script_of(text: &str, name: &str) -> String {
 
 /// Every part of the run, in the order the workflow names them: `status_of`, six parts of `av-record`, and, since
 /// 28 December 2026 (backlog 0970), four parts of `sv-core`, three small pieces, and twelve parts of `sv-check`'s
-/// seals.
-const PARTS: [&str; 26] = [
+/// seals; and since 30 December 2026 (backlog 0971), the code that decides what ConfigVet concludes.
+const PARTS: [&str; 27] = [
     "status-of",
     "av-record-1",
     "av-record-2",
@@ -76,6 +77,7 @@ const PARTS: [&str; 26] = [
     "applicability",
     "resolve",
     "av-cli-seal",
+    "cv-judges",
     "sv-check-seals-1",
     "sv-check-seals-2",
     "sv-check-seals-3",
@@ -406,9 +408,9 @@ fn a_part_with_survivors_is_a_finished_run_and_asks_for_the_named_code() {
     );
 }
 
-/// What each part added on 28 December 2026 asks the tool for, and the fewest changes it must find.
+/// What each part added on 28 and 30 December 2026 asks the tool for, and the fewest changes it must find.
 #[cfg(unix)]
-const ADDED: [(&str, &str, usize); 8] = [
+const ADDED: [(&str, &str, usize); 9] = [
     // The first and the last of four are the tool's shards 0 and 3: it counts from 0.
     (
         "sv-core-1",
@@ -436,6 +438,13 @@ const ADDED: [(&str, &str, usize); 8] = [
         "av-cli-seal",
         "mutants --package av-cli --file crates/av-cli/src/seal.rs --cargo-arg=--locked",
         4,
+    ),
+    (
+        "cv-judges",
+        "mutants --package cv-rules --file crates/cv-rules/src/outcome.rs --package cv-live \
+         --file crates/cv-live/src/judge.rs --file crates/cv-live/src/cloudflare_judge.rs \
+         --file crates/cv-live/src/lib.rs --cargo-arg=--locked",
+        60,
     ),
     // The first, the tenth, and the last of twelve are the tool's shards 0, 9, and 11: it counts from 0.
     (
@@ -486,6 +495,29 @@ fn each_added_part_asks_for_its_own_code_and_is_red_under_its_floor() {
         assert!(
             !ok && said.contains("fewer than its floor of 10"),
             "part {n}: {said}"
+        );
+    }
+}
+
+/// A part of several files keeps above its floor when one of them is renamed, and would be green with that file's lines
+/// no longer tried. So each file the workflow names has to be there, in the package named with it.
+#[test]
+fn every_file_the_parts_name_is_there() {
+    let w = workflow();
+    let words: Vec<&str> = w.split_whitespace().collect();
+    let named: Vec<&str> = words
+        .windows(2)
+        .filter(|pair| pair[0] == "--file")
+        .map(|pair| pair[1])
+        .collect();
+    assert!(named.len() >= 11, "the setup: only {named:?} were found");
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for file in named {
+        assert!(root.join(file).is_file(), "{file} is named and not there");
+        let package = file.split('/').nth(1).unwrap();
+        assert!(
+            w.contains(&format!("--package {package} ")),
+            "{file} is in {package}, which no part names"
         );
     }
 }
@@ -608,14 +640,14 @@ fn the_list_joins_every_part_and_survivors_do_not_make_it_red() {
     let (green, said, summary) = list(dir.path());
     assert!(green, "{said}");
     assert!(
-        summary.starts_with("## Changed lines no test noticed: 52\n"),
+        summary.starts_with("## Changed lines no test noticed: 54\n"),
         "{summary}"
     );
     assert!(
-        // 26 parts, each with 2 survivors, 10 caught, and 1 that does not compile.
-        summary.contains("338 changes were tried: 260 were caught by a test,")
-            && summary.contains("52 survived")
-            && summary.contains("and 26 did not compile"),
+        // 27 parts, each with 2 survivors, 10 caught, and 1 that does not compile.
+        summary.contains("351 changes were tried: 270 were caught by a test,")
+            && summary.contains("54 survived")
+            && summary.contains("and 27 did not compile"),
         "{summary}"
     );
     assert!(!summary.contains("not whole"));
@@ -626,7 +658,7 @@ fn the_list_joins_every_part_and_survivors_do_not_make_it_red() {
         );
     }
     let kept = std::fs::read_to_string(dir.path().join("mutants/missed.txt")).unwrap();
-    assert_eq!(kept.lines().count(), 52);
+    assert_eq!(kept.lines().count(), 54);
 
     // With nothing surviving, the list says none and shows no empty heading.
     let dir = fetched(0, &[]);
@@ -652,7 +684,7 @@ fn a_list_with_a_part_missing_says_so_and_is_red() {
         "{summary}"
     );
     // What did come is still listed, so a failed part does not hide the others' survivors.
-    assert!(summary.starts_with("## Changed lines no test noticed: 50\n"));
+    assert!(summary.starts_with("## Changed lines no test noticed: 52\n"));
 
     let dir = scratch("nothing-fetched");
     let (green, said, summary) = list(dir.path());
