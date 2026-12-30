@@ -164,7 +164,7 @@ fn a_tool_that_asks_for_a_settings_file_is_given_an_empty_one_of_svs_own() {
             dir.join("app").display()
         ),
     );
-    std::fs::write(&tool.run.command, text).unwrap();
+    crate::test_support::executable(Path::new(&tool.run.command), &text);
     tool.run.args = vec!["-c".into(), "{config}".into(), "{output}".into()];
     tool.finished_exits = vec![0];
     let outcome = run(&dir, tool.clone());

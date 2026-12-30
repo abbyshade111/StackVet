@@ -1,6 +1,6 @@
 # A stand-in test rewrites its tool in its own process, and can read it as not installed
 
-**Status:** claimed by stand-in race session, 30 December 2026
+**Status:** partly done: running the test many times beside the rest of sv-check's, which waits for a build folder
 
 **Found** on 30 December 2026: the Rust workflow failed on `main` at 32c11bf67 (run 52847992001, `suite (check)`), a
 merge that only claimed a backlog item. The test was
@@ -23,3 +23,8 @@ the helper looks for `from_mode(0o755)`. This line changes a file that can alrea
 run. This is the only one. Scripts given to `python3` or `sh` to read are not run as programs, so they cannot meet it.
 
 **Record.** None: test code only; `sv` itself does not change.
+
+**What was built,** 30 December 2026: the one line now writes the changed tool through `crate::test_support::executable`,
+as the file's `script` helper does. Nothing the test expects was changed. Not done yet: the test has not been run many
+times beside the others, because both of the build folders allowed on the owner's Mac were in use; the pull request's
+own checks are the only run of it so far.
