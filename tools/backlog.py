@@ -276,11 +276,32 @@ def place_for(folder, kind):
     return {"done": folder / DONE_DIR, "on hold": folder / HOLD_DIR}.get(kind, folder)
 
 
+TEXT = (".md", ".rs", ".py", ".toml", ".json", ".yml", ".html", ".txt")
+# What builds leave, and two folders git ignores: `.claude` holds other sessions' checkouts, whose files are theirs, and
+# `stackvet-report` holds finished reports.
+PASSED = (".git", "target", "node_modules", ".claude", "stackvet-report")
+
+
 def root_of(folder):
     """The repository a backlog folder belongs to: this one for `docs/backlog`, and the folder's own parent for one
     elsewhere (the self-test's), so a rewrite never reaches past the backlog's own tree."""
     folder = folder.resolve()
     return ROOT.resolve() if folder.is_relative_to(ROOT.resolve()) else folder.parent
+
+
+def text_files(root):
+    """The repository's text files that can hold a path to an item. The folders in `PASSED` are not gone into at all: a
+    build folder holds tens of gigabytes, and listing one took minutes (backlog 1042)."""
+    inside = root.resolve()
+    for folder, folders, names in os.walk(root):
+        folders[:] = [name for name in folders if name not in PASSED]
+        for name in names:
+            path = Path(folder) / name
+            # A link is never followed: one to a file outside the repository would be rewritten there (backlog 0319),
+            # and one inside points at a file this walk rewrites anyway.
+            if (path.suffix in TEXT and not path.is_symlink() and path.is_file()
+                    and path.resolve().is_relative_to(inside)):
+                yield path
 
 
 def moved(folder, item, root=None):
@@ -296,13 +317,7 @@ def moved(folder, item, root=None):
     item.path.rename(to)
     item.path = to
     rewritten = []
-    for path in root.rglob("*"):
-        # A link is never followed: one to a file outside the repository would be rewritten there (backlog 0319), and
-        # one inside points at a file this walk rewrites anyway.
-        if (path.is_symlink() or not path.resolve().is_relative_to(root.resolve()) or not path.is_file()
-                or path.suffix not in (".md", ".rs", ".py", ".toml", ".json", ".yml", ".html", ".txt")
-                or {".git", "target", "node_modules"} & set(path.relative_to(root).parts)):
-            continue
+    for path in text_files(root):
         try:
             text = path.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
@@ -882,7 +897,32 @@ rules
         write_text(outside, "See `backlog/0001-a-thing.md` for it.\n")
         (root / "linked.md").symlink_to(outside)
         (root / "linked-folder").symlink_to(Path(away), target_is_directory=True)
-        assert mark_done(folder, "1", "10 October 2026", None) is True
+        # Nor is a build folder gone into, wherever it stands, and what is in one is left as it is (backlog 1042).
+        said, kept = "See `backlog/0001-a-thing.md` for it.\n", []
+        for name in PASSED:
+            for place in (root / name / "debug", root / "fuzz" / name):
+                place.mkdir(parents=True)
+                write_text(place / "notes.md", said)
+                kept.append(place / "notes.md")
+        near = root / "targets" / "target.md"
+        near.parent.mkdir()
+        write_text(near, said)
+        listed, walk = [], os.walk
+
+        def watched(top, *rest, **more):
+            for step in walk(top, *rest, **more):
+                listed.append(Path(step[0]).relative_to(root).parts)
+                yield step
+
+        os.walk = watched
+        try:
+            assert mark_done(folder, "1", "10 October 2026", None) is True
+        finally:
+            os.walk = walk
+        assert () in listed and ("targets",) in listed and ("fuzz",) in listed, listed
+        assert not [parts for parts in listed if set(PASSED) & set(parts)], listed
+        assert all(path.read_text(encoding="utf-8") == said for path in kept), "a build folder's file was rewritten"
+        assert "backlog/done/0001-a-thing.md" in near.read_text(encoding="utf-8"), "a folder named like one was passed over"
         assert outside.read_text(encoding="utf-8") == "See `backlog/0001-a-thing.md` for it.\n", "a link was followed"
         (root / "linked.md").unlink()
         (root / "linked-folder").unlink()
