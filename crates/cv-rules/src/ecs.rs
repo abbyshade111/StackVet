@@ -18,7 +18,7 @@ use crate::hcl::{Item, Member, Value};
 use crate::outcome::{Assessed, Outcome, Place, Rule};
 use crate::pods::takes_the_node;
 use crate::terraform_source::{Doubt, doubted};
-use crate::unit::{EnvVar, Layer, Unit};
+use crate::unit::{EnvVar, Layer, Starts, Unit};
 use crate::{Folder, rules};
 
 /// Settings or mounts, each as the report says it, with its line.
@@ -148,15 +148,20 @@ pub fn container(around: &Around, line: usize, members: &[Member]) -> (Unit, Vec
         (user, m.line)
     });
     unit.working = get(members, "workingDirectory").map(|m| m.value.written());
-    let words: Vec<String> = ["entryPoint", "command"]
-        .iter()
-        .filter_map(|name| get(members, name))
-        .flat_map(|m| match &m.value {
+    let starts = |name: &str| {
+        let member = get(members, name)?;
+        let words = match &member.value {
             Value::List(words) => words.iter().map(|word| word.value.written()).collect(),
             other => vec![other.written()],
+        };
+        Some(Starts {
+            text: words.join(" "),
+            shell: false,
+            line: member.line,
         })
-        .collect();
-    unit.starts = (!words.is_empty()).then(|| words.join(" "));
+    };
+    unit.entry = starts("entryPoint");
+    unit.command = starts("command");
     if let Some(Value::List(points)) = get(members, "mountPoints").map(|m| &m.value) {
         unit.mounted = points
             .iter()

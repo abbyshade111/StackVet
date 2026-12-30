@@ -281,6 +281,11 @@ An Express app that reads a `.env` file as it starts (it has the `dotenv` packag
 `.env` file. Where one could be in the container, by a `COPY` or a mount, it says that `NODE_ENV` was not assessed. A `.dockerignore` with
 a line `.env` shows that none is in the image, which is also where keys should not be. **This is in the repository and in no release yet.**
 
+The command that starts the app can set `NODE_ENV` too, and so can the script it runs: `"start": "NODE_ENV=production node app.js"` in
+`package.json`, with `CMD npm start`. `cv` follows one plain command to Node.js and says what it sets, which is over what the Dockerfile
+sets. Where it cannot follow one that names `NODE_ENV`, such as one of two joined by `&&`, it says that `NODE_ENV` was not assessed. **This
+is in the repository and in no release yet.**
+
 `cv` has no reader for a `wrangler.toml`. When it meets one it names it as not examined. That
 does not fail `cv check` when `cv` read another deployment file, unless you ask for `--fail-on not-assessed`. **Reading
 CloudFormation templates, and naming this file, is in the repository and in no release yet.**

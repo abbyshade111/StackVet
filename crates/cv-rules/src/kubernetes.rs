@@ -200,7 +200,8 @@ pub fn units(relative: &str, documents: &[Value]) -> Vec<Unit> {
                 .get("workingDir")
                 .and_then(Value::text)
                 .map(str::to_owned);
-            unit.starts = crate::compose::words_of(container, &["command", "args"]);
+            unit.entry = crate::compose::starts_of(container, "command");
+            unit.command = crate::compose::starts_of(container, "args");
             let own = container.get("securityContext");
             unit.user = field(own, "runAsUser").or_else(|| field(pod_context, "runAsUser"));
             unit.run_as_non_root =

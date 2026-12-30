@@ -34,6 +34,8 @@ pub enum Layer {
     Systemd,
     /// A file of Traefik's own (backlog 1051).
     Traefik,
+    /// A script of a `package.json`, which a container's command runs (backlog 1061).
+    PackageJson,
     /// A Cloudflare zone, as `cv live cloudflare` read it (a join's other side, backlog 0733).
     CloudflareZone,
     /// `stackvet.toml`, for the one answer in it a join reads: that a proxy names who is signed in (backlog 0821).
@@ -58,6 +60,7 @@ impl Layer {
             Layer::Platform => "hosting platform file",
             Layer::Systemd => "systemd service",
             Layer::Traefik => "Traefik configuration",
+            Layer::PackageJson => "package.json",
             Layer::CloudflareZone => "Cloudflare zone",
             Layer::Manifest => "stackvet.toml",
         }
@@ -116,6 +119,15 @@ pub struct Published {
     pub line: usize,
 }
 
+/// An entry point or a command: its words, one after another, and the line it is on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Starts {
+    pub text: String,
+    /// Whether a shell reads it: a Dockerfile's, when it is not a list. Compose splits one line into words itself.
+    pub shell: bool,
+    pub line: usize,
+}
+
 /// One container to be run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unit {
@@ -139,8 +151,10 @@ pub struct Unit {
     pub mounted: Vec<String>,
     /// The folder it starts in, when the file names one, over the image's.
     pub working: Option<String>,
-    /// What it starts, when the file says so, over the image's: its words, one after another.
-    pub starts: Option<String>,
+    /// Its entry point and its command, each when the file names one, over the image's (backlog 1061). Docker's words are
+    /// used for both: Kubernetes calls the first `command` and the second `args`.
+    pub entry: Option<Starts>,
+    pub command: Option<Starts>,
     /// Kubernetes `runAsNonRoot`, with its line.
     pub run_as_non_root: Option<(String, usize)>,
     /// Compose `ports:`, each port the service publishes on the host.
@@ -222,7 +236,8 @@ impl Unit {
             env_elsewhere: None,
             mounted: Vec::new(),
             working: None,
-            starts: None,
+            entry: None,
+            command: None,
             user: None,
             run_as_non_root: None,
             published: Vec::new(),
