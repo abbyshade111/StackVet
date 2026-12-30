@@ -30,7 +30,8 @@ fn scratch(test: &str) -> sv_frameworks::scratch::Scratch {
 }
 
 /// For each start: a line saying where, whether a settings file was there to obey (in that folder or beside a file
-/// it was handed), and what the folder held. Then an empty report where Checkov writes its own, so the run counts.
+/// it was handed), and what the folder held. Then an empty report where Checkov writes its own, and its list
+/// of what it read, so the run counts.
 const STAND_IN: &str = r#"#!/bin/sh
 here=$(dirname "$0")
 obeyed=no
@@ -48,6 +49,7 @@ while [ $# -gt 0 ]; do
 done
 mkdir -p "$out"
 printf '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"Checkov","rules":[]}},"results":[]}]}' > "$out/results_sarif.sarif"
+printf '{"bomFormat":"CycloneDX","components":[{"purl":"pkg:dockerfile/cv/files/./api/Dockerfile/./api/Dockerfile.FROM@sha1:0"}]}' > "$out/results_cyclonedx.json"
 exit 0
 "#;
 

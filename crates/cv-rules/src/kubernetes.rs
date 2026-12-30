@@ -56,6 +56,32 @@ pub fn holds_a_list(text: &str) -> bool {
     })
 }
 
+/// One object of a manifest, by what tells it from another. `None` where the file does not write it as plain text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Object {
+    pub kind: Option<String>,
+    pub namespace: Option<String>,
+    pub name: Option<String>,
+}
+
+/// The objects a manifest holds, each item of a `List` on its own, for comparing with what another tool says it read.
+/// A document with neither an `apiVersion` nor a `kind` is no object, and is left out.
+pub fn objects(text: &str) -> Result<Vec<Object>, String> {
+    let of = |value: Option<&Value>| value.and_then(Value::text).map(str::to_owned);
+    Ok(documents(text)?
+        .iter()
+        .filter(|document| document.get("apiVersion").is_some() || document.get("kind").is_some())
+        .map(|document| {
+            let metadata = document.get("metadata");
+            Object {
+                kind: of(document.get("kind")),
+                namespace: of(metadata.and_then(|m| m.get("namespace"))),
+                name: of(metadata.and_then(|m| m.get("name"))),
+            }
+        })
+        .collect())
+}
+
 /// The pod a workload runs, with what the file calls the workload.
 pub(crate) struct Workload<'a> {
     pub kind: &'a str,

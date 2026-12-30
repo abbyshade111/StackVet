@@ -12,3 +12,6 @@ message shows `false true [ALL] ...` beside `true true [ALL] ...`, and not why t
 
 **What to do.** Have the test say the container's exit code, whether Docker marks it as out of memory, and the last lines of its log when it is not running. Then run the whole suite again and read it. Do not loosen what it checks, and do not try again until it passes: a service that stops under
 `sv` would be a real fault.
+
+**Why it stopped,** found on 30 December 2026 while building backlog 1040, on `main` at a6b1d5110. Docker ran out of memory: its events show `oom` and then `die` with exit 137 for MySQL's container, twice in one run of `cargo test -p sv-run --test services`. That file's six tests run at the same time and
+start up to nineteen containers between them, on a machine of about 2 GB. The test run alone passed, with MySQL using about 390 MB. So it is the tests side by side, and not a service that stops under `sv`. The test should still say so itself, as above.

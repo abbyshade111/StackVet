@@ -18,13 +18,31 @@ pub enum ReadList {
     SemgrepPaths,
     /// Trivy's `--format json`: a `Target` for each file in `Results`, but every Terraform plan under names of its own.
     TrivyResults,
+    /// A list the runner hands back as it was written (`ToolRun::read_list`), for whoever asked for the run to compare:
+    /// ConfigVet knows which objects are in a Kubernetes manifest, and the runner does not.
+    ForTheCaller,
 }
 
-/// What is wrong with an entry that says how its list is read, if anything.
+/// What is wrong with an entry that says how its list is read, or how it is made, if anything.
 pub(super) fn wrong_with(adapter: &Adapter) -> Option<&'static str> {
-    let written = adapter.run.args.iter().any(|arg| arg.contains("{scanned}"));
-    (adapter.scanned_is != ReadList::default() && !written)
-        .then_some("says how the list of files it read is written and has no {scanned} for one")
+    let prepare = adapter.prepare.iter().flat_map(|step| &step.args);
+    let gives = |place: &str| {
+        let mut args = adapter.run.args.iter().chain(prepare.clone());
+        args.any(|arg| arg.contains(place))
+    };
+    let written = match adapter.scanned_is {
+        ReadList::ForTheCaller => gives("{scanned}") || adapter.list_in_database.is_some(),
+        _ => adapter.run.args.iter().any(|arg| arg.contains("{scanned}")),
+    };
+    if adapter.scanned_is != ReadList::default() && !written {
+        return Some("says how the list of files it read is written and has no {scanned} for one");
+    }
+    if adapter.list_in_database.is_some() && !gives("{database}") {
+        return Some("names a list in {database} and is given no {database}");
+    }
+    (adapter.list_settings.is_some() != gives("{list_config}")).then_some(
+        "has settings for listing what it reads and no {list_config}, or the other way round",
+    )
 }
 
 /// Which of the files Trivy was given its JSON report does not show as read, as reasons not to vouch for its run.
