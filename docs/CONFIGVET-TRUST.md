@@ -19,8 +19,9 @@ This page is for whoever relies on a ConfigVet report: the person whose app it i
 `cv check` starts up to four other programs, where you have installed them: hadolint, Checkov, Trivy, and kube-linter. `--no-tools` starts none. `cv mcp`, which your AI coding tool can call, starts no program and writes nothing.
 
 - **It runs none of the app's code.** A tool found inside the app's folder is refused. Each is given ConfigVet's settings in place of the app's, since an app's own settings file can switch a tool's rules off.
-- **A note in a file can still hide what two of the tools find.** With a note in a Kubernetes file that tells kube-linter to skip its checks, the report says that run was partial and names the file. A `#trivy:ignore` comment hides Trivy's finding, and **the
-  report does not say so** (backlog 1034), so search the files for it. Neither hides a finding of ConfigVet's own rules. A finding Checkov was told to skip is shown and marked, and hadolint is told to disregard such comments.
+- **A note in a file can still hide what two of the tools find, and the report says so.** A note in a Kubernetes file can tell kube-linter to skip its checks, and a `#trivy:ignore` comment can tell Trivy to leave a finding out. Neither tool mentions it, so ConfigVet looks for
+  the note itself. While a file carries one, the report says that the tool's run was partial, and names the file. It says so even where the note hid nothing, and it cannot say what was hidden. Neither note hides a finding of ConfigVet's own rules. A finding Checkov was told
+  to skip is shown and marked, and hadolint is told to disregard such comments.
 - **What a tool says is the tool's word.** ConfigVet passes it on under the tool's name. Whatever could replace the program on your computer could change what it says.
 
 ## What it connects to
