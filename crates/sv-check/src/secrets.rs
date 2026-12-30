@@ -824,11 +824,7 @@ fn unquoted_shape(relative: &str) -> Option<&'static Regex> {
     {
         return Some(&SHELL_UNQUOTED);
     }
-    if name == "dockerfile"
-        || name == "containerfile"
-        || name.starts_with("dockerfile.")
-        || name.ends_with(".dockerfile")
-    {
+    if sv_scan::dockerfiles::may_be_dockerfile(&name) {
         return Some(&DOCKERFILE_UNQUOTED);
     }
     None
@@ -1475,3 +1471,6 @@ mod seed_placeholder_tests;
 
 #[cfg(test)]
 mod default_credentials_tests;
+
+#[cfg(test)]
+mod containerfile_tests;

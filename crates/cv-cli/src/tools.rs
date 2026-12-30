@@ -184,6 +184,38 @@ pub fn lists_not_looked_in(
     })
 }
 
+/// What the report says when Checkov was handed a Dockerfile whose name it does not know (backlog 1041). Checkov 3.4.6
+/// takes a file for one when a part of its name between dots is `Dockerfile` or `dockerfile`, and passes over any other
+/// with exit 0 and no word: a `Containerfile` and a `Dockerfile-dev` among them, tried on 29 December 2026. hadolint reads
+/// whatever it is handed, and Trivy names what it read, so neither needs this.
+pub fn names_not_known(adapter: &Adapter, dockerfiles: &[String]) -> Option<String> {
+    if adapter.id != "checkov" {
+        return None;
+    }
+    let unknown: Vec<&str> = dockerfiles
+        .iter()
+        .map(String::as_str)
+        .filter(|file| {
+            let name = file.rsplit('/').next().unwrap_or(file);
+            !["Dockerfile", "dockerfile"].iter().any(|word| {
+                name.match_indices(word).any(|(at, _)| {
+                    let (before, after) = (&name[..at], &name[at + word.len()..]);
+                    // A dot counts only with something on its far side: Checkov passes over `.dockerfile` too.
+                    (before.is_empty() || (before.len() > 1 && before.ends_with('.')))
+                        && (after.is_empty() || (after.len() > 1 && after.starts_with('.')))
+                })
+            })
+        })
+        .collect();
+    (!unknown.is_empty()).then(|| {
+        format!(
+            "Checkov knows a Dockerfile only by a name like `Dockerfile`, `Dockerfile.prod`, or `web.Dockerfile`, and \
+             passes over any other without a word, so it did not look at these: {}",
+            unknown.join(", ")
+        )
+    })
+}
+
 /// How far one tool's run went. What reads a run asks this, never the words of a sentence: until 23 December 2026 a
 /// tool with nothing to read was told from one that could not run by a phrase in what it said, so rewording the
 /// sentence would have changed what the report concluded.
@@ -453,6 +485,12 @@ pub fn run(
                     .map(|(_, file)| file.clone())
                     .collect();
                 looked_away.extend(lists_not_looked_in(adapter, folder, &manifests));
+                let dockerfiles: Vec<String> = read
+                    .iter()
+                    .filter(|(layer, _)| *layer == Layer::Dockerfile)
+                    .map(|(_, file)| file.clone())
+                    .collect();
+                looked_away.extend(names_not_known(adapter, &dockerfiles));
                 let plans: Vec<String> = read
                     .iter()
                     .filter(|(layer, _)| *layer == Layer::TerraformPlan)
@@ -726,3 +764,7 @@ mod tools_plans_tests;
 #[cfg(test)]
 #[path = "tools_notes_tests.rs"]
 mod tools_notes_tests;
+
+#[cfg(test)]
+#[path = "tools_names_tests.rs"]
+mod tools_names_tests;

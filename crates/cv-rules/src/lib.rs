@@ -45,6 +45,7 @@ pub mod unit;
 
 use serde::Serialize;
 use std::path::Path;
+use sv_scan::dockerfiles::{self, may_be_dockerfile};
 use sv_scan::files::{Entry, Listing};
 use unit::Unit;
 
@@ -161,12 +162,6 @@ pub struct Folder {
     pub built: built::Built,
 }
 
-/// Whether a file's name says it is a Dockerfile: `Dockerfile`, `Dockerfile.prod`, `api.Dockerfile`.
-pub fn is_dockerfile(file_name: &str) -> bool {
-    let lower = file_name.to_ascii_lowercase();
-    lower == "dockerfile" || lower.starts_with("dockerfile.") || lower.ends_with(".dockerfile")
-}
-
 fn is_python_deps(file_name: &str) -> bool {
     let lower = file_name.to_ascii_lowercase();
     (lower.starts_with("requirements") && lower.ends_with(".txt"))
@@ -187,7 +182,7 @@ fn is_django_settings(relative: &str) -> bool {
 fn named_as(relative: &str) -> Option<&'static str> {
     let name = relative.rsplit('/').next().unwrap_or(relative);
     [
-        ("Dockerfile", is_dockerfile(name)),
+        ("Dockerfile", may_be_dockerfile(name)),
         ("compose", compose::is_compose(name)),
         ("package.json", name.eq_ignore_ascii_case("package.json")),
         ("nginx", nginx::named_nginx(relative)),
@@ -309,9 +304,33 @@ impl Folder {
         for path in &listing.unopened {
             folder.unread(path, "it is a folder that could not be opened".to_owned());
         }
+        folder.builds_from_a_containerfile(listing);
         // Last, since a file that was not read can change what another says.
         terraform_source::judge(&mut folder);
         folder
+    }
+
+    /// A compose service's `build` that names no file, in a folder with no `Dockerfile` and a `Containerfile`, is built
+    /// from that one, as Podman builds it (backlog 1041). Docker refuses such a build, so with Docker nothing is claimed
+    /// of an image that exists. Beside a `Dockerfile`, which the two would choose differently, `Dockerfile` stays the
+    /// service's, and the other is judged as a file of its own.
+    fn builds_from_a_containerfile(&mut self, listing: &Listing) {
+        let there = |path: &str| {
+            listing.files.iter().any(|f| f.relative == path)
+                || listing.links.iter().any(|link| link == path)
+        };
+        for build in self.units.iter_mut().filter_map(|u| u.build.as_mut()) {
+            if build.named || there(&build.dockerfile) {
+                continue;
+            }
+            let Some(folder) = build.dockerfile.strip_suffix("Dockerfile") else {
+                continue;
+            };
+            let other = format!("{folder}Containerfile");
+            if there(&other) {
+                build.dockerfile = other;
+            }
+        }
     }
 
     fn take(&mut self, entry: &Entry) {
@@ -319,7 +338,7 @@ impl Folder {
         let relative = entry.relative.as_str();
         let lower = name.to_ascii_lowercase();
         let yaml = lower.ends_with(".yml") || lower.ends_with(".yaml");
-        let wanted = is_dockerfile(name)
+        let wanted = may_be_dockerfile(name)
             || yaml
             || lower.ends_with(".json")
             || is_python_deps(name)
@@ -410,7 +429,7 @@ impl Folder {
                 }
                 Err(why) => self.unread(relative, why),
             }
-        } else if is_dockerfile(name) {
+        } else if dockerfiles::is_one(name, &text) {
             match dockerfile::parse(&text) {
                 Ok(stages) => {
                     let (line, past) = dockerfile::read_past(&text);

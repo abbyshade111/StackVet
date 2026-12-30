@@ -17,6 +17,7 @@ use crate::finding::{Confidence, Finding, Location, Severity};
 use crate::verified::Verified;
 use regex::Regex;
 use std::sync::LazyLock;
+use sv_scan::dockerfiles;
 use sv_scan::files::{Entry, Listing};
 
 pub const DEV_SERVER: &str = "config.development-server-started";
@@ -155,14 +156,6 @@ pub(crate) fn for_development(relative: &str) -> bool {
         )
     });
     named || folder
-}
-
-fn is_dockerfile(name: &str) -> bool {
-    name == "Dockerfile"
-        || name == "Containerfile"
-        || name.starts_with("Dockerfile.")
-        || name.ends_with(".Dockerfile")
-        || name.ends_with(".dockerfile")
 }
 
 /// A start command found in a file, with where it is.
@@ -418,14 +411,19 @@ fn development_server(listing: &Listing, report: &mut ConfigReport) {
     let mut unread = Vec::new();
     let mut starts = Vec::new();
     let candidates = listing.app_files().filter(|f| {
-        (is_dockerfile(f.file_name()) || f.file_name() == "Procfile")
+        (dockerfiles::may_be_dockerfile(f.file_name()) || f.file_name() == "Procfile")
             && !for_development(&f.relative)
     });
     for entry in candidates {
         match entry.read_text() {
             Ok(text) => {
+                let procfile = entry.file_name() == "Procfile";
+                // A script named `Dockerfile-lint` starts nothing, and must not count as a file that was looked in.
+                if !procfile && !dockerfiles::is_one(entry.file_name(), &text) {
+                    continue;
+                }
                 read.push(entry.relative.clone());
-                let start = if entry.file_name() == "Procfile" {
+                let start = if procfile {
                     procfile_start(&entry.relative, &text)
                 } else {
                     dockerfile_start(&entry.relative, &text)
@@ -1568,3 +1566,7 @@ mod script_unread_tests;
 #[cfg(test)]
 #[path = "launch_script_elsewhere_tests.rs"]
 mod script_elsewhere_tests;
+
+#[cfg(test)]
+#[path = "launch_containerfile_tests.rs"]
+mod containerfile_tests;

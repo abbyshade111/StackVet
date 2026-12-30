@@ -985,8 +985,19 @@ fn build(service: &Value, dir: &str) -> Option<Build> {
         return None;
     }
     let context = join(dir, context)?;
+    // The service writes its Dockerfile in the compose file itself. Until 29 December 2026 the `Dockerfile` in its
+    // context was read in its place, and a service whose own text says `USER root` was credited with that file's user.
+    if value.get("dockerfile_inline").is_some() {
+        return Some(Build {
+            dockerfile: "the text of its `dockerfile_inline`".to_owned(),
+            named: true,
+            context,
+            line,
+        });
+    }
     Some(Build {
         dockerfile: join(&context, dockerfile)?,
+        named: value.get("dockerfile").and_then(Value::text).is_some(),
         context,
         line,
     })
