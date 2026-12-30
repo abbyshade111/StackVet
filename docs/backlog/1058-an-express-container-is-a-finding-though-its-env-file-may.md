@@ -1,6 +1,6 @@
 # An Express container is a finding though its .env file may set NODE_ENV
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-30
 
 **Found,** building backlog 1057 on 30 December 2026. An app that has the `dotenv` package reads a `.env` file into its environment as it
 starts, and Express then takes `NODE_ENV` from there. For a systemd service `cv` says so and assesses nothing where the service sets no
