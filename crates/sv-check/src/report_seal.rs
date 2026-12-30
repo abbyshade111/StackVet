@@ -419,3 +419,7 @@ pub fn remove_earlier(dir: &Path, name: &str) -> Result<(), String> {
 #[cfg(test)]
 #[path = "report_seal_earlier_tests.rs"]
 mod earlier_tests;
+
+#[cfg(test)]
+#[path = "report_seal_lines_tests.rs"]
+mod lines_tests;

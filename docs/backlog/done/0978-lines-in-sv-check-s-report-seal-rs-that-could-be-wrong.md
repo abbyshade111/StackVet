@@ -1,6 +1,6 @@
 # Lines in sv-check's report_seal.rs that could be wrong without a test going red
 
-**Status:** claimed by oscal-lasting-ids session, 30 December 2026
+**Status:** done, 30 December 2026
 
 **Found,** by the weekly run of changed lines (ADR-170), started by hand on 28 December 2026 once it took in the
 seals and the small shared pieces (backlog 0970): https://github.com/abbyshade111/StackVet/actions/runs/52213880161. The list is in the run's uploaded file, `mutants`.
@@ -51,3 +51,9 @@ where they are.
 **What to do.** For each line, break it by hand as the list says, and either write the test that goes red (in a
 sibling test file, not at the end of a module's `mod tests`) or say why the change makes no difference. Then run the
 part again by hand (`cargo mutants` 27.1.0 with the workflow's own arguments for the part) and say what it leaves.
+
+**Built,** 30 December 2026. `crates/sv-check/src/report_seal_lines_tests.rs` holds nineteen tests. Each of the 26 changes was made by hand, and each turned red the test written for it. None was a change that makes no difference, and the code was right in every case: nothing in `report_seal.rs` changed but the lines that name the test file.
+
+**What was found out.** The three guards that could do nothing were held already, by the tests of the tools that use them, though by none in `sv-check`: `write_without_following` by `sv-cli`'s, and `folder_for_report` and `remove_earlier` by `cv-cli`'s and `av-cli`'s. Each now has tests beside it, with a planted link among them. A `check` that never compares the seal, which the tool could not try, is caught by one test that was there before, in `report_seal_earlier_tests.rs`.
+
+**Not done here:** `cargo mutants` itself was not run again, as it is not installed on this Mac. The next weekly run is the check on the list: it should name none of these lines.
