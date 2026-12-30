@@ -181,7 +181,7 @@ pub const RULES: &[Rule] = &[
 
 fn place(reading: &Reading, area: &str) -> Location {
     Location {
-        file: format!("dash.cloudflare.com {} settings: {area}", reading.zone),
+        file: crate::place_in(&reading.account(), area),
         line: 1,
     }
 }

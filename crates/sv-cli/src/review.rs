@@ -75,6 +75,11 @@ fn counted_findings(folder: &Path) -> Result<usize, String> {
 /// only an ordinary file, no larger than the MCP server reads of any file.
 fn sealed_report(folder: &Path) -> Result<serde_json::Value, String> {
     sv_cli::report_seal::proven(folder)?;
+    report_in(folder)
+}
+
+/// The data of the report in `folder`, whoever wrote it: only for what the reader proves some other way.
+fn report_in(folder: &Path) -> Result<serde_json::Value, String> {
     let path = folder.join("report.json");
     if !std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()) {
         return Err("its report.json is not an ordinary file".to_owned());
@@ -109,6 +114,9 @@ mod exported_tests;
 #[cfg(test)]
 #[path = "review_gap_tests.rs"]
 mod gap_tests;
+#[cfg(test)]
+#[path = "review/live_entry_tests.rs"]
+mod live_entry_tests;
 
 #[cfg(test)]
 #[path = "review_left_out_tests.rs"]
@@ -1574,15 +1582,17 @@ fn record_finding(
     let (today, key) = (asking.today, asking.key);
     let (input, out) = (&mut *asking.input, &mut *asking.out);
     let secret = entry.rule.starts_with("secrets.");
+    let live = sv_check::review::is_live(entry);
     writeln!(
         out,
-        "A finding {} {}.\n  Rule: {}\n  File: {}",
+        "A finding {} {}.\n  Rule: {}\n  {}: {}",
         if again {
             "signed before as"
         } else {
             "proposed as"
         },
         match entry.verdict.as_str() {
+            sv_check::review::FALSE_ALARM if live => "a false alarm: the setting is fine as it is",
             sv_check::review::FALSE_ALARM => "a false alarm: the code is fine",
             sv_check::review::ACCEPTED_RISK =>
                 "an accepted risk: a real problem you live with for now",
@@ -1591,25 +1601,32 @@ fn record_finding(
             _ => "something that is neither a false alarm, an accepted risk, nor a real finding",
         },
         shown(&entry.rule),
+        if live { "Setting" } else { "File" },
         shown(&entry.file)
     )?;
     for line in meaning::what_was_found(app_dir, entry) {
         writeln!(out, "  {line}")?;
     }
-    // Said before it is looked for, so a person knows a question is coming (backlog 0675).
-    writeln!(
-        out,
-        "  Reading {} to find the line this entry is about...",
-        shown(&entry.file)
-    )?;
-    out.flush()?;
-    let lines = sv_check::review::lines_with_fingerprint(
-        app_dir,
-        &entry.rule,
-        &entry.file,
-        &entry.fingerprint,
-    );
+    // An account's setting has no line of code to look for.
+    let lines = if live {
+        Vec::new()
+    } else {
+        // Said before it is looked for, so a person knows a question is coming (backlog 0675).
+        writeln!(
+            out,
+            "  Reading {} to find the line this entry is about...",
+            shown(&entry.file)
+        )?;
+        out.flush()?;
+        sv_check::review::lines_with_fingerprint(
+            app_dir,
+            &entry.rule,
+            &entry.file,
+            &entry.fingerprint,
+        )
+    };
     match lines.as_slice() {
+        [] if live => {}
         [(n, line)]
             if secret || !sv_check::secrets::scan_text(rules, &entry.file, line).is_empty() =>
         {
@@ -1694,8 +1711,13 @@ fn record_finding(
             &answer,
             out,
             left_words(again),
-            "open the file at that line and read what it does with what people send; before-going-live.md and fix-now.md \
-             in the report say how to fix it. Ask your AI coding tool to explain it, and check what it says.",
+            if live {
+                "look at the setting in the account itself; security.md in the report `cv live` wrote says what it could do \
+                 and how to put it right. Ask your AI coding tool to explain it, and check what it says."
+            } else {
+                "open the file at that line and read what it does with what people send; before-going-live.md and \
+                 fix-now.md in the report say how to fix it. Ask your AI coding tool to explain it, and check what it says."
+            },
         )? {
             return Ok(None);
         }

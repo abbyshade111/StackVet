@@ -2532,16 +2532,6 @@ pub fn split_low<'a>(
 /// is in test code, and which other tools reported the same thing. One wording for every report, so
 /// the owner and the AI coding tool read the same caution. None of it lowers or hides the finding.
 pub fn finding_notes(f: &sv_check::Finding) -> Vec<String> {
-    notes_beside(f, true)
-}
-
-/// The same notes for a report whose findings cannot be set aside (`cv live`'s: backlog 0735), without the lines on
-/// setting one aside under `[[finding-review]]`.
-pub fn finding_notes_outside_sv(f: &sv_check::Finding) -> Vec<String> {
-    notes_beside(f, false)
-}
-
-fn notes_beside(f: &sv_check::Finding, set_aside: bool) -> Vec<String> {
     let mut notes = vec![match f.certainty() {
         "confirmed" => "How sure: confirmed.".to_owned(),
         "likely" => {
@@ -2620,11 +2610,18 @@ fn notes_beside(f: &sv_check::Finding, set_aside: bool) -> Vec<String> {
              package, never an edit to the copy."
         ));
     }
-    if set_aside && !f.fingerprint.is_empty() {
+    if !f.fingerprint.is_empty() {
         notes.push(format!(
             "Fingerprint: `{}`. A person who has looked and found it a false alarm, or a risk to \
-             live with for now, can set it aside under `[[finding-review]]` in stackvet.toml.",
-            f.fingerprint
+             live with for now, can set it aside under `[[finding-review]]` in stackvet.toml.{}",
+            f.fingerprint,
+            if f.fingerprint
+                .starts_with(sv_check::review::LIVE_FINGERPRINT)
+            {
+                " `cv live` reads that file only with `--app <folder>`."
+            } else {
+                ""
+            }
         ));
     }
     for other in &f.also_on_this_line {
@@ -2651,14 +2648,10 @@ fn notes_beside(f: &sv_check::Finding, set_aside: bool) -> Vec<String> {
             } else {
                 String::new()
             },
-            if set_aside {
-                format!(
-                    " Fingerprint: `{}`, to set it aside on its own.",
-                    other.fingerprint
-                )
-            } else {
-                String::new()
-            }
+            format!(
+                " Fingerprint: `{}`, to set it aside on its own.",
+                other.fingerprint
+            )
         ));
     }
     if !f.also_reported_by.is_empty() {

@@ -1,5 +1,5 @@
 //! One finding in full for a report not `sv`'s own (backlog 0735: `cv`'s pages), and `sv`'s own pages unchanged by it.
-//! `cv live`'s findings cannot be set aside, so its pages say nothing of it; `cv check`'s can (backlog 0903).
+//! Both of `cv`'s kinds of finding can be set aside (backlogs 0903 and 1032), and one of `cv live`'s says what that takes.
 
 use crate::next_step_tests::empty_report;
 
@@ -37,21 +37,15 @@ fn finding() -> sv_check::Finding {
     f
 }
 
-/// Words that are true only of `sv`'s reports: setting a finding aside, the manifest, and `sv review`.
-const SV_ONLY: [&str; 5] = [
-    "finding-review",
-    "stackvet.toml",
-    "sv review",
-    "Fingerprint",
-    "Next step",
-];
+/// Words that are true only of `sv`'s reports.
+const SV_ONLY: [&str; 2] = ["sv review", "Next step"];
 
 #[test]
 fn a_finding_in_full_outside_sv_says_it_all_without_svs_own_lines() {
     let f = finding();
     for (name, page) in [
-        ("markdown", crate::markdown::finding_in_full(&f, None)),
-        ("html", crate::html::finding_in_full(&f, None)),
+        ("markdown", crate::markdown::finding_in_full(&f, &[])),
+        ("html", crate::html::finding_in_full(&f, &[])),
     ] {
         for said in [
             "The container runs as root",
@@ -61,6 +55,8 @@ fn a_finding_in_full_outside_sv_says_it_all_without_svs_own_lines() {
             "user:",
             "V13.2.2",
             "Also on this line",
+            "Fingerprint",
+            "finding-review",
         ] {
             assert!(page.contains(said), "{name} leaves out {said:?}:\n{page}");
         }
@@ -69,8 +65,8 @@ fn a_finding_in_full_outside_sv_says_it_all_without_svs_own_lines() {
         }
     }
     // What a configuration file says is text, never markup.
-    assert!(crate::html::finding_in_full(&f, None).contains("&lt;web&gt;"));
-    assert!(crate::markdown::finding_in_full(&f, None).contains("&lt;web>"));
+    assert!(crate::html::finding_in_full(&f, &[]).contains("&lt;web&gt;"));
+    assert!(crate::markdown::finding_in_full(&f, &[]).contains("&lt;web>"));
 }
 
 #[test]
@@ -86,4 +82,13 @@ fn svs_own_pages_keep_their_set_aside_lines() {
         assert!(page.contains("Fingerprint: `v2-cv.other-4`, to set it aside on its own."));
         assert!(page.contains("Next step."));
     }
+}
+
+#[test]
+fn only_a_live_finding_says_which_folder_its_entries_are_read_in() {
+    let mut f = finding();
+    let note = "`cv live` reads that file only with `--app";
+    assert!(!crate::finding_notes(&f).concat().contains(note));
+    f.fingerprint = sv_check::review::live_fingerprint("github.com/o/r", "cv.x", "a", "b");
+    assert!(crate::finding_notes(&f).concat().contains(note));
 }

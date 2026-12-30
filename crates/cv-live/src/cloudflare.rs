@@ -208,6 +208,13 @@ pub struct Reading {
     pub stopped: Option<String>,
 }
 
+impl Reading {
+    /// The one account this is a reading of, as a finding's place names it.
+    pub fn account(&self) -> String {
+        format!("dash.cloudflare.com {}", self.zone)
+    }
+}
+
 /// What a refused or missing answer means, in a person's words, with Cloudflare's own message where it gave one.
 fn unanswered(what: &str, status: u16, answer: &Answer) -> String {
     let said = serde_json::from_slice::<Value>(&answer.body)

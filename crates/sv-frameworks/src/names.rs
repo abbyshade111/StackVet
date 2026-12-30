@@ -25,6 +25,8 @@ pub const OLD_MANIFEST: &str = "securevibe.toml";
 
 /// Where `sv report` writes when not told otherwise.
 pub const REPORT_DIR: &str = "stackvet-report";
+/// Where `cv live` writes its report, unless told another folder.
+pub const LIVE_REPORT_DIR: &str = "cv-live-report";
 pub const OLD_REPORT_DIR: &str = "securevibe-report";
 /// The file `sv report` writes into every folder it writes a report to, so no walk of the app reads
 /// the report as the app's own code.

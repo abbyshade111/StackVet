@@ -7,6 +7,7 @@
 //! else `GITHUB_TOKEN`, for GitHub; `CLOUDFLARE_API_TOKEN` alone for Cloudflare. It is handed to `curl` on its standard
 //! input and appears nowhere else: the terminal and `report.json` show only its first characters and its length.
 
+use crate::set_aside::{Reviewed, live as set_aside};
 use cv_live::cloudflare::{self, Zone};
 use cv_live::github::{self, Reading, Repo};
 use cv_live::judge::{judge, token_words};
@@ -39,6 +40,9 @@ With --app <folder>, both also compare the account with the folder's Terraform p
 a setting the plan intends that the account does not hold is drift, a finding of its own. Only a plan certainly about
 this zone (its zone_id) or this repository (its name, with the provider's owner written in the plan) is compared, and
 only the settings the Terraform files set; anything else is not assessed.
+
+With --app <folder>, both read the findings a person set aside in that folder's stackvet.toml, through sv review. An
+entry covers one account's one setting as it was: it ends when the setting changes, and after 90 days.
 
 Each writes report.json into --out, by default ./cv-live-report.";
 
@@ -203,12 +207,22 @@ fn run_github(repo: &str, options: &Options) -> u8 {
     for one in drift.iter().flatten() {
         evidence.add(&cv_live::drift::GITHUB_DRIFT, one);
     }
-    print!("{}", listing(&reading, &evidence));
+    let reviewed = set_aside::settle(
+        options.app.as_deref(),
+        &mut evidence,
+        &set_aside::Reading {
+            account: reading.account(),
+            rules: cv_live::github_rules().collect(),
+            stopped: reading.stopped.as_deref(),
+        },
+    );
+    print!("{}", listing(&reading, &evidence, &reviewed));
     print_drift(drift.as_deref());
+    print!("{}", reviewed.listing());
     let out = options
         .out
         .clone()
-        .unwrap_or_else(|| PathBuf::from("cv-live-report"));
+        .unwrap_or_else(|| PathBuf::from(sv_frameworks::names::LIVE_REPORT_DIR));
     match write_report(
         &out,
         &format!("The GitHub repository {}, read live", repo.full()),
@@ -216,6 +230,7 @@ fn run_github(repo: &str, options: &Options) -> u8 {
         &evidence,
         options.app.as_deref(),
         drift.as_deref(),
+        &reviewed,
     ) {
         Ok(path) => println!("\nWrote {}", path.display()),
         Err(why) => {
@@ -275,8 +290,20 @@ fn run_cloudflare(zone: &str, options: &Options) -> u8 {
     for one in drift.iter().flatten() {
         evidence.add(&cv_live::drift::CLOUDFLARE_DRIFT, one);
     }
+    let reviewed = set_aside::settle(
+        options.app.as_deref(),
+        &mut evidence,
+        &set_aside::Reading {
+            account: reading.account(),
+            rules: cv_live::cloudflare_rules().collect(),
+            stopped: reading.stopped.as_deref(),
+        },
+    );
     let said = cv_live::cloudflare_judge::token_words(&reading);
-    print!("{}", cloudflare_listing(&reading, &evidence, &said));
+    print!(
+        "{}",
+        cloudflare_listing(&reading, &evidence, &said, &reviewed)
+    );
     if let (Some(app), Some(one)) = (&options.app, &joined) {
         println!(
             "\nJoined with {}: {}: {}",
@@ -291,15 +318,17 @@ fn run_cloudflare(zone: &str, options: &Options) -> u8 {
         );
     }
     print_drift(drift.as_deref());
+    print!("{}", reviewed.listing());
     let out = options
         .out
         .clone()
-        .unwrap_or_else(|| PathBuf::from("cv-live-report"));
+        .unwrap_or_else(|| PathBuf::from(sv_frameworks::names::LIVE_REPORT_DIR));
     let report = serde_json::json!({
         "tool": "cv",
         "version": env!("CARGO_PKG_VERSION"),
         "commit": env!("CV_GIT_COMMIT"),
         "live": {
+            "account": reading.account(),
             "reading": &reading,
             "token_said": said,
             "evidence": &evidence,
@@ -313,6 +342,7 @@ fn run_cloudflare(zone: &str, options: &Options) -> u8 {
         &evidence,
         &reading.unread,
         &reading.stopped,
+        &reviewed,
     );
     match write_json(
         &out,
@@ -339,7 +369,12 @@ fn run_cloudflare(zone: &str, options: &Options) -> u8 {
 }
 
 /// What the terminal says for a Cloudflare zone: the token first, before any finding, then each setting as read.
-fn cloudflare_listing(reading: &cloudflare::Reading, evidence: &Evidence, said: &str) -> String {
+fn cloudflare_listing(
+    reading: &cloudflare::Reading,
+    evidence: &Evidence,
+    said: &str,
+    reviewed: &Reviewed,
+) -> String {
     let mut out = format!("cv live cloudflare {}\n", reading.zone);
     out.push_str(&format!(
         "Token: {}. {said}\n",
@@ -385,13 +420,22 @@ fn cloudflare_listing(reading: &cloudflare::Reading, evidence: &Evidence, said: 
     for u in &reading.unread {
         out.push_str(&format!("  not read       {u}\n"));
     }
-    out.push_str(&format!(
-        "\n{} findings, {} credits (each in part), {} not assessed.\n",
+    out.push_str(&totals(evidence, reviewed));
+    out
+}
+
+/// How many of each, as both providers' listings end.
+fn totals(evidence: &Evidence, reviewed: &Reviewed) -> String {
+    let aside = match reviewed.false_alarms().count() {
+        0 => String::new(),
+        n => format!(" ({n} more set aside as a false alarm, named below)"),
+    };
+    format!(
+        "\n{} findings{aside}, {} credits (each in part), {} not assessed.\n",
         evidence.findings.len(),
         evidence.verified.len(),
         evidence.not_assessed.len()
-    ));
-    out
+    )
 }
 
 /// The findings, the credits, and what was not assessed, as both providers' listings show them.
@@ -429,7 +473,7 @@ fn exit_code(reading: &Reading, evidence: &Evidence, fail_on: &super::FailOn) ->
 }
 
 /// What the terminal says: the token first, before any finding (ADR-157, decision 5), then each setting.
-fn listing(reading: &Reading, evidence: &Evidence) -> String {
+fn listing(reading: &Reading, evidence: &Evidence, reviewed: &Reviewed) -> String {
     let mut out = format!("cv live github {}\n", reading.repository);
     out.push_str(&format!(
         "Token: {} ({}). {}\n",
@@ -453,12 +497,7 @@ fn listing(reading: &Reading, evidence: &Evidence) -> String {
     for u in &reading.unread {
         out.push_str(&format!("  not read       {u}\n"));
     }
-    out.push_str(&format!(
-        "\n{} findings, {} credits (each in part), {} not assessed.\n",
-        evidence.findings.len(),
-        evidence.verified.len(),
-        evidence.not_assessed.len()
-    ));
+    out.push_str(&totals(evidence, reviewed));
     out
 }
 
@@ -470,12 +509,14 @@ fn write_report(
     evidence: &Evidence,
     app: Option<&Path>,
     drift: Option<&[cv_rules::outcome::Assessed]>,
+    reviewed: &Reviewed,
 ) -> Result<PathBuf, String> {
     let report = serde_json::json!({
         "tool": "cv",
         "version": env!("CARGO_PKG_VERSION"),
         "commit": env!("CV_GIT_COMMIT"),
         "live": {
+            "account": reading.account(),
             "reading": reading,
             "token_said": token_words(reading),
             "evidence": evidence,
@@ -486,7 +527,7 @@ fn write_report(
     write_json(
         out,
         report,
-        pages(what, evidence, &reading.unread, &reading.stopped),
+        pages(what, evidence, &reading.unread, &reading.stopped, reviewed),
         &format!("the GitHub repository {}", reading.repository),
     )
 }
@@ -498,6 +539,7 @@ fn pages<'a>(
     evidence: &'a Evidence,
     unread: &[String],
     stopped: &Option<String>,
+    reviewed: &'a Reviewed,
 ) -> super::pages::Pages<'a> {
     super::pages::Pages {
         what: what.to_owned(),
@@ -513,7 +555,7 @@ fn pages<'a>(
                     .map(|why| format!("The reading stopped: {why}")),
             )
             .collect(),
-        reviewed: None,
+        reviewed,
         sarif: false,
         since: None,
     }
@@ -527,6 +569,20 @@ fn write_json(
     mut pages: super::pages::Pages,
     subject: &str,
 ) -> Result<PathBuf, String> {
+    // In the names `cv check`'s report has them under, and before the comparison with the last report, which reads them.
+    for (name, value) in [
+        ("set_aside", serde_json::json!(pages.reviewed.set_aside)),
+        (
+            "reviews_not_counted",
+            serde_json::json!(pages.reviewed.not_counted),
+        ),
+        (
+            "reviews_left_to_others",
+            serde_json::json!(pages.reviewed.elsewhere),
+        ),
+    ] {
+        report[name] = value;
+    }
     pages.since = super::since::compare(out, super::seal::Report::Live, subject, &mut report);
     if let Some(since) = &pages.since {
         print!("{}", since.terminal());

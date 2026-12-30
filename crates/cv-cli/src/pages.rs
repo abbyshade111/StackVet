@@ -19,8 +19,8 @@ pub(crate) struct Pages<'a> {
     pub credits: Vec<&'a Verified>,
     /// Each thing not assessed, and why, once.
     pub not_examined: Vec<String>,
-    /// What a person set aside, where the command reads it: `cv check` does (backlog 0903), `cv live` does not.
-    pub reviewed: Option<&'a crate::set_aside::Reviewed>,
+    /// What a person set aside (backlogs 0903 and 1032).
+    pub reviewed: &'a crate::set_aside::Reviewed,
     /// Whether `report.sarif` is beside the pages: `cv check` writes it, `cv live` does not.
     pub sarif: bool,
     /// What changed since the report that was in the folder, where there was one (backlog 0900).
@@ -78,17 +78,10 @@ pub(crate) fn write(mut p: Pages) -> Vec<(&'static str, Vec<u8>)> {
     .collect()
 }
 
-/// What a person set aside, for the findings' own words: `None` where a finding cannot be set aside.
-fn set_aside<'a>(p: &Pages<'a>) -> Option<&'a [sv_check::review::SetAside]> {
-    p.reviewed.map(|r| r.set_aside.as_slice())
-}
-
 /// The heading and the lists of what `[[finding-review]]` came to, for both pages that give it: each list's words, and
 /// its lines, each on one line whatever the app or an entry wrote. Nothing when there is nothing to say.
 fn aside_lists(p: &Pages) -> Vec<(String, Vec<String>)> {
-    let Some(r) = p.reviewed else {
-        return Vec::new();
-    };
+    let r = p.reviewed;
     let one_line = |lines: Vec<String>| lines.iter().map(|l| sv_report::one_line(l)).collect();
     let mut out = Vec::new();
     let false_alarms: Vec<String> = sv_report::false_alarms_said(&r.set_aside)
@@ -105,8 +98,8 @@ fn aside_lists(p: &Pages) -> Vec<(String, Vec<String>)> {
     if !r.not_counted.is_empty() {
         out.push((NOT_COUNTED.to_owned(), one_line(r.not_counted.clone())));
     }
-    if let Some(for_sv) = r.for_sv_said() {
-        out.push((for_sv, Vec::new()));
+    for said in r.left_to_others() {
+        out.push((sv_report::one_line(&said), Vec::new()));
     }
     out
 }
@@ -195,7 +188,10 @@ fn security(p: &Pages) -> String {
             things(p.findings.len())
         ));
         for f in &p.findings {
-            out.push_str(&sv_report::markdown::finding_in_full(f, set_aside(p)));
+            out.push_str(&sv_report::markdown::finding_in_full(
+                f,
+                &p.reviewed.set_aside,
+            ));
         }
     }
     let aside = aside_lists(p);
@@ -236,7 +232,7 @@ fn not_examined_list(out: &mut String, p: &Pages) {
 
 /// Whether a person accepted `f` as a risk for now.
 fn is_accepted(p: &Pages, f: &Finding) -> bool {
-    set_aside(p).unwrap_or_default().iter().any(|s| {
+    p.reviewed.set_aside.iter().any(|s| {
         s.verdict == sv_check::review::ACCEPTED_RISK
             && s.finding.fingerprint == f.fingerprint
             && s.finding.rule_id == f.rule_id
@@ -320,7 +316,7 @@ fn html(p: &Pages) -> String {
             things(p.findings.len())
         ));
         for f in &p.findings {
-            b.push_str(&sv_report::html::finding_in_full(f, set_aside(p)));
+            b.push_str(&sv_report::html::finding_in_full(f, &p.reviewed.set_aside));
         }
     }
     let aside = aside_lists(p);

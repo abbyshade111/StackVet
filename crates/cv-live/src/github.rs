@@ -195,6 +195,13 @@ pub struct Reading {
     pub stopped: Option<String>,
 }
 
+impl Reading {
+    /// The one account this is a reading of, as a finding's place names it.
+    pub fn account(&self) -> String {
+        format!("github.com/{}", self.repository)
+    }
+}
+
 /// A path segment with everything but GitHub's plain characters escaped, so a branch or environment name cannot reach
 /// another endpoint.
 pub fn segment(text: &str) -> String {

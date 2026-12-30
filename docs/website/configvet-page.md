@@ -269,6 +269,10 @@ compares the account with any Terraform plan in that folder. A setting the plan 
 hold is drift, a finding of its own: someone changed the account outside Terraform, or the plan was never applied.
 ConfigVet does not say which side is right.
 
+**A setting left that way on purpose.** Set the finding aside in `stackvet.toml` with your reason, as with ConfigVet's other findings: `sv review`
+shows you what the finding says and records your decision. It covers that one setting of that one account, as it is now. When the setting changes,
+or after 90 days, it is a finding again.
+
 It was tried first on stackvet.dev, this site's own zone, with a read-only token: two of its findings were real (TLS
 1.0 accepted, and plain HTTP not redirected), both were changed in Cloudflare, and the next reading credited both.
 
@@ -324,15 +328,14 @@ field's own terms.
   above.
 - **It reads a short list of a compose file's settings.** Others, such as a read-only file system, dropped
   capabilities, or a memory limit, are named in the report as read past, not assessed.
-- **What it finds in a live account can't be set aside with a reason,** as its other findings and StackVet's can.
 - **What your AI coding tool hears from it is the short version.** `cv mcp` gives ConfigVet's own findings, never
   the outside tools' or a live account's, and nothing sets it up for you yet.
 
 Until these change, ConfigVet stays a preview, and this page says what each part really does as it lands.
 
 - Each line is an open backlog item, filed from the review the owner asked for on 23 December 2026: 0899 (the
-  frameworks), 0902 (the hosts), 0905 (the file kinds), 0820 (compose settings read past, partly done), and 1032
-  (setting a live finding aside); 0904 (Kubernetes) and 0903 (setting a finding aside) were done on 29 December 2026. The last line is what ADR-166 says `cv mcp` does not do; backlog 0898
+  frameworks), 0902 (the hosts), 0905 (the file kinds), and 0820 (compose settings read past, partly done); 0904 (Kubernetes) and 0903
+  (setting a finding aside) were done on 29 December 2026, and 1032 (setting a live finding aside) on 30 December. The last line is what ADR-166 says `cv mcp` does not do; backlog 0898
   (no MCP server) was done on 25 December 2026. When one is done, take its line out.
 
 ## Trying it
