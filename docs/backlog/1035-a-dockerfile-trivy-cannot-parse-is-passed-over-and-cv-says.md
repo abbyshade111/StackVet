@@ -1,6 +1,6 @@
 # A Dockerfile Trivy cannot parse is passed over, and cv says that Trivy ran
 
-**Status:** open
+**Status:** claimed by user-and-rmf, 29 December 2026
 
 **Found,** on 29 December 2026, while building backlog 1034, with Trivy 0.74.0.
 
