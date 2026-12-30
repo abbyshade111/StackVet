@@ -12,5 +12,5 @@ seen.
 setting worth a rule, in the order people use them: `wrangler.toml` and `wrangler.jsonc`, CloudFormation, systemd, and Traefik.
 
 **Built, 30 December 2026.** Each of the four is named where it is met, and CloudFormation is read for its Amazon ECS containers. The rest are
-items of their own: systemd (backlog 1050), Traefik (backlog 1051), and giving the outside tools a template (backlog 1052). No setting of
+items of their own: systemd (backlog 1053), Traefik (backlog 1051), and giving the outside tools a template (backlog 1052). No setting of
 wrangler's was found worth a rule. The record is ADR-157, Later, 30 December 2026.
