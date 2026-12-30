@@ -2,19 +2,22 @@
 //! container definitions of each `aws_ecs_task_definition`, as [`crate::terraform`] reads them from a plan.
 //!
 //! A plan holds the values after Terraform has worked out the variables and modules; a `.tf` file holds what a person
-//! wrote. What is written out in full is judged. What comes from a variable, a local value, a function, or a module is
-//! not assessed, and the report says what would settle it: the plan.
+//! wrote. What is written out in full is judged, wherever in the folder it is ([`crate::terraform_follow`]). What comes
+//! from a variable, a function, or a module is not assessed, and the report says what would settle it: the plan.
 //!
 //! What is written may still not be what is made, and [`Doubt`] holds each reason a file gives for that. One keeps a safe
 //! setting from being credited; which of them also keeps a finding from being made is [`doubted`]'s to say.
 
-use crate::hcl::{Attribute, Block, Body, Item, Member, Value, json_in};
+use crate::ecs::{self, Around, Volumes, container};
+use crate::hcl::{Attribute, Block, Body, Member, Value, json_in};
 use crate::outcome::{Outcome, Rule};
-use crate::unit::{EnvVar, Layer, Unit, dir_of};
+use crate::terraform_follow::{Follow, Written};
+use crate::unit::{Layer, dir_of};
 use crate::{Folder, InPart, ReadPast, rules};
 use serde_json::Value as Json;
+use sv_scan::files::Listing;
 
-const TASK: &str = "aws_ecs_task_definition";
+pub const TASK: &str = "aws_ecs_task_definition";
 const DEFINITIONS: &str = "container_definitions";
 
 /// A file read, kept until every file of the folder is, since one can change what another says.
@@ -48,7 +51,7 @@ pub fn is_json(file_name: &str) -> bool {
 }
 
 /// A file whose settings take the place of the same ones in the files beside it.
-fn overrides(file: &str) -> bool {
+pub fn is_override(file: &str) -> bool {
     let name = file.rsplit('/').next().unwrap_or(file);
     let stem = name.split('.').next().unwrap_or(name);
     stem == "override" || stem.ends_with("_override")
@@ -72,8 +75,24 @@ impl Task<'_> {
     }
 }
 
-/// Turns the files read into units, now that all of them are.
-pub fn judge(folder: &mut Folder) {
+/// What the files of one folder set `name` of `task` to, once each override has taken the place of what it overrides:
+/// the last of them to set it, or else the file that is no override.
+fn effective<'a, T>(
+    tasks: &[Task<'a>],
+    task: &Task,
+    pick: impl Fn(&'a Block) -> Option<T>,
+) -> Option<(&'a str, T)> {
+    let of = |overriding: bool| {
+        tasks
+            .iter()
+            .filter(move |o| o.same(task) && is_override(o.file) == overriding)
+            .filter_map(|o| Some((o.file, pick(o.block)?)))
+    };
+    of(true).last().or_else(|| of(false).last())
+}
+
+/// Turns the files read into tasks and their containers, now that all of them are.
+pub fn judge(folder: &mut Folder, listing: &Listing) {
     let sources = std::mem::take(&mut folder.sources);
     let tasks: Vec<Task> = sources
         .iter()
@@ -91,80 +110,161 @@ pub fn judge(folder: &mut Folder) {
         })
         .collect();
     let planned = planned(&folder.plans);
-    let mut units = Vec::new();
-    let mut in_part = Vec::new();
-    let mut past_by = Vec::new();
+    let mut follow = Follow::new(&sources, listing);
     for task in &tasks {
-        let Some(definitions) = task.block.body.attribute(DEFINITIONS) else {
-            continue;
-        };
-        let doubts = doubts(task, &tasks, folder);
-        let not_read = |in_part: &mut Vec<InPart>, part: String, line: usize, why: String| {
-            // The plan beside it says what this comes to, and is read.
-            if !planned.iter().any(|name| name == task.name) {
-                in_part.push(InPart {
-                    file: task.file.to_owned(),
-                    part,
-                    line,
-                    why: format!(
-                        "{why}, which Terraform works out when it runs. To have it judged, save a plan as JSON \
-                         (`terraform show -json`) in this folder"
-                    ),
-                });
-            }
-        };
-        let address = task.address();
-        let containers = match containers(definitions) {
-            Ok(containers) => containers,
-            Err(why) => {
-                let part = format!("the containers of `{address}`");
-                not_read(&mut in_part, part, definitions.line, why);
-                continue;
-            }
-        };
-        for container in containers {
-            let part = || format!("a container of `{address}`");
-            let Value::Object(members) = &container.value else {
-                not_read(
-                    &mut in_part,
-                    part(),
-                    container.line,
-                    comes_from(&container.value),
-                );
-                continue;
-            };
-            if let Some(twice) = written_twice(members) {
-                in_part.push(InPart {
-                    file: task.file.to_owned(),
-                    part: part(),
-                    line: container.line,
-                    why: format!("it sets `{twice}` twice, and cv does not say which counts"),
-                });
-                continue;
-            }
-            let mut unit = unit(task, container.line, members);
-            unit.doubts.extend(doubts.iter().cloned());
-            let past: Vec<String> = members
-                .iter()
-                .filter_map(|m| m.key.clone())
-                .filter(|key| !READ.iter().any(|read| read.eq_ignore_ascii_case(key)))
-                .collect();
-            read_past(
-                &mut past_by,
-                task.file,
-                unit.name.clone(),
-                container.line,
-                past,
+        let made = made(task, &tasks, folder);
+        if !is_override(task.file) {
+            let mut one = whole(task, &tasks, &follow);
+            one.doubts.clone_from(&made);
+            folder.ecs_tasks.push(one);
+        }
+        if let Some(definitions) = task.block.body.attribute(DEFINITIONS) {
+            let mut doubts = replaced(task, &tasks);
+            doubts.extend(made);
+            let planned = planned.iter().any(|name| name == task.name);
+            containers_of(
+                task,
+                &tasks,
+                definitions,
+                &doubts,
+                planned,
+                &mut follow,
+                folder,
             );
-            units.push(unit);
         }
     }
-    folder.units.extend(units);
-    folder.in_part.extend(in_part);
     for source in &sources {
-        nothing_asked(source, &mut past_by);
+        nothing_asked(source, &mut folder.read_past);
     }
-    folder.read_past.extend(past_by);
+}
+
+/// What the task sets for all its containers. What an override sets is said with its place, on the task's own line.
+fn whole(task: &Task, tasks: &[Task], follow: &Follow) -> ecs::Task {
+    ecs::Task::new(
+        Layer::TerraformSource,
+        task.file,
+        task.block.line,
+        task.address(),
+        |name| {
+            let (file, set) = effective(tasks, task, |b| b.body.attribute(name))?;
+            let value = follow
+                .local(Written {
+                    value: &set.value,
+                    file,
+                    line: set.line,
+                })
+                .value
+                .clone();
+            let line = if file == task.file {
+                set.line
+            } else {
+                task.block.line
+            };
+            Some((value, line))
+        },
+    )
+}
+
+/// The task's volumes that are folders of the host.
+fn volumes(task: &Task, tasks: &[Task], follow: &Follow) -> Volumes {
+    let is_volume =
+        |b: &Block| b.kind == "volume" || (b.kind == "dynamic" && b.labels == ["volume"]);
+    let mut out = Volumes::default();
+    let written = effective(tasks, task, |b| {
+        b.body.blocks.iter().any(is_volume).then_some(b)
+    });
+    let Some((file, block)) = written else {
+        return out;
+    };
+    for volume in block.body.blocks.iter().filter(|b| is_volume(b)) {
+        let value = |name: &str| {
+            let set = volume.body.attribute(name)?;
+            let from = Written {
+                value: &set.value,
+                file,
+                line: set.line,
+            };
+            Some(follow.local(from).value.clone()).filter(|v| *v != Value::Null)
+        };
+        let host = value("host_path").filter(|path| *path != Value::Text(String::new()));
+        match (value("name"), host) {
+            // How many it makes, and of what, is worked out by Terraform.
+            _ if volume.kind == "dynamic" => out.open = true,
+            (Some(Value::Text(name)), Some(path)) => out.host.push((name, path)),
+            (_, Some(_)) => out.open = true,
+            (_, None) => {}
+        }
+    }
+    out
+}
+
+fn containers_of(
+    task: &Task,
+    tasks: &[Task],
+    definitions: &Attribute,
+    doubts: &[Doubt],
+    planned: bool,
+    follow: &mut Follow,
+    folder: &mut Folder,
+) {
+    let address = task.address();
+    let not_read = |folder: &mut Folder, file: &str, part: String, line: usize, why: String| {
+        // The plan beside it says what this comes to, and is read.
+        if !planned {
+            folder.in_part.push(InPart {
+                file: file.to_owned(),
+                part,
+                line,
+                why: format!(
+                    "{why}. To have it judged, save a plan as JSON (`terraform show -json`) in this folder"
+                ),
+            });
+        }
+    };
+    let List { file, items } = match written_out(task.file, definitions, follow) {
+        Ok(list) => list,
+        Err(why) => {
+            let part = format!("the containers of `{address}`");
+            not_read(folder, task.file, part, definitions.line, why);
+            return;
+        }
+    };
+    // A file that `file("web.json")` names is one of those read.
+    if !folder.read.iter().any(|(_, read)| *read == file) {
+        folder.read.push((Layer::TerraformSource, file));
+    }
+    let volumes = volumes(task, tasks, follow);
+    let fargate = effective(tasks, task, |b| {
+        b.body.attribute("requires_compatibilities")
+    })
+    .is_some_and(|(_, on)| ecs::only_fargate(&on.value));
+    for Container { file, line, value } in items {
+        let part = format!("a container of `{address}`");
+        let Value::Object(members) = &value else {
+            not_read(folder, &file, part, line, comes_from(&value));
+            continue;
+        };
+        if let Some(twice) = written_twice(members) {
+            folder.in_part.push(InPart {
+                part,
+                line,
+                why: format!("it sets `{twice}` twice, and cv does not say which counts"),
+                file,
+            });
+            continue;
+        }
+        let around = Around {
+            layer: Layer::TerraformSource,
+            file: &file,
+            address: &address,
+            volumes: &volumes,
+            fargate,
+        };
+        let (mut unit, past) = container(&around, line, members);
+        unit.doubts.extend(doubts.iter().cloned());
+        read_past(&mut folder.read_past, &file, unit.name.clone(), line, past);
+        folder.units.push(unit);
+    }
 }
 
 /// The task definitions the folder's plans hold the containers of, by name.
@@ -192,20 +292,28 @@ fn planned(plans: &[(String, String)]) -> Vec<String> {
     out
 }
 
-/// What the files say that puts in doubt whether `task`'s containers are made as written.
-fn doubts(task: &Task, tasks: &[Task], folder: &Folder) -> Vec<Doubt> {
-    let mut out = Vec::new();
-    let here = |file: &str| dir_of(file) == dir_of(task.file) && overrides(file);
-    if !overrides(task.file) {
-        for other in tasks.iter().filter(|o| o.same(task) && overrides(o.file)) {
-            if let Some(theirs) = other.block.body.attribute(DEFINITIONS) {
-                out.push(Doubt::Replaced(format!(
-                    "{} line {} takes its place",
-                    other.file, theirs.line
-                )));
-            }
-        }
+/// The overrides that write the containers again, so that the ones `task` writes are not made.
+fn replaced(task: &Task, tasks: &[Task]) -> Vec<Doubt> {
+    if is_override(task.file) {
+        return Vec::new();
     }
+    tasks
+        .iter()
+        .filter(|o| o.same(task) && is_override(o.file))
+        .filter_map(|other| {
+            let theirs = other.block.body.attribute(DEFINITIONS)?;
+            Some(Doubt::Replaced(format!(
+                "{} line {} takes its place",
+                other.file, theirs.line
+            )))
+        })
+        .collect()
+}
+
+/// What the files say that puts in doubt whether `task` is made as written.
+fn made(task: &Task, tasks: &[Task], folder: &Folder) -> Vec<Doubt> {
+    let mut out = Vec::new();
+    let here = |file: &str| dir_of(file) == dir_of(task.file) && is_override(file);
     for unread in folder.unread.iter().filter(|u| here(&u.file)) {
         out.push(Doubt::Open(format!(
             "{} can take its place, and cv could not read it",
@@ -269,29 +377,99 @@ fn leaves_alone(value: &Value) -> bool {
     }
 }
 
+/// One container, where it is written.
+struct Container {
+    file: String,
+    line: usize,
+    value: Value,
+}
+
+struct List {
+    /// The file the list is in: the task's own, another of the folder that sets it, or one that `file` names.
+    file: String,
+    items: Vec<Container>,
+}
+
 /// The containers a setting writes out, or where they come from instead.
-fn containers(definitions: &Attribute) -> Result<Vec<Item>, String> {
-    let value = match &definitions.value {
-        Value::Call { name, args } if name == "jsonencode" => match args.as_slice() {
-            [one] => one.value.clone(),
-            _ => return Err(comes_from(&definitions.value)),
-        },
-        text @ (Value::Heredoc { .. } | Value::Text(_)) => json_in(text, definitions.line)
-            .ok_or("they are written as JSON with parts to fill in")?,
-        other => other.clone(),
+fn written_out(file: &str, definitions: &Attribute, follow: &mut Follow) -> Result<List, String> {
+    let set = follow.local(Written {
+        value: &definitions.value,
+        file,
+        line: definitions.line,
+    });
+    // JSON in a text holds no local value that could be followed: what fills it in goes in as text.
+    let in_text = |text: &Value, file: String, line: usize| {
+        let json = json_in(text, line)
+            .ok_or("they are written as JSON with parts that Terraform fills in when it runs")?;
+        let Value::List(items) = json else {
+            return Err(comes_from(&json));
+        };
+        let items = items.into_iter().map(|item| Container {
+            file: file.clone(),
+            line: item.line,
+            value: item.value,
+        });
+        Ok(List {
+            items: items.collect(),
+            file,
+        })
     };
-    match value {
-        Value::List(items) => Ok(items),
-        other => Err(comes_from(&other)),
-    }
+    let list = match set.value {
+        Value::Heredoc { .. } | Value::Text(_) => {
+            return in_text(set.value, set.file.to_owned(), set.line);
+        }
+        Value::Call { name, args } => match (name.as_str(), args.as_slice()) {
+            ("jsonencode", [one]) => follow.local(Written {
+                value: &one.value,
+                file: set.file,
+                line: one.line,
+            }),
+            ("file", [named]) | ("templatefile", [named, _]) => {
+                let (file, text) = follow.file(&named.value, set.file)?;
+                return in_text(&Value::Heredoc { text, line: 1 }, file, 1);
+            }
+            _ => return Err(comes_from(set.value)),
+        },
+        _ => set,
+    };
+    let Value::List(items) = list.value else {
+        return Err(comes_from(list.value));
+    };
+    let items = items.iter().map(|item| {
+        let one = follow.local(Written {
+            value: &item.value,
+            file: list.file,
+            line: item.line,
+        });
+        // One that is not found stays where it is named.
+        let one = if matches!(one.value, Value::Object(_)) {
+            one
+        } else {
+            Written {
+                file: list.file,
+                line: item.line,
+                ..one
+            }
+        };
+        Container {
+            file: one.file.to_owned(),
+            line: one.line,
+            value: follow.filled(one),
+        }
+    });
+    Ok(List {
+        items: items.collect(),
+        file: list.file.to_owned(),
+    })
 }
 
 fn comes_from(value: &Value) -> String {
-    match value {
+    let from = match value {
         Value::Call { name, .. } => format!("it comes from the function `{name}`"),
         Value::Unread(written) => format!("it is written as `{written}`"),
-        _ => "it is not written out as a list of containers".to_owned(),
-    }
+        _ => return "it is not written out as a list of containers".to_owned(),
+    };
+    format!("{from}, which Terraform works out when it runs")
 }
 
 /// A setting a container names more than once, whatever its letters' case: AWS's provider reads the names so.
@@ -309,120 +487,12 @@ fn written_twice(members: &[Member]) -> Option<&str> {
     })
 }
 
-/// A setting of an object, unless it is not there or `null`, which is the same to AWS.
-fn get<'a>(members: &'a [Member], name: &str) -> Option<&'a Member> {
-    members
-        .iter()
-        .find(|m| {
-            m.key
-                .as_deref()
-                .is_some_and(|k| k.eq_ignore_ascii_case(name))
-        })
-        .filter(|m| m.value != Value::Null)
-}
-
-/// The settings of a container a rule here asks about.
-const READ: [&str; 6] = [
-    "name",
-    "image",
-    "environment",
-    "secrets",
-    "environmentFiles",
-    "user",
-];
-
-fn unit(task: &Task, line: usize, members: &[Member]) -> Unit {
-    let name = get(members, "name").map_or_else(|| "unnamed".to_owned(), |m| m.value.written());
-    let mut unit = Unit::new(
-        Layer::TerraformSource,
-        task.file,
-        line,
-        format!("ECS container `{name}` of `{}`", task.address()),
-    );
-    unit.image = get(members, "image").map(|m| m.value.written());
-    unit.user = get(members, "user").map(|m| {
-        let user = match &m.value {
-            // Neither names a user.
-            Value::Bool(_) => format!("${{{}}}", m.value.written()),
-            value => value.written(),
-        };
-        (user, m.line)
-    });
-    if let Some(open) = members.iter().find(|m| m.key.is_none()) {
-        unit.doubts.push(Doubt::Open(format!(
-            "it has a setting whose name Terraform works out ({} line {})",
-            task.file, open.line
-        )));
-    }
-    if let Some(privileged) = get(members, "privileged") {
-        match &privileged.value {
-            Value::Bool(false) => {}
-            Value::Bool(true) => unit.privileged = Some(privileged.line),
-            other => unit
-                .unclear
-                .push((format!("privileged = {}", other.written()), privileged.line)),
-        }
-    }
-    let elsewhere = |unit: &mut Unit, setting: &str, line: usize| {
-        unit.env_elsewhere.get_or_insert(setting.to_owned());
-        unit.doubts.push(Doubt::Environment(format!(
-            "`{setting}` holds variables whose names Terraform works out ({} line {line})",
-            task.file
-        )));
-    };
-    for setting in ["environment", "secrets"] {
-        let Some(set) = get(members, setting) else {
-            continue;
-        };
-        let Value::List(variables) = &set.value else {
-            elsewhere(&mut unit, setting, set.line);
-            continue;
-        };
-        for variable in variables {
-            let named = match &variable.value {
-                Value::Object(one) if one.iter().all(|m| m.key.is_some()) => get(one, "name")
-                    .and_then(|name| match &name.value {
-                        Value::Text(name) => Some((name.clone(), name_line(one, variable), one)),
-                        _ => None,
-                    }),
-                _ => None,
-            };
-            let Some((name, line, one)) = named else {
-                elsewhere(&mut unit, setting, variable.line);
-                continue;
-            };
-            unit.env.push(EnvVar {
-                name,
-                // A secret's value is held by Secrets Manager or Parameter Store, never in the file.
-                value: (setting == "environment")
-                    .then(|| get(one, "value").map(|m| m.value.written()))
-                    .flatten(),
-                line,
-            });
-        }
-    }
-    if let Some(files) = get(members, "environmentFiles")
-        && files.value != Value::List(Vec::new())
-    {
-        unit.env_elsewhere
-            .get_or_insert("environmentFiles".to_owned());
-    }
-    unit
-}
-
-/// The line a variable's value is on, or its name's when it has none.
-fn name_line(one: &[Member], variable: &Item) -> usize {
-    get(one, "value")
-        .or_else(|| get(one, "name"))
-        .map_or(variable.line, |m| m.line)
-}
-
-/// What can be said of a container's setting, given what puts the container in doubt.
-pub fn doubted(unit: &Unit, rule: &Rule, outcome: Outcome) -> Outcome {
+/// What can be said of a setting of a task or a container, given what puts it in doubt.
+pub fn doubted(doubts: &[Doubt], rule: &Rule, outcome: Outcome) -> Outcome {
     let because = |why: &String| Outcome::Unknown {
         why: format!("what the file writes may not be what runs: {why}"),
     };
-    for doubt in &unit.doubts {
+    for doubt in doubts {
         let kept = match (doubt, &outcome) {
             (_, Outcome::Unknown { .. }) => true,
             (Doubt::Replaced(_), _) => false,
@@ -445,7 +515,7 @@ pub fn doubted(unit: &Unit, rule: &Rule, outcome: Outcome) -> Outcome {
     outcome
 }
 
-fn read_past(
+pub fn read_past(
     out: &mut Vec<ReadPast>,
     file: &str,
     part: String,
@@ -464,34 +534,57 @@ fn read_past(
     }
 }
 
+/// The settings of a task that say nothing of how it runs: its name, its containers, when Terraform makes it, and what
+/// AWS calls it once made.
+pub const SAYS_NOTHING: [&str; 15] = [
+    "family",
+    DEFINITIONS,
+    "count",
+    "for_each",
+    "lifecycle",
+    "depends_on",
+    "provider",
+    "tags",
+    "tags_all",
+    "region",
+    "skip_destroy",
+    "track_latest",
+    "arn",
+    "id",
+    "revision",
+];
+
 /// Names what the file makes that no rule here speaks of: each kind of resource, once, each module that is not in this
 /// folder, and the settings of a task beside its containers.
 fn nothing_asked(source: &Source, out: &mut Vec<ReadPast>) {
-    // Neither says how the task runs: its name, its containers, and when Terraform makes it.
-    const SAYS_NOTHING: [&str; 9] = [
-        "family",
-        DEFINITIONS,
-        "count",
-        "for_each",
-        "lifecycle",
-        "depends_on",
-        "provider",
-        "tags",
-        "tags_all",
-    ];
     let mut kinds = Vec::new();
     let mut first = None;
     for block in &source.body.blocks {
         let what = match (block.kind.as_str(), block.labels.as_slice()) {
             ("resource", [kind, name]) if kind == TASK => {
                 let body = &block.body;
+                // A volume that is only a folder of the host is each container's that mounts it to answer for.
+                let of_the_host = |b: &Block| {
+                    let set = &b.body.attributes;
+                    b.kind == "volume"
+                        && b.body.blocks.is_empty()
+                        && set
+                            .iter()
+                            .all(|a| ["name", "host_path"].contains(&a.name.as_str()))
+                };
                 let settings = body
                     .attributes
                     .iter()
                     .map(|a| &a.name)
-                    .chain(body.blocks.iter().map(|b| &b.kind))
-                    .filter(|name| !SAYS_NOTHING.contains(&name.as_str()))
-                    .cloned()
+                    .chain(
+                        body.blocks
+                            .iter()
+                            .filter(|b| !of_the_host(b))
+                            .map(|b| &b.kind),
+                    )
+                    .map(String::as_str)
+                    .filter(|name| !SAYS_NOTHING.contains(name) && !ecs::NAMESPACES.contains(name))
+                    .map(str::to_owned)
                     .collect();
                 let part = format!("`{TASK}.{name}`");
                 read_past(out, &source.file, part, block.line, settings);

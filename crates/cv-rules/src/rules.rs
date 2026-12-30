@@ -10,6 +10,9 @@
 //!   the ids in this file.
 //! - [`COMPOSE_PRIVILEGED`]: a compose service is privileged, shares the host's namespaces, or adds a capability
 //!   (backlog 0919).
+//! - [`ECS_PRIVILEGED`] and [`ECS_HOST_PATH`]: an Amazon ECS container is privileged or adds a capability, its task
+//!   shares the host's namespaces, or it mounts a part of the host that gives it the host. They are judged in
+//!   [`crate::ecs`] (backlog 1045).
 //! - [`COMPOSE_DOCKER_SOCKET`]: a compose service mounts the Docker socket (backlog 0920).
 //! - [`COMPOSE_HOST_WRITABLE`] and [`COMPOSE_HOST_READABLE`]: a compose service mounts one of the host's own folders,
 //!   and may change it, or may read what is private in it (backlog 0928).
@@ -135,6 +138,46 @@ pub const COMPOSE_PRIVILEGED: Rule = Rule {
           If a tool truly needs one thing from the host, give it that one thing (a single capability, or a single \
           device with `devices:`) rather than `privileged: true`.",
     scope: "The privileges of",
+};
+
+pub const ECS_PRIVILEGED: Rule = Rule {
+    id: "cv.ecs-privileged",
+    setting: "privileged, the host's namespaces, and added capabilities",
+    // No ASVS 5.0 requirement asks this of a container (read with `COMPOSE_PRIVILEGED`), so the finding cites none.
+    requirement_ids: &[],
+    cwe: &["CWE-250"],
+    severity: Severity::High,
+    title: "An ECS container is privileged, shares the host's namespaces, or adds capabilities",
+    impact: "Whoever takes over the app's process gets much of the container instance it runs on (the EC2 computer \
+             Amazon ECS put it on): a privileged container has rights there like the root user's, `network_mode` \
+             set to `host` puts it on that computer's own network, `pid_mode` and `ipc_mode` set to `host` let it \
+             see and signal that computer's processes and share their memory, and an added capability such as \
+             SYS_ADMIN undoes much of what keeps a container apart.",
+    fix: "Remove `privileged` and the capabilities under `linuxParameters.capabilities.add` from the container \
+          definition, and `pid_mode`, `ipc_mode`, and `network_mode` set to `host` from the \
+          `aws_ecs_task_definition`; an app that answers requests needs none of them. For the network, set \
+          `network_mode` to `awsvpc`, which gives the task an address of its own. Running the task on Fargate \
+          takes the shared computer away: AWS allows none of these there but the capability SYS_PTRACE.",
+    scope: "The privileges of",
+};
+
+pub const ECS_HOST_PATH: Rule = Rule {
+    id: "cv.ecs-host-path",
+    setting: "mountPoints of a volume with a host_path",
+    // No ASVS 5.0 requirement asks this of a container (read with `COMPOSE_DOCKER_SOCKET`), so the finding cites none.
+    requirement_ids: &[],
+    cwe: &["CWE-668"],
+    severity: Severity::High,
+    title: "An ECS container is handed a part of the host that gives it the host",
+    impact: "The mount is a part of the container instance (the EC2 computer Amazon ECS runs the container on) that is \
+             as good as the whole of it: the socket Docker takes orders on, a folder of its own system that the \
+             container may change, or a place where keys are kept. Whoever takes over the app's process can then \
+             take over that computer, and every other container on it, or sign in elsewhere with the keys.",
+    fix: "Remove the volume's `host_path` and its mount. For data the app keeps, use a volume on Amazon EFS or Amazon \
+          EBS, and for a key it needs, name it under `secrets`, from AWS Secrets Manager or Parameter Store. If \
+          the task is an agent that truly needs the folder, mount only the part it needs, with `readOnly` set to \
+          true, and keep it apart from anything the internet reaches.",
+    scope: "The mounts of",
 };
 
 pub const COMPOSE_DOCKER_SOCKET: Rule = Rule {
@@ -478,6 +521,8 @@ pub fn run(folder: &Folder, table: &Table) -> Vec<(&'static Rule, Vec<Assessed>)
         (&CONTAINER_ROOT, container_root(folder, table)),
         (&KUBERNETES_PRIVILEGED, kubernetes_privileged(folder)),
         (&COMPOSE_PRIVILEGED, compose_privileged(folder)),
+        (&ECS_PRIVILEGED, crate::ecs::privileged(folder)),
+        (&ECS_HOST_PATH, crate::ecs::host_path(folder)),
         (&COMPOSE_DOCKER_SOCKET, compose_docker_socket(folder)),
         (&COMPOSE_HOST_WRITABLE, compose_host_writable(folder)),
         (&COMPOSE_HOST_READABLE, compose_host_readable(folder)),
@@ -619,7 +664,7 @@ fn assessed(
         unit: target.describe(),
         unit_at: target.place(),
         outcome: match target {
-            Target::Unit(u) => crate::terraform_source::doubted(u, rule, outcome),
+            Target::Unit(u) => crate::terraform_source::doubted(&u.doubts, rule, outcome),
             Target::Docker(_) => outcome,
         },
         reported_by,

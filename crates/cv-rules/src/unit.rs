@@ -131,7 +131,8 @@ pub struct Unit {
     /// `hostIPC` set to true, and each capability added beyond `NET_BIND_SERVICE`; and `hostCgroupNamespace` and
     /// `windowsOptions.hostProcess` set to true (backlog 0904). Compose (backlog 0919):
     /// `privileged: true`, `pid: host`, `ipc: host`, `network_mode: host`, and each capability `cap_add` adds beyond
-    /// `NET_BIND_SERVICE`; and `userns_mode: host`, `cgroup: host`, and `uts: host` (backlog 0921).
+    /// `NET_BIND_SERVICE`; and `userns_mode: host`, `cgroup: host`, and `uts: host` (backlog 0921). An ECS container
+    /// (backlog 1045): `privileged` and each added capability; its task's are kept in `ecs::Task`.
     pub escalated: Vec<(String, usize)>,
     /// Each of those settings written as something that reads neither as on nor as off, as the file writes it, with
     /// its line: a template's placeholder in a manifest, a variable in a compose file. A container with one is never
@@ -173,6 +174,11 @@ pub struct Unit {
     /// Each compose `devices` or `device_cgroup_rules` entry cv cannot read, as the file writes it, with its line: one
     /// a variable fills in when compose runs, say. A service with one is never passed over (backlog 0921).
     pub devices_unclear: Vec<(String, usize)>,
+    /// Each mount of an ECS container that is a part of the host as good as the whole of it, with what it is, and its
+    /// line (backlog 1045).
+    pub host_paths: Vec<(String, usize)>,
+    /// Each that `cv` cannot say is not one.
+    pub host_paths_unclear: Vec<(String, usize)>,
     /// What a Terraform file says that puts in doubt whether this container is made as written (backlog 1039).
     pub doubts: Vec<crate::terraform_source::Doubt>,
 }
@@ -207,6 +213,8 @@ impl Unit {
             confinement_unclear: Vec::new(),
             host_devices: Vec::new(),
             devices_unclear: Vec::new(),
+            host_paths: Vec::new(),
+            host_paths_unclear: Vec::new(),
             doubts: Vec::new(),
         }
     }

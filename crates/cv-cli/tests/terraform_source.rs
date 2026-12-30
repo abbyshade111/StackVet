@@ -34,21 +34,27 @@ fn check(test: &str, text: &str, more: &[&str]) -> (String, i32, serde_json::Val
 }
 
 #[test]
-fn the_real_configuration_gives_the_plan_s_finding_and_names_what_was_not_assessed() {
+fn the_real_configuration_gives_the_plan_s_findings_and_names_what_was_not_assessed() {
     let text = config();
     let (said, code, report) = check("real", &text, &["--no-tools", "--fail-on", "attention"]);
     let findings = report["checked"]["findings"].as_array().unwrap();
-    assert_eq!(findings.len(), 1, "{findings:?}");
-    assert_eq!(findings[0]["rule_id"], "cv.container-root");
-    assert_eq!(findings[0]["location"]["file"], "infra/main.tf");
-    let line = findings[0]["location"]["line"].as_u64().unwrap();
-    let written = text
-        .lines()
-        .nth(usize::try_from(line).unwrap() - 1)
-        .unwrap();
-    assert!(
-        written.contains("user") && written.contains("\"root\""),
-        "{written}"
+    // Each on the line that sets it.
+    let written: Vec<(&str, &str)> = findings
+        .iter()
+        .map(|f| {
+            assert_eq!(f["location"]["file"], "infra/main.tf");
+            let line = usize::try_from(f["location"]["line"].as_u64().unwrap()).unwrap();
+            let rule = f["rule_id"].as_str().unwrap();
+            (rule, text.lines().nth(line - 1).unwrap().trim())
+        })
+        .map(|(rule, line)| (rule, line.split_whitespace().next().unwrap()))
+        .collect();
+    assert_eq!(
+        written,
+        [
+            ("cv.container-root", "user"),
+            ("cv.ecs-privileged", "privileged")
+        ]
     );
     assert_eq!(code, 1, "{said}");
     // The open SSH port has no rule of cv's, so it is named and never passed over.

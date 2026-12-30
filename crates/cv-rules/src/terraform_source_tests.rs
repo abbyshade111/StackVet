@@ -41,6 +41,14 @@ fn of<'a>(checked: &'a Checked, rule: &str) -> &'a Assessed {
     one
 }
 
+/// Whether nothing was said of any container: the task itself is still asked what it shares with the host.
+fn no_container(checked: &Checked) -> bool {
+    checked
+        .assessed
+        .iter()
+        .all(|a| a.unit.starts_with("ECS task "))
+}
+
 fn root(checked: &Checked) -> &Outcome {
     &of(checked, rules::CONTAINER_ROOT.id).outcome
 }
@@ -137,9 +145,9 @@ fn containers_that_are_not_written_out_are_named() {
     for (written, says) in [
         (
             "templatefile(\"web.json\", {})",
-            "the function `templatefile`",
+            "the file `web.json`, which cv does not find",
         ),
-        ("file(\"web.json\")", "the function `file`"),
+        ("file(\"web.json\")", "the file `web.json`"),
         ("jsonencode(local.containers)", "`local.containers`"),
         (
             "jsonencode(concat([{ user = \"root\" }], []))",
@@ -152,11 +160,11 @@ fn containers_that_are_not_written_out_are_named() {
         ("module.web.json", "`module.web.json`"),
         (
             "<<EOF\n[%{ if var.x }{}%{ endif }]\nEOF",
-            "parts to fill in",
+            "parts that Terraform fills in",
         ),
     ] {
         let read = checked("not-written", &[("main.tf", &task(written, ""))]);
-        assert!(read.assessed.is_empty(), "{written}: {read:?}");
+        assert!(no_container(&read), "{written}: {read:?}");
         let [part] = read.in_part.as_slice() else {
             panic!("{written}: {:?}", read.in_part)
         };
@@ -321,7 +329,7 @@ fn a_setting_written_twice_leaves_its_container_unread() {
         "User = \"root\"\n    user = \"1000\"",
     ] {
         let read = checked("twice", &[("main.tf", &container(&format!("    {twice}")))]);
-        assert!(read.assessed.is_empty(), "{read:?}");
+        assert!(no_container(&read), "{read:?}");
         assert!(read.in_part[0].why.contains("sets `user` twice"));
     }
     // AWS's provider reads a setting's name whatever its letters' case.
@@ -368,6 +376,7 @@ fn what_an_override_says_is_judged_in_its_place() {
     let said: Vec<(&str, &str)> = read
         .assessed
         .iter()
+        .filter(|a| a.rule_id == rules::CONTAINER_ROOT.id)
         .map(|a| (a.unit_at.file.as_str(), a.outcome.name()))
         .collect();
     assert_eq!(
@@ -462,9 +471,9 @@ fn what_no_rule_speaks_of_is_named() {
     let text = "module \"vpc\" {\n  source = \"terraform-aws-modules/vpc/aws\"\n}\nmodule \"here\" {\n  source = \"./here\"\n}\n\
                 resource \"aws_s3_bucket\" \"a\" {}\nresource \"aws_s3_bucket\" \"b\" {}\ndata \"aws_ami\" \"c\" {}\n"
         .to_owned()
-        + &container("    privileged = true\n    cpu = 1").replace(
+        + &container("    linuxParameters = { initProcessEnabled = true }\n    cpu = 1").replace(
             "  family = \"web\"\n",
-            "  family = \"web\"\n  pid_mode = \"host\"\n  volume {\n    name = \"v\"\n  }\n",
+            "  family = \"web\"\n  ephemeral_storage {\n    size_in_gib = 30\n  }\n  volume {\n    name = \"v\"\n    configure_at_launch = true\n  }\n",
         );
     let read = checked("past", &[("main.tf", &text)]);
     let said: Vec<(&str, usize, Vec<&str>)> = read
@@ -480,13 +489,13 @@ fn what_no_rule_speaks_of_is_named() {
         [
             (
                 "ECS container `web` of `aws_ecs_task_definition.web`",
-                16,
-                vec!["privileged", "cpu"]
+                19,
+                vec!["cpu", "linuxParameters.initProcessEnabled"]
             ),
             (
                 "`aws_ecs_task_definition.web`",
                 10,
-                vec!["pid_mode", "volume"]
+                vec!["ephemeral_storage", "volume"]
             ),
             ("the Terraform file", 1, vec!["module.vpc", "aws_s3_bucket"]),
         ]

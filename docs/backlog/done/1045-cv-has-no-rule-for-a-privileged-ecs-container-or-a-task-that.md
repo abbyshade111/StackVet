@@ -1,6 +1,6 @@
 # cv has no rule for a privileged ECS container or a task that shares the host's namespaces
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-30
+**Status:** done, 2026-12-30
 
 **Found,** building backlog 1039 on 30 December 2026.
 
