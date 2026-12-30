@@ -98,6 +98,11 @@ pub enum CannotRun {
         service: services::Service,
         detail: String,
     },
+    /// The app was started, and a database `services` names stopped before the first group of questions was done, so
+    /// nothing the app answered is used (backlog 1050).
+    ServiceStopped {
+        lost: sv_check::script::DatabaseLost,
+    },
     /// The backend is there but refused.
     BackendFailed { detail: String },
     /// The app was started and never became healthy. `loopback` is the loopback address its start
@@ -147,6 +152,7 @@ impl CannotRun {
             CannotRun::BadEnv { .. } => "a variable under `[stack.run] env` cannot be set",
             CannotRun::BadService { .. } => "a service it names is not one `sv` can start",
             CannotRun::ServiceNotReady { .. } => "a database it needs did not answer",
+            CannotRun::ServiceStopped { .. } => "a database it needs stopped while it ran",
             CannotRun::BackendFailed { .. } => "the container backend refused",
             CannotRun::NeverReady { .. } => "it started and never answered",
             CannotRun::AppFolderUnseen { .. } => "its folder arrived empty in the container",
@@ -209,6 +215,13 @@ impl CannotRun {
                  needs it running is reported as not assessed. Nothing was learned about the app.",
                 service.name(),
                 service.shown(),
+            ),
+            CannotRun::ServiceStopped { lost } => format!(
+                "A database `sv` started for the run did not last it. {}. An app that has lost its database does not \
+                 answer as it would with it, so nothing it answered is used, and everything that needs it running is \
+                 reported as not assessed. Nothing was learned about the app. {}",
+                lost.when(),
+                lost.advice(),
             ),
             CannotRun::BackendFailed { detail } => format!(
                 "The container backend refused: {detail}. Everything that needs the app running \
@@ -933,6 +946,9 @@ pub struct RunOutcome {
     /// Whether the app was still running and answering after the anonymous questions, and again
     /// after the signed-in, sign-in-provider, and AI questions when any of those were asked (V16.5.4).
     pub liveness: Vec<sv_check::running::Liveness>,
+    /// The database that did not last the run, when one did not (backlog 1050). The groups of questions asked by the end of
+    /// which it had stopped, and everything after them, hold nothing but that they are not assessed.
+    pub database_lost: Option<sv_check::script::DatabaseLost>,
     /// The first request that found the container the questions are sent from gone, when one did,
     /// and what Docker said: every request after it got no answer because nothing was there to
     /// ask, not because the app was silent (ADR-025, Later, 8 October 2026).
@@ -986,6 +1002,7 @@ impl RunOutcome {
             probes_rate_limited: _,
             left_over_removed: _,
             liveness: _,
+            database_lost: _,
             sidecar_lost: _,
             short_answers: _,
             short_answers_log: _,
@@ -1098,6 +1115,9 @@ pub struct TestResult {
     /// How long the tests ran before they were stopped for taking longer than `TEST_LIMIT`, or
     /// `None` when they finished. A suite cut short credits nothing, whatever it printed.
     pub stopped_after: Option<Duration>,
+    /// When a database had stopped by the end of the tests, or before them, in words (backlog 1050): whatever they printed
+    /// then says nothing about the app. Before them, they were not run.
+    pub database_lost: Option<String>,
 }
 
 /// Which fence was in force. Reports say which applied, as v1's do.

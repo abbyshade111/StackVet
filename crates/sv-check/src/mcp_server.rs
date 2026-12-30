@@ -141,7 +141,7 @@ fn request(
 }
 
 /// The requirements the run asks, for a reason that stops all of them.
-fn asked(section: &McpServerSection) -> String {
+pub(crate) fn asked(section: &McpServerSection) -> String {
     let mut ids = vec!["C10.3.3", "C10.2.6"];
     if section.token_env.is_some() && !section.public {
         ids.push("C10.2.1");

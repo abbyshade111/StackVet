@@ -257,6 +257,7 @@ fn run_gap_reason(why: &sv_run::CannotRun) -> sv_report::GapReason {
         | CannotRun::BadService { .. } => GapReason::CouldNotRead,
         CannotRun::BackendFailed { .. }
         | CannotRun::ServiceNotReady { .. }
+        | CannotRun::ServiceStopped { .. }
         | CannotRun::NeverReady { .. }
         | CannotRun::AppFolderUnseen { .. }
         | CannotRun::InstallRefused { .. }
@@ -300,6 +301,9 @@ fn said_without_credentials(said: &str, kind: &str, rules: Option<&SecretRules>)
 
 #[cfg(test)]
 mod cannot_run_said_tests;
+#[cfg(test)]
+#[path = "database_lost_tests.rs"]
+mod database_lost_tests;
 #[cfg(test)]
 mod named_routes_tests;
 #[cfg(test)]
@@ -380,12 +384,15 @@ pub fn running_app_evidence(
     verified.extend(signaling_verified);
     not_assessed.extend(signaling_not_assessed);
     not_assessed.extend(api_not_assessed);
-    let more = sv_check::running::evaluate(
+    let mut more = sv_check::running::evaluate(
         &outcome.probe_responses,
         &admin_pages(plan),
         private_files,
         &outcome.liveness,
     );
+    if let Some(lost) = outcome.database_lost.as_ref().filter(|l| l.while_asking) {
+        sv_check::running::without_its_database(lost, &mut more);
+    }
     findings.extend(more.findings);
     verified.extend(more.verified);
     not_assessed.extend(more.not_assessed);
@@ -431,6 +438,38 @@ pub fn sidecar_lost_gap(lost: Option<&str>) -> Option<sv_report::Gap> {
              it, not because the app was silent: nothing asked after it is judged either way. Run \
              again; if it happens again, the run is taking longer than the container it asks \
              through is allowed to live, which is a fault in sv to report."
+        ),
+        reason: sv_report::GapReason::Stopped,
+        requirements: Vec::new(),
+        kind: None,
+        paths: Vec::new(),
+    })
+}
+
+/// The gap when a database `sv` started beside the app did not last the run (ADR-177; backlog 1050): which, when it was seen
+/// to have stopped, and what that leaves out. The requirements it costs are each a gap of their own.
+pub fn database_lost_gap(lost: Option<&sv_check::script::DatabaseLost>) -> Option<sv_report::Gap> {
+    let lost = lost?;
+    let (what, not_used) = if lost.while_asking {
+        (
+            "what the running app does, from the point where it lost its database",
+            "What the app showed up to the last time every database was seen running is used, and nothing after it: an app \
+             that has lost its database does not answer as it would with it, so nothing is judged from that either way, \
+             and the questions left were not asked.",
+        )
+    } else {
+        (
+            "what the running app does after the questions, without its database",
+            "Every question before that is used as usual. What came after them, the app's own tests or the last requests, is \
+             not: an app that has lost its database does not answer as it would with it.",
+        )
+    };
+    Some(sv_report::Gap {
+        what: what.to_owned(),
+        why: format!(
+            "{}. `sv` started it for the run. {not_used} {}",
+            lost.when(),
+            lost.advice()
         ),
         reason: sv_report::GapReason::Stopped,
         requirements: Vec::new(),

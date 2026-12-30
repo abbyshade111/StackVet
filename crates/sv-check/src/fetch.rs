@@ -50,7 +50,7 @@ const FOLLOWS_REDIRECT: Rule = Rule {
 };
 
 /// The requirements asked, for a reason that stops all of them.
-fn asked(section: &FetchSection) -> &'static str {
+pub(crate) fn asked(section: &FetchSection) -> &'static str {
     if section.follows_redirects {
         "V1.3.6, V13.2.4"
     } else {

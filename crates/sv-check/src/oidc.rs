@@ -31,7 +31,7 @@ use crate::signed_in::{Http, Outcome, Rule, Session, finding, get, ok, send_fill
 use crate::stand_in::oidc as idp;
 use sv_manifest::OidcSection;
 
-const IDS: &str = "V10.1.2, V10.2.1, V7.6.2, V10.5.1, V10.5.4, V6.8.2, V10.2.2, V10.5.2, V10.3.1, V10.3.2, V10.3.3, V10.5.3";
+pub(crate) const IDS: &str = "V10.1.2, V10.2.1, V7.6.2, V10.5.1, V10.5.4, V6.8.2, V10.2.2, V10.5.2, V10.3.1, V10.3.2, V10.3.3, V10.5.3";
 
 mod metadata;
 mod session;

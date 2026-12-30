@@ -145,6 +145,7 @@ fn a_project_that_was_started_says_so_above_everything() {
         answered: 3,
         signed_in: false,
         tests: "not-declared".to_owned(),
+        database_lost: None,
     });
     let ran = banner(&r).unwrap();
     assert!(ran[0].starts_with("Code nobody vetted was run"), "{ran:?}");

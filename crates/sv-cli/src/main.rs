@@ -1207,6 +1207,10 @@ fn cmd_run(args: &[String]) -> Result<i32> {
                 println!("  {} — {}", gap.what, gap.why);
             }
 
+            if let Some(gap) = database_lost_gap(outcome.database_lost.as_ref()) {
+                println!("  {} — {}", gap.what, gap.why);
+            }
+
             for (lead, asked) in outcome.asked() {
                 if !asked.steps.is_empty() {
                     println!("\nThen, {lead}: {}.", asked.steps.join("; "));
@@ -1265,6 +1269,10 @@ fn cmd_run(args: &[String]) -> Result<i32> {
                     "\nstackvet.toml declares no test command, so no test evidence was \
                      collected. That is recorded as not assessed, not as a pass."
                 ),
+                Some(sv_run::TestResult {
+                    database_lost: Some(lost),
+                    ..
+                }) => println!("\nThe app's own tests credit nothing. {lost}."),
                 Some(result) if result.stopped_after.is_some() => println!(
                     "\nThe app's own tests had not finished after {}, the most a test run may \
                      take, and were stopped. A suite cut short credits nothing.",

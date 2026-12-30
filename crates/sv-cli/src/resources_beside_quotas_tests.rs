@@ -37,6 +37,7 @@ fn outcome(resources: Option<sv_run::resources::Taken>) -> sv_run::RunOutcome {
         fetch: None,
         left_over_removed: Vec::new(),
         liveness: Vec::new(),
+        database_lost: None,
         sidecar_lost: None,
         short_answers: Vec::new(),
         short_answers_log: None,

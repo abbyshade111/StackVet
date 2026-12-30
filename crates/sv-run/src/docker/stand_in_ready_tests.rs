@@ -55,6 +55,8 @@ fn the_model_and_the_provider_are_each_asked_once_for_the_run() {
         model: Some("model"),
         model_up: OnceLock::new(),
         provider_up: OnceLock::new(),
+        databases: &[],
+        reached_with_them: Default::default(),
     };
     // The setup: the stand-in `docker` is run, and its answer reads as the model answering.
     assert_eq!(run.model_answering(), Some("model"));

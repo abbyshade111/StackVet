@@ -18,6 +18,7 @@ use crate::{Backend, CannotRun, Fence, RunFailed, RunOutcome, RunPlan, TestResul
 use std::process::Command;
 use std::sync::OnceLock;
 use std::time::Duration;
+use sv_check::script::DatabaseLost;
 use sv_check::text::first_line;
 
 mod fence;
@@ -30,6 +31,7 @@ pub use fence::network_create_args;
 mod probes;
 use probes::*;
 
+mod databases;
 mod helpers;
 
 mod install;
@@ -254,6 +256,8 @@ const MOST_CPUS: u64 = 2;
 mod container_record_tests;
 #[cfg(all(test, unix))]
 mod database_start_tests;
+#[cfg(all(test, unix))]
+mod databases_stopped_tests;
 #[cfg(all(test, unix))]
 mod reached_tests;
 #[cfg(all(test, unix))]
@@ -1049,7 +1053,18 @@ impl DockerBackend {
                 .ok()
                 .filter(|(code, _)| *code == 0)
                 .map(|(_, listed)| listed);
+            // An app that waits for a database that has stopped is not one that never answers.
+            let stopped = self.databases_stopped(&databases);
             drop(guard);
+            if let Some(stopped) = stopped {
+                return Err(CannotRun::ServiceStopped {
+                    lost: DatabaseLost {
+                        after: "the start of the app",
+                        while_asking: true,
+                        stopped,
+                    },
+                });
+            }
             if let Some(unseen) = crate::unseen_folder(&plan.app_dir, inside.as_deref()) {
                 return Err(unseen);
             }
@@ -1083,6 +1098,8 @@ impl DockerBackend {
             model,
             model_up: std::sync::OnceLock::new(),
             provider_up: std::sync::OnceLock::new(),
+            databases: &databases,
+            reached_with_them: Default::default(),
         };
         let sv_check::script::Outcome {
             probe_responses,
@@ -1093,6 +1110,7 @@ impl DockerBackend {
             fetch,
             mut ai,
             liveness,
+            mut database_lost,
             timings: mut suite_timings,
         } = sv_check::script::run(
             &harness,
@@ -1113,6 +1131,12 @@ impl DockerBackend {
             },
             probes,
         );
+        // Every other group rests on the first, so without that one there is nothing to report (`script::run`).
+        if let Some(lost) = database_lost.take_if(|lost| lost.after == sv_check::script::ANONYMOUS)
+        {
+            drop(guard);
+            return Err(CannotRun::ServiceStopped { lost });
+        }
 
         // What the stand-ins received, read before they go (ADR-082), with the run's test secrets
         // blanked by value.
@@ -1156,6 +1180,16 @@ impl DockerBackend {
         // 5. The declared tests, inside the app container so they see what the app sees.
         let tests_began = std::time::Instant::now();
         let tests = plan.test.as_ref().and_then(|test_command| {
+            if let Some(lost) = &database_lost {
+                return Some(TestResult {
+                    exit_code: -1,
+                    output: String::new(),
+                    report: None,
+                    report_note: None,
+                    stopped_after: None,
+                    database_lost: Some(format!("{}, so they were not run", lost.when())),
+                });
+            }
             if let Some(crate::OnStep(say)) = plan.on_step {
                 say("the app's own tests");
             }
@@ -1183,6 +1217,7 @@ impl DockerBackend {
                     report: None,
                     report_note: None,
                     stopped_after: Some(plan.test_limit),
+                    database_lost: None,
                 });
             }
             let (exit_code, output) = (ran.code, ran.text);
@@ -1220,7 +1255,28 @@ impl DockerBackend {
                 report,
                 report_note,
                 stopped_after: None,
+                database_lost: None,
             })
+        });
+        let look = |after| {
+            self.databases_stopped(&databases)
+                .map(|stopped| DatabaseLost {
+                    after,
+                    while_asking: false,
+                    stopped,
+                })
+        };
+        let tests = tests.map(|result| {
+            if database_lost.is_some() {
+                return result;
+            }
+            database_lost = look("the app's own tests");
+            TestResult {
+                database_lost: database_lost
+                    .as_ref()
+                    .map(|lost| format!("{}, so what they printed is not used", lost.when())),
+                ..result
+            }
         });
         if plan.test.is_some() {
             let took = tests_began.elapsed().as_millis();
@@ -1241,9 +1297,20 @@ impl DockerBackend {
         // in. Last of everything, the app's own tests included, and what is judged is taken before it: a route nobody
         // named may change what the app holds, or stop it. From a container of its own, since the sidecar is gone.
         let sidecar_lost = self.sidecar_lost();
+        // A route counts as asked about only when every database was still running afterwards.
         let reached = self.take_reached();
+        let reached = if database_lost.is_some() {
+            harness.reached_with_them.take().into_iter().collect()
+        } else {
+            reached
+        };
         let asking_last = std::time::Instant::now();
-        let answered_last = sv_check::unasked_routes::ask(
+        let not_yet_asked: &[_] = if database_lost.is_some() {
+            &[]
+        } else {
+            &plan.routes
+        };
+        let mut answered_last = sv_check::unasked_routes::ask(
             &mut DockerHttp {
                 backend: self,
                 via: &Via::FreshContainer(&network),
@@ -1255,7 +1322,7 @@ impl DockerBackend {
                 model: None,
                 on_step: None,
             },
-            &plan.routes,
+            not_yet_asked,
             &reached,
             plan.users.as_ref().map_or(&[], |u| &u.public[..]),
         );
@@ -1265,6 +1332,10 @@ impl DockerBackend {
                 "the routes in the code that nothing else asked for",
                 u64::try_from(took).unwrap_or(u64::MAX),
             ));
+            database_lost = look("the routes in the code that nothing else asked for");
+            if database_lost.is_some() {
+                answered_last.clear();
+            }
         }
         for left in guard.finish() {
             if !container.not_removed.contains(&left) {
@@ -1284,6 +1355,7 @@ impl DockerBackend {
             fetch,
             left_over_removed,
             liveness,
+            database_lost,
             installed,
             sidecar_lost,
             short_answers,
@@ -1324,6 +1396,11 @@ struct DockerRun<'a> {
     model_up: std::sync::OnceLock<bool>,
     /// The same, for the test sign-in provider.
     provider_up: std::sync::OnceLock<bool>,
+    /// The databases started beside the app (ADR-177).
+    databases: &'a [crate::services::Started],
+    /// What had been reached when every one of them was last seen running.
+    reached_with_them:
+        std::cell::RefCell<std::collections::BTreeSet<sv_check::unasked_routes::Reached>>,
 }
 
 impl DockerRun<'_> {
@@ -1432,6 +1509,17 @@ impl sv_check::script::Services for DockerRun<'_> {
     fn liveness(&self, after: &str) -> sv_check::running::Liveness {
         self.backend.liveness(self.via, self.app, self.plan, after)
     }
+
+    fn databases_stopped(&self) -> Option<sv_check::script::Stopped> {
+        let stopped = self.backend.databases_stopped(self.databases);
+        if stopped.is_none()
+            && let Ok(reached) = self.backend.reached.lock()
+        {
+            self.reached_with_them.replace(reached.clone());
+        }
+        stopped
+    }
+
     fn starting(&self, suite: &str) {
         if let Some(crate::OnStep(say)) = self.plan.on_step {
             say(suite);

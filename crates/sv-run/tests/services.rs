@@ -7,6 +7,8 @@ use sv_check::probes::ProbeRequest;
 use sv_manifest::Manifest;
 use sv_run::{Backend, CannotRun, RunPlan, docker::DockerBackend, services::Service};
 
+#[path = "services/database_stops.rs"]
+mod database_stops;
 #[path = "services/side_by_side.rs"]
 mod side_by_side;
 use side_by_side::{turn, why_not_running};
