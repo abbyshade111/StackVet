@@ -1,6 +1,6 @@
 # Lines in sv-check's seal.rs that could be wrong without a test going red
 
-**Status:** claimed by oscal-lasting-ids session, 30 December 2026
+**Status:** done, 30 December 2026
 
 **Found,** by the weekly run of changed lines (ADR-170), started by hand on 28 December 2026 once it took in the
 seals and the small shared pieces (backlog 0970): https://github.com/abbyshade111/StackVet/actions/runs/52213880161. The list is in the run's uploaded file, `mutants`.
@@ -60,3 +60,9 @@ fields are not what is sealed, a changed entry keeps its seal. Four are in readi
 **What to do.** For each line, break it by hand as the list says, and either write the test that goes red (in a
 sibling test file, not at the end of a module's `mod tests`) or say why the change makes no difference. Then run the
 part again by hand (`cargo mutants` 27.1.0 with the workflow's own arguments for the part) and say what it leaves.
+
+**Built,** 30 December 2026. `crates/sv-check/src/seal_lines_tests.rs` holds sixteen tests. Each of the 29 changes was made by hand, and each turned red the test written for it. None of them was a change that makes no difference, and the code was right in every case: nothing in `seal.rs` changed but the line that names the test file. A key printed for debugging shows its id and not the key.
+
+An always-yes in `Checker::check` and in `Checker::recorded`, which the tool could not try, was tried by hand for any entry that has a seal: tests that were there before catch both. The one in `report_seal.rs` is left to 0978.
+
+**Not done here:** `cargo mutants` itself was not run again, as it is not installed on this Mac. The next weekly run is the check on the list: it should name none of these lines.
