@@ -146,7 +146,10 @@ fn two_reports_of_one_app_share_every_uuid_but_the_documents_and_the_results() {
         ]
     };
     for uuid in of_the_run(&this) {
-        assert!(!given(&next).contains(&uuid), "{uuid} is in both reports");
+        assert!(
+            !given(&next).contains(&uuid),
+            "a uuid of the run is in both reports"
+        );
     }
     let lasting = |d: &Value| -> Vec<String> {
         given(d)
@@ -175,7 +178,7 @@ fn another_app_and_another_tool_share_no_uuid_with_this_one() {
     ];
     let mut seen = BTreeSet::new();
     for uuid in all.iter().flat_map(given) {
-        assert!(seen.insert(uuid.clone()), "{uuid} is given twice");
+        assert!(seen.insert(uuid), "a uuid is given twice");
     }
 }
 
