@@ -46,8 +46,6 @@ pub struct Rule {
     pub not_applicable_reason: Option<String>,
     #[serde(default)]
     pub verification_class: Option<VerificationClass>,
-    #[serde(default)]
-    pub deployment_note: Option<String>,
     /// Stated only by the v2 overlay; otherwise the condition's own source stands.
     #[serde(default)]
     pub source: Option<Source>,
@@ -144,12 +142,6 @@ impl ApplicabilityConfig {
                 let text = r.description.to_lowercase();
                 text.contains("documentation") || text.contains("documented")
             })
-    }
-
-    pub fn deployment_note_for(&self, id: &str) -> Option<&str> {
-        self.rules_for(id)
-            .into_iter()
-            .find_map(|r| r.deployment_note.as_deref())
     }
 }
 

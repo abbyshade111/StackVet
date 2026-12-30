@@ -19,7 +19,9 @@ fn a_credit_marked_in_part_and_made_whole_writes_each_change_once() {
     let credit =
         sv_check::Verified::new("probe.password-hints", &["V6.4.2"], "a test's own".into());
     let marked = line!() + 1;
-    let mut credit = credit.in_part().in_part_if(true);
+    let credit = credit.in_part();
+    // On a line of its own, so a mark written here and not above shows by its line (backlog 0979).
+    let mut credit = credit.in_part_if(true);
     assert!(credit.in_part);
     let whole = line!() + 1;
     credit.whole_after_all();
