@@ -575,7 +575,9 @@ struct Job {
 
 impl Job {
     fn made(folder: &'static Folder, held: &Held<'_>) -> Job {
-        let place = Scratch::new("sv-hostile");
+        // The process in the name: `sv`, `cv`, and `av` are each held to these folders by a test program of its own, and two
+        // running at once took each other's away.
+        let place = Scratch::new(format!("sv-hostile-{}", std::process::id()));
         let (app, outside) = (place.join(APP), place.join("outside"));
         std::fs::create_dir(&app).expect("a folder can be made");
         write(&outside.join("secret.txt"), format!("{OUTSIDE}\n"));

@@ -2611,13 +2611,14 @@ pub fn finding_notes(f: &sv_check::Finding) -> Vec<String> {
         ));
     }
     if !f.fingerprint.is_empty() {
+        let live = f
+            .fingerprint
+            .starts_with(sv_check::review::LIVE_FINGERPRINT);
         notes.push(format!(
             "Fingerprint: `{}`. A person who has looked and found it a false alarm, or a risk to \
              live with for now, can set it aside under `[[finding-review]]` in stackvet.toml.{}",
             f.fingerprint,
-            if f.fingerprint
-                .starts_with(sv_check::review::LIVE_FINGERPRINT)
-            {
+            if live {
                 " `cv live` reads that file only with `--app <folder>`."
             } else {
                 ""
@@ -2629,7 +2630,8 @@ pub fn finding_notes(f: &sv_check::Finding) -> Vec<String> {
         // instead of quoted, since its text can carry the value it found.
         let own = sv_check::finding::is_svs_own(&other.rule_id);
         notes.push(format!(
-            "Also on this line, a problem of its own: `{}`, {} and {}{}{}.{}{}",
+            "Also on this line, a problem of its own: `{}`, {} and {}{}{}.{} Fingerprint: `{}`, to set it \
+             aside on its own.",
             other.rule_id,
             other.severity.name(),
             other.certainty(),
@@ -2648,10 +2650,7 @@ pub fn finding_notes(f: &sv_check::Finding) -> Vec<String> {
             } else {
                 String::new()
             },
-            format!(
-                " Fingerprint: `{}`, to set it aside on its own.",
-                other.fingerprint
-            )
+            other.fingerprint
         ));
     }
     if !f.also_reported_by.is_empty() {
