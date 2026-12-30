@@ -260,7 +260,11 @@ User=shop
 ```
 
 It reads the drop-ins kept beside the file (`shop.service.d/user.conf`) with it, and cannot see one that is only on the computer the
-service runs on. A service that starts a container, or that changes user by itself, is not assessed. **Reading systemd services is in
+service runs on. A service that starts a container, or that changes user by itself, is not assessed.
+
+Where the app uses Express and the service starts Node.js, it also judges whether the service sets `Environment=NODE_ENV=production`,
+which Express takes in just that spelling. With an `EnvironmentFile=`, which can set it over the service, it says it was not assessed.
+**Reading systemd services is in
 the repository and in no release yet.**
 
 `cv` has no reader for a `wrangler.toml` or a Traefik file. When it meets one it names it as not examined. That

@@ -26,7 +26,7 @@
 //! Each is asked of every deployment unit and answers with one of the five outcomes. A setting left out is a finding
 //! only when the table of defaults holds the default for the version in use; otherwise it is not assessed.
 
-use crate::defaults::{Table, Version};
+use crate::defaults::{KnownDefault, Table, Version};
 use crate::dockerfile::{self, Effective};
 use crate::outcome::{Assessed, Outcome, Place, Rule};
 use crate::unit::{Image, Layer, Unit};
@@ -49,8 +49,8 @@ pub const NODE_ENV: Rule = Rule {
     impact: "Express runs in development mode, and its default error handler sends the error's stack trace to \
              whoever made the request: file paths, library versions, and sometimes values from the code.",
     fix: "Set NODE_ENV=production where the container is run (the compose service's `environment`, the Kubernetes \
-          container's `env`, or the ECS container definition), or with `ENV NODE_ENV=production` in the Dockerfile's \
-          final stage.",
+          container's `env`, the ECS container definition, or `Environment=` in a systemd service), or with \
+          `ENV NODE_ENV=production` in the Dockerfile's final stage. Express takes only that spelling, in small letters.",
     scope: "Express's environment for",
 };
 
@@ -736,6 +736,7 @@ fn node_env(folder: &Folder, table: &Table) -> Vec<Assessed> {
             };
             Some(assessed(&NODE_ENV, target, outcome, by))
         })
+        .chain(crate::systemd_env::node_env(folder, table, express_major))
         .collect();
     if said.is_empty() {
         return vec![Assessed {
@@ -749,7 +750,7 @@ fn node_env(folder: &Folder, table: &Table) -> Vec<Assessed> {
             },
             outcome: unknown(
                 "the app depends on Express, and no Dockerfile, compose file, Kubernetes manifest, Terraform file, CloudFormation template, or systemd service \
-                 in the folder runs it on the official node image or sets NODE_ENV for it",
+                 in the folder runs it on the official node image, starts Node.js, or sets NODE_ENV for it",
             ),
             reported_by: None,
         }];
@@ -875,8 +876,8 @@ fn node_env_of(
     }
 }
 
-/// A set value: safe when it is `safe` (case aside), unknown when it comes from a variable or another place.
-fn set_to(value: Option<&str>, safe: &str, at: Place) -> Outcome {
+/// A set value: safe when it is `safe` to the letter, as Express compares it, unknown when it comes from a variable or another place.
+pub(crate) fn set_to(value: Option<&str>, safe: &str, at: Place) -> Outcome {
     match value {
         None => unknown(format!(
             "it is set in {} line {} from a value the file does not hold",
@@ -886,7 +887,7 @@ fn set_to(value: Option<&str>, safe: &str, at: Place) -> Outcome {
             "it is set in {} line {} from a variable (`{v}`), decided when the file is used",
             at.file, at.line
         )),
-        Some(v) if v.eq_ignore_ascii_case(safe) => Outcome::SetSafe {
+        Some(v) if v == safe => Outcome::SetSafe {
             value: v.to_owned(),
             at,
         },
@@ -895,6 +896,16 @@ fn set_to(value: Option<&str>, safe: &str, at: Place) -> Outcome {
             at,
         },
     }
+}
+
+/// What Express runs as with `NODE_ENV` not set, by its major version, or why that is not known.
+pub(crate) fn express_default(table: &Table, major: Option<u32>) -> Result<&KnownDefault, String> {
+    let major = major.ok_or(
+        "the package.json's Express version is not one major version, so which default applies is not known",
+    )?;
+    table
+        .holding("express.env", Version::Major(major))
+        .ok_or_else(|| format!("the table of defaults has not read Express {major}"))
 }
 
 fn missing_node_env(table: &Table, base: &Image, express_major: Option<u32>) -> Outcome {
@@ -916,15 +927,9 @@ fn missing_node_env(table: &Table, base: &Image, express_major: Option<u32>) -> 
             "the table of defaults has not read the node image's version {node}"
         ));
     };
-    let Some(express) = express_major else {
-        return unknown(
-            "the package.json's Express version is not one major version, so which default applies is not known",
-        );
-    };
-    let Some(express_default) = table.holding("express.env", Version::Major(express)) else {
-        return unknown(format!(
-            "the table of defaults has not read Express {express}"
-        ));
+    let express_default = match express_default(table, express_major) {
+        Ok(default) => default,
+        Err(why) => return unknown(why),
     };
     Outcome::MissingDefaultUnsafe {
         defaults: vec![express_default.clone(), image_default.clone()],

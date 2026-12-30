@@ -61,7 +61,7 @@ reads:
 - **AWS CloudFormation templates:** the same Amazon ECS containers. A value CloudFormation works out when it deploys, such as
   a parameter, was not assessed.
 - **systemd services:** the `.service` files that start a program on a Linux computer, with the drop-ins kept beside
-  them.
+  them: who each runs as, and, for an Express app, whether it is told to run in production.
 - **nginx configuration and Caddyfiles:** whether nginx sends its version, and which TLS versions each accepts.
 - **Hosting platforms' own files:** `vercel.json`, `netlify.toml`, `fly.toml`, and `render.yaml`.
 - **The app itself:** `package.json`, for which version of Express the defaults are for, and a Django app's settings.
@@ -152,13 +152,13 @@ is unknown, and so is a version outside what the table was read for. A hardening
 on its own either: unless the default is unsafe, reporting it would pass a preference off as a weakness, and a report
 that cries wolf teaches its reader to ignore it.
 
-The table holds 16 defaults today, for Express, Django, the official `node` image, Docker, nginx, Caddy, Vercel,
-Render, and Kubernetes.
+The table holds 17 defaults today, for Express, Django, the official `node` image, Docker, nginx, Caddy, Vercel,
+Render, Kubernetes, and systemd.
 
 - ADR-157, decision 3, and "As built", part 2 (`outcome.rs`, `data/config-defaults.json`). "Cries wolf" is ADR-157's
   rejected alternative, "Treat a missing setting as a finding whenever a hardening guide recommends setting it". The
   count is read from `data/config-defaults.json` when the site is built; the names after it are that file's, as it
-  stood on 29 December 2026.
+  stood on 30 December 2026.
 - Kubernetes' default for `runAsUser` is not in the table, so a pod spec that sets neither field is not assessed.
 
 ## The outside tools
@@ -309,7 +309,7 @@ field's own terms.
   Fly.io, Render, or a cloud provider.
 - **Of Terraform and CloudFormation, it judges only Amazon ECS containers.**
 - **It has no reader for Cloudflare's wrangler files or Traefik files.** It names each one it meets as not examined.
-- **Of a systemd service, it judges only who it runs as.** Its other settings are named as read past, and what is set
+- **Of a systemd service, it judges only who it runs as and, for Express, `NODE_ENV`.** Its other settings are named as read past, and what is set
   only on the computer it runs on is in no file ConfigVet sees.
 - **It doesn't fill in a Helm chart or apply a Kustomize patch.** What those programs write is a file it reads, as
   above.

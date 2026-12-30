@@ -39,7 +39,7 @@ const GROUPS: [&str; 2] = ["Group", "SupplementaryGroups"];
 const CAPABILITIES: &str = "AmbientCapabilities";
 /// `ExecStart=` and the like run their commands as root when this is on, but for `ExecStart=` itself.
 const ONLY_START: &str = "PermissionsStartOnly";
-const START: &str = "ExecStart";
+pub(crate) const START: &str = "ExecStart";
 const COMMANDS: [&str; 7] = [
     START,
     "ExecCondition",
@@ -86,7 +86,7 @@ const AS_GOOD_AS_ROOT: [&str; 9] = [
 
 /// Programs that hand what they are given to a container, or to another user, so that who the service runs as is not who
 /// the app does.
-const HANDS_ON: [&str; 16] = [
+pub(crate) const HANDS_ON: [&str; 16] = [
     "docker",
     "docker-compose",
     "podman",
@@ -107,11 +107,11 @@ const HANDS_ON: [&str; 16] = [
 
 /// One `name = value` line.
 #[derive(Debug, Clone)]
-struct Set {
-    section: String,
-    name: String,
-    value: String,
-    line: usize,
+pub(crate) struct Set {
+    pub(crate) section: String,
+    pub(crate) name: String,
+    pub(crate) value: String,
+    pub(crate) line: usize,
 }
 
 /// A service's own file, or a drop-in for one.
@@ -217,27 +217,30 @@ impl Unit {
     }
 
     /// Where the service is, as a place to look.
-    fn line(&self) -> usize {
+    pub(crate) fn line(&self) -> usize {
         self.service.unwrap_or(1)
+    }
+
+    pub(crate) fn file(&self) -> &str {
+        &self.file
     }
 
     fn name(&self) -> &str {
         self.file.rsplit('/').next().unwrap_or(&self.file)
     }
 
-    fn of_service(&self) -> impl Iterator<Item = &Set> {
+    pub(crate) fn of_service(&self) -> impl Iterator<Item = &Set> {
         self.sets.iter().filter(|s| s.section == "Service")
     }
 
     /// Whether it says anything of who a service's commands run as.
     fn speaks_of_user(&self) -> bool {
-        self.strange.is_some()
-            || self.of_service().any(|s| {
-                let name = s.name.as_str();
-                [USER, DYNAMIC, CAPABILITIES, ONLY_START].contains(&name)
-                    || GROUPS.contains(&name)
-                    || COMMANDS.contains(&name)
-            })
+        self.of_service().any(|s| {
+            let name = s.name.as_str();
+            [USER, DYNAMIC, CAPABILITIES, ONLY_START].contains(&name)
+                || GROUPS.contains(&name)
+                || COMMANDS.contains(&name)
+        })
     }
 
     /// The names of the drop-in folders systemd looks in for this service, the one that counts most first.
@@ -288,6 +291,7 @@ pub fn read(folder: &mut Folder, file: &str, text: &str) -> bool {
                 && !GROUPS.contains(name)
                 && !COMMANDS.contains(name)
                 && !SAYS_NOTHING.contains(name)
+                && !crate::systemd_env::READ.contains(name)
         })
         .map(str::to_owned)
         .collect();
@@ -322,10 +326,14 @@ pub fn alone(folder: &mut Folder) {
 }
 
 /// A setting, and the file it is in.
-type At<'a> = (&'a Set, &'a str);
+pub(crate) type At<'a> = (&'a Set, &'a str);
 
 /// The drop-ins systemd reads for a service, in its order, and why others may count that are not among them.
-fn drop_ins<'a>(folder: &'a Folder, service: &Unit) -> (Vec<&'a Unit>, Vec<Doubt>) {
+fn drop_ins<'a>(
+    folder: &'a Folder,
+    service: &Unit,
+    speaks: fn(&Unit) -> bool,
+) -> (Vec<&'a Unit>, Vec<Doubt>) {
     let names = service.drop_in_folders();
     let of = |file: &str| {
         let to = drop_in_folder(file)?;
@@ -339,7 +347,7 @@ fn drop_ins<'a>(folder: &'a Folder, service: &Unit) -> (Vec<&'a Unit>, Vec<Doubt
         };
         if beside(&drop.file) == beside(&service.file) {
             mine.push((drop.name(), rank, drop));
-        } else if drop.speaks_of_user() {
+        } else if drop.strange.is_some() || speaks(drop) {
             doubts.push(Doubt::Replaced(format!(
                 "{} changes a service by this name, and is kept elsewhere",
                 drop.file
@@ -360,6 +368,33 @@ fn drop_ins<'a>(folder: &'a Folder, service: &Unit) -> (Vec<&'a Unit>, Vec<Doubt
     (mine.into_iter().map(|(.., drop)| drop).collect(), doubts)
 }
 
+/// A service and the drop-ins that change it, in systemd's order, and why cv may not have it all. `speaks` says whether a
+/// drop-in kept elsewhere is one that matters.
+pub(crate) fn with_drop_ins<'a>(
+    folder: &'a Folder,
+    service: &'a Unit,
+    speaks: fn(&Unit) -> bool,
+) -> (Vec<&'a Unit>, Vec<Doubt>) {
+    let (drops, mut doubts) = drop_ins(folder, service, speaks);
+    let units: Vec<&Unit> = std::iter::once(service).chain(drops).collect();
+    for unit in &units {
+        if let Some(line) = unit.strange {
+            doubts.push(Doubt::Open(format!(
+                "{} line {line} is not systemd's, so another program may fill the file in first",
+                unit.file
+            )));
+        }
+    }
+    (units, doubts)
+}
+
+pub(crate) fn sets_of<'a>(units: &[&'a Unit]) -> Vec<At<'a>> {
+    units
+        .iter()
+        .flat_map(|unit| unit.sets.iter().map(|set| (set, unit.file.as_str())))
+        .collect()
+}
+
 /// [`SERVICE_ROOT`], of each service in the folder.
 pub fn service_root(folder: &Folder, table: &Table) -> Vec<Assessed> {
     let rule = &SERVICE_ROOT;
@@ -367,20 +402,8 @@ pub fn service_root(folder: &Folder, table: &Table) -> Vec<Assessed> {
         .services
         .iter()
         .map(|service| {
-            let (drops, mut doubts) = drop_ins(folder, service);
-            let units: Vec<&Unit> = std::iter::once(service).chain(drops).collect();
-            for unit in &units {
-                if let Some(line) = unit.strange {
-                    doubts.push(Doubt::Open(format!(
-                        "{} line {line} is not systemd's, so another program may fill the file in first",
-                        unit.file
-                    )));
-                }
-            }
-            let sets: Vec<At> = units
-                .iter()
-                .flat_map(|unit| unit.sets.iter().map(|set| (set, unit.file.as_str())))
-                .collect();
+            let (units, doubts) = with_drop_ins(folder, service, Unit::speaks_of_user);
+            let sets = sets_of(&units);
             Assessed {
                 rule_id: rule.id,
                 setting: rule.setting,
@@ -393,7 +416,7 @@ pub fn service_root(folder: &Folder, table: &Table) -> Vec<Assessed> {
         .collect()
 }
 
-fn place((line, file): (usize, &str)) -> Place {
+pub(crate) fn place((line, file): (usize, &str)) -> Place {
     Place {
         file: file.to_owned(),
         line,
@@ -401,12 +424,12 @@ fn place((line, file): (usize, &str)) -> Place {
     }
 }
 
-fn unknown(why: impl Into<String>) -> Outcome {
+pub(crate) fn unknown(why: impl Into<String>) -> Outcome {
     Outcome::Unknown { why: why.into() }
 }
 
 /// What `name` is set to once every line has been read: each one adds to it, and an empty one takes them all back.
-fn added<'a>(sets: &[At<'a>], name: &str) -> Vec<At<'a>> {
+pub(crate) fn added<'a>(sets: &[At<'a>], name: &str) -> Vec<At<'a>> {
     let mut out = Vec::new();
     for (set, file) in sets {
         if set.section == "Service" && set.name == name {
@@ -648,30 +671,39 @@ fn words(value: &str) -> Vec<Option<String>> {
     out
 }
 
+/// Each command on a line, as its words.
+pub(crate) fn commands(value: &str) -> Vec<Vec<String>> {
+    let mut out = vec![Vec::new()];
+    for word in words(value) {
+        match (word, out.last_mut()) {
+            (Some(word), Some(command)) => command.push(word),
+            _ => out.push(Vec::new()),
+        }
+    }
+    out.retain(|command| !command.is_empty());
+    out
+}
+
 /// The commands on a line that systemd runs as root whatever `User=` says, each with the mark that says so.
 fn elevated(value: &str) -> Vec<(char, String)> {
     let mut out = Vec::new();
-    let mut first = true;
-    for word in words(value) {
-        let Some(word) = word else {
-            first = true;
-            continue;
-        };
-        if std::mem::take(&mut first) {
-            let marks: &str = &word[..word.len() - word.trim_start_matches(MARKS).len()];
-            // `!!` is for a computer whose kernel is too old to hand on a capability, and does nothing on another.
-            if marks.contains('+') {
-                out.push(('+', word));
-            } else if marks.matches('!').count() == 1 {
-                out.push(('!', word));
-            }
+    for word in commands(value)
+        .into_iter()
+        .filter_map(|command| command.into_iter().next())
+    {
+        let marks: &str = &word[..word.len() - word.trim_start_matches(MARKS).len()];
+        // `!!` is for a computer whose kernel is too old to hand on a capability, and does nothing on another.
+        if marks.contains('+') {
+            out.push(('+', word));
+        } else if marks.matches('!').count() == 1 {
+            out.push(('!', word));
         }
     }
     out
 }
 
 /// What systemd takes before a command's path. `|`, which newer versions add, has a shell run it.
-const MARKS: [char; 6] = ['-', '@', ':', '+', '!', '|'];
+pub(crate) const MARKS: [char; 6] = ['-', '@', ':', '+', '!', '|'];
 
 /// The first command that hands on what it is given, or that is told to change to another user itself.
 fn hands_on<'a>(starts: &[At<'a>]) -> Option<(&'a Set, &'a str, String)> {

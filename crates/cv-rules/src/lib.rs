@@ -46,6 +46,7 @@ pub mod pods;
 pub mod proxies;
 pub mod rules;
 pub mod systemd;
+pub mod systemd_env;
 pub mod terraform;
 pub mod terraform_follow;
 pub mod terraform_source;
@@ -673,6 +674,10 @@ mod no_reader_tests;
 #[cfg(test)]
 #[path = "systemd_tests.rs"]
 mod systemd_tests;
+
+#[cfg(test)]
+#[path = "systemd_env_tests.rs"]
+mod systemd_env_tests;
 
 #[cfg(test)]
 #[path = "built_tests.rs"]
