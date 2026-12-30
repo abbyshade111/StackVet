@@ -1,7 +1,8 @@
 //! `tools/merge_main.py` brings `main` into a branch and settles the one conflict every session used to resolve by
-//! hand: both sides added to `docs/BACKLOG.md` at the same place. Its self-test builds a repository with that
-//! conflict and with two it must leave alone; this runs it, so a change to the script that settles too much, or
-//! too little, fails here and not on somebody's branch.
+//! hand: both sides added to a Markdown file at the same place. Its self-test builds a repository with that
+//! conflict and with two it must leave alone, and one where the branch made the last entry of a record longer and
+//! `main` added an entry after it, which must not end up inside the older one (backlog 1064); this runs it, so a
+//! change to the script that settles too much, or too little, fails here and not on somebody's branch.
 
 use std::process::Command;
 
