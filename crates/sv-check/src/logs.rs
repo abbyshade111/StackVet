@@ -20,7 +20,8 @@
 //!   because a *failed* authentication was recorded;
 //! - a sign-in that succeeded, by an account used for nothing else, so its name can only appear
 //!   because a *successful* one was;
-//! - a request to a private page, made by nobody, carrying a marker in its address.
+//! - a request to a private page, made by nobody, carrying a marker in its address;
+//! - a request to an admin page, made by the ordinary test user while signed in, carrying another (ADR-188).
 //!
 //! V16.3.1 asks for both successful and unsuccessful authentication, so it is credited only when
 //! both are found. One of the two is not the requirement, and would be the kind of half-credit
@@ -75,6 +76,11 @@ pub struct Markers {
     /// "refused" codes would have included, and it is a refusal all the same. The last number is
     /// which listed private page the marker was planted on, from 0 (backlog 0232, part 5).
     pub refused_requests: Vec<(String, u16, usize)>,
+    /// Each admin page refused to the ordinary test user, shown signed in at the time, that the admin opened (ADR-188).
+    pub refused_signed_in: Vec<UserRefusal>,
+    /// How many admin pages stackvet.toml lists, so that the report can say which is missing: a page to ask for, or a
+    /// refusal.
+    pub admin_pages: usize,
     /// The two marked requests sent just before and just after the refused sign-in.
     pub failed_window: Option<Window>,
     /// The two marked requests sent just before and just after the successful sign-in, set only
@@ -130,6 +136,18 @@ pub struct Window {
     pub close: String,
     /// The sign-in's own address, taken out of each line before its words are read.
     pub login_path: String,
+}
+
+/// One admin page asked for by the ordinary test user, and refused.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UserRefusal {
+    pub status: u16,
+    /// Around the request for the page at its own address, which is `login_path` here. An app that compares whole
+    /// addresses has no admin page at one with a marker in it, so only the page's own is sure to be refused as one.
+    pub window: Window,
+    /// A marker after `?` in the page's address, where that was refused with the same status: an app that logs its
+    /// refusals and not its other requests writes neither of the window's.
+    pub marker: Option<String>,
 }
 
 /// The lines written strictly between a window's two marked requests, or `None` when either
@@ -314,6 +332,9 @@ fn records_status(line: &str, status: u16) -> bool {
 fn short_name(user: &str) -> String {
     crate::signed_in::short_name(user)
 }
+
+mod refusals;
+use refusals::refusals_logged;
 
 /// Whether `line` names the account `name`: by its address, or by the short user name the run may have sent for it.
 fn names(line: &str, name: &str) -> bool {
@@ -616,85 +637,7 @@ pub fn evaluate(markers: &Markers, log: &str) -> LogOutcome {
         ));
         return out;
     }
-    // The marker alone shows the request reached a log; the refusal status on the same line is
-    // what makes it a record of the *authorization* decision rather than of traffic. Both, or
-    // nothing.
-    let found: Vec<(&str, u16, bool, usize)> = markers
-        .refused_requests
-        .iter()
-        .filter_map(|(marker, status, page)| {
-            log.lines().find(|l| l.contains(marker.as_str())).map(|l| {
-                out.lines.push(KeptLine::new(
-                    &format!("the refused private-page request, answered {status} (V16.3.2)"),
-                    l,
-                ));
-                (marker.as_str(), *status, records_status(l, *status), *page)
-            })
-        })
-        .collect();
-    let recorded = found.iter().find(|(_, _, with_status, _)| *with_status);
-    // Every page a marker was planted on, and those whose refusal was found with its status: the
-    // credit is whole only when there were two or more and every one was (backlog 0232, part 5).
-    let planted: std::collections::BTreeSet<usize> = markers
-        .refused_requests
-        .iter()
-        .map(|(_, _, page)| *page)
-        .collect();
-    let logged: std::collections::BTreeSet<usize> = found
-        .iter()
-        .filter(|(_, _, with_status, _)| *with_status)
-        .map(|(_, _, _, page)| *page)
-        .collect();
-    out.steps.push(format!(
-        "the app's output recorded the refused private-page request: {}",
-        match (recorded, found.first()) {
-            (Some(_), _) => "yes, with the status",
-            (None, Some(_)) => "the request, but no refusal status",
-            _ => "no",
-        }
-    ));
-    if let Some((marker, status, _, _)) = recorded {
-        let place = if marker.contains("-denied-") {
-            "as the last part of its path"
-        } else {
-            "after `?` in its address"
-        };
-        out.verified.push(
-            crate::Verified::new(
-                "probe.authorization-failure-logged",
-                &["V16.3.2"],
-                format!(
-                    "{} private page{} requested by somebody not signed in, with a marker {place}, \
-                 which the app refused with {status}: its output carried {} marker on a line that \
-                 also carried the refusal's status",
-                    logged.len(),
-                    if logged.len() == 1 { "" } else { "s" },
-                    if logged.len() == 1 {
-                        "that".to_owned()
-                    } else {
-                        format!("each page's, of the {} refused,", planted.len())
-                    }
-                ),
-            )
-            // Each private page listed is planted; one, or one whose refusal was not found recorded,
-            // is in part (ADR-053, Later).
-            .in_part_if(planted.len() < 2 || logged.len() < planted.len()),
-        );
-    } else if let Some((_, status, _, _)) = found.first() {
-        out.not_assessed.push((
-            "V16.3.2".to_owned(),
-            format!(
-                "The app's output recorded the request this run made to a private page, but the \
-                 line does not carry the {status} the app answered it with, so it reads as a \
-                 record of traffic rather than of an authorization decision."
-            ),
-        ));
-    } else {
-        out.not_assessed.push((
-            "V16.3.2".to_owned(),
-            elsewhere("The refused request this run made was not in the app's output."),
-        ));
-    }
+    refusals_logged(markers, log, &mut out);
     crate::verified::unless_credited("probe.authorization-failure-logged", &out.verified);
     out
 }

@@ -108,6 +108,7 @@ mod tokens;
 mod totp;
 pub mod unset_keys;
 mod uploads;
+mod user_refusals;
 use activation::*;
 use admin::*;
 use burst::*;
@@ -134,6 +135,7 @@ use stored_markup::*;
 use tokens::*;
 use totp::*;
 use uploads::*;
+use user_refusals::*;
 
 mod cookies;
 mod each_upload;
@@ -1298,3 +1300,5 @@ mod page_shell_tests;
 mod setup_sweep_tests;
 #[cfg(test)]
 mod signin_form_on_200_tests;
+#[cfg(test)]
+mod user_refusals_tests;
