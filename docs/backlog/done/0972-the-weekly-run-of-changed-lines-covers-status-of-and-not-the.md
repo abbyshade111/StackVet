@@ -1,6 +1,6 @@
 # The weekly run of changed lines covers status_of and not the rest of how a report is built
 
-**Status:** claimed by oscal-lasting-ids session, 30 December 2026
+**Status:** done, 30 December 2026
 
 **Asked for,** by the owner on 28 December 2026, as one of six ideas to file for a later session; the session that filed
 them was asked not to build them.
@@ -22,3 +22,6 @@ merge, start one run by hand and file the survivors.
 **Not part of this item:** running `cargo mutants --in-diff` on every pull request. The owner ruled out runs on a
 pull request on 26 December 2026 (ADR-170). It is something to raise with the owner again once the weekly list is
 short, and not before.
+
+**Built,** 30 December 2026 (ADR-170, Later). Three parts for the whole file but `status_of`, which keeps its own. What the
+trial missed is backlog 1065. **Left to do after the merge:** one run started by hand.
