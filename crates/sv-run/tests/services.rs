@@ -7,6 +7,10 @@ use sv_check::probes::ProbeRequest;
 use sv_manifest::Manifest;
 use sv_run::{Backend, CannotRun, RunPlan, docker::DockerBackend, services::Service};
 
+#[path = "services/side_by_side.rs"]
+mod side_by_side;
+use side_by_side::{turn, why_not_running};
+
 /// Both databases, and the names the fixture reads PostgreSQL's host and password from.
 const BOTH: &str = "services = [\"redis\", \"postgres\"]\nenv = { APP_DB_HOST = \"{postgres:host}\", APP_DB_PASSWORD = \"{postgres:password}\" }\n";
 
@@ -153,6 +157,7 @@ fn looked_at_while_it_runs(services: &[Service]) {
     };
     // The app's tests run last, so this holds the run open long enough to be looked at.
     plan.test = Some("sleep 8".to_owned());
+    let _turn = turn(&plan.services);
     std::thread::scope(|s| {
         let run = s.spawn(|| backend.run(&plan, &[]));
         let app = (0..600)
@@ -176,6 +181,7 @@ fn looked_at_while_it_runs(services: &[Service]) {
                  {{len .Mounts}} {{len .HostConfig.PortBindings}} {{len .NetworkSettings.Networks}} {{.Config.User}}",
                 &name,
             ]);
+            assert!(said.starts_with("true "), "{}", why_not_running(&name));
             assert_eq!(
                 said,
                 format!(
@@ -219,6 +225,7 @@ fn counts_its_visits(plan: &RunPlan, service: Service) {
         body: None,
     };
     for _ in 0..2 {
+        let _turn = turn(&plan.services);
         let out = backend
             .run(plan, &[ask("one"), ask("two")])
             .unwrap_or_else(|e| panic!("the app should come up: {}", e.reason.explain()));
