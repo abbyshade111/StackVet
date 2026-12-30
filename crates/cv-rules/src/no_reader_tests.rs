@@ -26,14 +26,6 @@ fn each_kind_is_known_by_what_makes_it_one() {
             Some("Cloudflare wrangler configuration"),
         ),
         ("my-wrangler.toml", "", None),
-        ("shop.service", UNIT, Some("systemd service")),
-        // D-Bus's own files end the same way, and one with no program to start says nothing of how one runs.
-        (
-            "org.shop.service",
-            "[D-BUS Service]\nName=org.shop\nExec=/bin/false\n",
-            None,
-        ),
-        ("shop.service", "export class Shop {}\n", None),
         (
             "traefik.yml",
             "entryPoints:\n  web:\n    address: \":80\"\n",

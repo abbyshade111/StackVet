@@ -45,6 +45,7 @@ pub mod platforms;
 pub mod pods;
 pub mod proxies;
 pub mod rules;
+pub mod systemd;
 pub mod terraform;
 pub mod terraform_follow;
 pub mod terraform_source;
@@ -169,6 +170,9 @@ pub struct Folder {
     pub read_past: Vec<ReadPast>,
     /// The deployment files of a kind `cv` has no reader for (backlog 1036).
     pub no_reader: Vec<no_reader::NoReader>,
+    /// systemd's services, and the drop-ins that change them (backlog 1053).
+    pub services: Vec<systemd::Unit>,
+    pub drop_ins: Vec<systemd::Unit>,
     /// The charts and overlays that finish a manifest before it is deployed (backlog 0905).
     pub built: built::Built,
 }
@@ -201,6 +205,8 @@ fn named_as(relative: &str) -> Option<&'static str> {
         ("platform", platforms::Kind::of(name).is_some()),
         ("Kustomize", built::is_kustomization(name)),
         ("Terraform", terraform_source::is_source(name)),
+        ("systemd service", systemd::is_service(name)),
+        ("systemd drop-in", systemd::is_drop_in(relative)),
         ("Terraform JSON", terraform_source::is_json(name)),
     ]
     .into_iter()
@@ -308,6 +314,7 @@ impl Folder {
                     && !path.starts_with(".github/")
                     && !listing.is_test_code(path)
                     && !read_under_its_own_name(listing, path)
+                    && !systemd::is_masked(&listing.root, path)
                 {
                     folder.unread(path, why.to_owned());
                 }
@@ -319,6 +326,7 @@ impl Folder {
         folder.builds_from_a_containerfile(listing);
         // Last, since a file that was not read can change what another says.
         terraform_source::judge(&mut folder, listing);
+        systemd::alone(&mut folder);
         folder
     }
 
@@ -360,6 +368,8 @@ impl Folder {
             || platforms::Kind::of(name).is_some()
             || cloudformation::may_be_template(name)
             || no_reader::may_be_one(name)
+            || systemd::is_service(name)
+            || systemd::is_drop_in(relative)
             || terraform_source::is_source(name);
         if built::is_kustomization(name) {
             // Read by `built`, before any manifest it changes.
@@ -406,7 +416,10 @@ impl Folder {
                 return;
             }
         };
-        if let Some(kind) = platforms::Kind::of(name) {
+        // First, since a drop-in kept in a folder named `nginx` has a name like one of nginx's own files.
+        if systemd::is_service(name) || systemd::is_drop_in(relative) {
+            systemd::read(self, relative, &text);
+        } else if let Some(kind) = platforms::Kind::of(name) {
             match platforms::read(relative, kind, &text) {
                 Ok(file) => {
                     self.read.push((unit::Layer::Platform, relative.to_owned()));
@@ -656,6 +669,10 @@ mod cloudformation_tests;
 #[cfg(test)]
 #[path = "no_reader_tests.rs"]
 mod no_reader_tests;
+
+#[cfg(test)]
+#[path = "systemd_tests.rs"]
+mod systemd_tests;
 
 #[cfg(test)]
 #[path = "built_tests.rs"]

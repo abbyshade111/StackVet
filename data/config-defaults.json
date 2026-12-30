@@ -297,6 +297,24 @@
       ]
     },
     {
+      "id": "systemd.user",
+      "subject": "systemd",
+      "setting": "User",
+      "versions": {
+        "any": true
+      },
+      "default": "root",
+      "safe": false,
+      "why": "With no User= and no DynamicUser=, systemd runs a system service's commands as root, who may do anything on the computer.",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/systemd/systemd/v255/man/systemd.exec.xml",
+          "says": "for system services, the default is \"root\", but User= may be used to specify a different user",
+          "read": "2026-12-30"
+        }
+      ]
+    },
+    {
       "id": "kubernetes.allow-privilege-escalation",
       "subject": "Kubernetes",
       "setting": "allowPrivilegeEscalation",

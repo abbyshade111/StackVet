@@ -22,7 +22,7 @@ fn is_wrangler(file_name: &str) -> bool {
 /// Whether a file's name says it could be one, so that its text is worth reading.
 pub fn may_be_one(file_name: &str) -> bool {
     is_wrangler(file_name)
-        || [".service", ".yml", ".yaml", ".toml"]
+        || [".yml", ".yaml", ".toml"]
             .iter()
             .any(|end| file_name.ends_with(end))
 }
@@ -32,14 +32,6 @@ pub fn kind(relative: &str, text: &str) -> Option<&'static str> {
     let name = relative.rsplit('/').next().unwrap_or(relative);
     if is_wrangler(name) {
         return Some("Cloudflare wrangler configuration");
-    }
-    if name.ends_with(".service") {
-        let has = |start: &str| {
-            text.lines()
-                .any(|line| line.trim_start().starts_with(start))
-        };
-        // A D-Bus service file ends the same way, and says `[D-BUS Service]`.
-        return (has("[Service]") && has("Exec")).then_some("systemd service");
     }
     is_traefik(relative, name, text).then_some("Traefik configuration")
 }

@@ -69,7 +69,7 @@ Usage:
   cv --version
 
 cv check reads the folder's Dockerfiles, compose files, Kubernetes manifests (a Helm chart's templates and what a
-Kustomize overlay patches only in part: give it what helm template or kubectl kustomize writes), AWS CloudFormation templates (their Amazon ECS containers), Terraform plans (as JSON) and Terraform's own .tf files (what is
+Kustomize overlay patches only in part: give it what helm template or kubectl kustomize writes), AWS CloudFormation templates (their Amazon ECS containers), systemd services (.service files and their drop-ins), Terraform plans (as JSON) and Terraform's own .tf files (what is
 written out in them; a plan also holds what variables and modules come to), nginx
 configuration, Caddyfiles, and vercel.json, netlify.toml, fly.toml, and render.yaml, with the app's package.json and Django settings, and says for each setting whether it is set safely, set unsafely, missing with
 a safe or an unsafe default, or not assessed. It then runs hadolint, Checkov, Trivy, and kube-linter over the same files, where
@@ -456,7 +456,7 @@ fn examined(checked: &Checked, tools: Option<&tools::Tools>) -> Vec<Examined> {
                 if !checked.no_reader.is_empty() && checked.left_out.is_empty() {
                     "every deployment file found is of a kind cv has no reader for"
                 } else if checked.left_out.is_empty() {
-                    "no Dockerfile, compose file, Kubernetes manifest, Terraform file, or CloudFormation template was found"
+                    "no Dockerfile, compose file, Kubernetes manifest, Terraform file, CloudFormation template, or systemd service was found"
                 } else {
                     "every deployment file found was left out, being where test code is kept"
                 }
@@ -646,10 +646,10 @@ fn listing(folder: &Path, checked: &Checked, reviewed: &set_aside::Reviewed) -> 
             && checked.left_out.is_empty()
             && checked.no_reader.is_empty()
         {
-            "No Dockerfile, compose file, Kubernetes manifest, Terraform file, or CloudFormation template was found, so no deployment setting \
+            "No Dockerfile, compose file, Kubernetes manifest, Terraform file, CloudFormation template, or systemd service was found, so no deployment setting \
              was assessed.\n"
         } else {
-            "No deployment setting was assessed: no Dockerfile, compose file, Kubernetes manifest, Terraform file, or CloudFormation template was \
+            "No deployment setting was assessed: no Dockerfile, compose file, Kubernetes manifest, Terraform file, CloudFormation template, or systemd service was \
              read. What is here and was not read is named below.\n"
         });
     } else {
