@@ -162,6 +162,15 @@ fn an_object_with_no_name_is_held_to_a_name_no_other_object_has() {
     assert_eq!(said("checkov", &app, &["a.yaml"], Some(&list)), [""; 0]);
     let list = kube_linter(&[["a.yaml", "Job", "", "one"], ["a.yaml", "Job", "", ""]]);
     assert_eq!(said("kube-linter", &app, &["a.yaml"], Some(&list)), [""; 0]);
+    // One read does not stand for two.
+    let nameless = "apiVersion: batch/v1\nkind: Job\nmetadata: {generateName: go-}\n";
+    let app = folder(
+        "two-nameless",
+        &[("a.yaml", &format!("{nameless}---\n{nameless}"))],
+    );
+    let list = kube_linter(&[["a.yaml", "Job", "", ""]]);
+    let out = said("kube-linter", &app, &["a.yaml"], Some(&list));
+    assert!(out[0].contains("(1 of its 2 objects)"), "{out:?}");
 }
 
 /// A kind that is not plain text is an object no tool can have read, and a document of comments is no object.
@@ -219,6 +228,9 @@ fn a_dockerfile_checkov_does_not_name_is_said_with_why_where_its_name_is_why() {
         out[0].ends_with("not a clean result: Dockerfile, web/Dockerfile.prod"),
         "{out:?}"
     );
+    let longer = checkov(&["dockerfile/cv/files/./web/Dockerfile.prod/./web/Dockerfile.prod.FROM"]);
+    let out = said("checkov", &app, &["web/Dockerfile"], Some(&longer));
+    assert_eq!(out.len(), 1, "{out:?}");
     let out = said("checkov", &app, &["Containerfile"], Some(&list));
     assert_eq!(out.len(), 1, "{out:?}");
     assert!(out[0].contains("only by a name like"), "{out:?}");

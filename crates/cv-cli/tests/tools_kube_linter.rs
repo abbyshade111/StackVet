@@ -168,6 +168,10 @@ fn it_is_handed_only_the_manifests_cv_read_with_a_settings_file_of_cv_s() {
         );
     }
     assert_eq!(line["handed"][0], "k8s/web.yaml", "{line}");
+    assert_eq!(
+        line["status"], "ran",
+        "it is not held to the Dockerfile, which it was not handed: {line}"
+    );
 }
 
 #[test]
