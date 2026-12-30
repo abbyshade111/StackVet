@@ -1,6 +1,6 @@
 # Finishing a backlog item reads through the whole build folder
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-30
 
 **Found,** closing backlog 1038 on 30 December 2026.
 
