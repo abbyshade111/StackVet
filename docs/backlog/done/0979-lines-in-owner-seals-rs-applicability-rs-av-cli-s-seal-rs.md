@@ -45,7 +45,7 @@ part again by hand (`cargo mutants` 27.1.0 with the workflow's own arguments for
 **Built,** 30 December 2026.
 
 - **Nine of the 12 have a test now,** and each change, made by hand, turned one red: `crates/sv-check/src/owner_seals_tests.rs`, `crates/av-cli/src/seal_lines_tests.rs`, and `crates/sv-check/tests/credit_log_marks.rs`. The code was right in each.
-- **The other three were in a function nothing called.** `deployment_note_for`, and the field it read, are removed. The notes themselves are still in `data/knowledge/applicability.json`; no report has shown them since v1.
+- **The other three were in a function nothing called.** `deployment_note_for`, and the field it read, are removed. The notes themselves are still in `data/knowledge/applicability.json`, which nothing in `sv` reads now.
 - **Why `in_part` was missed:** the test made the first mark and a second one that should write nothing on the same line, so a mark written by the wrong call gave the same line number. They are on two lines now.
 - `every` is also held to list each kind of entry `sv review` seals, which the list did not ask for.
 
