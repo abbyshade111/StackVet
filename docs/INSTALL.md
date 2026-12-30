@@ -223,6 +223,18 @@ securityContext:
   capabilities: { drop: [ALL] }
 ```
 
+A Helm chart's templates and the manifests a Kustomize overlay patches are finished by another program before they are
+deployed, and `cv` does not run it. In those it reports only an unsafe setting that is written out, and everything else is
+not assessed. To have what is deployed judged whole, give `cv` what the program writes, in a folder of its own:
+
+```bash
+mkdir -p /tmp/built && helm template ./chart --values prod.yaml > /tmp/built/web.yaml && cv check /tmp/built
+```
+
+```bash
+mkdir -p /tmp/built && kubectl kustomize ./k8s/overlays/prod > /tmp/built/web.yaml && cv check /tmp/built
+```
+
 It also runs hadolint, Checkov, Trivy, and kube-linter over the same files where they are installed,
 and says so, with how to install each, where they are not; `--no-tools` leaves them out. kube-linter skips its checks
 on a Kubernetes object whose own annotations tell it to (`ignore-check.kube-linter.io/...` or

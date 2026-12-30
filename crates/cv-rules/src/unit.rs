@@ -10,6 +10,13 @@ pub enum Layer {
     Dockerfile,
     Compose,
     Kubernetes,
+    /// A Helm chart's template, read before Helm fills it in (backlog 0905). Only the list of files read says so: a
+    /// setting in one is a manifest's.
+    HelmTemplate,
+    /// A patch a `kustomization.yaml` names (backlog 0905): a piece of a manifest.
+    KustomizePatch,
+    /// A `kustomization.yaml` (backlog 0905), which says what changes the manifests it names.
+    Kustomization,
     TerraformPlan,
     DjangoSettings,
     /// nginx's configuration (backlog 0737).
@@ -30,6 +37,9 @@ impl Layer {
             Layer::Dockerfile => "Dockerfile",
             Layer::Compose => "compose file",
             Layer::Kubernetes => "Kubernetes manifest",
+            Layer::HelmTemplate => "Helm template",
+            Layer::KustomizePatch => "Kustomize patch",
+            Layer::Kustomization => "Kustomize file",
             Layer::TerraformPlan => "Terraform plan",
             Layer::DjangoSettings => "Django settings",
             Layer::Nginx => "nginx configuration",

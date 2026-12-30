@@ -30,6 +30,18 @@ pub fn documents(text: &str) -> Result<Vec<Value>, String> {
     Ok(out)
 }
 
+/// The kinds a template leaves for Helm to say, of objects that have settings: such an object may be a workload, and is
+/// read as none.
+pub(crate) fn kinds_filled_in(documents: &[Value]) -> impl Iterator<Item = (&str, usize)> {
+    documents
+        .iter()
+        .filter(|d| d.get("spec").is_some())
+        .filter_map(|d| match d.get("kind")? {
+            Value::Scalar(kind, line) if crate::helm::marked(kind) => Some((kind.as_str(), *line)),
+            _ => None,
+        })
+}
+
 /// Whether the file holds a list of objects with something in it: a `List`, as `kubectl get -o yaml` writes, or a list
 /// of one kind (`PodList`). `cv` reads what is in a `List`; not every tool does (`cv-cli`'s `tools`, backlog 1035).
 pub fn holds_a_list(text: &str) -> bool {

@@ -347,6 +347,10 @@ fn layer_kind(layer: Layer) -> &'static str {
         Layer::Dockerfile => "dockerfile",
         Layer::Compose => "compose",
         Layer::Kubernetes => "kubernetes",
+        // No tool is handed any of the three (backlog 0905): each is a piece of what is deployed, and not the whole.
+        Layer::HelmTemplate => "helm_template",
+        Layer::KustomizePatch => "kustomize_patch",
+        Layer::Kustomization => "kustomization",
         Layer::TerraformPlan => "terraform_plan",
         Layer::DjangoSettings => "django_settings",
         // No tool `cv` runs reads either (backlog 0737).

@@ -1,6 +1,6 @@
 # cv reads no Terraform source, CloudFormation, Helm, Kustomize, systemd, Traefik, or wrangler files
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-30
+**Status:** partly done: Helm charts and Kustomize overlays are read. What is left is items of its own: Terraform source (1039), wrangler, CloudFormation, systemd, and Traefik files (1036), and an overlay's inline and JSON patches (1037)
 
 **Found,** by reading, in the deep review the owner asked for on 23 December 2026 (pass 3, ConfigVet 8). The owner's
 word was to fix what the review found in its order; this one is filed, not built, because each format is a reader of
