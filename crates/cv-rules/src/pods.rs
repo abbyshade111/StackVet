@@ -347,25 +347,33 @@ fn node_mounts(spec: &Value, written: &Value) -> (Lines, Lines) {
             Some(None) => ", read-only or not in a way cv cannot read",
             Some(Some(false)) | None => "",
         };
-        let engine = whole
-            .rsplit('/')
-            .next()
-            .is_some_and(|last| ENGINE_SOCKETS.contains(&last));
         // A mode cv cannot read is taken as one that lets the container write: Kubernetes' own default.
-        let what = match node_mount(&whole, read_only == Some(Some(true))) {
-            _ if engine => Some("the socket that gives the node's container engine its orders"),
-            Mount::Socket => Some("the socket that gives the node's container engine its orders"),
-            Mount::HoldsSocket => Some("a folder that holds the node's container engine's socket"),
-            Mount::Agent => Some("an SSH agent's socket"),
-            Mount::Keys(what) | Mount::HostWritable(what) => Some(what),
-            Mount::HostReadable(_) | Mount::ModeUnclear | Mount::Unclear | Mount::Other => None,
-        };
-        match what {
+        match takes_the_node(&whole, read_only == Some(Some(true))) {
             Some(what) => takes.push((format!("{whole}{mode} ({what})"), line)),
             None => folders.push((format!("{whole}{mode}"), line)),
         }
     }
     (takes, folders)
+}
+
+/// What a folder or file of the computer a container runs on is, when mounting it gives the container that computer, or
+/// keys kept there.
+pub(crate) fn takes_the_node(path: &str, read_only: bool) -> Option<&'static str> {
+    const ENGINE: &str = "the socket that gives the node's container engine its orders";
+    if path
+        .rsplit('/')
+        .next()
+        .is_some_and(|last| ENGINE_SOCKETS.contains(&last))
+    {
+        return Some(ENGINE);
+    }
+    match node_mount(path, read_only) {
+        Mount::Socket => Some(ENGINE),
+        Mount::HoldsSocket => Some("a folder that holds the node's container engine's socket"),
+        Mount::Agent => Some("an SSH agent's socket"),
+        Mount::Keys(what) | Mount::HostWritable(what) => Some(what),
+        Mount::HostReadable(_) | Mount::ModeUnclear | Mount::Unclear | Mount::Other => None,
+    }
 }
 
 fn host_ports(written: &Value) -> Asked {

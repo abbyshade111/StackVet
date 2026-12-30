@@ -55,15 +55,17 @@ reads:
   ConfigVet reports only an unsafe setting that is written out, and says the rest was not assessed. Give it what
   `helm template` or `kubectl kustomize` writes, and it judges all of it.
 - **Terraform, as a plan or as the `.tf` files.** ConfigVet reads the containers an Amazon ECS task runs, and names
-  every other kind of resource as not assessed. In a `.tf` file it judges what is written out, and says that a value from
-  a variable, a function, or a module was not assessed. A plan saved as JSON holds those values too, so it judges more.
+  every other kind of resource as not assessed. In a `.tf` file it judges what is written out there, in a
+  local value, or in a file of the same folder that it names, and says that a value from a variable, another function, or
+  a module was not assessed. A plan saved as JSON holds those values too, so it judges more.
 - **nginx configuration and Caddyfiles:** whether nginx sends its version, and which TLS versions each accepts.
 - **Hosting platforms' own files:** `vercel.json`, `netlify.toml`, `fly.toml`, and `render.yaml`.
 - **The app itself:** `package.json`, for which version of Express the defaults are for, and a Django app's settings.
 
-ConfigVet has 23 rules of its own for apps and containers: Express running in development mode, Django's
-session and CSRF cookies without the `Secure` flag, a container that runs as root, a Kubernetes container or a
-compose service that is privileged, shares the host's namespaces, or adds capabilities, and a compose service that
+ConfigVet has 25 rules of its own for apps and containers: Express running in development mode, Django's
+session and CSRF cookies without the `Secure` flag, a container that runs as root, a Kubernetes container, a
+compose service, or an Amazon ECS container that is privileged, shares the host's namespaces, or adds capabilities, an
+ECS container that mounts a part of its host that is as good as the whole of it, and a compose service that
 mounts the Docker socket, can change one of the host's own folders (`/etc`, say) or read the private files in one,
 is handed a folder where keys are kept (`~/.ssh`, say) or the socket of an SSH agent, turns off one of the kernel's
 guards around its container (seccomp, AppArmor, or SELinux's labels), or is handed a disk or the memory of the
@@ -98,12 +100,13 @@ as the requirement being met.
 - The readers: ADR-157, "As built", part 2, and its Later entries of 10 December 2026 (nginx, Caddy, and the
   platforms' files). The list is the usage text's.
 - The three numbers are counted by `tools/website.py` when the site is built, each from the rule ids in its files
-  (backlog 0915, part 2), so a rule added to one changes the number here; its name is still added by hand. "23" is
+  (backlog 0915, part 2), so a rule added to one changes the number here; its name is still added by hand. "25" is
   `crates/cv-rules/src/rules.rs`: `cv.express-node-env`, `cv.django-session-cookie-secure`,
   `cv.django-csrf-cookie-secure`, `cv.container-root`, `cv.kubernetes-privileged`, `cv.compose-privileged`,
   `cv.compose-docker-socket`, `cv.compose-host-folder-writable`, `cv.compose-host-folder-readable`,
   `cv.compose-keys-mounted`, `cv.compose-ssh-agent`, `cv.compose-unconfined`, and `cv.compose-host-devices`
-  (ADR-157, Later, 25 December 2026; backlog 0919, 0920, 0921, 0928, 0929, and 0930), and the ten for Kubernetes' Pod
+  (ADR-157, Later, 25 December 2026; backlog 0919, 0920, 0921, 0928, 0929, and 0930), `cv.ecs-privileged` and
+  `cv.ecs-host-path` (ADR-157, Later, 30 December 2026; backlog 1045), and the ten for Kubernetes' Pod
   Security Standards (ADR-157, Later, 29 December 2026; backlog 0904): `cv.kubernetes-host-path`,
   `cv.kubernetes-node-folder`, `cv.kubernetes-unconfined`, `cv.kubernetes-host-port`, `cv.kubernetes-sysctls`,
   `cv.kubernetes-probe-host`, `cv.kubernetes-privilege-escalation`, `cv.kubernetes-no-seccomp`,

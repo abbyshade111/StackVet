@@ -407,7 +407,10 @@ fn source_not_given(adapter: &Adapter, read: &[(Layer, String)]) -> Option<Strin
         .any(|kind| kind.trim() == layer_kind(Layer::TerraformPlan));
     let files = read
         .iter()
-        .filter(|(layer, _)| *layer == Layer::TerraformSource)
+        .filter(|(layer, file)| {
+            // A file one of them names (`file("web.json")`) is read as part of it.
+            *layer == Layer::TerraformSource && cv_rules::terraform_source::is_source(file)
+        })
         .count();
     (reads && files > 0).then(|| {
         format!(

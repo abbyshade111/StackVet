@@ -8,7 +8,7 @@
 //! parser on real files (ADR-157, "Later, 30 December 2026", backlog 1039).
 
 /// How deep blocks, lists, and texts within texts may go. Real files stay under ten; past this a file is not read.
-const DEEPEST: usize = 64;
+pub const DEEPEST: usize = 64;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Body {

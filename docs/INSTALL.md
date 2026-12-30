@@ -236,8 +236,9 @@ mkdir -p /tmp/built && kubectl kustomize ./k8s/overlays/prod > /tmp/built/web.ya
 ```
 
 From Terraform it judges the containers of each Amazon ECS task (`aws_ecs_task_definition`), and names every other kind of
-resource as not assessed. In a `.tf` file it judges what is written out, and a value that comes from a variable, a function,
-or a module is not assessed. A plan holds those values too, so with a plan in the folder `cv` can judge more:
+resource as not assessed. In a `.tf` file it judges what is written out, there, in a local value (`local.containers`), or in
+a file of the folder that it names (`file("web.json")`). A value that comes from a variable, another function, or a module is
+not assessed. A plan holds those values too, so with a plan in the folder `cv` can judge more:
 
 ```bash
 terraform plan -out plan.out && terraform show -json plan.out > plan.json && cv check .

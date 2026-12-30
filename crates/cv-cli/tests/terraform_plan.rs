@@ -95,6 +95,13 @@ fn the_real_plan_is_read_by_cv_and_each_installed_tool_reports_the_open_ssh_port
                 && f["location"]["file"] == "infra/plan.json"),
         "{all:?}"
     );
+    // The same container is privileged (backlog 1045), and the security group is named as having no rule of cv's.
+    assert!(
+        all.iter().any(|f| f["rule_id"] == "cv.ecs-privileged"),
+        "{all:?}"
+    );
+    let past = &report["checked"]["read_past"];
+    assert!(past.to_string().contains("aws_security_group"), "{past}");
     let on_plan = |rule: &str| {
         all.iter()
             .any(|f| f["rule_id"] == rule && f["location"]["file"] == "infra/plan.json")

@@ -29,6 +29,7 @@ pub mod caddy;
 pub mod compose;
 pub mod defaults;
 pub mod dockerfile;
+pub mod ecs;
 pub mod hcl;
 pub mod helm;
 pub mod joins;
@@ -40,6 +41,7 @@ pub mod pods;
 pub mod proxies;
 pub mod rules;
 pub mod terraform;
+pub mod terraform_follow;
 pub mod terraform_source;
 pub mod unit;
 
@@ -135,6 +137,8 @@ pub struct Folder {
     pub units: Vec<Unit>,
     /// Kubernetes pods, with the security settings the Pod Security Standards speak of (backlog 0904).
     pub pods: Vec<pods::Pod>,
+    /// Amazon ECS tasks, with what they set for all their containers (backlog 1045).
+    pub ecs_tasks: Vec<ecs::Task>,
     /// `package.json` files, with their text.
     pub package_jsons: Vec<(String, String)>,
     /// Python dependency files (`requirements*.txt`, `pyproject.toml`, `Pipfile`), with their text.
@@ -306,7 +310,7 @@ impl Folder {
         }
         folder.builds_from_a_containerfile(listing);
         // Last, since a file that was not read can change what another says.
-        terraform_source::judge(&mut folder);
+        terraform_source::judge(&mut folder, listing);
         folder
     }
 
@@ -522,11 +526,13 @@ impl Folder {
         } else if lower == "package.json" {
             self.package_jsons.push((relative.to_owned(), text));
         } else if lower.ends_with(".json") && terraform::looks_like(&text) {
-            let read = terraform::read(relative, &text);
-            if read.is_ok() {
+            let units = terraform::read(relative, &text).map(|plan| {
                 self.plans.push((relative.to_owned(), text.clone()));
-            }
-            self.layer(unit::Layer::TerraformPlan, relative, read);
+                self.ecs_tasks.extend(plan.tasks);
+                self.read_past.extend(plan.read_past);
+                plan.units
+            });
+            self.layer(unit::Layer::TerraformPlan, relative, units);
         } else if is_python_deps(name) {
             self.python_deps.push((relative.to_owned(), text));
         } else if is_django_settings(relative) {
@@ -628,6 +634,14 @@ mod hcl_tests;
 #[cfg(test)]
 #[path = "terraform_source_tests.rs"]
 mod terraform_source_tests;
+
+#[cfg(test)]
+#[path = "terraform_follow_tests.rs"]
+mod terraform_follow_tests;
+
+#[cfg(test)]
+#[path = "ecs_tests.rs"]
+mod ecs_tests;
 
 #[cfg(test)]
 #[path = "parsers_tests.rs"]

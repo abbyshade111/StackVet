@@ -97,7 +97,7 @@ fn a_terraform_plan_s_ecs_containers() {
     });
     let text = serde_json::to_string_pretty(&plan).unwrap();
     assert!(terraform::looks_like(&text));
-    let units = terraform::read("plan.json", &text).unwrap();
+    let units = terraform::read("plan.json", &text).unwrap().units;
     assert_eq!(units.len(), 1);
     assert_eq!(units[0].user.as_ref().unwrap().0, "1000");
     assert_eq!(
