@@ -1082,6 +1082,10 @@ pub fn as_strs(fields: &[String]) -> Vec<&str> {
 }
 
 #[cfg(test)]
+#[path = "seal_lines_tests.rs"]
+mod lines_tests;
+
+#[cfg(test)]
 mod tests {
     #[test]
     fn a_report_seal_never_stands_for_a_review_seal_or_the_other_way() {
