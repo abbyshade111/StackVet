@@ -5,7 +5,7 @@
 //! the day, the observation says so. And a risk the app's owner accepts is never written as an authorizing official's
 //! acceptance, which under NIST's Risk Management Framework is the only one there is for a system.
 
-use super::{finding_props, prop};
+use super::{Named, finding_props, prop};
 use anyhow::{Result, bail};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -105,14 +105,14 @@ impl People {
 }
 
 /// `text` on one line, with characters that cannot be seen written out: what an OSCAL property may hold.
-fn plain(text: &str) -> String {
+pub(super) fn plain(text: &str) -> String {
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
     crate::visible(&line).into_owned()
 }
 
 /// The same for OSCAL's descriptions, which are Markdown: somebody's words are shown as they wrote them, and are never a
 /// link, a tag, or an insert in the tool that shows them.
-fn in_markup(text: &str) -> String {
+pub(super) fn in_markup(text: &str) -> String {
     let mut out = String::new();
     for c in plain(text).chars() {
         if "\\`*_[]<>{}~^$!|".contains(c) {
@@ -265,13 +265,10 @@ pub(super) struct SetAside {
 
 impl SetAside {
     /// The observations of the accepted risks among `named`, a requirement's own findings.
-    pub(super) fn accepted<'a>(
-        &'a self,
-        named: &'a [(String, String)],
-    ) -> impl Iterator<Item = &'a String> {
+    pub(super) fn accepted<'a>(&'a self, named: &'a [Named]) -> impl Iterator<Item = &'a String> {
         named
             .iter()
-            .filter_map(|finding| self.accepted.get(finding))
+            .filter_map(|n| self.accepted.get(&(n.rule.clone(), n.fingerprint.clone())))
     }
 }
 
@@ -287,12 +284,8 @@ pub(super) fn set_aside(
         observations: Vec::new(),
         accepted: BTreeMap::new(),
     };
-    for (i, entry) in report["set_aside"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .enumerate()
-    {
+    let mut alike: BTreeMap<String, usize> = BTreeMap::new();
+    for entry in report["set_aside"].as_array().into_iter().flatten() {
         let finding = &entry["finding"];
         let rule = finding["rule_id"].as_str().unwrap_or("unknown");
         let fingerprint = finding["fingerprint"].as_str().unwrap_or("");
@@ -342,12 +335,21 @@ pub(super) fn set_aside(
         if until.is_none() {
             description.push_str(" It counts until the flagged line changes.");
         }
-        let mut props = finding_props(&[(rule.to_owned(), fingerprint.to_owned())]);
+        let mut props = finding_props(&[Named {
+            rule: rule.to_owned(),
+            fingerprint: fingerprint.to_owned(),
+            title: finding["title"].as_str().unwrap_or("").to_owned(),
+        }]);
         props.push(prop("set-aside", verdict));
         if verdict == ACCEPTED_RISK {
             props.push(prop("accepted-by-authorizing-official", "no"));
         }
-        let uuid = id(&format!("observation/set-aside/{i}"));
+        // Known by what it is and not by its place in the list, which moves when another is added; entries alike in all
+        // three are counted, since no two observations may share a uuid.
+        let what = format!("{verdict}/{fingerprint}/{rule}");
+        let nth = alike.entry(what.clone()).or_default();
+        *nth += 1;
+        let uuid = id(&format!("observation/set-aside/{nth}/{what}"));
         let party = people.party(&word, id);
         let mut observation = json!({
             "uuid": uuid,

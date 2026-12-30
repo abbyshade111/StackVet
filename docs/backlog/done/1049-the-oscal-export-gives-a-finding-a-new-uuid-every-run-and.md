@@ -1,10 +1,12 @@
 # The OSCAL export gives a finding a new uuid every run, and names what is behind it by codes alone, in an order that moves
 
-**Status:** claimed by oscal-lasting-ids session, 30 December 2026
+**Status:** done, 30 December 2026
 
 Filed 30 December 2026 at the owner's word, from a report by the cato-pipeline session, which keeps `sv`'s OSCAL export each week. The owner signs a
-disposition for each finding that is not satisfied, and a disposition names its finding by uuid. The proposed record is on ADR-156 (Later, 30 December
+disposition for each finding that is not satisfied, and a disposition names its finding by uuid. The record is on ADR-156 (Later, 30 December
 2026).
+
+**Built** 30 December 2026, all of it; ADR-156 (Later, 30 December 2026) says how, and what it cannot do. The text below is as it was filed.
 
 **What was seen.** Over four weekly runs the same two findings had a different uuid each time, and so had their observations and the actor in `origins`,
 so signed dispositions named findings no longer there. The session also reported that an observation gives only a count of what was found.
@@ -35,5 +37,5 @@ requirement.
 - The same findings in another order give the same properties.
 - NIST's schema accepts every document.
 
-**For whoever reads the export.** Have a signature cover the descriptions, or the pairs compared as a set without `group`, and not the title. When this lands, uuids
-change once more and then last, so dispositions that name one are signed once more.
+**For whoever reads the export.** Have a signature cover the descriptions, or the pairs compared as a set without `group`, and not the title. When this
+lands, uuids change once more and then last, so dispositions that name one are signed once more.

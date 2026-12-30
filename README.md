@@ -675,6 +675,11 @@ the report does not have the day (an answer to a design question, or in the secu
 accept stays "not satisfied" and is marked `accepted-by-authorizing-official: no`: it is your word, and only an authorizing
 official can accept a risk for a system.
 
+Each finding keeps its id (`uuid`) from one export to the next, as long as the app keeps its name, so a note you sign about
+it can name it. The id stands for the requirement, not for what was found: the finding's description lists that, by rule
+and fingerprint. Anything you sign should cover the description, so that one flaw exchanged for another asks you to look
+again.
+
 ## Building
 
 Rust 1.95 or newer.

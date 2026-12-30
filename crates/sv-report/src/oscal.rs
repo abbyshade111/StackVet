@@ -156,10 +156,11 @@ pub fn told(status: &str) -> Option<Told> {
     }
 }
 
-/// A UUID that is the same for the same report and name, so the same report exported twice gives the same document:
-/// the first sixteen bytes of a SHA-256, marked as a name-based (version 5) UUID as OSCAL's pattern requires.
-fn uuid(report_sha256: &str, name: &str) -> String {
-    let hex = sv_check::report_seal::sha256(format!("{report_sha256}/{name}").as_bytes());
+/// A UUID made from `parts` alone, so the same parts always give the same one: the first sixteen bytes of a SHA-256,
+/// marked as a name-based (version 5) UUID as OSCAL's pattern requires. The parts are hashed as a JSON list, so two
+/// lists that read the same end to end (`a/b` and `c`, `a` and `b/c`) are still told apart.
+fn uuid(parts: &[&str]) -> String {
+    let hex = sv_check::report_seal::sha256(json!(parts).to_string().as_bytes());
     let mut b: Vec<u8> = (0..16)
         .map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).expect("hex"))
         .collect();
@@ -185,12 +186,68 @@ fn prop(name: &str, value: &str) -> Value {
     json!({ "name": name, "ns": NS, "value": value })
 }
 
-/// The findings a requirement's row names against it, each as its rule id and its fingerprint (empty when it has
-/// none), as the report names them (backlog 0754). `sv`'s rows give rule ids in `findings` and the fingerprints, in the
-/// same order, in `finding_fingerprints`; `cv`'s give each finding as an object holding both.
-fn named_findings(row: &Value) -> Vec<(String, String)> {
+/// A finding as the export names it. In order of rule, then fingerprint: neither moves when code does.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Named {
+    rule: String,
+    /// Empty when it has none.
+    fingerprint: String,
+    /// For reading only: empty when the report does not say which title is this finding's.
+    title: String,
+}
+
+/// The titles of the report's findings, by rule and fingerprint: a requirement's row holds those two and no title.
+#[derive(Default)]
+struct Titles(std::collections::BTreeMap<(String, String), std::collections::BTreeSet<String>>);
+
+impl Titles {
+    /// `sv` keeps its findings at the top of the report; `cv` keeps its own under `checked` and its outside tools' under
+    /// `outside_tools`.
+    fn of(report: &Value) -> Self {
+        let mut titles = Self::default();
+        for f in [
+            &report["findings"],
+            &report["checked"]["findings"],
+            &report["outside_tools"]["findings"],
+        ]
+        .into_iter()
+        .filter_map(Value::as_array)
+        .flatten()
+        {
+            let (Some(rule), Some(title)) = (f["rule_id"].as_str(), f["title"].as_str()) else {
+                continue;
+            };
+            let fingerprint = f["fingerprint"].as_str().unwrap_or("");
+            titles
+                .0
+                .entry((rule.to_owned(), fingerprint.to_owned()))
+                .or_default()
+                .insert(title.to_owned());
+        }
+        titles
+    }
+
+    /// The title of the finding with this rule and fingerprint; empty when there is none, or more than one, since a
+    /// title that may be another finding's is worse than none.
+    fn title(&self, rule: &str, fingerprint: &str) -> String {
+        let mut all = self
+            .0
+            .get(&(rule.to_owned(), fingerprint.to_owned()))
+            .into_iter()
+            .flatten();
+        match (all.next(), all.next()) {
+            (Some(one), None) => one.clone(),
+            _ => String::new(),
+        }
+    }
+}
+
+/// The findings a requirement's row names against it, as the report names them (backlog 0754), in an order that does
+/// not follow where they are in the code (backlog 1049). `sv`'s rows give rule ids in `findings` and the fingerprints,
+/// in the same order, in `finding_fingerprints`; `cv`'s give each finding as an object holding both.
+fn named_findings(row: &Value, titles: &Titles) -> Vec<Named> {
     let fingerprints = row["finding_fingerprints"].as_array();
-    row["findings"]
+    let mut named: Vec<Named> = row["findings"]
         .as_array()
         .into_iter()
         .flatten()
@@ -209,22 +266,58 @@ fn named_findings(row: &Value) -> Vec<(String, String)> {
                     f["fingerprint"].as_str().unwrap_or(""),
                 ),
             };
-            Some((rule.to_owned(), fingerprint.to_owned()))
+            Some(Named {
+                rule: rule.to_owned(),
+                fingerprint: fingerprint.to_owned(),
+                title: titles.title(rule, fingerprint),
+            })
         })
-        .collect()
+        .collect();
+    named.sort();
+    named
 }
 
-/// The properties that name each finding: `finding-rule` and, when it has one, `finding-fingerprint`, sharing a group
-/// so a reader keeps each pair together.
-fn finding_props(named: &[(String, String)]) -> Vec<Value> {
+/// `named` in words, for a description: a tool that signs or compares an export may read descriptions and no
+/// properties, and one finding exchanged for another has to show there too (backlog 1049). No title, since a new version
+/// of the tool may reword one when nothing about the app changed.
+fn found_in_words(found: usize, named: &[Named]) -> String {
+    let mut says = format!(" Findings named against it in the report: {found}.");
+    if !named.is_empty() {
+        let each: Vec<String> = named
+            .iter()
+            .map(|n| {
+                let fingerprint = if n.fingerprint.is_empty() {
+                    "no fingerprint"
+                } else {
+                    &n.fingerprint
+                };
+                format!(
+                    "{} ({})",
+                    word::in_markup(&n.rule),
+                    word::in_markup(fingerprint)
+                )
+            })
+            .collect();
+        says.push_str(&format!(" By rule and fingerprint: {}.", each.join(", ")));
+    }
+    says
+}
+
+/// The properties that name each finding: `finding-rule` and, where it has them, `finding-fingerprint` and
+/// `finding-title`, sharing a group so a reader keeps them together.
+fn finding_props(named: &[Named]) -> Vec<Value> {
     let mut props = Vec::new();
-    for (i, (rule, fingerprint)) in named.iter().enumerate() {
+    for (i, n) in named.iter().enumerate() {
         let group = format!("finding-{}", i + 1);
-        let mut one = prop("finding-rule", rule);
-        one["group"] = json!(group);
-        props.push(one);
-        if !fingerprint.is_empty() {
-            let mut one = prop("finding-fingerprint", fingerprint);
+        for (name, value) in [
+            ("finding-rule", n.rule.clone()),
+            ("finding-fingerprint", n.fingerprint.clone()),
+            ("finding-title", word::plain(&n.title)),
+        ] {
+            if value.is_empty() {
+                continue;
+            }
+            let mut one = prop(name, &value);
             one["group"] = json!(group);
             props.push(one);
         }
@@ -270,14 +363,24 @@ pub fn assessment_results(
     crosswalk: &Value,
     provenance: &Provenance,
 ) -> Result<Value> {
-    let id = |name: &str| uuid(&provenance.report_sha256, name);
     let voice = match report["tool"].as_str() {
         None | Some("sv") => &SV,
         Some("cv") => &CV,
         Some(other) => bail!("the report was written by {other}, which this export does not know"),
     };
     let tool = voice.tool;
-    let app = report["app_name"].as_str().unwrap_or("the app");
+    let app_name = report["app_name"].as_str().filter(|n| !n.trim().is_empty());
+    let app = app_name.unwrap_or("the app");
+    // What is about the same thing keeps its uuid from one report of the app to the next, so what somebody signed about
+    // it can still name it (backlog 1049). The app's name is all the report has to know it by; with none, nothing says
+    // two reports are of one app, and the uuids are the report's own.
+    let known_by = match app_name {
+        Some(name) => ["app", name],
+        None => ["report", provenance.report_sha256.as_str()],
+    };
+    let id = |name: &str| uuid(&[tool, known_by[0], known_by[1], name]);
+    // The document and its result are this report's alone: each run is an assessment of its own.
+    let id_of_this_report = |name: &str| uuid(&[tool, "report", &provenance.report_sha256, name]);
     let started = report["run_record"]["started"].as_str().context(
         "the report does not say when its run started, which OSCAL needs for every observation",
     )?;
@@ -304,6 +407,8 @@ pub fn assessment_results(
 
     let mut people = word::People::default();
     let set_aside = word::set_aside(report, tool, started, &mut people, &id)?;
+
+    let titles = Titles::of(report);
 
     let mut objectives = Vec::new();
     let mut observations = Vec::new();
@@ -380,17 +485,18 @@ pub fn assessment_results(
         } else {
             words.iter().filter_map(|c| c["whose"].as_str()).collect()
         };
-        let named = named_findings(row);
+        let named = named_findings(row, &titles);
         let found = row["findings"].as_array().map_or(0, Vec::len);
         let mut description = t.means_for(tool);
         if !evidence.is_empty() {
             description.push_str(&format!(" What it rests on: {}.", evidence.join(", ")));
         }
-        if found > 0 {
-            description.push_str(&format!(
-                " Findings named against it in the report: {found}."
-            ));
-        }
+        let in_words = if found > 0 {
+            found_in_words(found, &named)
+        } else {
+            String::new()
+        };
+        description.push_str(&in_words);
         if let Some(who) = whose.first() {
             description.push_str(&format!(" Whose word: {who}."));
         }
@@ -429,7 +535,7 @@ pub fn assessment_results(
                 "title": format!("{rid}: {status}"),
                 "description": format!(
                     "{} {tool}'s conclusion is for this ASVS requirement's own objective only, not for any NIST SP \
-                     800-53 control linked to it.",
+                     800-53 control linked to it.{in_words}",
                     t.means_for(tool)
                 ),
                 "origins": [{ "actors": actors }],
@@ -527,7 +633,7 @@ pub fn assessment_results(
 
     let mut document = json!({
         "assessment-results": {
-            "uuid": id("document"),
+            "uuid": id_of_this_report("document"),
             "metadata": {
                 "title": format!("{} results for {app} against OWASP ASVS 5.0.0", voice.product),
                 "last-modified": started,
@@ -539,7 +645,9 @@ pub fn assessment_results(
                     "Written by {tool} from its report of {app} (ADR-156). Only 'checked' is concluded as satisfied and only \
                      'needs attention' as not satisfied, each for an ASVS requirement's own objective; every other \
                      status is an observation with no conclusion, and 'not verified' is neither a pass nor a failure. \
-                     NIST SP 800-53 controls appear only as related links, never as assessed controls.{about_set_aside}{not_said}"
+                     NIST SP 800-53 controls appear only as related links, never as assessed controls. A finding's \
+                     uuid names the requirement it is about and is the same in every report of this app, so it does not say \
+                     what was found: the rules and fingerprints in its description do.{about_set_aside}{not_said}"
                 ),
             },
             // OSCAL allows objectives defined in place only here, beside the results, not inside one.
@@ -549,7 +657,7 @@ pub fn assessment_results(
                 "remarks": voice.plan,
             },
             "results": [{
-                "uuid": id("result"),
+                "uuid": id_of_this_report("result"),
                 "title": format!("{tool}'s report of {app}"),
                 "description": match report["target_level"].as_u64() {
                     Some(level) if tool == "sv" => format!(
