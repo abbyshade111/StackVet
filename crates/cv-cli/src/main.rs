@@ -1097,7 +1097,7 @@ fn write_report(
             .into_iter()
             .chain(not_assessed(&checked.evidence))
             .collect(),
-        reviewed: Some(reviewed),
+        reviewed,
         sarif: true,
         since,
     }));

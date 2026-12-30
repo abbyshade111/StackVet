@@ -84,7 +84,12 @@ const TO_CHANGE: &str =
 /// For a `[[finding-review]]` entry, by its verdict.
 pub(super) fn finding(entry: &sv_manifest::FindingReview, today: Day) -> Meaning {
     let lapse = today.plus(LAPSE).show();
-    let line_or_days = if sv_check::lapses::is_configvets(&entry.rule) {
+    let live = sv_check::review::is_live(entry);
+    let line_or_days = if live {
+        format!(
+            "{LAPSE} days, to {lapse}, or until the setting changes, or what `cv live` says of it does."
+        )
+    } else if sv_check::lapses::is_configvets(&entry.rule) {
         format!(
             "{LAPSE} days, to {lapse}, or until the flagged line changes: what a deployment file sets, or leaves out, may \
              be on other lines than that one."
@@ -117,7 +122,12 @@ pub(super) fn finding(entry: &sv_manifest::FindingReview, today: Day) -> Meaning
             lasts: line_or_days,
         },
         _ => Meaning {
-            saying: "you read the code, there is no problem there, and the reason above is why.".to_owned(),
+            saying: if live {
+                "you looked at the setting, it is no problem as it is, and the reason above is why."
+            } else {
+                "you read the code, there is no problem there, and the reason above is why."
+            }
+            .to_owned(),
             not_saying: "that the requirement is met. Nothing is shown as checked because of this.".to_owned(),
             changes: "it leaves the list of findings, so a build set to stop on findings no longer stops on it. The \
                       report lists it as set aside, with that reason under your name."
@@ -307,6 +317,9 @@ pub(super) fn found<'a>(
 /// What the last sealed report says a finding is and could do, for the person setting it aside: its entry names it only
 /// by a rule, a file, and a fingerprint. Nothing when there is no such report, or it no longer holds the finding.
 pub(super) fn what_was_found(app_dir: &Path, entry: &sv_manifest::FindingReview) -> Vec<String> {
+    if sv_check::review::is_live(entry) {
+        return what_cv_live_said(app_dir, entry);
+    }
     // `sv` never holds one of ConfigVet's findings, so the person is sent to the report that does (backlog 0903).
     if sv_check::lapses::is_configvets(&entry.rule) {
         return vec![
@@ -352,6 +365,54 @@ pub(super) fn what_was_found(app_dir: &Path, entry: &sv_manifest::FindingReview)
         ));
     }
     out
+}
+
+/// What one of `cv live`'s findings says, for the person setting it aside (backlog 1032). The report needs no seal to be
+/// believed in this: the words are shown only when they make the entry's own fingerprint, so what the person reads is
+/// what the entry covers. Changed words make another fingerprint, and one entered to match them covers no real finding.
+fn what_cv_live_said(app_dir: &Path, entry: &sv_manifest::FindingReview) -> Vec<String> {
+    const FOLDER: &str = sv_frameworks::names::LIVE_REPORT_DIR;
+    let not_shown = |why: &str| {
+        vec![format!(
+            "Found by `cv live`, not by `sv`. What it says cannot be shown here: {why}. Read it in `security.md` in the \
+             report `cv live` wrote, and check that the fingerprint beside it is {}, before you decide.",
+            shown(&entry.fingerprint)
+        )]
+    };
+    let Ok(report) = super::report_in(&app_dir.join(FOLDER)) else {
+        return not_shown(&format!("this folder has no `{FOLDER}` that `sv` can read"));
+    };
+    let text = |of: &serde_json::Value, k: &str| {
+        of.get(k)
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let account = report
+        .get("live")
+        .map(|live| text(live, "account"))
+        .unwrap_or_default();
+    let counted = report.pointer("/live/evidence/findings");
+    let aside = report.get("set_aside").and_then(|s| s.as_array());
+    let says = (counted.and_then(|f| f.as_array()).into_iter().flatten())
+        .chain(aside.into_iter().flatten().filter_map(|s| s.get("finding")))
+        .map(|f| text(f, "description"))
+        .find(|says| {
+            sv_check::review::live_fingerprint(&account, &entry.rule, &entry.file, says)
+                == entry.fingerprint
+        });
+    match says {
+        Some(says) => vec![
+            format!("Account: {}", shown(&account)),
+            format!("What `cv live` found: {}", shown(&says)),
+            format!(
+                "What it could do, and how to put it right, is in `security.md` in `{FOLDER}`: read that before you decide."
+            ),
+        ],
+        None => not_shown(&format!(
+            "the report in `{FOLDER}` holds nothing with this entry's fingerprint"
+        )),
+    }
 }
 
 #[cfg(test)]

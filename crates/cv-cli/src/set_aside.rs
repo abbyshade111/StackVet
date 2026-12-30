@@ -1,5 +1,5 @@
 //! What a person set aside in `stackvet.toml`'s `[[finding-review]]`, for `cv check` and `cv mcp` (backlog 0903; ADR-157,
-//! Later, 29 December 2026).
+//! Later, 29 December 2026). `live` is the same for `cv live`.
 //!
 //! The record and its rules are `sv`'s (`sv_check::review`; ADR-023): an entry counts only when a person recorded it
 //! through `sv review`, which seals it; it gives a reason; and it ends. `cv` never writes one, and has no key to seal one
@@ -18,6 +18,9 @@ use sv_check::review::{ACCEPTED_RISK, COUNTS, FALSE_ALARM, Looked, SetAside};
 use sv_check::seal::Checker;
 use sv_manifest::FindingReview;
 
+#[path = "set_aside_live.rs"]
+pub(crate) mod live;
+
 /// What the entries came to in one run.
 #[derive(Debug, Default)]
 pub(crate) struct Reviewed {
@@ -27,7 +30,20 @@ pub(crate) struct Reviewed {
     pub not_counted: Vec<String>,
     /// How many entries name findings only `sv` looks for. They are counted and not listed: `sv`'s report judges them.
     pub for_sv: usize,
+    /// What else there is to say of entries this command does not judge, each a sentence: ones for `cv live` in a report
+    /// of `cv check`, the reverse, and ones about another account.
+    pub elsewhere: Vec<String>,
 }
+
+/// Whether `rule` is one of `cv live`'s, of whichever account.
+fn is_a_live_rule(rule: &str) -> bool {
+    cv_live::github_rules()
+        .chain(cv_live::cloudflare_rules())
+        .any(|r| r == rule)
+}
+
+const NO_CLOCK: &str =
+    "every entry: this computer's clock is before 1970, so how old one is cannot be told.";
 
 /// `cv`'s own rules' family.
 pub(crate) const OWN: &str = "cv.";
@@ -66,15 +82,17 @@ fn settle_by(
     );
     let mut out = Reviewed::default();
     let mut ours = Vec::new();
+    let mut for_live = 0;
     for entry in entries {
         let own = entry.rule.starts_with(OWN);
         if !own && !TOOLS.iter().any(|t| entry.rule.starts_with(t)) {
             out.for_sv += 1;
+        } else if is_a_live_rule(&entry.rule) {
+            for_live += 1;
         } else if own && !checked.rules.iter().any(|r| r.id == entry.rule) {
             out.not_counted.push(format!(
                 "`{}` in {}: `cv check` ({}) has no such rule, so nothing in it could find this. The name may be \
-                 misspelled, or come from another version of `cv`, or be a rule of `cv live`, whose findings cannot be \
-                 set aside yet. This is not a sign the finding was fixed.",
+                 misspelled, or come from another version of `cv`. This is not a sign the finding was fixed.",
                 entry.rule,
                 entry.file,
                 env!("CARGO_PKG_VERSION")
@@ -89,14 +107,23 @@ fn settle_by(
             ours.push(entry.clone());
         }
     }
+    match for_live {
+        0 => {}
+        1 => out.elsewhere.push(
+            "One entry in `[[finding-review]]` names a finding of `cv live`, which reads an account when you ask it to; its \
+             own report says whether it counts."
+                .to_owned(),
+        ),
+        n => out.elsewhere.push(format!(
+            "{n} entries in `[[finding-review]]` name findings of `cv live`, which reads an account when you ask it to; its \
+             own report says whether each counts."
+        )),
+    }
     if ours.is_empty() {
         return out;
     }
     let Some(today) = Day::today() else {
-        out.not_counted.push(
-            "every entry: this computer's clock is before 1970, so how old one is cannot be told."
-                .to_owned(),
-        );
+        out.not_counted.push(NO_CLOCK.to_owned());
         return out;
     };
     let mut every = std::mem::take(&mut checked.evidence.findings);
@@ -226,14 +253,23 @@ impl Reviewed {
                 crate::line(&mut out, &format!("  {why}"));
             }
         }
-        if let Some(for_sv) = self.for_sv_said() {
-            out.push_str(&format!("\n{for_sv}\n"));
+        for said in self.left_to_others() {
+            out.push('\n');
+            crate::line(&mut out, &said);
         }
         out
     }
 
+    /// What there is to say of the entries this command does not judge.
+    pub(crate) fn left_to_others(&self) -> Vec<String> {
+        self.for_sv_said()
+            .into_iter()
+            .chain(self.elsewhere.iter().cloned())
+            .collect()
+    }
+
     /// The entries that are `sv`'s to judge, in a sentence, when there are any.
-    pub(crate) fn for_sv_said(&self) -> Option<String> {
+    fn for_sv_said(&self) -> Option<String> {
         match self.for_sv {
             0 => None,
             1 => Some(

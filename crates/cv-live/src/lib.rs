@@ -47,6 +47,35 @@ pub const MOST_REQUESTS: usize = 40;
 /// No request follows more redirects than this, each to the same host.
 pub const MOST_REDIRECTS: usize = 2;
 
+/// The rules `cv live github` can report, by id: its settings', and drift's.
+pub fn github_rules() -> impl Iterator<Item = &'static str> {
+    (judge::RULES.iter())
+        .chain([&drift::GITHUB_DRIFT])
+        .map(|r| r.id)
+}
+
+/// The rules `cv live cloudflare` can report, by id: its settings', drift's, and the one it joins with an app's settings.
+pub fn cloudflare_rules() -> impl Iterator<Item = &'static str> {
+    (cloudflare_judge::RULES.iter())
+        .chain([
+            &drift::CLOUDFLARE_DRIFT,
+            &cv_rules::joins::FLEXIBLE_UNDER_HSTS,
+        ])
+        .map(|r| r.id)
+}
+
+/// The place of a setting in `account`, as a finding gives it.
+pub(crate) fn place_in(account: &str, area: &str) -> String {
+    format!("{account}{PLACE}{area}")
+}
+
+const PLACE: &str = " settings: ";
+
+/// The account a finding's place names, when it is a setting's place and not a file's.
+pub fn account_of(place: &str) -> Option<&str> {
+    place.split_once(PLACE).map(|(account, _)| account)
+}
+
 /// One request as the report lists it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Sent {
