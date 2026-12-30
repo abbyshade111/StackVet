@@ -1,6 +1,6 @@
 # A database that stops partway through a run is not looked at, and the app may be blamed
 
-**Status:** open
+**Status:** claimed by user-and-rmf, 30 December 2026
 
 **Found,** on 30 December 2026, while building backlog 1046.
 
