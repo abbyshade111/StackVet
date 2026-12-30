@@ -22,8 +22,8 @@ to v1 is made there. **History is never rewritten** (no `filter-repo`, no squash
   new file there.
 - Tests that start the app need Docker or Colima; without one they take the honest-absence path and say so. Colima
   shares only the home folder with its machine, so run those tests with `CARGO_TARGET_DIR` and `TMPDIR` under the home
-  folder (for example `~/.cache/sv-build/target` and `~/.cache/sv-test-tmp`; "Disk and long runs", below, says how a
-  target folder is shared), with the sandbox off, as Docker's socket
+  folder (for example `~/.cache/sv-build/target-<checkout>` and `~/.cache/sv-test-tmp`; "Disk and long runs", below, says
+  why each checkout has its own), with the sandbox off, as Docker's socket
   needs anyway: a folder under `/tmp` reaches the container empty, and the tests say so (backlog 0811, ADR-019).
 - The 7z tests need Python's `py7zr`. On the owner's Mac it is in `~/.venvs/sv-tests`, installed from
   `tools/py7zr-requirements.txt` (ADR-089): put `~/.venvs/sv-tests/bin` first on `PATH` for `cargo test`.
@@ -137,10 +137,12 @@ to v1 is made there. **History is never rewritten** (no `filter-repo`, no squash
 ## Disk and long runs
 
 The Mac's disk is the owner's and nearly full. Run `df -h ~` before a paid trial, an evaluation, or a fresh `cargo`
-target folder; reuse one target folder rather than one per branch (each is 1 to 7 GB, and about 5 GB with
-`CARGO_PROFILE_DEV_DEBUG=0` and `CARGO_INCREMENTAL=0`). Two checkouts may share one, but not at the same time: a build in
-one replaces the programs the other's tests are running. `.cargo/config.toml` has `cargo` build each from its own code,
-which it did not before 29 December 2026, so a checkout from before then gets a folder of its own (backlog 1004). A `cargo test` that compiled
+target folder. **Each checkout that builds has a target folder of its own** (`~/.cache/sv-build/target-<checkout>`), and there
+are at most two on the Mac at a time (the owner's choice, 30 December 2026), each about 5 GB with
+`CARGO_PROFILE_DEV_DEBUG=0` and `CARGO_INCREMENTAL=0`. Two checkouts building into one at the same time
+replace the programs each other's tests are running, and a test then passes or fails on the wrong one with no word said.
+`.cargo/config.toml` still keeps their crates apart where one is shared (backlog 1004). Docker's machine has 2 GB for
+every session, so take turns with tests that start containers. A `cargo test` that compiled
 nothing prints no failures, so count the `test result` lines. When your work is finished, list what you made that can
 go (build folders, scratch worktrees, scored trial apps, logs), with each one's size and whether it can be made again,
 and ask the owner before deleting any of it.
