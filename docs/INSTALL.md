@@ -200,7 +200,7 @@ cargo build --release --locked -p cv-cli
 ```
 
 `cv check <folder>` reads the folder's Dockerfiles (a `Containerfile` is one), compose files, Kubernetes manifests,
-Terraform files and plans (as JSON), AWS CloudFormation templates, systemd services, nginx configuration, Caddyfiles, and the hosting platforms' own files
+Terraform files and plans (as JSON), AWS CloudFormation templates, systemd services, nginx configuration, Caddyfiles, Traefik's settings, and the hosting platforms' own files
 (`vercel.json`, `netlify.toml`, `fly.toml`, and `render.yaml`). For nginx it judges whether its version is sent in every response
 (`server_tokens`) and which TLS versions it accepts (`ssl_protocols`), and for Caddy which TLS versions it accepts. A
 setting nginx inherits from a main configuration or an included file the folder does not hold is not assessed.
@@ -267,9 +267,19 @@ which Express takes in just that spelling. With an `EnvironmentFile=`, which can
 **Reading systemd services is in
 the repository and in no release yet.**
 
-`cv` has no reader for a `wrangler.toml` or a Traefik file. When it meets one it names it as not examined. That
+For Traefik it judges three things, wherever the folder sets them (Traefik's own files, the flags or environment of the
+container that runs it, a compose service's labels, or its Kubernetes objects):
+- whether its dashboard is open to anyone who reaches its port (`api.insecure`);
+- whether it checks the certificate of the servers it sends requests to (`insecureSkipVerify`);
+- which TLS versions it accepts (`minVersion`).
+
+With `minVersion` left out, what Traefik accepts depends on its version, so name one in the image: `traefik:v3.8`, not
+`traefik:latest`. Where Traefik could be reading a settings file instead of its flags, they are not assessed, because it then
+ignores them. **Reading Traefik's settings is in the repository and in no release yet.**
+
+`cv` has no reader for a `wrangler.toml`. When it meets one it names it as not examined. That
 does not fail `cv check` when `cv` read another deployment file, unless you ask for `--fail-on not-assessed`. **Reading
-CloudFormation templates, and naming these files, is in the repository and in no release yet.**
+CloudFormation templates, and naming this file, is in the repository and in no release yet.**
 
 It also runs hadolint, Checkov, Trivy, and kube-linter over the same files where they are installed,
 and says so, with how to install each, where they are not; `--no-tools` leaves them out. kube-linter skips its checks

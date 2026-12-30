@@ -9,59 +9,15 @@ const UNIT: &str = "[Unit]\nDescription=Shop\n\n[Service]\nExecStart=/usr/bin/no
 
 #[test]
 fn each_kind_is_known_by_what_makes_it_one() {
-    for (file, text, is) in [
-        (
-            "wrangler.toml",
-            "",
-            Some("Cloudflare wrangler configuration"),
-        ),
-        (
-            "edge/wrangler.jsonc",
-            "",
-            Some("Cloudflare wrangler configuration"),
-        ),
-        (
-            "wrangler.json",
-            "",
-            Some("Cloudflare wrangler configuration"),
-        ),
-        ("my-wrangler.toml", "", None),
-        (
-            "traefik.yml",
-            "entryPoints:\n  web:\n    address: \":80\"\n",
-            Some("Traefik configuration"),
-        ),
-        (
-            "config/edge.toml",
-            "[entryPoints.web]\n  address = \":80\"\n",
-            Some("Traefik configuration"),
-        ),
-        (
-            "traefik.toml",
-            "[api]\n  insecure = true\n",
-            Some("Traefik configuration"),
-        ),
-        (
-            "dynamic/shop.yaml",
-            "http:\n  routers:\n    shop:\n      rule: Host(`shop.example`)\n",
-            Some("Traefik configuration"),
-        ),
-        (
-            "dynamic/shop.toml",
-            "[http.routers.shop]\n  rule = \"Host(`shop.example`)\"\n",
-            Some("Traefik configuration"),
-        ),
-        (
-            "traefik/tls.yaml",
-            "tls:\n  options: {}\n",
-            Some("Traefik configuration"),
-        ),
-        ("app.yaml", "http:\n  port: 80\n", None),
-        ("traefik/notes.yaml", "about: the proxy\n", None),
-        ("Cargo.toml", "[package]\nname = \"traefik\"\n", None),
-        ("api.toml", "[api]\nurl = \"x\"\n", None),
+    let wrangler = Some("Cloudflare wrangler configuration");
+    for (file, is) in [
+        ("wrangler.toml", wrangler),
+        ("edge/wrangler.jsonc", wrangler),
+        ("wrangler.json", wrangler),
+        ("my-wrangler.toml", None),
+        ("Cargo.toml", None),
     ] {
-        assert_eq!(kind(file, text), is, "{file}");
+        assert_eq!(kind(file), is, "{file}");
     }
 }
 

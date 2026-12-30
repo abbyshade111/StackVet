@@ -63,6 +63,9 @@ reads:
 - **systemd services:** the `.service` files that start a program on a Linux computer, with the drop-ins kept beside
   them: who each runs as, and, for an Express app, whether it is told to run in production.
 - **nginx configuration and Caddyfiles:** whether nginx sends its version, and which TLS versions each accepts.
+- **Traefik's settings:** its own files, the flags or environment of the container that runs it, a compose service's
+  labels, and its Kubernetes objects: whether its dashboard is open to anyone, whether it checks the certificates of the
+  servers behind it, and which TLS versions it accepts.
 - **Hosting platforms' own files:** `vercel.json`, `netlify.toml`, `fly.toml`, and `render.yaml`.
 - **The app itself:** `package.json`, for which version of Express the defaults are for, and a Django app's settings.
 
@@ -84,6 +87,9 @@ than 1.2, Fly.io not sending plain HTTP on to HTTPS or allowing old TLS, a Rende
 internet, Vercel's image optimizer serving SVG, and an HSTS header that lasts less than a year.
 
 One is for systemd services: one that runs as root, which it does when its file names nobody.
+
+Three are for Traefik: a dashboard that answers anyone who reaches its port, a server's certificate left unchecked, and
+TLS older than 1.2.
 
 **Five rules read two layers together,** because some weaknesses are in neither file alone:
 
@@ -124,7 +130,9 @@ requests to the app. That counts as part of the evidence for its requirement, ne
   `crates/cv-rules/src/proxies.rs` (`cv.nginx-server-tokens`, `cv.nginx-tls-protocols`, `cv.caddy-tls-protocols`) and
   five in `crates/cv-rules/src/platforms.rs` (`cv.fly-https-not-forced`, `cv.fly-old-tls`,
   `cv.render-datastore-open`, `cv.vercel-svg-images`, `cv.platform-hsts-weak`). The one for systemd is
-  `cv.service-root` in `crates/cv-rules/src/systemd.rs` (ADR-157, Later, 30 December 2026; backlog 1053).
+  `cv.service-root` in `crates/cv-rules/src/systemd.rs` (ADR-157, Later, 30 December 2026; backlog 1053). The three for
+  Traefik are `cv.traefik-api-open`, `cv.traefik-certificate-unchecked`, and `cv.traefik-tls-versions` in
+  `crates/cv-rules/src/traefik_rules.rs` (ADR-157, Later, 30 December 2026; backlog 1051).
 - The five that read two layers are `crates/cv-rules/src/joins.rs`: `cv.django-proxy-header-open-port`,
   `cv.django-secret-key-fallback`, `cv.identity-header-open-port` (ADR-157, Later, 27 December 2026; backlog 0821),
   `cv.identity-header-passed-on` (ADR-157, Later, 30 December 2026; backlog 0965),
@@ -152,8 +160,8 @@ is unknown, and so is a version outside what the table was read for. A hardening
 on its own either: unless the default is unsafe, reporting it would pass a preference off as a weakness, and a report
 that cries wolf teaches its reader to ignore it.
 
-The table holds 17 defaults today, for Express, Django, the official `node` image, Docker, nginx, Caddy, Vercel,
-Render, Kubernetes, and systemd.
+The table holds 22 defaults today, for Express, Django, the official `node` image, Docker, nginx, Caddy, Vercel,
+Render, Kubernetes, systemd, and Traefik.
 
 - ADR-157, decision 3, and "As built", part 2 (`outcome.rs`, `data/config-defaults.json`). "Cries wolf" is ADR-157's
   rejected alternative, "Treat a missing setting as a finding whenever a hardening guide recommends setting it". The
@@ -308,7 +316,8 @@ field's own terms.
 - **It reads two live accounts,** GitHub and Cloudflare, and none of the places apps are hosted, such as Vercel,
   Fly.io, Render, or a cloud provider.
 - **Of Terraform and CloudFormation, it judges only Amazon ECS containers.**
-- **It has no reader for Cloudflare's wrangler files or Traefik files.** It names each one it meets as not examined.
+- **It has no reader for Cloudflare's wrangler files.** It names each one it meets as not examined.
+- **Of Traefik, it judges three settings.** Which visitors' own headers it trusts, for one, is not judged.
 - **Of a systemd service, it judges only who it runs as and, for Express, `NODE_ENV`.** Its other settings are named as read past, and what is set
   only on the computer it runs on is in no file ConfigVet sees.
 - **It doesn't fill in a Helm chart or apply a Kustomize patch.** What those programs write is a file it reads, as

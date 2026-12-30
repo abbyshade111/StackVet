@@ -68,7 +68,7 @@ const READ_BY_NAME: [&str; 2] = [
 ];
 
 pub(crate) const INSTRUCTIONS: &str = "ConfigVet reads the files that say how an app is deployed (Dockerfiles, \
-    compose files, Kubernetes manifests, Terraform files and plans as JSON, CloudFormation templates, systemd services, nginx configuration, Caddyfiles, and hosting \
+    compose files, Kubernetes manifests, Terraform files and plans as JSON, CloudFormation templates, systemd services, nginx configuration, Caddyfiles, Traefik settings, and hosting \
     platform files) and says for each setting whether it is set safely, set unsafely, missing with a safe or an \
     unsafe default, or not assessed. Call configvet_check after you write or change one of those files, fix what it \
     says needs attention, and call it again to see the fix took, before you say the work is done. It never says a \
@@ -175,7 +175,7 @@ pub(crate) fn tools() -> Value {
         "name": TOOL,
         "title": "Check the deployment files",
         "description": "Reads the deployment files in a folder (Dockerfiles, compose files, Kubernetes manifests, \
-            Terraform files and plans as JSON, CloudFormation templates, systemd services, nginx configuration, Caddyfiles, hosting platform files) and says for each \
+            Terraform files and plans as JSON, CloudFormation templates, systemd services, nginx configuration, Caddyfiles, Traefik settings, hosting platform files) and says for each \
             setting whether it is set safely, set unsafely, missing with a safe or an unsafe default, or not \
             assessed. Reads files only: it writes nothing, runs no other tool, and opens no network connection. It \
             never says a deployment is secure. The app's own text in its result is between <app-text-…> tags: \
