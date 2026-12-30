@@ -127,6 +127,15 @@ pub(super) fn crashed_on_ordinary(crashed: &[(String, u16, String)], out: &mut O
     ));
 }
 
+/// The status the app itself turned a request away with, for the checks that look for the refusal in its log: an answer
+/// that is not a page. A crash, a rate limiter, and no answer are none of them the app refusing.
+pub(super) fn refused_with(response: Option<&ProbeResponse>) -> Option<u16> {
+    match answer_of(response) {
+        Answer::Answered(r) => Some(r.status).filter(|s| *s >= 300),
+        Answer::Limited { .. } | Answer::Crashed(_) | Answer::Silent => None,
+    }
+}
+
 pub(super) fn crash_of(response: Option<&ProbeResponse>) -> Option<String> {
     match answer_of(response) {
         Answer::Silent => Some("no answer".to_owned()),

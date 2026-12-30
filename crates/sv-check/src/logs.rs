@@ -628,11 +628,11 @@ pub fn evaluate(markers: &Markers, log: &str) -> LogOutcome {
     }
 
     // ---- V16.3.2: a refused request.
-    if markers.refused_requests.is_empty() {
+    if markers.refused_requests.is_empty() && markers.refused_signed_in.is_empty() {
         out.not_assessed.push((
             "V16.3.2".to_owned(),
             "This needs a page only a signed-in user should see, listed under `private` in \
-             `[stack.run.users]`, to be refused to somebody who has not signed in."
+             `[stack.run.users]`, to be refused to somebody who has not signed in. A server error is not a refusal."
                 .to_owned(),
         ));
         return out;

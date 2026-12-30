@@ -828,17 +828,18 @@ pub(super) fn plant_log_markers(
             Some(q) => format!("{bare}?{q}&{marker}=1"),
             None => format!("{bare}?{marker}=1"),
         };
-        let refused = http
-            .send(&get(
+        let refused = refused_with(
+            http.send(&get(
                 &format!("log-marker-refused{n}"),
                 &asked,
                 &Session::default(),
             ))
-            .map(|r| r.status);
+            .as_ref(),
+        );
         // Only a marker the app actually refused is evidence about a refusal being recorded, and
         // the status it refused with travels with it: a redirect to the sign-in page is a refusal
-        // too, and no fixed list of "refused" codes would have contained it.
-        if let Some(status) = refused.filter(|s| *s >= 300) {
+        // too, and no fixed list of "refused" codes would have contained it. A crash is not one (ADR-021).
+        if let Some(status) = refused {
             out.log_markers.refused_requests.push((marker, status, i));
         }
         // b. As the last part of the path, which an app that strips query strings still logs.
@@ -859,7 +860,7 @@ pub(super) fn plant_log_markers(
                 &Session::default(),
             ))
             .map(|r| r.status);
-        if let Some(status) = refused.filter(|s| *s >= 300 && *s != 404)
+        if let Some(status) = refused.filter(|s| *s != 404)
             && answered == Some(status)
         {
             out.log_markers.refused_requests.push((marker, status, i));
