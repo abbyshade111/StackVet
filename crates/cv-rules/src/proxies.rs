@@ -68,13 +68,17 @@ fn unknown(why: impl Into<String>) -> Outcome {
 
 /// A directive with the file it is in, `include`s followed.
 #[derive(Debug)]
-struct Node {
-    file: String,
-    name: String,
-    args: Vec<String>,
-    line: usize,
-    block: Option<Vec<Node>>,
+pub(crate) struct Node {
+    pub(crate) file: String,
+    pub(crate) name: String,
+    pub(crate) args: Vec<String>,
+    pub(crate) line: usize,
+    pub(crate) block: Option<Vec<Node>>,
 }
+
+/// The name a node has in place of `include` when what it includes is a parameters file of nginx's own packages that
+/// this folder does not hold. It sets nothing the rules here read, but `proxy_params` sets headers.
+pub(crate) const PARAMETERS: &str = "(parameters)";
 
 impl Node {
     fn place(&self) -> Place {
@@ -87,7 +91,11 @@ impl Node {
 }
 
 /// How many `include`s deep a file is followed: well past any real layout, and short of a file including itself.
-const DEEPEST: usize = 8;
+pub(crate) const DEEPEST: usize = 8;
+
+/// How many files are put in place of `include`s in all: files that include each other would otherwise grow without
+/// end. An `include` past it is kept, so its block is known to hold more.
+const MOST_INCLUDED: usize = 2_000;
 
 /// A file's directives, with each `include` replaced by the directives of the folder's files it names. An `include`
 /// that names none of them is kept as it is, so a block holding it is known to hold more than the folder shows.
@@ -96,6 +104,7 @@ fn expand(
     file: &str,
     directives: &[Directive],
     depth: usize,
+    left: &mut usize,
     included: &mut Vec<String>,
 ) -> Vec<Node> {
     let mut out = Vec::new();
@@ -109,16 +118,26 @@ fn expand(
                         && nginx::name_matches(pattern, other.rsplit('/').next().unwrap_or(other))
                 })
                 .collect();
-            if !matched.is_empty() && depth < DEEPEST {
+            if !matched.is_empty() && depth < DEEPEST && *left >= matched.len() {
+                *left -= matched.len();
                 for (other, inner) in matched {
                     if !included.contains(other) {
                         included.push(other.clone());
                     }
-                    out.extend(expand(all, other, inner, depth + 1, included));
+                    out.extend(expand(all, other, inner, depth + 1, left, included));
                 }
                 continue;
             }
             if nginx::is_parameters_file(pattern) {
+                if pattern.ends_with("proxy_params") {
+                    out.push(Node {
+                        file: file.to_owned(),
+                        name: PARAMETERS.to_owned(),
+                        args: d.args.clone(),
+                        line: d.line,
+                        block: None,
+                    });
+                }
                 continue;
             }
         }
@@ -130,7 +149,7 @@ fn expand(
             block: d
                 .block
                 .as_ref()
-                .map(|b| expand(all, file, b, depth, included)),
+                .map(|b| expand(all, file, b, depth, left, included)),
         });
     }
     out
@@ -249,25 +268,30 @@ fn every(nodes: &[Node], out: &mut Walked) {
     }
 }
 
-/// Every server the folder's nginx files hold, and every value they write. A file no other file includes is where
-/// nginx starts reading, unless it has no `http` block: then it is a part of a configuration the folder does not hold.
-fn walked(folder: &Folder) -> Walked {
+/// The folder's nginx files that no other file includes, each with what it includes put in place: where nginx starts
+/// reading.
+pub(crate) fn nginx_files(folder: &Folder) -> Vec<(String, Vec<Node>)> {
     let mut included = Vec::new();
-    let expanded: Vec<(String, Vec<Node>)> = folder
+    let mut left = MOST_INCLUDED;
+    let mut expanded: Vec<(String, Vec<Node>)> = folder
         .nginx
         .iter()
         .map(|(file, directives)| {
             (
                 file.clone(),
-                expand(&folder.nginx, file, directives, 0, &mut included),
+                expand(&folder.nginx, file, directives, 0, &mut left, &mut included),
             )
         })
         .collect();
+    expanded.retain(|(file, _)| !included.contains(file));
+    expanded
+}
+
+/// Every server the folder's nginx files hold, and every value they write. A file with no `http` block is a part of a
+/// configuration the folder does not hold.
+fn walked(folder: &Folder) -> Walked {
     let mut out = Walked::default();
-    for (file, nodes) in &expanded {
-        if included.contains(file) {
-            continue;
-        }
+    for (file, nodes) in &nginx_files(folder) {
         let main = nodes.iter().any(|n| n.name == "http" && n.block.is_some());
         let elsewhere = (!main).then(|| {
             format!(
@@ -281,7 +305,7 @@ fn walked(folder: &Folder) -> Walked {
     out
 }
 
-fn nginx_unit(folder: &Folder) -> (String, Place) {
+pub(crate) fn nginx_unit(folder: &Folder) -> (String, Place) {
     let first = &folder.nginx[0].0;
     let unit = match folder.nginx.len() {
         1 => format!("the nginx configuration in {first}"),
