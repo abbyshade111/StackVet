@@ -169,7 +169,7 @@ report's files stay in your app's folder either way. A copy installed on your co
 
 ## ConfigVet (`cv`), StackVet's companion for deployment files
 
-ConfigVet's `cv` reads an app's Dockerfiles, compose files, Kubernetes manifests, Terraform files, and CloudFormation templates, and says for
+ConfigVet's `cv` reads an app's Dockerfiles, compose files, Kubernetes manifests, Terraform files, CloudFormation templates, and systemd services, and says for
 each setting whether it is set safely, set unsafely, missing with a safe or an unsafe default, or not assessed. It is a
 preview, packaged from v0.3.0 the way `sv` is, and installed beside it or on its own.
 
@@ -200,7 +200,7 @@ cargo build --release --locked -p cv-cli
 ```
 
 `cv check <folder>` reads the folder's Dockerfiles (a `Containerfile` is one), compose files, Kubernetes manifests,
-Terraform files and plans (as JSON), AWS CloudFormation templates, nginx configuration, Caddyfiles, and the hosting platforms' own files
+Terraform files and plans (as JSON), AWS CloudFormation templates, systemd services, nginx configuration, Caddyfiles, and the hosting platforms' own files
 (`vercel.json`, `netlify.toml`, `fly.toml`, and `render.yaml`). For nginx it judges whether its version is sent in every response
 (`server_tokens`) and which TLS versions it accepts (`ssl_protocols`), and for Caddy which TLS versions it accepts. A
 setting nginx inherits from a main configuration or an included file the folder does not hold is not assessed.
@@ -251,9 +251,21 @@ From an AWS CloudFormation template (YAML or JSON) it judges the same containers
 other kind of resource as not assessed. A value CloudFormation works out when it deploys (`!Ref`, `!If`, `!Sub`) is not assessed, even
 where a parameter has a default, because whoever deploys can give another. The outside tools are not given the template.
 
-`cv` has no reader for a `wrangler.toml`, a systemd service, or a Traefik file. When it meets one it names it as not examined. That
-does not fail `cv check` when `cv` read another deployment file, unless you ask for `--fail-on not-assessed`. **Both of these are in the
-repository and in no release yet.**
+From a systemd service (`shop.service`) it judges who the service runs as, which is root when the file names nobody. Name an account
+made for the app, or have systemd make one:
+
+```ini
+[Service]
+User=shop
+```
+
+It reads the drop-ins kept beside the file (`shop.service.d/user.conf`) with it, and cannot see one that is only on the computer the
+service runs on. A service that starts a container, or that changes user by itself, is not assessed. **Reading systemd services is in
+the repository and in no release yet.**
+
+`cv` has no reader for a `wrangler.toml` or a Traefik file. When it meets one it names it as not examined. That
+does not fail `cv check` when `cv` read another deployment file, unless you ask for `--fail-on not-assessed`. **Reading
+CloudFormation templates, and naming these files, is in the repository and in no release yet.**
 
 It also runs hadolint, Checkov, Trivy, and kube-linter over the same files where they are installed,
 and says so, with how to install each, where they are not; `--no-tools` leaves them out. kube-linter skips its checks

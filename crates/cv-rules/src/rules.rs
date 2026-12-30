@@ -578,6 +578,10 @@ pub fn run(folder: &Folder, table: &Table) -> Vec<(&'static Rule, Vec<Assessed>)
             &crate::platforms::PLATFORM_HSTS_WEAK,
             crate::platforms::platform_hsts_weak(folder, table),
         ),
+        (
+            &crate::systemd::SERVICE_ROOT,
+            crate::systemd::service_root(folder, table),
+        ),
     ];
     out.extend(crate::pods::run(folder, table));
     out
@@ -744,7 +748,7 @@ fn node_env(folder: &Folder, table: &Table) -> Vec<Assessed> {
                 layer: Layer::Dockerfile,
             },
             outcome: unknown(
-                "the app depends on Express, and no Dockerfile, compose file, Kubernetes manifest, Terraform file, or CloudFormation template \
+                "the app depends on Express, and no Dockerfile, compose file, Kubernetes manifest, Terraform file, CloudFormation template, or systemd service \
                  in the folder runs it on the official node image or sets NODE_ENV for it",
             ),
             reported_by: None,

@@ -30,6 +30,8 @@ pub enum Layer {
     Caddyfile,
     /// A hosting platform's own file: `vercel.json`, `netlify.toml`, `fly.toml`, or `render.yaml` (backlog 0776).
     Platform,
+    /// A systemd service, or a drop-in for one (backlog 1053).
+    Systemd,
     /// A Cloudflare zone, as `cv live cloudflare` read it (a join's other side, backlog 0733).
     CloudflareZone,
     /// `stackvet.toml`, for the one answer in it a join reads: that a proxy names who is signed in (backlog 0821).
@@ -52,6 +54,7 @@ impl Layer {
             Layer::Nginx => "nginx configuration",
             Layer::Caddyfile => "Caddyfile",
             Layer::Platform => "hosting platform file",
+            Layer::Systemd => "systemd service",
             Layer::CloudflareZone => "Cloudflare zone",
             Layer::Manifest => "stackvet.toml",
         }
