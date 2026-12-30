@@ -60,6 +60,9 @@ pub struct Adapter {
     /// findings `sv` reads, only the list of files read (`scanned_is`); if it fails, the tool did not run.
     #[serde(default)]
     pub prepare: Option<Invocation>,
+    /// The exit codes besides 0 with which `prepare` says that it ran to the end. Any other is a failure.
+    #[serde(default)]
+    pub prepare_exits: Vec<i32>,
     pub run: Invocation,
     /// What to tell somebody who wants it and does not have it.
     pub install: String,
@@ -161,6 +164,14 @@ pub struct Adapter {
     /// How the file at `{scanned}` says which files the tool read, for a tool whose list is not written as Semgrep's is.
     #[serde(default)]
     pub scanned_is: ReadList,
+    /// The name of the list of what it read, for a tool that writes that inside `{database}` too, beside
+    /// `report_in_database`. It is moved to where `{scanned}` is before it is read.
+    #[serde(default)]
+    pub list_in_database: Option<String>,
+    /// What `{list_config}` holds: settings for a `prepare` that only lists what the tool reads. ConfigVet's
+    /// kube-linter is given one check that finds something in every object, so that its report names each one.
+    #[serde(default)]
+    pub list_settings: Option<String>,
     /// Set for a tool whose report marks its run unsuccessful whenever it found something, as its way of failing a
     /// build: kube-linter 0.8.3 wrote `executionSuccessful` false with every finding and true with none (10 December
     /// 2026, backlog 0734). For such a tool that mark is disregarded only in a report holding findings; an error it
@@ -349,6 +360,9 @@ pub struct Adapters {
 /// a tool that otherwise reads one from the app's own folder (Brakeman's `config/brakeman.yml`,
 /// which can turn its checks off with no trace in the report). Given a settings file of `sv`'s, the
 /// tool reads the app's not at all.
+///
+/// `{list_config}` is a second one, for a `prepare` that only lists what the tool reads; the entry says what it holds
+/// (`list_settings`).
 const PLACEHOLDERS: &[&str] = &[
     "{dir}",
     "{output}",
@@ -356,6 +370,7 @@ const PLACEHOLDERS: &[&str] = &[
     "{scanned}",
     "{database}",
     "{config}",
+    "{list_config}",
 ];
 
 /// What `{config}` holds: a settings file with nothing in it, in the shape every YAML reader takes
@@ -1280,6 +1295,10 @@ pub struct ToolRun {
     /// kept only when asked, redacted, in `seen.json`.
     #[serde(skip)]
     pub output: Option<String>,
+    /// Its own list of what it read, as it wrote it, when whoever asked for the run compares it
+    /// (`ReadList::ForTheCaller`). It names what is in the app, so it is never in `report.json` either.
+    #[serde(skip)]
+    pub read_list: Option<String>,
     /// The files its rules were read from, when it was given them that way (ADR-182).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<rules_folder::RulesRead>,
@@ -1544,6 +1563,19 @@ fn run_one_recorded(
             cause: NotRunCause::Stopped,
         };
     }
+    let list_settings = report_path.with_extension("list-settings.yml");
+    if let Some(holds) = &adapter.list_settings
+        && let Err(e) = std::fs::write(&list_settings, holds)
+    {
+        return Outcome::NotRun {
+            why: format!(
+                "{} is given settings of `sv`'s own to list what it reads, and they could not be written ({}): {e}",
+                adapter.name,
+                list_settings.display()
+            ),
+            cause: NotRunCause::Stopped,
+        };
+    }
     // Only a report the tool writes in this run is read. One already there, left by an earlier run
     // or put there by somebody else, would be read as this run's.
     std::fs::remove_file(report_path).ok();
@@ -1600,10 +1632,18 @@ fn run_one_recorded(
             .replace("{scanned}", &scanned_path.to_string_lossy())
             .replace("{database}", &database.to_string_lossy())
             .replace("{config}", &settings.to_string_lossy())
+            .replace("{list_config}", &list_settings.to_string_lossy())
             .replace(
                 rules_folder::PLACE,
                 &own.path().join("rules").to_string_lossy(),
             )
+    };
+    // Inside the copy for a tool whose file names are relative to it, and otherwise in the empty folder made
+    // above: never in the app, and never wherever the person stood.
+    let starts_in = if adapter.working_directory.is_some() {
+        tool_dir
+    } else {
+        own.path()
     };
     if let Some(prepare) = &adapter.prepare {
         let mut command = Command::new(
@@ -1612,15 +1652,21 @@ fn run_one_recorded(
                 .clone()
                 .unwrap_or_else(|| PathBuf::from(&prepare.command)),
         );
-        command.args(prepare.args.iter().map(|a| fill(a)));
-        command.current_dir(own.path());
+        add_args(&mut command, &prepare.args, &files, &fill);
+        command.current_dir(starts_in);
         let failed = match finish(prepared(&mut command, adapter), limit) {
             Ok(ran) if ran.timed_out => Some(format!(
                 "it was stopped after {}, {limit_is}",
                 minutes(limit)
             )),
             Ok(ran) if ran.interrupted => Some(STOPPED_WITH_CTRL_C.to_owned()),
-            Ok(ran) if ran.code == Some(0) => None,
+            Ok(ran)
+                if ran
+                    .code
+                    .is_some_and(|code| code == 0 || adapter.prepare_exits.contains(&code)) =>
+            {
+                None
+            }
             Ok(ran) => Some(said(rules, &last_line(&ran.stderr), LINE_CHARS)),
             Err(e) => Some(e.to_string()),
         };
@@ -1637,26 +1683,16 @@ fn run_one_recorded(
         }
     }
     let mut command = Command::new(&programs.run);
-    for arg in &run_args {
-        if arg == "{files}" {
-            // `./` as well as the `--` before it in the data: a file called `-x.py` is a file.
-            command.args(files.iter().map(|f| format!("./{f}")));
-        } else {
-            command.arg(fill(arg));
-        }
-    }
-    // Inside the copy for a tool whose file names are relative to it, and otherwise in the empty folder made
-    // above: never in the app, and never wherever the person stood.
-    command.current_dir(if adapter.working_directory.is_some() {
-        tool_dir
-    } else {
-        own.path()
-    });
+    add_args(&mut command, &run_args, &files, &fill);
+    command.current_dir(starts_in);
 
     let output = finish(prepared(&mut command, adapter), limit);
     if let Some(name) = &adapter.report_in_database {
         // A rename moves a link as a link, so the check below that the report is a plain file still holds.
         std::fs::rename(database.join(name), report_path).ok();
+    }
+    if let Some(name) = &adapter.list_in_database {
+        std::fs::rename(database.join(name), &scanned_path).ok();
     }
     std::fs::remove_dir_all(&database).ok();
     std::fs::remove_file(&settings).ok();
@@ -1744,6 +1780,9 @@ fn run_one_recorded(
     record.output = Some(text.clone());
     let scanned = std::fs::read_to_string(&scanned_path).ok();
     std::fs::remove_file(&scanned_path).ok();
+    if adapter.scanned_is == ReadList::ForTheCaller {
+        record.read_list = scanned.as_deref().map(forgetting);
+    }
     match parse_sarif_relative_to(adapter, &text, tool_dir) {
         Ok(findings) => Outcome::Ran {
             looked_away: {
@@ -1778,6 +1817,7 @@ fn run_one_recorded(
                         ReadList::TrivyResults => {
                             reasons.extend(unread_by_trivy(&copied, scanned.as_deref()));
                         }
+                        ReadList::ForTheCaller => {}
                     }
                 }
                 // A tool that ran over an app holding a link did not read what it points at, as `sv`'s own checks did
@@ -2457,6 +2497,23 @@ pub fn read_log(adapter: &Adapter, stderr: &str, listing: &sv_scan::files::Listi
     )]
 }
 
+/// Adds an entry's arguments to a command, with each placeholder filled and `{files}` as one argument for each file.
+fn add_args(
+    command: &mut Command,
+    args: &[String],
+    files: &[String],
+    fill: &impl Fn(&str) -> String,
+) {
+    for arg in args {
+        if arg == "{files}" {
+            // `./` as well as the `--` before it in the data: a file called `-x.py` is a file.
+            command.args(files.iter().map(|f| format!("./{f}")));
+        } else {
+            command.arg(fill(arg));
+        }
+    }
+}
+
 /// What a tool's stderr says did not happen (`unfinished_when`), in the words the entry gives it.
 pub fn unfinished(adapter: &Adapter, stderr: &str) -> Vec<String> {
     adapter
@@ -3036,6 +3093,8 @@ mod not_run_cause_tests;
 mod private_copy_tests;
 #[cfg(all(test, unix))]
 mod progress_tests;
+#[cfg(test)]
+mod read_list_tests;
 #[cfg(all(test, unix))]
 mod tool_run_tests;
 

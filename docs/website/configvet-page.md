@@ -164,6 +164,10 @@ pass.
   tools to skip a rule. ConfigVet starts no tool inside that folder: each is given a private copy of only the files
   ConfigVet read, with ConfigVet's own settings. The one thing it can't override is an annotation on a Kubernetes
   object that tells kube-linter to skip it, so then kube-linter's run counts as ran in part, and the file is named.
+- **A file a tool skipped is named.** Trivy, Checkov, and kube-linter can each skip a file they can't read and still
+  finish as if nothing were wrong. ConfigVet compares what each says it read with what it was given. If something is
+  missing, that tool's run counts as ran in part, and the file is named. A Terraform plan given to Checkov is the
+  exception: its list can't show whether it read one.
 - **One finding where they agree.** When a tool reports what ConfigVet's own rule also found, in the same file, the
   report shows one finding and names the tools that agree.
 
@@ -171,7 +175,7 @@ Each tool's rules are mapped to ASVS 5.0 one at a time, after reading the requir
 a secret written into a Dockerfile or a Kubernetes manifest speaks to a requirement, and only ever as evidence
 against it. A rule that isn't mapped is still a finding, with no requirement attached.
 
-- ADR-157, "As built", part 3, and its Later entries of 21 November and 10 December 2026. What each tool needed is its
+- ADR-157, "As built", part 3, and its Later entries of 21 November, 10 December, 29 December, and 30 December 2026. What each tool needed is its
   `note` in `data/cv-adapters.json`; the versions tried (hadolint 2.15.1, Checkov 3.4.6, Trivy 0.74.0, kube-linter
   0.8.3) and the hosts each asked for are there and in `docs/ARCHITECTURE.md`, "The fence". The secret rules are
   hadolint DL3064, Trivy DS-0031, and kube-linter env-var-secret, against V13.3.1. The mapped count is read from

@@ -20,16 +20,22 @@ fn annotated(annotation: &str) -> String {
 }
 
 /// Records its arguments, then writes `report.sarif` from beside itself to the file after `--output`, and the line in
-/// `stderr.txt`, if there is one, to its stderr, and exits with the code in `exit.txt`.
+/// `stderr.txt`, if there is one, to its stderr, and exits with the code in `exit.txt`. Asked for JSON, as `cv` asks when
+/// it wants the list of what was read, it says that it read the Deployment in `k8s/web.yaml`.
 const STAND_IN: &str = r#"#!/bin/sh
 here=$(dirname "$0")
-echo "$*" >> "$here/calls.log"
+call="$*"
+echo "$call" >> "$here/calls.log"
 case "$1" in version) echo "0.8.3"; exit 0 ;; esac
 out=""
 while [ $# -gt 0 ]; do
   if [ "$1" = "--output" ]; then out="$2"; fi
   shift
 done
+case "$call" in *"--format json"*)
+  printf '{"Checks":[],"Reports":[{"Check":"cv-read","Object":{"Metadata":{"FilePath":"%s/k8s/web.yaml"},"K8sObject":{"Namespace":"","Name":"web","GroupVersionKind":{"Kind":"Deployment"}}}}]}' "$PWD" > "$out"
+  exit 1 ;;
+esac
 cp "$here/report.sarif" "$out"
 [ -f "$here/stderr.txt" ] && cat "$here/stderr.txt" >&2
 exit $(cat "$here/exit.txt")
@@ -114,11 +120,15 @@ impl Stand {
     }
 }
 
-fn run_call(calls: &[String]) -> &str {
-    calls
-        .iter()
-        .find(|c| c.starts_with("lint "))
-        .unwrap_or_else(|| panic!("the setup: cv started kube-linter's run: {calls:?}"))
+/// The calls that looked at files: the one for the list of what it reads, then the one for its findings.
+fn run_calls(calls: &[String]) -> Vec<&String> {
+    let runs: Vec<&String> = calls.iter().filter(|c| c.starts_with("lint ")).collect();
+    assert_eq!(
+        runs.len(),
+        2,
+        "the setup: cv ran kube-linter twice: {calls:?}"
+    );
+    runs
 }
 
 #[test]
@@ -135,27 +145,28 @@ fn it_is_handed_only_the_manifests_cv_read_with_a_settings_file_of_cv_s() {
         ],
     );
     let (line, calls) = stand.run();
-    let call = run_call(&calls);
-    let (flags, files) = call.split_once(" -- ").expect("the files follow `--`");
-    // As `sv`'s runner hands every file: from the folder, so no name can be read as a flag.
-    assert_eq!(
-        files, "./k8s/web.yaml",
-        "only the manifest, by name: {call}"
-    );
-    let config = flags
-        .split_whitespace()
-        .skip_while(|a| *a != "--config")
-        .nth(1)
-        .expect("--config is given");
-    assert!(
-        !Path::new(config).starts_with(stand.app()),
-        "cv's own settings file, not the app's: {config}"
-    );
-    assert_ne!(
-        Path::new(config).file_name().unwrap(),
-        ".kube-linter.yaml",
-        "{config}"
-    );
+    for call in run_calls(&calls) {
+        let (flags, files) = call.split_once(" -- ").expect("the files follow `--`");
+        // As `sv`'s runner hands every file: from the folder, so no name can be read as a flag.
+        assert_eq!(
+            files, "./k8s/web.yaml",
+            "only the manifest, by name: {call}"
+        );
+        let config = flags
+            .split_whitespace()
+            .skip_while(|a| *a != "--config")
+            .nth(1)
+            .expect("--config is given");
+        assert!(
+            !Path::new(config).starts_with(stand.app()),
+            "cv's own settings file, not the app's: {config}"
+        );
+        assert_ne!(
+            Path::new(config).file_name().unwrap(),
+            ".kube-linter.yaml",
+            "{config}"
+        );
+    }
     assert_eq!(line["handed"][0], "k8s/web.yaml", "{line}");
 }
 

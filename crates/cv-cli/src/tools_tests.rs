@@ -55,7 +55,9 @@ fn the_four_tools_load_and_each_is_kept_offline_and_from_the_app_s_settings() {
         // Each is given a settings file of cv's own, measured to keep the app's from turning rules off.
         for step in steps.iter().flatten() {
             assert!(
-                step.args.iter().any(|a| a == "{config}"),
+                step.args
+                    .iter()
+                    .any(|a| a == "{config}" || a == "{list_config}"),
                 "{}: {:?}",
                 adapter.id,
                 step.args
@@ -63,7 +65,8 @@ fn the_four_tools_load_and_each_is_kept_offline_and_from_the_app_s_settings() {
         }
         let must: &[&str] = match adapter.id.as_str() {
             "hadolint" => &["--disable-ignore-pragma"],
-            "checkov" => &["--skip-download"],
+            // The words before each file's name in its list, which `read_lists` takes off again.
+            "checkov" => &["--skip-download", "--repo-id cv/files"],
             "trivy" => &[
                 "--skip-check-update",
                 "--skip-version-check",

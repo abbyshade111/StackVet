@@ -5,6 +5,7 @@
 //! rules also made is one finding, `cv`'s, naming the tool's rule (`also_reported_by`; the owner's choice, 21 November
 //! 2026).
 
+use crate::read_lists;
 use cv_rules::unit::Layer;
 use serde::Serialize;
 use std::path::Path;
@@ -184,10 +185,24 @@ pub fn lists_not_looked_in(
     })
 }
 
+/// Whether Checkov takes a file for a Dockerfile by its name.
+pub(crate) fn known_to_checkov(file: &str) -> bool {
+    let name = file.rsplit('/').next().unwrap_or(file);
+    ["Dockerfile", "dockerfile"].iter().any(|word| {
+        name.match_indices(word).any(|(at, _)| {
+            let (before, after) = (&name[..at], &name[at + word.len()..]);
+            // A dot counts only with something on its far side: Checkov passes over `.dockerfile` too.
+            (before.is_empty() || (before.len() > 1 && before.ends_with('.')))
+                && (after.is_empty() || (after.len() > 1 && after.starts_with('.')))
+        })
+    })
+}
+
 /// What the report says when Checkov was handed a Dockerfile whose name it does not know (backlog 1041). Checkov 3.4.6
 /// takes a file for one when a part of its name between dots is `Dockerfile` or `dockerfile`, and passes over any other
 /// with exit 0 and no word: a `Containerfile` and a `Dockerfile-dev` among them, tried on 29 December 2026. hadolint reads
-/// whatever it is handed, and Trivy names what it read, so neither needs this.
+/// whatever it is handed, and Trivy names what it read, so neither needs this. Asked only of the Dockerfiles Checkov's own
+/// list of what it read does not name (backlog 1040), so a later Checkov that knows such a name is not said to pass over it.
 pub fn names_not_known(adapter: &Adapter, dockerfiles: &[String]) -> Option<String> {
     if adapter.id != "checkov" {
         return None;
@@ -195,17 +210,7 @@ pub fn names_not_known(adapter: &Adapter, dockerfiles: &[String]) -> Option<Stri
     let unknown: Vec<&str> = dockerfiles
         .iter()
         .map(String::as_str)
-        .filter(|file| {
-            let name = file.rsplit('/').next().unwrap_or(file);
-            !["Dockerfile", "dockerfile"].iter().any(|word| {
-                name.match_indices(word).any(|(at, _)| {
-                    let (before, after) = (&name[..at], &name[at + word.len()..]);
-                    // A dot counts only with something on its far side: Checkov passes over `.dockerfile` too.
-                    (before.is_empty() || (before.len() > 1 && before.ends_with('.')))
-                        && (after.is_empty() || (after.len() > 1 && after.starts_with('.')))
-                })
-            })
-        })
+        .filter(|file| !known_to_checkov(file))
         .collect();
     (!unknown.is_empty()).then(|| {
         format!(
@@ -493,7 +498,19 @@ pub fn run(
                     .filter(|(layer, _)| *layer == Layer::Dockerfile)
                     .map(|(_, file)| file.clone())
                     .collect();
-                looked_away.extend(names_not_known(adapter, &dockerfiles));
+                let given = |files: &[String]| -> Vec<String> {
+                    let files = files.iter().filter(|file| handed.contains(file));
+                    files.cloned().collect()
+                };
+                looked_away.extend(read_lists::passed_over(
+                    adapter,
+                    folder,
+                    &read_lists::Handed {
+                        manifests: &given(&manifests),
+                        dockerfiles: &given(&dockerfiles),
+                    },
+                    record.read_list.as_deref(),
+                ));
                 let plans: Vec<String> = read
                     .iter()
                     .filter(|(layer, _)| *layer == Layer::TerraformPlan)
