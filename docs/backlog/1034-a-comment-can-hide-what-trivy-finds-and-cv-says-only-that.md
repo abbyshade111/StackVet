@@ -1,6 +1,6 @@
 # A comment can hide what Trivy finds, and cv says only that Trivy ran
 
-**Status:** open
+**Status:** claimed by user-and-rmf, 29 December 2026
 
 **Found,** on 29 December 2026, by trying each claim of `docs/CONFIGVET-TRUST.md` while writing it (backlog 0885).
 
