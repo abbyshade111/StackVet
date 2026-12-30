@@ -58,6 +58,8 @@ reads:
   every other kind of resource as not assessed. In a `.tf` file it judges what is written out there, in a
   local value, or in a file of the same folder that it names, and says that a value from a variable, another function, or
   a module was not assessed. A plan saved as JSON holds those values too, so it judges more.
+- **AWS CloudFormation templates:** the same Amazon ECS containers. A value CloudFormation works out when it deploys, such as
+  a parameter, was not assessed.
 - **nginx configuration and Caddyfiles:** whether nginx sends its version, and which TLS versions each accepts.
 - **Hosting platforms' own files:** `vercel.json`, `netlify.toml`, `fly.toml`, and `render.yaml`.
 - **The app itself:** `package.json`, for which version of Express the defaults are for, and a Django app's settings.
@@ -300,7 +302,9 @@ field's own terms.
   are not read.
 - **It reads two live accounts,** GitHub and Cloudflare, and none of the places apps are hosted, such as Vercel,
   Fly.io, Render, or a cloud provider.
-- **Of Terraform, it judges only Amazon ECS containers,** and it reads no CloudFormation, systemd, or Traefik files.
+- **Of Terraform and CloudFormation, it judges only Amazon ECS containers.**
+- **It has no reader for Cloudflare's wrangler files, systemd services, or Traefik files.** It names each one it meets as
+  not examined.
 - **It doesn't fill in a Helm chart or apply a Kustomize patch.** What those programs write is a file it reads, as
   above.
 - **It reads a short list of a compose file's settings.** Others, such as a read-only file system, dropped

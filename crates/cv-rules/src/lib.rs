@@ -26,6 +26,7 @@
 
 pub mod built;
 pub mod caddy;
+pub mod cloudformation;
 pub mod compose;
 pub mod defaults;
 pub mod dockerfile;
@@ -35,6 +36,7 @@ pub mod helm;
 pub mod joins;
 pub mod kubernetes;
 pub mod nginx;
+pub mod no_reader;
 pub mod outcome;
 pub mod passed_on;
 pub mod passed_on_caddy;
@@ -165,6 +167,8 @@ pub struct Folder {
     pub in_part: Vec<InPart>,
     /// The settings read past, with no rule for them (backlog 0820).
     pub read_past: Vec<ReadPast>,
+    /// The deployment files of a kind `cv` has no reader for (backlog 1036).
+    pub no_reader: Vec<no_reader::NoReader>,
     /// The charts and overlays that finish a manifest before it is deployed (backlog 0905).
     pub built: built::Built,
 }
@@ -247,6 +251,7 @@ fn left_out(listing: &Listing) -> Vec<LeftOut> {
         let kind = named_as(&u.file).unwrap_or("a deployment file, by its name or what it holds");
         one(u.file, kind)
     }));
+    out.extend(aside.no_reader.into_iter().map(|n| one(n.file, n.kind)));
     out.sort_by(|a, b| a.file.cmp(&b.file));
     out
 }
@@ -353,6 +358,8 @@ impl Folder {
             || nginx::is_nginx(relative)
             || caddy::is_caddyfile(name)
             || platforms::Kind::of(name).is_some()
+            || cloudformation::may_be_template(name)
+            || no_reader::may_be_one(name)
             || terraform_source::is_source(name);
         if built::is_kustomization(name) {
             // Read by `built`, before any manifest it changes.
@@ -382,6 +389,8 @@ impl Folder {
                         file: relative.to_owned(),
                         why: why.explain().to_owned(),
                     });
+                } else if let Some(kind) = no_reader::kind(relative, "") {
+                    self.no_reader(relative, kind);
                 }
                 return;
             }
@@ -457,6 +466,12 @@ impl Folder {
                 }
                 Err(why) => self.unread(relative, why),
             }
+        } else if cloudformation::may_be_template(name)
+            && !compose::is_compose(name)
+            && cloudformation::looks_like(&text)
+            && cloudformation::read(self, relative, &text)
+        {
+            // Read, or said not to be.
         } else if yaml && compose::is_compose(name) {
             match compose::read(relative, &text) {
                 Ok((units, not_read)) => {
@@ -540,6 +555,8 @@ impl Folder {
             self.python_deps.push((relative.to_owned(), text));
         } else if is_django_settings(relative) {
             self.django_settings.push((relative.to_owned(), text));
+        } else if let Some(kind) = no_reader::kind(relative, &text) {
+            self.no_reader(relative, kind);
         }
     }
 
@@ -551,6 +568,13 @@ impl Folder {
             }
             Err(why) => self.unread(relative, why),
         }
+    }
+
+    fn no_reader(&mut self, relative: &str, kind: &'static str) {
+        self.no_reader.push(no_reader::NoReader {
+            file: relative.to_owned(),
+            kind,
+        });
     }
 
     fn unread(&mut self, relative: &str, why: String) {
@@ -578,6 +602,8 @@ pub struct Checked {
     pub in_part: Vec<InPart>,
     /// The settings read past, with no rule for them (backlog 0820).
     pub read_past: Vec<ReadPast>,
+    /// The deployment files of a kind `cv` has no reader for (backlog 1036).
+    pub no_reader: Vec<no_reader::NoReader>,
     /// The deployment files left out for being where test code is kept (backlog 1005).
     pub left_out: Vec<LeftOut>,
     /// Every rule that was run, whether or not it found anything to settle: what the requirement rows of the OSCAL
@@ -617,10 +643,19 @@ pub fn check_declared(root: &Path, table: &defaults::Table, declared: Declared) 
         unread: folder.unread,
         in_part: folder.in_part,
         read_past: folder.read_past,
+        no_reader: folder.no_reader,
         left_out: left_out(&listing),
         rules: ran,
     }
 }
+
+#[cfg(test)]
+#[path = "cloudformation_tests.rs"]
+mod cloudformation_tests;
+
+#[cfg(test)]
+#[path = "no_reader_tests.rs"]
+mod no_reader_tests;
 
 #[cfg(test)]
 #[path = "built_tests.rs"]

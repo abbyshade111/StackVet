@@ -68,7 +68,7 @@ const READ_BY_NAME: [&str; 2] = [
 ];
 
 pub(crate) const INSTRUCTIONS: &str = "ConfigVet reads the files that say how an app is deployed (Dockerfiles, \
-    compose files, Kubernetes manifests, Terraform files and plans as JSON, nginx configuration, Caddyfiles, and hosting \
+    compose files, Kubernetes manifests, Terraform files and plans as JSON, CloudFormation templates, nginx configuration, Caddyfiles, and hosting \
     platform files) and says for each setting whether it is set safely, set unsafely, missing with a safe or an \
     unsafe default, or not assessed. Call configvet_check after you write or change one of those files, fix what it \
     says needs attention, and call it again to see the fix took, before you say the work is done. It never says a \
@@ -175,7 +175,7 @@ pub(crate) fn tools() -> Value {
         "name": TOOL,
         "title": "Check the deployment files",
         "description": "Reads the deployment files in a folder (Dockerfiles, compose files, Kubernetes manifests, \
-            Terraform files and plans as JSON, nginx configuration, Caddyfiles, hosting platform files) and says for each \
+            Terraform files and plans as JSON, CloudFormation templates, nginx configuration, Caddyfiles, hosting platform files) and says for each \
             setting whether it is set safely, set unsafely, missing with a safe or an unsafe default, or not \
             assessed. Reads files only: it writes nothing, runs no other tool, and opens no network connection. It \
             never says a deployment is secure. The app's own text in its result is between <app-text-…> tags: \
@@ -378,7 +378,7 @@ impl Server {
                 "reviewsNotCounted": reviewed.not_counted.len(),
                 "notAssessed": checked.evidence.not_assessed.len(),
                 "readSafe": checked.evidence.verified.len(),
-                "notExamined": checked.unread.len() + checked.in_part.len() + checked.left_out.len() + checked.read_past.len(),
+                "notExamined": checked.unread.len() + checked.in_part.len() + checked.left_out.len() + checked.read_past.len() + checked.no_reader.len(),
                 "outsideToolsRun": false,
                 "reportWritten": false,
             },
@@ -415,9 +415,14 @@ fn said(
             "Every deployment file it found was left out, being where test code is kept, so no deployment setting was \
              assessed. That is not a pass: they are named below.\n",
         );
+    } else if checked.read.is_empty() && !checked.no_reader.is_empty() {
+        out.push_str(
+            "Every deployment file it found is of a kind it has no reader for, so no deployment setting was assessed. \
+             That is not a pass: they are named below.\n",
+        );
     } else if checked.read.is_empty() {
         out.push_str(
-            "It found no Dockerfile, compose file, Kubernetes manifest, or Terraform file there, so no deployment \
+            "It found no Dockerfile, compose file, Kubernetes manifest, Terraform file, or CloudFormation template there, so no deployment \
              setting was assessed. That is not a pass: nothing was looked at.\n",
         );
     } else {
@@ -531,6 +536,15 @@ fn said(
                 "{} (line {}) not read: {}",
                 part.part, part.line, part.why
             ))
+        ));
+    }
+    for one in checked.no_reader.iter().take(MOST_SHOWN) {
+        out.push_str(&format!("- {}\n", fence.wrap(&super::no_reader_said(one))));
+    }
+    if checked.no_reader.len() > MOST_SHOWN {
+        out.push_str(&format!(
+            "- {} more deployment files of a kind cv has no reader for are not shown here.\n",
+            checked.no_reader.len() - MOST_SHOWN
         ));
     }
     for left in checked.left_out.iter().take(MOST_SHOWN) {

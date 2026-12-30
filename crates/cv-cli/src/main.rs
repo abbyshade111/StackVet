@@ -69,7 +69,7 @@ Usage:
   cv --version
 
 cv check reads the folder's Dockerfiles, compose files, Kubernetes manifests (a Helm chart's templates and what a
-Kustomize overlay patches only in part: give it what helm template or kubectl kustomize writes), Terraform plans (as JSON) and Terraform's own .tf files (what is
+Kustomize overlay patches only in part: give it what helm template or kubectl kustomize writes), AWS CloudFormation templates (their Amazon ECS containers), Terraform plans (as JSON) and Terraform's own .tf files (what is
 written out in them; a plan also holds what variables and modules come to), nginx
 configuration, Caddyfiles, and vercel.json, netlify.toml, fly.toml, and render.yaml, with the app's package.json and Django settings, and says for each setting whether it is set safely, set unsafely, missing with
 a safe or an unsafe default, or not assessed. It then runs hadolint, Checkov, Trivy, and kube-linter over the same files, where
@@ -346,12 +346,16 @@ fn exit_code(checked: &Checked, tools: Option<&tools::Tools>, fail_on: &FailOn) 
     // Nor was a deployment file left out for being where test code is kept, unless the owner has said that the folder is
     // not the app (backlog 1005; ADR-157, Later, 29 December 2026).
     let left_out = checked.left_out.iter().any(|l| !l.named_not_the_app);
+    // Nor was a file of a kind `cv` has no reader for (backlog 1036). It is no file that `cv` failed to read, so on its own
+    // it fails nobody's build: a folder with nothing else in it is one with nothing read, which does.
+    let no_reader = !checked.no_reader.is_empty();
     if gaps
         || (*fail_on == FailOn::NotAssessed
             && (!checked.evidence.not_assessed.is_empty()
                 || tool_gaps
                 || in_part
                 || read_past
+                || no_reader
                 || left_out))
     {
         return NOT_ASSESSED;
@@ -449,8 +453,10 @@ fn examined(checked: &Checked, tools: Option<&tools::Tools>) -> Vec<Examined> {
             rules: "cv.".to_owned(),
             state: "nothing-to-examine",
             why: Some(
-                if checked.left_out.is_empty() {
-                    "no Dockerfile, compose file, Kubernetes manifest, or Terraform file was found"
+                if !checked.no_reader.is_empty() && checked.left_out.is_empty() {
+                    "every deployment file found is of a kind cv has no reader for"
+                } else if checked.left_out.is_empty() {
+                    "no Dockerfile, compose file, Kubernetes manifest, Terraform file, or CloudFormation template was found"
                 } else {
                     "every deployment file found was left out, being where test code is kept"
                 }
@@ -636,11 +642,14 @@ fn line(out: &mut String, text: &str) {
 fn listing(folder: &Path, checked: &Checked, reviewed: &set_aside::Reviewed) -> String {
     let mut out = format!("cv check {}\n", folder.display());
     if checked.read.is_empty() {
-        out.push_str(if checked.unread.is_empty() && checked.left_out.is_empty() {
-            "No Dockerfile, compose file, Kubernetes manifest, or Terraform file was found, so no deployment setting \
+        out.push_str(if checked.unread.is_empty()
+            && checked.left_out.is_empty()
+            && checked.no_reader.is_empty()
+        {
+            "No Dockerfile, compose file, Kubernetes manifest, Terraform file, or CloudFormation template was found, so no deployment setting \
              was assessed.\n"
         } else {
-            "No deployment setting was assessed: no Dockerfile, compose file, Kubernetes manifest, or Terraform file was \
+            "No deployment setting was assessed: no Dockerfile, compose file, Kubernetes manifest, Terraform file, or CloudFormation template was \
              read. What is here and was not read is named below.\n"
         });
     } else {
@@ -665,6 +674,12 @@ fn listing(folder: &Path, checked: &Checked, reviewed: &set_aside::Reviewed) -> 
         line(
             &mut out,
             &format!("Could not read {}: {}", unread.file, unread.why),
+        );
+    }
+    for one in &checked.no_reader {
+        line(
+            &mut out,
+            &format!("Has no reader for {}", no_reader_said(one)),
         );
     }
     for left in &checked.left_out {
@@ -959,6 +974,7 @@ fn not_examined(checked: &Checked, tools: Option<&tools::Tools>) -> Vec<String> 
             .iter()
             .map(|p| format!("{} line {}, {}: {}", p.file, p.line, p.part, p.why)),
     );
+    out.extend(checked.no_reader.iter().map(no_reader_said));
     out.extend(checked.left_out.iter().map(left_out_said));
     out.extend(
         checked
@@ -967,6 +983,14 @@ fn not_examined(checked: &Checked, tools: Option<&tools::Tools>) -> Vec<String> 
             .map(|p| format!("{}: {}", p.file, read_past_said(p))),
     );
     out
+}
+
+/// What is said of a deployment file of a kind `cv` cannot read: neither a finding nor a credit (backlog 1036).
+pub(crate) fn no_reader_said(one: &cv_rules::no_reader::NoReader) -> String {
+    format!(
+        "{} ({}): cv has no reader for this kind of file, so nothing in it was assessed",
+        one.file, one.kind
+    )
 }
 
 /// What is said of a deployment file left out for where it is: neither a finding nor a credit (backlog 1005).
