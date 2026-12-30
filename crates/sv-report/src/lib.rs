@@ -1747,8 +1747,12 @@ pub enum RunStatus {
         /// Whether it was asked more as signed-in users.
         signed_in: bool,
         /// Its own tests: `passed`, `failed`, `stopped` (for taking too long), `could-not-write` (stopped on the app's
-        /// read-only folder), or `not-declared`.
+        /// read-only folder), `database-stopped` (a database it needs had stopped by the end of them, or before them), or
+        /// `not-declared`.
         tests: String,
+        /// When a database `sv` started beside it had stopped, in words, when one had (backlog 1050).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        database_lost: Option<String>,
     },
     /// Asked for, and the app could not be started or never answered.
     CouldNotStart { why: String },
@@ -1784,6 +1788,7 @@ impl RunStatus {
                 answered,
                 signed_in,
                 tests,
+                database_lost,
             } => {
                 let then = if *signed_in {
                     ", and was then asked more as test users signed in to it"
@@ -1804,11 +1809,17 @@ impl RunStatus {
                          so whether they pass is not known from this run; the report shows the last lines they \
                          printed."
                     }
+                    "database-stopped" => {
+                        "Its own tests credit nothing, since a database it needs had stopped."
+                    }
                     _ => "stackvet.toml declares no test command, so its own tests were not run.",
                 };
+                let lost = database_lost.as_ref().map_or(String::new(), |lost| {
+                    format!(" {lost}, so nothing the app showed without it is used.")
+                });
                 format!(
                     "The app was started with {image} and answered {answered} of the {asked} \
-                     request{} sent to it without signing in{then}. {tests}",
+                     request{} sent to it without signing in{then}.{lost} {tests}",
                     if *asked == 1 { "" } else { "s" }
                 )
             }

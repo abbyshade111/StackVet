@@ -12,6 +12,9 @@
 //! tests inside its container, stays in `sv-run` (the architecture assessment of 8 October 2026,
 //! item 4, second half).
 
+mod database_lost;
+pub use database_lost::{DatabaseLost, Stopped};
+
 use crate::probes::{ProbeRequest, ProbeResponse};
 use crate::running::Liveness;
 use crate::signed_in::{Accounts, Http, Patient};
@@ -109,6 +112,11 @@ pub trait Services {
     fn remove_again(&self) {}
     /// Whether the app is still up and answering, `after` what was just asked (V16.5.4).
     fn liveness(&self, after: &str) -> Liveness;
+    /// The databases started beside the app that are no longer running, or `None` when each still is. None by default:
+    /// a harness that starts no database has none to lose.
+    fn databases_stopped(&self) -> Option<Stopped> {
+        None
+    }
     /// Told as each suite begins, in a few words, so a person watching a long run sees it move
     /// (backlog 226, part 2, item 15). Nothing by default.
     fn starting(&self, _suite: &str) {}
@@ -125,6 +133,9 @@ pub struct Outcome {
     pub fetch: Option<crate::signed_in::Outcome>,
     pub ai: Option<crate::signed_in::Outcome>,
     pub liveness: Vec<Liveness>,
+    /// The database that did not last the run, when one did not. What was asked by then and since is not used
+    /// (`database_lost`); when it was lost after [`ANONYMOUS`], nothing here is.
+    pub database_lost: Option<DatabaseLost>,
     /// How long each suite took, in milliseconds, in the order asked: from its start to the next
     /// one's, the last to the end of the script (backlog 226, part 2, item 13).
     pub timings: Vec<(&'static str, u64)>,
@@ -140,10 +151,14 @@ fn as_second_user<'a>(
         .map(|(users, accounts)| (users, &accounts.b))
 }
 
+/// The first group of questions, which the rest build on.
+pub const ANONYMOUS: &str = "the questions asked as somebody not signed in";
+
 /// The script, once the app is up: the anonymous questions; whether the app is still up; the
 /// signed-in suites; sign-in through the test provider; the app as an MCP server; the feature that
 /// fetches an address; the AI feature, with the kill switch tried on a second copy; and whether the
-/// app is still up after all of that, when any of it was asked. Each suite runs only when the
+/// app is still up after all of that, when any of it was asked. After each, whether every database started beside the app
+/// is still running: what a suite showed when one is not is thrown away, and nothing more is asked. Each suite runs only when the
 /// manifest says how, and says so itself when it cannot.
 pub fn run(services: &dyn Services, plan: &Plan, probes: &[ProbeRequest]) -> Outcome {
     let mut out = Outcome::default();
@@ -163,21 +178,44 @@ pub fn run(services: &dyn Services, plan: &Plan, probes: &[ProbeRequest]) -> Out
     //    app's rate limiter was still answering after waiting as it asked: its page is not the
     //    app's (`ask_anonymously`).
     {
-        begin("the questions asked as somebody not signed in");
+        begin(ANONYMOUS);
         let mut http = services.http(Target::App, With::default());
         let (responses, limited) =
             crate::signed_in::ask_anonymously_within(http.as_mut(), probes, &spent);
         out.probe_responses = responses;
         out.probes_rate_limited = limited;
     }
-    out.liveness
-        .push(services.liveness("the questions asked as somebody not signed in"));
+    out.liveness.push(services.liveness(ANONYMOUS));
+    // Looked at after the app is: an app that stops when its database does is then not taken for one a question stopped.
+    let mut lost: Option<DatabaseLost> = None;
+    let look = |lost: &mut Option<DatabaseLost>, after: &'static str| {
+        *lost = services.databases_stopped().map(|stopped| DatabaseLost {
+            after,
+            while_asking: true,
+            stopped,
+        });
+    };
+    look(&mut lost, ANONYMOUS);
+    if lost.is_some() {
+        out.database_lost = lost;
+        return out;
+    }
+    // A suite's own results, or what is left of them when a database had stopped by the end of it.
+    let keep = |lost: &mut Option<DatabaseLost>, suite: &'static str, asked| {
+        look(lost, suite);
+        match &*lost {
+            Some(lost) => lost.thrown_away(asked),
+            None => asked,
+        }
+    };
 
     // 4b. As signed-in users, when stackvet.toml says how. After the anonymous probes, so
     //     those see the app as a stranger first; before the tests, which may change its data.
     out.signed_in = plan.users.zip(plan.accounts).map(|(users, accounts)| {
-        begin("the questions asked as the test users");
-        signed_in(services, plan, users, accounts, &spent)
+        let suite = "the questions asked as the test users";
+        begin(suite);
+        let asked = signed_in(services, plan, users, accounts, &spent);
+        keep(&mut lost, suite, asked)
     });
 
     // 4c. Signing in through the test provider, when the app signs in through another service.
@@ -185,7 +223,11 @@ pub fn run(services: &dyn Services, plan: &Plan, probes: &[ProbeRequest]) -> Out
     // 4c, 4c', 4c'': each with a rate limiter's answer waited out, as the signed-in suites have
     //     it (`Patient`); until 8 October 2026 these three took the app's answers as they came.
     out.oidc = plan.oidc.map(|section| {
-        begin("signing in through the test provider");
+        if let Some(lost) = &lost {
+            return lost.not_asked(crate::oidc::IDS);
+        }
+        let suite = "signing in through the test provider";
+        begin(suite);
         // A browser too, when the run has one: the storage left after signing out of this way in (backlog 0629).
         let browser = plan.users.is_some_and(|u| u.browser.is_some());
         let mut http = services.http(
@@ -205,23 +247,31 @@ pub fn run(services: &dyn Services, plan: &Plan, probes: &[ProbeRequest]) -> Out
         // Last, since it starts a copy of the app of its own: the provider's published details wrong from the
         // copy's start (V10.5.3, backlog 0620).
         crate::oidc::wrong_metadata(services, section, &spent, &mut out);
-        out
+        keep(&mut lost, suite, out)
     });
 
     // 4c'. The app as an MCP server, when stackvet.toml says where it answers.
     out.mcp_server = plan.mcp_server.map(|section| {
-        begin("the app as an MCP server");
+        if let Some(lost) = &lost {
+            return lost.not_asked(&crate::mcp_server::asked(section));
+        }
+        let suite = "the app as an MCP server";
+        begin(suite);
         let mut http = services.http(Target::App, With::default());
         let mut patient = Patient::within(http.as_mut(), &spent);
         let mut out = crate::mcp_server::run(&mut patient, section, plan.mcp_token);
         patient.settle(&mut out);
-        out
+        keep(&mut lost, suite, out)
     });
 
     // 4c''. A feature that fetches an address a person gives it, pointed at the test model's
     //      server, which records each fetch.
     out.fetch = plan.fetch.map(|section| {
-        begin("the feature that fetches an address");
+        if let Some(lost) = &lost {
+            return lost.not_asked(crate::fetch::asked(section));
+        }
+        let suite = "the feature that fetches an address";
+        begin(suite);
         let canary = services.model_canary();
         let mut http = services.http(
             Target::App,
@@ -237,7 +287,7 @@ pub fn run(services: &dyn Services, plan: &Plan, probes: &[ProbeRequest]) -> Out
         let mut patient = Patient::within(http.as_mut(), &spent);
         let mut out = crate::fetch::run(&mut patient, section, &context);
         patient.settle(&mut out);
-        out
+        keep(&mut lost, suite, out)
     });
 
     // 4d. The AI feature, through the test model, when stackvet.toml says how to reach it.
@@ -246,20 +296,29 @@ pub fn run(services: &dyn Services, plan: &Plan, probes: &[ProbeRequest]) -> Out
     //     itself where an answer matters, and its rate check (C11.2.2) sets out to make the app
     //     refuse, which a wait and a second try would unmake.
     out.ai = plan.ai.map(|section| {
-        begin("the AI feature");
-        ai(services, plan, section)
+        if let Some(lost) = &lost {
+            return lost.not_asked(crate::ai::ALL);
+        }
+        let suite = "the AI feature";
+        begin(suite);
+        let asked = ai(services, plan, section);
+        keep(&mut lost, suite, asked)
     });
 
-    // Still up after everything else it was asked, while the sidecar can still ask it.
-    if out.signed_in.is_some()
-        || out.oidc.is_some()
-        || out.ai.is_some()
-        || out.mcp_server.is_some()
-        || out.fetch.is_some()
+    // Still up after everything else it was asked, while the sidecar can still ask it. Not looked at when a database has
+    // stopped: whether the app is up then says nothing about what it was asked.
+    if lost.is_none()
+        && (out.signed_in.is_some()
+            || out.oidc.is_some()
+            || out.ai.is_some()
+            || out.mcp_server.is_some()
+            || out.fetch.is_some())
     {
-        out.liveness
-            .push(services.liveness("the signed-in, sign-in, and AI questions as well"));
+        let after = "the signed-in, sign-in, and AI questions as well";
+        out.liveness.push(services.liveness(after));
+        look(&mut lost, "the last look at whether the app was still up");
     }
+    out.database_lost = lost;
     let ended = std::time::Instant::now();
     let begun = begun.into_inner();
     out.timings = begun
@@ -484,6 +543,8 @@ fn ai(services: &dyn Services, plan: &Plan, section: &AiSection) -> crate::signe
     outcome
 }
 
+#[cfg(test)]
+mod database_lost_tests;
 #[cfg(test)]
 mod progress_tests;
 

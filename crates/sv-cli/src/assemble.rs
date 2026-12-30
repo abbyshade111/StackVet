@@ -1356,7 +1356,9 @@ fn running_app(
                     asked: anonymous_requests(&plan, &private_files).len(),
                     answered: outcome.probe_responses.len(),
                     signed_in: outcome.signed_in.is_some(),
+                    database_lost: outcome.database_lost.as_ref().map(|lost| lost.when()),
                     tests: match &outcome.tests {
+                        Some(t) if t.database_lost.is_some() => "database-stopped",
                         Some(t) if t.stopped_after.is_some() => "stopped",
                         Some(t)
                             if t.exit_code != 0
@@ -1513,6 +1515,7 @@ fn running_app(
                 }
                 gaps.extend(rate_limited_gap(&outcome.probes_rate_limited));
                 gaps.extend(sidecar_lost_gap(outcome.sidecar_lost.as_deref()));
+                gaps.extend(database_lost_gap(outcome.database_lost.as_ref()));
                 // What asking it could not reach. These replace the "it was never started" gap
                 // rather than removing it: the app running answers some questions and not others,
                 // and the ones it cannot answer are the ones behind a login.
@@ -1668,6 +1671,21 @@ fn own_tests(
     let mut test_output = None;
     let mut test_verified = Vec::new();
     match tests {
+        // Neither a pass nor a failure of theirs is the app's: they ran, or would have, without its database.
+        Some(sv_run::TestResult {
+            database_lost: Some(lost),
+            ..
+        }) => {
+            tests_examined = sv_report::Examined::not_run("tests.", lost.clone());
+            gaps.push(sv_report::Gap {
+                what: "anything the app's own tests would have shown".to_owned(),
+                why: format!("{lost}."),
+                reason: sv_report::GapReason::Stopped,
+                requirements: Vec::new(),
+                kind: None,
+                paths: Vec::new(),
+            });
+        }
         Some(result) if result.stopped_after.is_some() => {
             let after = result.stopped_after.unwrap_or(sv_run::TEST_LIMIT);
             tests_examined = sv_report::Examined::not_run(

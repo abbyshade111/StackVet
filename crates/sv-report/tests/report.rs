@@ -2892,6 +2892,7 @@ fn whether_the_app_was_started_is_one_plain_line() {
         answered: 27,
         signed_in,
         tests: tests.into(),
+        database_lost: None,
     };
     assert_eq!(
         started(29, true, "passed").line(),
@@ -2905,6 +2906,31 @@ fn whether_the_app_was_started_is_one_plain_line() {
         "{line}"
     );
     assert!(line.ends_with("Its own tests failed; the report shows the last lines they printed."));
+    let RunStatus::Started {
+        image,
+        asked,
+        answered,
+        ..
+    } = started(29, true, "")
+    else {
+        unreachable!()
+    };
+    let line = RunStatus::Started {
+        image,
+        asked,
+        answered,
+        signed_in: true,
+        tests: "database-stopped".into(),
+        database_lost: Some("After the questions, Redis had stopped".into()),
+    }
+    .line();
+    assert!(
+        line.ends_with(
+            " signed in to it. After the questions, Redis had stopped, so nothing the app showed without it is used. \
+             Its own tests credit nothing, since a database it needs had stopped."
+        ),
+        "{line}"
+    );
     assert!(
         started(29, false, "not-declared")
             .line()
@@ -2964,6 +2990,7 @@ fn the_line_follows_the_suite_exit_code() {
             answered: 3,
             signed_in: false,
             tests: RunStatus::tests_state(exit).into(),
+            database_lost: None,
         }
         .line()
     };
@@ -2994,6 +3021,7 @@ fn the_signed_in_questions_are_mentioned_only_when_they_were_asked() {
             answered: 2,
             signed_in,
             tests: "passed".into(),
+            database_lost: None,
         }
         .line()
     };
@@ -3526,6 +3554,7 @@ fn a_suite_stopped_for_time_is_said_to_have_been_stopped_not_to_have_failed() {
         answered: 3,
         signed_in: false,
         tests: "stopped".into(),
+        database_lost: None,
     }
     .line();
     assert!(
@@ -3916,6 +3945,7 @@ fn the_short_version_says_what_did_not_run_and_what_only_it_reaches() {
             answered: 3,
             signed_in,
             tests: "not-declared".to_owned(),
+            database_lost: None,
         })
     };
     let report = report_with(started(false), &[]);
