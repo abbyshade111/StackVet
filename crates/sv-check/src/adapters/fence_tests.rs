@@ -188,6 +188,28 @@ fn a_tool_handed_the_files_cannot_claim_to_follow_links() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// Without a place for the list, whatever the tool passed over would go unsaid (backlog 1035).
+#[test]
+fn a_tool_whose_list_of_files_read_has_no_place_to_be_written_is_refused() {
+    let dir = scratch("list-with-no-place");
+    let file = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/cv-adapters.json"),
+    )
+    .unwrap();
+    let path = dir.join("adapters.json");
+    std::fs::write(&path, &file).unwrap();
+    Adapters::load(&path).expect("the setup: as it is written, it loads");
+    let doctored = file.replace("\"{scanned}\"", "\"{database}\"");
+    assert_ne!(doctored, file, "Trivy's list is the one to doctor");
+    std::fs::write(&path, doctored).unwrap();
+    let err = Adapters::load(&path).expect_err("refused at load");
+    assert!(
+        err.to_string().contains("has no {scanned} for one"),
+        "{err}"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 #[test]
 fn a_tool_whose_log_names_no_file_as_read_read_nothing() {
     let dir = scratch("read-none");

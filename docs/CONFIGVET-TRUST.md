@@ -22,6 +22,8 @@ This page is for whoever relies on a ConfigVet report: the person whose app it i
 - **A note in a file can still hide what two of the tools find, and the report says so.** A note in a Kubernetes file can tell kube-linter to skip its checks, and a `#trivy:ignore` comment can tell Trivy to leave a finding out. Neither tool mentions it, so ConfigVet looks for
   the note itself. While a file carries one, the report says that the tool's run was partial, and names the file. It says so even where the note hid nothing, and it cannot say what was hidden. Neither note hides a finding of ConfigVet's own rules. A finding Checkov was told
   to skip is shown and marked, and hadolint is told to disregard such comments.
+- **A tool can pass over a file it was given.** Trivy does, and says nothing of it, for a Dockerfile it cannot parse and for a Kubernetes `kind: List`, among others. ConfigVet compares what it gave Trivy with what Trivy's own report names as read, and says which files were not. For
+  Checkov and kube-linter it has no such list to compare with, and **the report does not say so** (backlog 1040): each passed over a manifest with a bare `{{ }}` in it. hadolint reports a Dockerfile it cannot read as a finding.
 - **What a tool says is the tool's word.** ConfigVet passes it on under the tool's name. Whatever could replace the program on your computer could change what it says.
 
 ## What it connects to

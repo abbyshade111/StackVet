@@ -30,6 +30,20 @@ pub fn documents(text: &str) -> Result<Vec<Value>, String> {
     Ok(out)
 }
 
+/// Whether the file holds a list of objects with something in it: a `List`, as `kubectl get -o yaml` writes, or a list
+/// of one kind (`PodList`). `cv` reads what is in a `List`; not every tool does (`cv-cli`'s `tools`, backlog 1035).
+pub fn holds_a_list(text: &str) -> bool {
+    parse_documents(text).is_ok_and(|documents| {
+        documents.iter().any(|document| {
+            document
+                .get("kind")
+                .and_then(Value::text)
+                .is_some_and(|kind| kind.ends_with("List"))
+                && matches!(document.get("items"), Some(Value::Seq(items)) if !items.is_empty())
+        })
+    })
+}
+
 /// The pod a workload runs, with what the file calls the workload.
 pub(crate) struct Workload<'a> {
     pub kind: &'a str,

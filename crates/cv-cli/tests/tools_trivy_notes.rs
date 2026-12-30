@@ -11,14 +11,22 @@ use std::process::Command;
 /// An image tagged `latest`, which is Trivy's DS-0001.
 const DOCKERFILE: &str = "FROM ubuntu:latest\nUSER nobody\n";
 
-/// Writes a report with no results to the file after `-o`.
+/// Says it read every file it was given, then writes a report with no results, each to the file after `-o`.
 const STAND_IN: &str = r#"#!/bin/sh
 case "$1" in --version) echo "Version: 0.74.0"; exit 0 ;; esac
+step="$1"
 out=""
+last=""
 while [ $# -gt 0 ]; do
   if [ "$1" = "-o" ]; then out="$2"; fi
+  last="$1"
   shift
 done
+if [ "$step" = config ]; then
+  names=$(cd "$last" && find . -type f | sed 's|^\./||; s|.*|{"Target":"&","Type":"dockerfile"}|' | paste -sd, -)
+  echo '{"SchemaVersion":2,"Results":['"$names"']}' > "$out"
+  exit 0
+fi
 echo '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"Trivy","version":"0.74.0","rules":[]}},"results":[]}]}' > "$out"
 "#;
 
