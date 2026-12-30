@@ -17,7 +17,7 @@ pub struct Stopped {
 /// A database that was not running when it was last looked at, and after what that was.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DatabaseLost {
-    /// What had just been done: one of the names the run gives its groups of questions, or "the app's own tests".
+    /// What had just been done, to follow "After": "the questions asked as the test users", "the app's own tests".
     pub after: &'static str,
     /// Whether the questions were still being asked, or the app looked at after them: what they showed is then not used.
     /// False once they were done, when only the app's own tests, or the last requests, went without it.

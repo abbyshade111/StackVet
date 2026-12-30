@@ -1501,6 +1501,8 @@ fn running_app(
                     } else if requirements == "V17.3.2" {
                         // The signaling probe asks signed out (ADR-149).
                         "by sending messages to the running app's signaling WebSocket"
+                    } else if requirements == "V16.5.4" {
+                        "by looking at whether the running app stayed up"
                     } else {
                         "by asking the running app as a signed-in user"
                     };

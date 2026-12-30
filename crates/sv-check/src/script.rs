@@ -201,8 +201,8 @@ pub fn run(services: &dyn Services, plan: &Plan, probes: &[ProbeRequest]) -> Out
         return out;
     }
     // A suite's own results, or what is left of them when a database had stopped by the end of it.
-    let keep = |lost: &mut Option<DatabaseLost>, suite: &'static str, asked| {
-        look(lost, suite);
+    let keep = |lost: &mut Option<DatabaseLost>, after: &'static str, asked| {
+        look(lost, after);
         match &*lost {
             Some(lost) => lost.thrown_away(asked),
             None => asked,
@@ -255,13 +255,12 @@ pub fn run(services: &dyn Services, plan: &Plan, probes: &[ProbeRequest]) -> Out
         if let Some(lost) = &lost {
             return lost.not_asked(&crate::mcp_server::asked(section));
         }
-        let suite = "the app as an MCP server";
-        begin(suite);
+        begin("the app as an MCP server");
         let mut http = services.http(Target::App, With::default());
         let mut patient = Patient::within(http.as_mut(), &spent);
         let mut out = crate::mcp_server::run(&mut patient, section, plan.mcp_token);
         patient.settle(&mut out);
-        keep(&mut lost, suite, out)
+        keep(&mut lost, "asking the app as an MCP server", out)
     });
 
     // 4c''. A feature that fetches an address a person gives it, pointed at the test model's
@@ -270,8 +269,7 @@ pub fn run(services: &dyn Services, plan: &Plan, probes: &[ProbeRequest]) -> Out
         if let Some(lost) = &lost {
             return lost.not_asked(crate::fetch::asked(section));
         }
-        let suite = "the feature that fetches an address";
-        begin(suite);
+        begin("the feature that fetches an address");
         let canary = services.model_canary();
         let mut http = services.http(
             Target::App,
@@ -287,7 +285,7 @@ pub fn run(services: &dyn Services, plan: &Plan, probes: &[ProbeRequest]) -> Out
         let mut patient = Patient::within(http.as_mut(), &spent);
         let mut out = crate::fetch::run(&mut patient, section, &context);
         patient.settle(&mut out);
-        keep(&mut lost, suite, out)
+        keep(&mut lost, "asking the feature that fetches an address", out)
     });
 
     // 4d. The AI feature, through the test model, when stackvet.toml says how to reach it.
@@ -299,10 +297,9 @@ pub fn run(services: &dyn Services, plan: &Plan, probes: &[ProbeRequest]) -> Out
         if let Some(lost) = &lost {
             return lost.not_asked(crate::ai::ALL);
         }
-        let suite = "the AI feature";
-        begin(suite);
+        begin("the AI feature");
         let asked = ai(services, plan, section);
-        keep(&mut lost, suite, asked)
+        keep(&mut lost, "asking the AI feature", asked)
     });
 
     // Still up after everything else it was asked, while the sidecar can still ask it. Not looked at when a database has

@@ -7,13 +7,33 @@ use sv_run::{Backend, CannotRun, RunFailed, RunOutcome, services::Service};
 
 /// The app run with `more` in its `[stack.run]`, asked for each of `paths` as somebody not signed in.
 fn run(more: &str, paths: &[&str]) -> Option<Result<RunOutcome, RunFailed>> {
+    started("sh server.sh", more, paths, &[])
+}
+
+/// The same, started with `start`, and with `routes` read in its code.
+fn started(
+    start: &str,
+    more: &str,
+    paths: &[&str],
+    routes: &[&str],
+) -> Option<Result<RunOutcome, RunFailed>> {
     let backend = backend()?;
-    let plan = app(
+    let mut plan = app(
         "stops-its-database-app",
         Service::Redis.image(),
-        "sh server.sh",
+        start,
         &format!("services = [\"redis\"]\n{more}"),
     );
+    plan.routes = routes
+        .iter()
+        .map(|path| sv_check::route_guards::RouteLine {
+            file: "answer.sh".to_owned(),
+            line: 1,
+            method: "GET".to_owned(),
+            path: (*path).to_owned(),
+            guards: Vec::new(),
+        })
+        .collect();
     let ask: Vec<ProbeRequest> = paths
         .iter()
         .enumerate()
@@ -72,7 +92,7 @@ fn one_that_stops_in_a_later_group_keeps_the_first_questions_and_nothing_after_t
     };
     let out = ran.unwrap_or_else(|e| panic!("{}", e.reason.explain()));
     let lost = out.database_lost.expect("the setup: the app stopped it");
-    assert_eq!(lost.after, "the app as an MCP server");
+    assert_eq!(lost.after, "asking the app as an MCP server");
     assert_eq!(out.probe_responses.len(), 2, "asked while it was there");
     assert!(out.probe_responses.iter().all(|r| r.status == 200));
     let mcp = out.mcp_server.expect("said, and not left out");
@@ -117,5 +137,37 @@ fn one_that_stops_in_the_app_s_own_tests_costs_only_them() {
             .contains("what they printed is not used"),
     );
     assert_eq!(out.probe_responses.len(), 1);
+    assert_eq!(out.reached.len(), 1, "{:?}", out.reached);
+}
+
+/// An app that stops as it starts, because its database did, is not one that "started and never answered".
+#[test]
+fn one_that_stops_before_the_app_answers_is_the_reason_given() {
+    let start = "redis-cli -h \"$REDIS_HOST\" shutdown nosave; false && sh server.sh";
+    let Some(ran) = started(start, "", &["/"], &[]) else {
+        return;
+    };
+    let failed = ran.expect_err("the app stopped");
+    let said = failed.reason.explain();
+    assert!(
+        said.contains("After the start of the app, Redis had stopped (its container is `exited`"),
+        "{said}"
+    );
+}
+
+#[test]
+fn one_that_stops_in_the_last_requests_costs_only_those() {
+    let Some(ran) = started("sh server.sh", "", &["/"], &["/about", "/stop"]) else {
+        return;
+    };
+    let out = ran.unwrap_or_else(|e| panic!("{}", e.reason.explain()));
+    let lost = out
+        .database_lost
+        .expect("the setup: the last request stopped it");
+    assert_eq!(
+        (lost.after, lost.while_asking),
+        ("the routes in the code that nothing else asked for", false)
+    );
+    assert!(out.answered_last.is_empty(), "{:?}", out.answered_last);
     assert_eq!(out.reached.len(), 1, "{:?}", out.reached);
 }
