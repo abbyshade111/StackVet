@@ -205,6 +205,19 @@ pub(super) const CHECKS: &[Check] = &[
             run.admins_pages = admin_checks(http, &run.users, run.accounts, &run.a, out);
         },
     ),
+    // The same pages, as the same user, with a marker for the log check. Here because only a page the admin was shown
+    // opening says anything by being refused.
+    may_say_nothing("plant_user_refusals", &[], Asked, |http, run, out| {
+        plant_user_refusals(
+            http,
+            &run.users,
+            run.accounts,
+            &run.a,
+            run.confirm(),
+            &run.admins_pages,
+            out,
+        );
+    }),
     // A session value this check invented.
     speaks(
         "invented_session_check",
