@@ -56,6 +56,25 @@ pub const SECRET_KEY_FALLBACK: Rule = Rule {
     scope: "Where Django's SECRET_KEY comes from, for",
 };
 
+/// Decided in `passed_on.rs`: what `stackvet.toml` names, and the nginx or Caddy file in the folder.
+pub const IDENTITY_HEADER_PASSED_ON: Rule = Rule {
+    id: "cv.identity-header-passed-on",
+    setting: "the header that names who is signed in",
+    // V4.1.3: a header the application uses and an intermediary layer sets cannot be overridden by the end user. Its
+    // own examples include X-User-ID.
+    requirement_ids: &["V4.1.3"],
+    cwe: &["CWE-290"],
+    severity: Severity::High,
+    title: "The proxy passes on a visitor's own copy of the header that says who is signed in",
+    impact: "The app takes who is signed in from this header. A visitor who sends it with somebody else's name in it \
+             is taken for that person.",
+    fix: "Set the header in every place that sends requests to the app. In nginx, write `proxy_set_header` for it \
+          beside `proxy_pass`, since a block that sets any header drops those set above it. In Caddy, write \
+          `header_up` for it inside `reverse_proxy`, or `request_header` with a `-` before its name ahead of whatever \
+          signs people in.",
+    scope: "Whether the proxy sets the header that names who is signed in, for",
+};
+
 pub const IDENTITY_HEADER_OPEN_PORT: Rule = Rule {
     id: "cv.identity-header-open-port",
     setting: "the header that names who is signed in",
@@ -532,9 +551,14 @@ fn proxy_not_read(folder: &Folder, file: &str, header: &str) -> String {
         "What that proxy is, and how it is set up, is in no file cv read".to_owned()
     } else {
         format!(
-            "cv read {} and has no rule for what a proxy does with that header",
+            "cv read {}, and says on a line of its own what that does with the header",
             read.join(", ")
         )
+    };
+    let what_it_does = if read.is_empty() {
+        format!("the proxy takes out a `{header}` a client sends before it adds its own")
+    } else {
+        format!("anything else in front of the app takes out a `{header}` a client sends")
     };
     // Tailscale Serve adds headers of this name, and its setup is the state of a command, which is why this was
     // asked for (backlog 0821). Only where to look is said: what Serve does with the header is Tailscale's to say.
@@ -546,7 +570,7 @@ fn proxy_not_read(folder: &Folder, file: &str, header: &str) -> String {
     format!(
         "{file} says a proxy in front of the app names who is signed in, in `{header}`. {of_the_proxy}, so two \
          things were not examined: whether anything but that proxy can reach the app by a way the compose file does \
-         not show, and whether the proxy takes out a `{header}` a client sends before it adds its own.{where_to_look}"
+         not show, and whether {what_it_does}.{where_to_look}"
     )
 }
 

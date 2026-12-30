@@ -306,7 +306,8 @@ fn the_proxy_is_always_not_assessed_and_the_line_says_what_was_and_was_not_read(
     );
     assert!(!why.contains("Tailscale"), "{why}");
 
-    // A proxy's file in the folder is named, and is not said to settle anything: no rule here reads the header.
+    // A proxy's file in the folder is named. What it does with the header is on a line of its own (backlog 0965), and
+    // whether another way leads to the app is still not known.
     let caddyfile = ("Caddyfile", "example.com {\n\treverse_proxy web:8770\n}\n");
     let checked = run(
         "caddy-read",
@@ -321,10 +322,16 @@ fn the_proxy_is_always_not_assessed_and_the_line_says_what_was_and_was_not_read(
     );
     let why = proxy_line(&checked);
     assert!(
-        why.contains("cv read Caddyfile and has no rule for what a proxy does with that header"),
+        why.contains(
+            "cv read Caddyfile, and says on a line of its own what that does with the header"
+        ),
         "{why}"
     );
     assert!(!why.contains("is in no file cv read"), "{why}");
+    assert!(
+        why.contains("whether anything else in front of the app takes out a `X-Forwarded-User`"),
+        "{why}"
+    );
     never_credited(&checked);
 }
 

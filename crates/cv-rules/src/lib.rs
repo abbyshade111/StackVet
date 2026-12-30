@@ -36,6 +36,9 @@ pub mod joins;
 pub mod kubernetes;
 pub mod nginx;
 pub mod outcome;
+pub mod passed_on;
+pub mod passed_on_caddy;
+pub mod passed_on_nginx;
 pub mod platforms;
 pub mod pods;
 pub mod proxies;
@@ -658,6 +661,14 @@ mod compose_anchor_tests;
 #[cfg(test)]
 #[path = "joins_tests.rs"]
 mod joins_tests;
+
+#[cfg(test)]
+#[path = "passed_on_nginx_tests.rs"]
+mod passed_on_nginx_tests;
+
+#[cfg(test)]
+#[path = "passed_on_caddy_tests.rs"]
+mod passed_on_caddy_tests;
 
 #[cfg(test)]
 #[path = "identity_header_tests.rs"]
