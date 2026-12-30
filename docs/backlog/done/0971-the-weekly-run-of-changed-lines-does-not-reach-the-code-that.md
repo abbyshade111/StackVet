@@ -1,6 +1,6 @@
 # The weekly run of changed lines does not reach the code that decides what ConfigVet concludes
 
-**Status:** claimed by oscal-lasting-ids session, 30 December 2026
+**Status:** done, 30 December 2026
 
 **Asked for,** by the owner on 28 December 2026, as one of six ideas to file for a later session; the session that filed
 them was asked not to build them.
@@ -24,3 +24,6 @@ and a floor for each, add them to the `change` matrix and the `list` job's loop,
 whose lines are held by another crate's tests. The workflow is a code-owned file, so a session on the owner's Mac
 opens the pull request as the sessions' GitHub App. After the merge, start one run by hand and file the survivors by
 file.
+
+**Built,** 30 December 2026 (ADR-170, Later). One part, `cv-judges`, with a floor of 60, and a test that every file the
+workflow names is there. What its trial missed is backlog 1062. **Left to do after the merge:** one run started by hand.
