@@ -1,6 +1,6 @@
 # cv reads no systemd service: one with no User= runs as root
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-30
+**Status:** done, 2026-12-30
 
 **Found,** building backlog 1036 on 30 December 2026. `cv` names a systemd service as a file it has no reader for.
 

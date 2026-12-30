@@ -60,6 +60,8 @@ reads:
   a module was not assessed. A plan saved as JSON holds those values too, so it judges more.
 - **AWS CloudFormation templates:** the same Amazon ECS containers. A value CloudFormation works out when it deploys, such as
   a parameter, was not assessed.
+- **systemd services:** the `.service` files that start a program on a Linux computer, with the drop-ins kept beside
+  them.
 - **nginx configuration and Caddyfiles:** whether nginx sends its version, and which TLS versions each accepts.
 - **Hosting platforms' own files:** `vercel.json`, `netlify.toml`, `fly.toml`, and `render.yaml`.
 - **The app itself:** `package.json`, for which version of Express the defaults are for, and a Django app's settings.
@@ -80,6 +82,8 @@ settings it changes, and the privileges its containers keep or can gain.
 Eight more are for web servers and hosting platforms: nginx sending its version, nginx or Caddy accepting TLS older
 than 1.2, Fly.io not sending plain HTTP on to HTTPS or allowing old TLS, a Render database open to the whole
 internet, Vercel's image optimizer serving SVG, and an HSTS header that lasts less than a year.
+
+One is for systemd services: one that runs as root, which it does when its file names nobody.
 
 **Five rules read two layers together,** because some weaknesses are in neither file alone:
 
@@ -119,7 +123,8 @@ requests to the app. That counts as part of the evidence for its requirement, ne
   `cv.kubernetes-capabilities-kept`, and `cv.kubernetes-not-restricted`. "Eight more" is three in
   `crates/cv-rules/src/proxies.rs` (`cv.nginx-server-tokens`, `cv.nginx-tls-protocols`, `cv.caddy-tls-protocols`) and
   five in `crates/cv-rules/src/platforms.rs` (`cv.fly-https-not-forced`, `cv.fly-old-tls`,
-  `cv.render-datastore-open`, `cv.vercel-svg-images`, `cv.platform-hsts-weak`).
+  `cv.render-datastore-open`, `cv.vercel-svg-images`, `cv.platform-hsts-weak`). The one for systemd is
+  `cv.service-root` in `crates/cv-rules/src/systemd.rs` (ADR-157, Later, 30 December 2026; backlog 1053).
 - The five that read two layers are `crates/cv-rules/src/joins.rs`: `cv.django-proxy-header-open-port`,
   `cv.django-secret-key-fallback`, `cv.identity-header-open-port` (ADR-157, Later, 27 December 2026; backlog 0821),
   `cv.identity-header-passed-on` (ADR-157, Later, 30 December 2026; backlog 0965),
@@ -303,8 +308,9 @@ field's own terms.
 - **It reads two live accounts,** GitHub and Cloudflare, and none of the places apps are hosted, such as Vercel,
   Fly.io, Render, or a cloud provider.
 - **Of Terraform and CloudFormation, it judges only Amazon ECS containers.**
-- **It has no reader for Cloudflare's wrangler files, systemd services, or Traefik files.** It names each one it meets as
-  not examined.
+- **It has no reader for Cloudflare's wrangler files or Traefik files.** It names each one it meets as not examined.
+- **Of a systemd service, it judges only who it runs as.** Its other settings are named as read past, and what is set
+  only on the computer it runs on is in no file ConfigVet sees.
 - **It doesn't fill in a Helm chart or apply a Kustomize patch.** What those programs write is a file it reads, as
   above.
 - **It reads a short list of a compose file's settings.** Others, such as a read-only file system, dropped
