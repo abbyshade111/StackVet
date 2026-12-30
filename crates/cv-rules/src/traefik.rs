@@ -598,7 +598,7 @@ pub fn of_compose(relative: &str, text: &str) -> Vec<Source> {
                 .filter_map(|(name, value, line)| of_variable(name, value.as_deref(), *line))
                 .collect(),
             env_elsewhere: elsewhere,
-            mounted: mounted(service),
+            mounted: crate::compose::mounted(service),
             working: text("working_dir"),
         }));
         let settings = labels(service);
@@ -662,34 +662,6 @@ fn labels(service: &Value) -> Vec<Setting> {
         .iter()
         .any(|s| s.is(&["enable"]) && s.flag() == Some(false));
     if off { Vec::new() } else { settings }
-}
-
-/// Where in the container compose mounts something: its volumes, and its configs and secrets.
-fn mounted(service: &Value) -> Vec<String> {
-    let mut out = Vec::new();
-    if let Some(Value::Seq(volumes)) = service.get("volumes") {
-        for volume in volumes {
-            out.extend(match volume {
-                Value::Scalar(text, _) => {
-                    let parts = crate::compose::short_parts(text);
-                    parts.get(1).or(parts.first()).map(|t| (*t).to_owned())
-                }
-                other => other.get("target").and_then(Value::text).map(str::to_owned),
-            });
-        }
-    }
-    for list in ["configs", "secrets"] {
-        let Some(Value::Seq(items)) = service.get(list) else {
-            continue;
-        };
-        out.extend(
-            items
-                .iter()
-                .filter_map(|item| item.get("target").and_then(Value::text))
-                .map(str::to_owned),
-        );
-    }
-    out
 }
 
 /// The settings of a compose service or a container that were read here, and so were not read past.

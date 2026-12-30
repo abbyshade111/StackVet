@@ -67,7 +67,10 @@ reads:
   labels, and its Kubernetes objects: whether its dashboard is open to anyone, whether it checks the certificates of the
   servers behind it, and which TLS versions it accepts.
 - **Hosting platforms' own files:** `vercel.json`, `netlify.toml`, `fly.toml`, and `render.yaml`.
-- **The app itself:** `package.json`, for which version of Express the defaults are for, and a Django app's settings.
+- **The app itself:** `package.json`, for which version of Express the defaults are for and whether the app reads a `.env`
+  file, and a Django app's settings.
+- **`.dockerignore`:** whether a `.env` file, which can set an Express app's mode, could be in the image. ConfigVet never
+  opens a `.env` file.
 
 ConfigVet has 25 rules of its own for apps and containers: Express running in development mode, Django's
 session and CSRF cookies without the `Secure` flag, a container that runs as root, a Kubernetes container, a

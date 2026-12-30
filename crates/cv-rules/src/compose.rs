@@ -83,6 +83,12 @@ pub fn read(relative: &str, text: &str) -> Result<(Vec<Unit>, Vec<NotRead>), Str
             Value::Scalar(s, l) => Some((s.clone(), *l)),
             _ => None,
         });
+        unit.mounted = mounted(service);
+        unit.working = service
+            .get("working_dir")
+            .and_then(Value::text)
+            .map(str::to_owned);
+        unit.starts = words_of(service, &["entrypoint", "command"]);
         if let Some(Value::Seq(ports)) = service.get("ports") {
             unit.published = ports.iter().filter_map(published).collect();
         }
@@ -427,6 +433,47 @@ fn rule_is(text: &str) -> Device {
         ("c", _, _) => Device::Other,
         _ => Device::Unclear,
     }
+}
+
+/// Where in the container compose mounts something: its volumes, and its configs and secrets.
+pub(crate) fn mounted(service: &Value) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some(Value::Seq(volumes)) = service.get("volumes") {
+        for volume in volumes {
+            out.extend(match volume {
+                Value::Scalar(text, _) => {
+                    let parts = short_parts(text);
+                    parts.get(1).or(parts.first()).map(|t| (*t).to_owned())
+                }
+                other => other.get("target").and_then(Value::text).map(str::to_owned),
+            });
+        }
+    }
+    for list in ["configs", "secrets"] {
+        let Some(Value::Seq(items)) = service.get(list) else {
+            continue;
+        };
+        out.extend(
+            items
+                .iter()
+                .filter_map(|item| item.get("target").and_then(Value::text))
+                .map(str::to_owned),
+        );
+    }
+    out
+}
+
+/// What a container starts, by the first two of its settings that say so: its words, one after another.
+pub(crate) fn words_of(container: &Value, settings: &[&str]) -> Option<String> {
+    let words: Vec<&str> = settings
+        .iter()
+        .filter_map(|name| container.get(name))
+        .flat_map(|value| match value {
+            Value::Seq(items) => items.iter().filter_map(Value::text).collect(),
+            other => other.text().into_iter().collect::<Vec<&str>>(),
+        })
+        .collect();
+    (!words.is_empty()).then(|| words.join(" "))
 }
 
 /// What one entry of a service's `volumes` is, as far as `cv` has a rule for it (backlog 0920).
