@@ -127,3 +127,7 @@ pub fn every(manifest: &Manifest, checker: &Checker) -> Vec<OnEntry> {
     }
     out
 }
+
+#[cfg(test)]
+#[path = "owner_seals_tests.rs"]
+mod tests;
