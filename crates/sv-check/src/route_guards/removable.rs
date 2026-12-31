@@ -5,6 +5,8 @@
 //! check that is a line or a word of its own, on a page a plain `GET` can ask for.
 //!
 //! - Flask, and anything with its decorators: `@login_required` under `@app.route(...)`.
+//! - Flask's views written as classes: `decorators = [login_required]` in one given its address by
+//!   `add_url_rule(..., view_func=...)`, or by a helper of the app's own that is called the same way.
 //! - Django: `@login_required` and `@method_decorator(login_required, name="dispatch")` on a view, `LoginRequiredMixin`
 //!   among the classes a view is built on, and `login_required(...)` around it in `urls.py`.
 //!
@@ -14,10 +16,15 @@
 //!
 //! A page's address is put together from the prefixes written in the code (`url_prefix=`, `include(...)`). One put together
 //! wrongly is a page that is not there, which a stranger is not refused, so it is said to be not tried.
+//!
+//! **What is seen and cannot be used is said.** Every sign-in check written on a function or a class is counted, and one
+//! that no page found here leads to is in `Found::on_no_page`, so a way of writing pages this does not read is not silent.
 
 use super::{RouteLine, literal, python_route_decorator, shown, text, walk};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use tree_sitter::Node;
+
+mod blueprints;
 
 /// What a sign-in check is called, in lower case and without underscores.
 const SIGN_IN: &[&str] = &[
@@ -71,6 +78,8 @@ pub enum Why {
     PartToFillIn,
     /// It only takes requests that change something.
     OnlyChanges,
+    /// Its address begins with something the code does not say.
+    AddressNotKnown,
     /// More than one view has the name the route gives, or the check does not come out as a piece of its own.
     NotCleanly,
 }
@@ -89,6 +98,8 @@ pub struct PassedOver {
 pub struct Found {
     pub checks: Vec<SignInCheck>,
     pub passed_over: Vec<PassedOver>,
+    /// The sign-in checks written on something no page found here leads to.
+    pub on_no_page: Vec<Written>,
     /// The Python files that could not be read, so whatever checks they hold were not looked for.
     pub unread: Vec<String>,
 }
@@ -149,24 +160,40 @@ pub fn find(listing: &sv_scan::files::Listing) -> Found {
 
 /// `find`, in files given with their text.
 pub fn in_files(files: &[(String, String)]) -> Found {
-    let mut found = flask(files);
-    found.extend(django(files));
-    found.sort_by(|a, b| (&a.0.file, a.0.line).cmp(&(&b.0.file, b.0.line)));
-    let mut out = Found::default();
-    let mut unread: Vec<PassedOver> = Vec::new();
-    for (route, guard) in found {
+    let views = views(files);
+    let mut found = flask(files, &views);
+    found.extend(django(files, &views));
+    found.sort_by(|a, b| (&a.route.file, a.route.line).cmp(&(&b.route.file, b.route.line)));
+    let on_a_page: BTreeSet<(&str, usize)> = found
+        .iter()
+        .flat_map(|page| match &page.guard {
+            On::One(guard) => &guard.written,
+            On::Several(written) => written,
+        })
+        .map(|w| (w.file.as_str(), w.line))
+        .collect();
+    let mut out = Found {
+        on_no_page: written_anywhere(files)
+            .into_iter()
+            .filter(|w| !on_a_page.contains(&(w.file.as_str(), w.line)))
+            .collect(),
+        ..Found::default()
+    };
+    let mut not_cleanly: Vec<PassedOver> = Vec::new();
+    for page in &found {
+        let route = &page.route;
         let over = |why| PassedOver {
             path: super::shown_path(&route.path),
             file: route.file.clone(),
             line: route.line,
             why,
         };
-        let Some(guard) = guard else {
-            unread.push(over(Why::NotCleanly));
+        let On::One(guard) = &page.guard else {
+            not_cleanly.push(over(Why::NotCleanly));
             continue;
         };
         let methods: Vec<&str> = route.method.split(", ").collect();
-        let Some(address) = crate::unasked_routes::plain_address(&route, &methods) else {
+        let Some(address) = crate::unasked_routes::plain_address(route, &methods) else {
             let reads = methods.iter().any(|m| matches!(*m, "GET" | "ANY"));
             out.passed_over.push(over(if reads {
                 Why::PartToFillIn
@@ -175,6 +202,10 @@ pub fn in_files(files: &[(String, String)]) -> Found {
             }));
             continue;
         };
+        if !page.address_known {
+            out.passed_over.push(over(Why::AddressNotKnown));
+            continue;
+        }
         // A view served at two addresses has one check, tried at the first.
         if out.checks.iter().any(|c| c.edits == guard.edits) {
             continue;
@@ -183,8 +214,8 @@ pub fn in_files(files: &[(String, String)]) -> Found {
             address,
             file: route.file.clone(),
             line: route.line,
-            written: guard.written,
-            edits: guard.edits,
+            written: guard.written.clone(),
+            edits: guard.edits.clone(),
         };
         let read = |name: &str| {
             files
@@ -195,10 +226,38 @@ pub fn in_files(files: &[(String, String)]) -> Found {
         if check.taken_out(&read).is_some() {
             out.checks.push(check);
         } else {
-            unread.push(over(Why::NotCleanly));
+            not_cleanly.push(over(Why::NotCleanly));
         }
     }
-    out.passed_over.extend(unread);
+    out.passed_over.extend(not_cleanly);
+    out
+}
+
+/// Every sign-in check written on a function or a class, wherever it is.
+fn written_anywhere(files: &[(String, String)]) -> Vec<Written> {
+    let mut out = Vec::new();
+    for (file, source) in files {
+        let Some(tree) = super::wider::parse("python", source) else {
+            continue;
+        };
+        walk(tree.root_node(), &mut |node| {
+            let definition = match node.kind() {
+                "decorated_definition" => node.child_by_field_name("definition"),
+                // One with decorators was read with them.
+                "class_definition"
+                    if node
+                        .parent()
+                        .is_none_or(|p| p.kind() != "decorated_definition") =>
+                {
+                    Some(node)
+                }
+                _ => None,
+            };
+            if let Some(definition) = definition {
+                out.extend(guard_on(node, definition, file, source).written);
+            }
+        });
+    }
     out
 }
 
@@ -214,6 +273,31 @@ impl Guard {
     fn add(&mut self, file: &str, source: &str, written: Node, range: std::ops::Range<usize>) {
         self.name(file, source, written);
         self.replace(file, source, range);
+    }
+
+    /// This one and what is written on the view itself.
+    fn and(mut self, on_view: &Guard) -> Guard {
+        self.written.extend(on_view.written.iter().cloned());
+        self.edits.extend(on_view.edits.iter().cloned());
+        self.edits.sort();
+        self
+    }
+
+    /// The sign-in checks among the things in a list, each with the comma after it, or the one before it when it is the last.
+    fn out_of(&mut self, list: Node, file: &str, source: &str) {
+        let mut cursor = list.walk();
+        let each: Vec<Node> = list.named_children(&mut cursor).collect();
+        for (n, one) in each.iter().enumerate() {
+            if !is_sign_in(text(*one, source)) {
+                continue;
+            }
+            let range = match (each.get(n + 1), n.checked_sub(1).map(|p| each[p])) {
+                (Some(next), _) => one.start_byte()..next.start_byte(),
+                (None, Some(before)) => before.end_byte()..one.end_byte(),
+                (None, None) => one.byte_range(),
+            };
+            self.add(file, source, *one, range);
+        }
     }
 
     fn name(&mut self, file: &str, source: &str, written: Node) {
@@ -292,43 +376,89 @@ fn guard_on(node: Node, definition: Node, file: &str, source: &str) -> Guard {
             }
         }
     }
-    if definition.kind() == "class_definition"
-        && let Some(bases) = definition.child_by_field_name("superclasses")
-    {
-        let mut cursor = bases.walk();
-        let each: Vec<Node> = bases.named_children(&mut cursor).collect();
-        for (n, base) in each.iter().enumerate() {
-            let written = text(*base, source);
-            if !is_sign_in(written) {
-                continue;
-            }
-            // With the comma after it, or the one before it when it is the last.
-            let range = match (each.get(n + 1), n.checked_sub(1).map(|p| each[p])) {
-                (Some(next), _) => base.start_byte()..next.start_byte(),
-                (None, Some(before)) => before.end_byte()..base.end_byte(),
-                (None, None) => base.byte_range(),
-            };
-            guard.add(file, source, *base, range);
+    if definition.kind() == "class_definition" {
+        for list in [
+            definition.child_by_field_name("superclasses"),
+            decorators_of(definition, source),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            guard.out_of(list, file, source);
         }
     }
     guard
 }
 
-/// A route, and what is on it: `None` when it has a sign-in check that cannot be told apart.
-type OnRoute = (RouteLine, Option<Guard>);
+/// The list in `decorators = [...]`, which Flask puts around a view written as a class.
+fn decorators_of<'t>(class: Node<'t>, source: &str) -> Option<Node<'t>> {
+    let body = class.child_by_field_name("body")?;
+    let mut cursor = body.walk();
+    body.named_children(&mut cursor)
+        .filter_map(|line| line.named_child(0))
+        .filter(|a| a.kind() == "assignment")
+        .find(|a| {
+            a.child_by_field_name("left")
+                .is_some_and(|left| text(left, source) == "decorators")
+        })
+        .and_then(|a| a.child_by_field_name("right"))
+        .filter(|list| list.kind() == "list")
+}
 
-/// Functions under a route decorator with a sign-in check on them.
-fn flask(files: &[(String, String)]) -> Vec<OnRoute> {
-    let prefixes = blueprint_prefixes(files);
+/// The sign-in check on a page.
+#[derive(Clone)]
+enum On {
+    One(Guard),
+    /// It is on one of several views with the name the route gives, and which is meant cannot be told.
+    Several(Vec<Written>),
+}
+
+struct OnRoute {
+    route: RouteLine,
+    guard: On,
+    address_known: bool,
+}
+
+/// Functions under a route decorator with a sign-in check on them, and views given their address by a call.
+fn flask(files: &[(String, String)], views: &BTreeMap<String, Vec<View>>) -> Vec<OnRoute> {
+    let imports = blueprints::Imports::of(files);
+    let prefixes = blueprints::prefixes(files, &imports);
+    let on_blueprint = |file: &str, line: usize, on: Node, source: &str, method, path: &str| {
+        let made = imports.followed(file, text(on, source), on.start_byte());
+        // Not a blueprint the app makes, or one with no prefix: the address as it is written.
+        let prefix = prefixes.get(&made).cloned().unwrap_or(Some(String::new()));
+        (
+            RouteLine {
+                file: file.to_owned(),
+                line,
+                method,
+                path: under(prefix.as_deref().unwrap_or(""), path),
+                guards: Vec::new(),
+            },
+            prefix.is_some(),
+        )
+    };
     let mut out = Vec::new();
     for (file, source) in files {
-        if !source.contains('@') {
+        if !source.contains('@') && !source.contains("view_func") {
             continue;
         }
         let Some(tree) = super::wider::parse("python", source) else {
             continue;
         };
         walk(tree.root_node(), &mut |node| {
+            if node.kind() == "call" {
+                for (on, line, method, path, guard) in given_by_a_call(node, file, source, views) {
+                    let (route, address_known) =
+                        on_blueprint(file, line, on, source, method, &path);
+                    out.push(OnRoute {
+                        route,
+                        guard,
+                        address_known,
+                    });
+                }
+                return;
+            }
             if node.kind() != "decorated_definition" {
                 return;
             }
@@ -356,24 +486,105 @@ fn flask(files: &[(String, String)]) -> Vec<OnRoute> {
                 let on = expression
                     .child_by_field_name("function")
                     .and_then(|f| f.child_by_field_name("object"))
-                    .map_or("", |o| text(o, source));
-                let prefix = prefixes
-                    .get(&(file.clone(), on.to_owned()))
-                    .map_or("", String::as_str);
-                out.push((
-                    RouteLine {
-                        file: file.clone(),
-                        line: decorator.start_position().row + 1,
-                        method,
-                        path: joined(prefix, &path),
-                        guards: Vec::new(),
-                    },
-                    Some(guard.clone()),
-                ));
+                    .unwrap_or(expression);
+                let line = decorator.start_position().row + 1;
+                let (route, address_known) = on_blueprint(file, line, on, source, method, &path);
+                out.push(OnRoute {
+                    route,
+                    guard: On::One(guard.clone()),
+                    address_known,
+                });
             }
         });
     }
     out
+}
+
+/// The addresses a call gives a view with a sign-in check: `bp.add_url_rule("/notes", view_func=Notes.as_view("notes"))`,
+/// or a helper of the app's own given the blueprint first and the addresses in a list.
+fn given_by_a_call<'t>(
+    call: Node<'t>,
+    file: &str,
+    source: &str,
+    views: &BTreeMap<String, Vec<View>>,
+) -> Vec<(Node<'t>, usize, String, String, On)> {
+    let (Some(view), Some(function), Some(arguments)) = (
+        argument(call, "view_func", source),
+        call.child_by_field_name("function"),
+        call.child_by_field_name("arguments"),
+    ) else {
+        return Vec::new();
+    };
+    let mut paths = Vec::new();
+    let mut first = None;
+    let mut cursor = arguments.walk();
+    for given in arguments.named_children(&mut cursor) {
+        let value = if given.kind() == "keyword_argument" {
+            given.child_by_field_name("value")
+        } else {
+            first = first.or(Some(given));
+            Some(given)
+        };
+        let Some(value) = value else {
+            continue;
+        };
+        let mut inside = value.walk();
+        let each: Vec<Node> = if matches!(value.kind(), "list" | "tuple") {
+            value.named_children(&mut inside).collect()
+        } else {
+            vec![value]
+        };
+        paths.extend(
+            each.into_iter()
+                .filter_map(|n| literal(n, source))
+                .filter(|p| p.starts_with('/')),
+        );
+    }
+    let on = if text(function, source).ends_with(".add_url_rule") {
+        function.child_by_field_name("object")
+    } else {
+        first
+    };
+    let Some(on) = on else {
+        return Vec::new();
+    };
+    let (around, name) = around(view, file, source);
+    let mut method = None;
+    let guard = match view_named(views, name, file) {
+        Some(Some(view)) => {
+            method = view.method;
+            On::One(around.and(&view.guard))
+        }
+        Some(None) => On::Several(written_on(views, name)),
+        None => On::One(around),
+    };
+    if matches!(&guard, On::One(guard) if guard.edits.is_empty()) {
+        return Vec::new();
+    }
+    // `methods=` on the call wins, then what the class answers, then Flask's own `GET`.
+    let method = match argument(call, "methods", source) {
+        Some(list) if !text(list, source).to_uppercase().contains("GET") => "POST",
+        Some(_) => "GET",
+        None => method.unwrap_or("GET"),
+    };
+    let line = call.start_position().row + 1;
+    paths
+        .into_iter()
+        .map(|path| (on, line, method.to_owned(), path, guard.clone()))
+        .collect()
+}
+
+/// A page's address under a blueprint, put together as Flask does: `/` under `/team` is `/team/`. Asked for without its
+/// last `/`, Flask only sends the visitor on to it, which would look like a page that turns a stranger away.
+fn under(prefix: &str, path: &str) -> String {
+    if path.is_empty() || prefix.is_empty() {
+        return format!("{prefix}{path}");
+    }
+    format!(
+        "{}/{}",
+        prefix.trim_end_matches('/'),
+        path.trim_start_matches('/')
+    )
 }
 
 fn joined(prefix: &str, path: &str) -> String {
@@ -392,8 +603,8 @@ fn joined(prefix: &str, path: &str) -> String {
     format!("/{prefix}{between}{path}")
 }
 
-/// The value of a call's argument `name`, when it is written as a plain string.
-fn named_literal(call: Node, name: &str, source: &str) -> Option<String> {
+/// The value of a call's argument `name`.
+fn argument<'t>(call: Node<'t>, name: &str, source: &str) -> Option<Node<'t>> {
     let arguments = call.child_by_field_name("arguments")?;
     let mut cursor = arguments.walk();
     arguments
@@ -403,77 +614,44 @@ fn named_literal(call: Node, name: &str, source: &str) -> Option<String> {
             a.child_by_field_name("name")
                 .is_some_and(|n| text(n, source) == name)
         })
-        .and_then(|a| literal(a.child_by_field_name("value")?, source))
-}
-
-/// What each blueprint's addresses begin with, by its file and its name there: `Blueprint(..., url_prefix="/x")`, and
-/// what `register_blueprint(notes.bp, url_prefix="/x")` says instead, which wins, as it does in Flask.
-fn blueprint_prefixes(files: &[(String, String)]) -> BTreeMap<(String, String), String> {
-    let mut made: BTreeMap<(String, String), Option<String>> = BTreeMap::new();
-    let mut registered: Vec<(String, String, String)> = Vec::new();
-    for (file, source) in files {
-        if !source.contains("lueprint") && !source.contains("APIRouter") {
-            continue;
-        }
-        let Some(tree) = super::wider::parse("python", source) else {
-            continue;
-        };
-        walk(tree.root_node(), &mut |node| {
-            if node.kind() == "assignment" {
-                let (Some(left), Some(right)) = (
-                    node.child_by_field_name("left"),
-                    node.child_by_field_name("right"),
-                ) else {
-                    return;
-                };
-                let called = right
-                    .child_by_field_name("function")
-                    .map_or("", |f| text(f, source));
-                let prefix = match called.rsplit('.').next() {
-                    Some("Blueprint") => named_literal(right, "url_prefix", source),
-                    Some("APIRouter") => named_literal(right, "prefix", source),
-                    _ => return,
-                };
-                made.insert((file.clone(), text(left, source).to_owned()), prefix);
-            } else if node.kind() == "call"
-                && let Some(function) = node.child_by_field_name("function")
-                && text(function, source).ends_with(".register_blueprint")
-                && let Some(prefix) = named_literal(node, "url_prefix", source)
-                && let Some(first) = node
-                    .child_by_field_name("arguments")
-                    .and_then(|a| a.named_child(0))
-            {
-                registered.push((file.clone(), text(first, source).to_owned(), prefix));
-            }
-        });
-    }
-    let mut out: BTreeMap<(String, String), String> = BTreeMap::new();
-    for ((file, name), prefix) in &made {
-        // `notes.bp` is `bp` in `notes.py` or `notes/__init__.py`; a bare name is that name, when only one blueprint has it.
-        let alone = made.keys().filter(|(_, n)| n == name).count() == 1;
-        let module = file.trim_end_matches(".py").trim_end_matches("/__init__");
-        let module = module.rsplit('/').next().unwrap_or(module);
-        let says = registered
-            .iter()
-            .find(|(from, written, _)| match written.rsplit_once('.') {
-                Some((on, last)) => last == name && on.rsplit('.').next() == Some(module),
-                None => written == name && (alone || from == file),
-            });
-        if let Some(prefix) = says.map(|(_, _, p)| p).or(prefix.as_ref()) {
-            out.insert((file.clone(), name.clone()), prefix.clone());
-        }
-    }
-    out
+        .and_then(|a| a.child_by_field_name("value"))
 }
 
 /// A function or a class at the top of a file, and the sign-in checks on it.
 struct View {
     file: String,
     guard: Guard,
+    /// For a class with a function for each kind of request: `GET` when it has one for that, and `POST` when it has not.
+    method: Option<&'static str>,
+}
+
+/// What `View::method` says of a class.
+fn answers(definition: Node, source: &str) -> Option<&'static str> {
+    if definition.kind() != "class_definition" {
+        return None;
+    }
+    let body = definition.child_by_field_name("body")?;
+    let mut cursor = body.walk();
+    let names: Vec<&str> = body
+        .named_children(&mut cursor)
+        .filter_map(|n| match n.kind() {
+            "decorated_definition" => n.child_by_field_name("definition"),
+            _ => Some(n),
+        })
+        .filter(|n| n.kind() == "function_definition")
+        .filter_map(|n| Some(text(n.child_by_field_name("name")?, source)))
+        .collect();
+    if names.contains(&"get") {
+        return Some("GET");
+    }
+    names
+        .iter()
+        .any(|n| matches!(*n, "post" | "put" | "patch" | "delete"))
+        .then_some("POST")
 }
 
 /// Django's routes whose view has a sign-in check on it, or around it in `urls.py`.
-fn django(files: &[(String, String)]) -> Vec<OnRoute> {
+fn django(files: &[(String, String)], views: &BTreeMap<String, Vec<View>>) -> Vec<OnRoute> {
     let urls: Vec<&(String, String)> = files
         .iter()
         .filter(|(file, _)| file.rsplit('/').next() == Some("urls.py"))
@@ -481,9 +659,8 @@ fn django(files: &[(String, String)]) -> Vec<OnRoute> {
     if urls.is_empty() {
         return Vec::new();
     }
-    let views = views(files);
     let mut included: BTreeMap<&str, Vec<(&str, String)>> = BTreeMap::new();
-    let mut routes: Vec<(&str, usize, String, Option<Guard>)> = Vec::new();
+    let mut routes: Vec<(&str, usize, String, On)> = Vec::new();
     for (file, source) in &urls {
         let Some(tree) = super::wider::parse("python", source) else {
             continue;
@@ -519,36 +696,29 @@ fn django(files: &[(String, String)]) -> Vec<OnRoute> {
             }
             let (guard, name) = around(view, file, source);
             let line = node.start_position().row + 1;
-            match view_named(&views, name, file) {
-                Some(Some(on_view)) => {
-                    let mut guard = guard;
-                    guard.written.extend(on_view.guard.written.clone());
-                    guard.edits.extend(on_view.guard.edits.clone());
-                    guard.edits.sort();
-                    if !guard.edits.is_empty() {
-                        routes.push((file, line, path, Some(guard)));
-                    }
-                }
+            let guard = match view_named(views, name, file) {
+                Some(Some(on_view)) => On::One(guard.and(&on_view.guard)),
                 // Several views of that name: said only when one of them has a check on it.
-                Some(None) => routes.push((file, line, path, None)),
-                None if !guard.edits.is_empty() => routes.push((file, line, path, Some(guard))),
-                None => {}
+                Some(None) => On::Several(written_on(views, name)),
+                None => On::One(guard),
+            };
+            if !matches!(&guard, On::One(guard) if guard.edits.is_empty()) {
+                routes.push((file, line, path, guard));
             }
         });
     }
     routes
         .into_iter()
-        .map(|(file, line, path, guard)| {
-            (
-                RouteLine {
-                    file: file.to_owned(),
-                    line,
-                    method: "ANY".to_owned(),
-                    path: joined(&django_prefix(&included, file, 0), &path),
-                    guards: Vec::new(),
-                },
-                guard,
-            )
+        .map(|(file, line, path, guard)| OnRoute {
+            route: RouteLine {
+                file: file.to_owned(),
+                line,
+                method: "ANY".to_owned(),
+                path: joined(&django_prefix(&included, file, 0), &path),
+                guards: Vec::new(),
+            },
+            guard,
+            address_known: true,
         })
         .collect()
 }
@@ -636,13 +806,24 @@ fn views(files: &[(String, String)]) -> BTreeMap<String, Vec<View>> {
                 .push(View {
                     file: file.clone(),
                     guard: guard_on(node, definition, file, source),
+                    method: answers(definition, source),
                 });
         }
     }
     out
 }
 
-/// The view a `urls.py` means by a name: the only one there is, or the only one in its own folder. `Some(None)` when that
+/// The sign-in checks on every view of a name.
+fn written_on(views: &BTreeMap<String, Vec<View>>, name: &str) -> Vec<Written> {
+    views
+        .get(name)
+        .into_iter()
+        .flatten()
+        .flat_map(|view| view.guard.written.iter().cloned())
+        .collect()
+}
+
+/// The view a `urls.py` means by a name: the only one there is, or the only one in its own file or folder. `Some(None)` when that
 /// does not settle it and one of them has a sign-in check, and `None` when there is none.
 fn view_named<'v>(
     views: &'v BTreeMap<String, Vec<View>>,
@@ -651,6 +832,10 @@ fn view_named<'v>(
 ) -> Option<Option<&'v View>> {
     let all = views.get(name)?;
     if let [one] = &all[..] {
+        return Some(Some(one));
+    }
+    let here: Vec<&View> = all.iter().filter(|v| v.file == urls).collect();
+    if let [one] = here[..] {
         return Some(Some(one));
     }
     let folder = urls.rsplit_once('/').map_or("", |(folder, _)| folder);
@@ -672,3 +857,7 @@ fn view_named<'v>(
 #[cfg(test)]
 #[path = "removable_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "removable_real_ways_tests.rs"]
+mod real_ways_tests;

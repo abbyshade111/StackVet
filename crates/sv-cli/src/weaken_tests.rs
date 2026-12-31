@@ -153,6 +153,30 @@ fn a_python_file_that_cannot_be_read_is_named() {
 }
 
 #[test]
+fn a_check_it_saw_and_could_not_match_to_a_page_is_named_even_when_no_page_is_left() {
+    let dir = app("no-page", "test = \"t\"\n");
+    for old in std::fs::read_dir(dir.join("app")).unwrap() {
+        let old = old.unwrap().path();
+        if old.extension().is_some_and(|e| e == "py") {
+            std::fs::remove_file(old).unwrap();
+        }
+    }
+    let odd: String = (0..5)
+        .map(|n| format!("class V{n}:\n    decorators = [login_required]\n"))
+        .collect();
+    std::fs::write(dir.join("app/odd.py"), odd).unwrap();
+    let (code, said) = weakened(&dir, 5, &as_the_copy_says);
+    assert_eq!(code, super::exit::NOT_ASSESSED, "{said}");
+    assert!(
+        said.contains(
+            "It also saw 5 sign-in checks on code it could not match to a page's address, and tried none of them: \
+             odd.py:2, odd.py:4, odd.py:6, and others."
+        ),
+        "{said}"
+    );
+}
+
+#[test]
 fn only_as_many_as_asked_for_are_tried_and_the_rest_are_said() {
     let dir = app("most", "test = \"t\"\n");
     let starts = RefCell::new(0);
