@@ -55,7 +55,13 @@ fn the_control_a_service_that_asks_for_nothing_of_the_host_has_no_finding_and_ke
         ),
         ("control-spelled-off", "    privileged: \"No\"\n"),
     ] {
-        let checked = compose(test, settings);
+        let checked = run(
+            test,
+            &[(
+                "compose.yaml",
+                &crate::sample_tests::hardened(&service(settings)),
+            )],
+        );
         let privileged = of(&checked, COMPOSE_PRIVILEGED.id);
         assert_eq!(privileged.outcome.name(), "not assessed", "{settings}");
         assert!(

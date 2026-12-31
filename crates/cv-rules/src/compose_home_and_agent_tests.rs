@@ -26,7 +26,11 @@ fn run(test: &str, compose: &str) -> Checked {
     ));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    std::fs::write(root.join("compose.yaml"), compose).unwrap();
+    std::fs::write(
+        root.join("compose.yaml"),
+        crate::sample_tests::hardened(compose),
+    )
+    .unwrap();
     let checked = check(&root, &Table::load().expect("the table of defaults loads"));
     let _ = std::fs::remove_dir_all(&root);
     checked

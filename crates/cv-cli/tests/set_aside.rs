@@ -35,10 +35,10 @@ impl Set {
         ));
         let app = root.join("app");
         std::fs::create_dir_all(&app).unwrap();
-        std::fs::write(app.join("Dockerfile"), "FROM alpine:3.20\nUSER root\n").unwrap();
+        std::fs::write(app.join("Dockerfile"), "FROM alpine:3.20@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\nUSER root\n").unwrap();
         std::fs::write(
             app.join("compose.yaml"),
-            "services:\n  web:\n    image: alpine:3.20\n    user: app\n    privileged: true\n",
+            "services:\n  web:\n    image: alpine:3.20@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n    user: app\n    privileged: true\n",
         )
         .unwrap();
         Set { root, app }
@@ -425,12 +425,12 @@ fn a_changed_line_brings_the_finding_back() {
     // Moved down the file, it is the same line, and still set aside.
     std::fs::write(
         set.app.join("Dockerfile"),
-        "# A note.\nFROM alpine:3.20\nUSER root\n",
+        "# A note.\nFROM alpine:3.20@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\nUSER root\n",
     )
     .unwrap();
     assert_eq!(rules(&set.check()), [PRIVILEGED]);
     // Changed, it is another line, and needs looking at again.
-    std::fs::write(set.app.join("Dockerfile"), "FROM alpine:3.20\nUSER 0\n").unwrap();
+    std::fs::write(set.app.join("Dockerfile"), "FROM alpine:3.20@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\nUSER 0\n").unwrap();
     let run = set.check();
     assert_eq!(rules(&run).len(), 2, "{}", run.said);
     assert!(

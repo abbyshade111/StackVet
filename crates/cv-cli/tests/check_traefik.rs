@@ -10,8 +10,8 @@ fn an_open_dashboard_in_flags_and_an_unchecked_certificate_in_a_file_are_finding
     for (file, text) in [
         (
             "compose.yml",
-            "services:\n  edge:\n    image: traefik:v3.8\n    command:\n      - --api.insecure=true\n      - \
-             --providers.file.directory=/routes\n      - --entrypoints.web.http.tls=true\n",
+            "services:\n  edge:\n    image: traefik:v3.8@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n    command:\n      - --api.insecure=true\n      - \
+             --providers.file.directory=/routes\n      - --entrypoints.web.http.tls=true\n    cap_drop: [ALL]\n    security_opt: [no-new-privileges]\n",
         ),
         (
             "routes/shop.toml",
@@ -68,7 +68,7 @@ fn a_header_a_sign_in_does_not_take_and_an_entry_point_that_believes_anyone_are_
     for (file, text) in [
         (
             "Dockerfile",
-            "FROM python:3.13-slim\nUSER app\nCMD [\"python\", \"app.py\"]\n",
+            "FROM python:3.13-slim@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\nUSER app\nCMD [\"python\", \"app.py\"]\n",
         ),
         (
             "stackvet.toml",
@@ -76,12 +76,12 @@ fn a_header_a_sign_in_does_not_take_and_an_entry_point_that_believes_anyone_are_
         ),
         (
             "compose.yml",
-            "services:\n  edge:\n    image: traefik:v3.8\n    ports: [\"443:443\"]\n    command:\n      - \
+            "services:\n  edge:\n    image: traefik:v3.8@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n    ports: [\"443:443\"]\n    command:\n      - \
              --providers.docker=true\n      - --entrypoints.web.address=:443\n      - \
-             --entrypoints.web.forwardedHeaders.insecure=true\n      - --entrypoints.web.proxyProtocol.insecure=true\n  \
-             web:\n    build: .\n    labels:\n      - traefik.http.routers.web.middlewares=who\n      - \
+             --entrypoints.web.forwardedHeaders.insecure=true\n      - --entrypoints.web.proxyProtocol.insecure=true\n    \
+             cap_drop: [ALL]\n    security_opt: [no-new-privileges]\n  web:\n    build: .\n    labels:\n      - traefik.http.routers.web.middlewares=who\n      - \
              traefik.http.middlewares.who.forwardauth.address=http://login:9000\n      - \
-             traefik.http.middlewares.who.forwardauth.authresponseheaders=X-Email\n",
+             traefik.http.middlewares.who.forwardauth.authresponseheaders=X-Email\n    cap_drop: [ALL]\n    security_opt: [no-new-privileges]\n",
         ),
     ] {
         std::fs::write(app.join(file), text).unwrap();
@@ -113,7 +113,7 @@ fn a_header_a_sign_in_does_not_take_and_an_entry_point_that_believes_anyone_are_
     // The page a person is told to start from says where each is, and what to write instead.
     let page = std::fs::read_to_string(out.join("fix-now.md")).unwrap();
     for (line, said) in [
-        (13, "authResponseHeaders"),
+        (15, "authResponseHeaders"),
         (8, "forwardedHeaders.trustedIPs"),
         (9, "proxyProtocol.trustedIPs"),
     ] {

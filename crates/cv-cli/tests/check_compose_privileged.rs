@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-const PLAIN: &str = "services:\n  web:\n    image: shop/web:1.4\n    user: \"1000\"\n";
+const PLAIN: &str = "services:\n  web:\n    image: shop/web:1.4@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n    user: \"1000\"\n    cap_drop: [ALL]\n    security_opt: [no-new-privileges]\n";
 
 fn folder(test: &str, compose: &str) -> sv_frameworks::scratch::Scratch {
     let root = sv_frameworks::scratch::Scratch::unmade(format!(
@@ -50,22 +50,28 @@ fn a_privileged_compose_service_needs_attention() {
     assert!(
         stdout.contains(
             "(cv.compose-privileged) set, unsafe compose service `web` in compose.yaml: `privileged: true` at \
-             compose.yaml line 5"
+             compose.yaml line 7"
         ),
         "{stdout}"
     );
     assert!(stdout.contains("1 findings"), "{stdout}");
     // No longer named as read past: it was read, and a rule spoke.
     assert!(!stdout.contains("Read past"), "{stdout}");
-    // The user is not credited as not root while the service is privileged.
-    assert!(stdout.contains("0 credits"), "{stdout}");
+    // The user is not credited as not root while the service is privileged, and neither is what it drops: only its image,
+    // which has a digest whatever the service may do.
+    let credits = report["checked"]["verified"].as_array().unwrap();
+    let credited: Vec<&str> = credits
+        .iter()
+        .filter_map(|v| v["check_id"].as_str())
+        .collect();
+    assert_eq!(credited, ["cv.image-no-digest"], "{stdout}");
     let findings = report["checked"]["findings"]
         .as_array()
         .expect("report.json lists the findings");
     assert_eq!(findings.len(), 1, "{findings:?}");
     assert_eq!(findings[0]["rule_id"], "cv.compose-privileged");
     assert_eq!(findings[0]["severity"], "high");
-    assert_eq!(findings[0]["location"]["line"], 5);
+    assert_eq!(findings[0]["location"]["line"], 7);
     assert!(
         fix_now.contains("A compose service is privileged")
             && fix_now.contains("Remove `privileged: true`"),
@@ -79,6 +85,6 @@ fn the_control_a_plain_service_needs_none() {
     let root = folder("plain", PLAIN);
     let (code, stdout, report, _) = cv(&root);
     assert_eq!(code, 0, "{stdout}");
-    assert!(stdout.contains("0 findings, 1 credits"), "{stdout}");
+    assert!(stdout.contains("0 findings, 4 credits"), "{stdout}");
     assert_eq!(report["checked"]["findings"], serde_json::json!([]));
 }

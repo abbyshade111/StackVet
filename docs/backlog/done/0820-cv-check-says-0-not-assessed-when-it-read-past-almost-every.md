@@ -1,6 +1,6 @@
 # cv check says 0 not assessed when it read past almost every compose and Dockerfile setting
 
-**Status:** claimed by user-and-rmf, 31 December 2026
+**Status:** done, 31 December 2026
 
 Found 18 December 2026, at the owner's word, by the session building Watch Later (`/Users/abigail/watch-later`, a Flask and SQLite app behind Tailscale Serve; identity comes from the `Tailscale-User-Login` header, with no passwords or sessions, and an iOS Shortcut posts with a bearer token), the first real build with ConfigVet and AgentVet (backlogs 0818 and 0819), using Homebrew's `sv`, `av` and `cv` 0.4.0 (`f5cbf90`) and `sv`'s MCP container. Its evidence is in that app's folder (`stackvet.toml`, `cv-report/`, `.stackvet/build-loop.jsonl`). Checked against `main` at `80ec188b8` before filing; the line numbers are from that commit.
 
@@ -36,3 +36,7 @@ finding of its own for a base image with no digest, and rules for the settings n
   a service that drops them all and adds back the few its image needs is told off harder than one that drops none.
   Adding back one Docker gives anyway should not be a finding.
 - Limits on memory, processors, and processes stay listed as read past: whether a number is right for an app is not in the file.
+
+**Built, 31 December 2026** (ADR-157, Later, of that day). Three rules for a compose service (`cv.compose-capabilities-kept`, `cv.compose-privilege-escalation`, and `cv.compose-read-only`, in
+`crates/cv-rules/src/hardening.rs`) and one for an image with no digest (`cv.image-no-digest`, in `crates/cv-rules/src/images.rs`), which a Dockerfile's `FROM`, `COPY --from`, and `RUN --mount` and a compose service's
+`image` are asked. The trap is gone for compose; Kubernetes' and ECS's rules still have it (backlog 1083). Limits stay read past, on purpose.

@@ -73,7 +73,7 @@ reads:
 - **`.dockerignore`:** whether a `.env` file, which can set an Express app's mode, could be in the image. ConfigVet never
   opens a `.env` file.
 
-ConfigVet has 25 rules of its own for apps and containers: Express running in development mode, Django's
+ConfigVet has 29 rules of its own for apps and containers: Express running in development mode, Django's
 session and CSRF cookies without the `Secure` flag, a container that runs as root, a Kubernetes container, a
 compose service, or an Amazon ECS container that is privileged, shares the host's namespaces, or adds capabilities, an
 ECS container that mounts a part of its host that is as good as the whole of it, and a compose service that
@@ -82,7 +82,13 @@ is handed a folder where keys are kept (`~/.ssh`, say) or the socket of an SSH a
 guards around its container (seccomp, AppArmor, or SELinux's labels), or is handed a disk or the memory of the
 computer it runs on.
 
-Ten of them hold a Kubernetes pod to the standard Kubernetes itself publishes, the Pod Security Standards: what it
+Four of them are about what makes a container safer. A compose service that keeps every capability Docker gives it, or whose
+processes can gain more privileges than they started with, is a low finding, and so is an image named by a tag alone,
+since whoever publishes the image can move the tag to another one. A service whose own files are read-only is credited, and
+one whose files are not is no finding. Compose can lay one file over another, so where a second file changes one of these
+settings, ConfigVet says it cannot tell and credits nothing.
+
+Ten more of them hold a Kubernetes pod to the standard Kubernetes itself publishes, the Pod Security Standards: what it
 mounts from the computer it runs on, the guards it turns off or never turns on, the ports it opens there, the kernel
 settings it changes, and the privileges its containers keep or can gain.
 
@@ -120,12 +126,14 @@ sends requests to the app. That counts as part of the evidence for its requireme
 - The readers: ADR-157, "As built", part 2, and its Later entries of 10 December 2026 (nginx, Caddy, and the
   platforms' files). The list is the usage text's.
 - The three numbers are counted by `tools/website.py` when the site is built, each from the rule ids in its files
-  (backlog 0915, part 2), so a rule added to one changes the number here; its name is still added by hand. "25" is
+  (backlog 0915, part 2), so a rule added to one changes the number here; its name is still added by hand. "29" is
   `crates/cv-rules/src/rules.rs`: `cv.express-node-env`, `cv.django-session-cookie-secure`,
   `cv.django-csrf-cookie-secure`, `cv.container-root`, `cv.kubernetes-privileged`, `cv.compose-privileged`,
   `cv.compose-docker-socket`, `cv.compose-host-folder-writable`, `cv.compose-host-folder-readable`,
   `cv.compose-keys-mounted`, `cv.compose-ssh-agent`, `cv.compose-unconfined`, and `cv.compose-host-devices`
-  (ADR-157, Later, 25 December 2026; backlog 0919, 0920, 0921, 0928, 0929, and 0930), `cv.ecs-privileged` and
+  (ADR-157, Later, 25 December 2026; backlog 0919, 0920, 0921, 0928, 0929, and 0930), `cv.compose-capabilities-kept`,
+  `cv.compose-privilege-escalation`, `cv.compose-read-only`, and `cv.image-no-digest` (ADR-157, Later, 31 December
+  2026; backlog 0820), `cv.ecs-privileged` and
   `cv.ecs-host-path` (ADR-157, Later, 30 December 2026; backlog 1045), and the ten for Kubernetes' Pod
   Security Standards (ADR-157, Later, 29 December 2026; backlog 0904): `cv.kubernetes-host-path`,
   `cv.kubernetes-node-folder`, `cv.kubernetes-unconfined`, `cv.kubernetes-host-port`, `cv.kubernetes-sysctls`,
@@ -168,7 +176,7 @@ is unknown, and so is a version outside what the table was read for. A hardening
 on its own either: unless the default is unsafe, reporting it would pass a preference off as a weakness, and a report
 that cries wolf teaches its reader to ignore it.
 
-The table holds 23 defaults today, for Express, Django, the official `node` image, Docker, nginx, Caddy, Vercel,
+The table holds 25 defaults today, for Express, Django, the official `node` image, Docker, nginx, Caddy, Vercel,
 Render, Kubernetes, systemd, and Traefik.
 
 - ADR-157, decision 3, and "As built", part 2 (`outcome.rs`, `data/config-defaults.json`). "Cries wolf" is ADR-157's

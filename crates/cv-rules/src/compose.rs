@@ -68,6 +68,7 @@ pub fn read(relative: &str, text: &str) -> Result<(Vec<Unit>, Vec<NotRead>), Str
             .get("image")
             .and_then(Value::text)
             .map(str::to_owned);
+        unit.image_line = service.get("image").and_then(Value::line);
         unit.build = build(service, dir);
         unit.env = environment(service.get("environment"));
         unit.env_elsewhere = service.get("env_file").map(|v| match v {
@@ -98,6 +99,7 @@ pub fn read(relative: &str, text: &str) -> Result<(Vec<Unit>, Vec<NotRead>), Str
             _ => None,
         };
         more_of_the_host(service, &mut unit);
+        unit.hardening = crate::hardening::read(service);
         for (written, line, mount) in mounts(service, &bound) {
             match mount {
                 Mount::Socket => unit.socket_mounts.push((written, line)),
@@ -153,8 +155,9 @@ pub fn read(relative: &str, text: &str) -> Result<(Vec<Unit>, Vec<NotRead>), Str
 /// where keys are kept (backlog 0929), or an SSH agent's socket (backlog 0930), so every
 /// other mount is still named as read past, and of
 /// `devices` and `device_cgroup_rules` only whether one is a disk, the memory, or every device of the host, so every
-/// other device is named as read past too (backlog 0921).
-pub const READ: [&str; 18] = [
+/// other device is named as read past too (backlog 0921). A `read_only` that is off is named as well: no rule finds it
+/// (backlog 0820).
+pub const READ: [&str; 20] = [
     "image",
     "build",
     "environment",
@@ -173,6 +176,8 @@ pub const READ: [&str; 18] = [
     "uts",
     "devices",
     "device_cgroup_rules",
+    "cap_drop",
+    "read_only",
 ];
 
 /// The parts of a path between its slashes, with `.` dropped and `..` taking the part before it.
@@ -938,11 +943,9 @@ fn more_of_the_host(service: &Value, unit: &mut Unit) {
                     ));
                     continue;
                 };
-                let upper = name.to_ascii_uppercase();
-                let bare = upper.strip_prefix("CAP_").unwrap_or(&upper);
                 if name.contains('$') {
                     unit.unclear.push((format!("cap_add: {name}"), *line));
-                } else if bare != "NET_BIND_SERVICE" {
+                } else if !crate::hardening::given_anyway(name) {
                     unit.escalated.push((format!("cap_add: {name}"), *line));
                 }
             }
@@ -960,7 +963,7 @@ fn more_of_the_host(service: &Value, unit: &mut Unit) {
 /// A setting that is on or off, as compose reads it: `true` and `false` in any mix of capitals, and, with a warning,
 /// YAML 1.1's `y`, `yes`, `on`, `n`, `no`, and `off` (compose-go's `toBoolean`, `loader/interpolate.go`, read on 25
 /// December 2026). `None` for anything else, a variable among them, which compose fills in from the shell.
-fn boolean(value: &str) -> Option<bool> {
+pub(crate) fn boolean(value: &str) -> Option<bool> {
     match value.to_ascii_lowercase().as_str() {
         "true" | "y" | "yes" | "on" => Some(true),
         "false" | "n" | "no" | "off" => Some(false),
@@ -1008,6 +1011,12 @@ pub fn read_past(text: &str) -> Vec<(String, usize, Vec<String>)> {
                             .filter(|(_, _, device)| *device == Device::Other)
                             .map(|(written, _, _)| written)
                             .collect()
+                    }
+                    "read_only"
+                        if service.get(key).and_then(Value::text).and_then(boolean)
+                            == Some(false) =>
+                    {
+                        vec!["read_only: false".to_owned()]
                     }
                     key if READ.contains(&key) => Vec::new(),
                     key => vec![key.to_owned()],

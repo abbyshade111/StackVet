@@ -159,6 +159,52 @@
       ]
     },
     {
+      "id": "docker.capabilities",
+      "subject": "Docker",
+      "setting": "cap_drop",
+      "versions": {
+        "any": true
+      },
+      "default": "the 14 capabilities Docker gives every container",
+      "safe": false,
+      "why": "With nothing dropped, the container keeps the 14 capabilities Docker gives every container, most of which an app that answers requests does not need.",
+      "sources": [
+        {
+          "url": "https://docs.docker.com/engine/security/#linux-kernel-capabilities",
+          "says": "Docker starts containers with a restricted set of capabilities; the best practice for users would be to remove all capabilities except those explicitly required for their processes",
+          "read": "2026-12-31"
+        },
+        {
+          "url": "https://github.com/moby/moby/blob/master/daemon/pkg/oci/caps/defaults.go",
+          "says": "DefaultCapabilities: the 14 it returns; tried on Docker 29.5.2: a container that drops none has those 14",
+          "read": "2026-12-31"
+        }
+      ]
+    },
+    {
+      "id": "docker.no-new-privileges",
+      "subject": "Docker",
+      "setting": "no-new-privileges",
+      "versions": {
+        "any": true
+      },
+      "default": "off, unless the computer's Docker is set to turn it on for every container",
+      "safe": false,
+      "why": "With no-new-privileges left out, a process in the container can gain more privileges than it started with, unless whoever runs the computer turned it on for every container in Docker's own settings.",
+      "sources": [
+        {
+          "url": "https://docs.docker.com/reference/cli/dockerd/",
+          "says": "--no-new-privileges: Set no-new-privileges by default for new containers; and, in the example of daemon.json, \"no-new-privileges\": false",
+          "read": "2026-12-31"
+        },
+        {
+          "url": "https://github.com/moby/moby/blob/master/daemon/command/config_unix.go",
+          "says": "the flag's default is false; tried on Docker 29.5.2: a container that does not ask for it has NoNewPrivs 0",
+          "read": "2026-12-31"
+        }
+      ]
+    },
+    {
       "id": "nginx.server_tokens",
       "subject": "nginx",
       "setting": "server_tokens",

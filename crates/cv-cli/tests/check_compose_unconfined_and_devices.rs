@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-const PLAIN: &str = "services:\n  web:\n    image: shop/web:1.4\n    user: \"1000\"\n    security_opt:\n      - no-new-privileges:true\n    \
+const PLAIN: &str = "services:\n  web:\n    image: shop/web:1.4@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n    user: \"1000\"\n    cap_drop: [ALL]\n    security_opt:\n      - no-new-privileges:true\n    \
                      devices:\n      - /dev/ttyUSB0:/dev/ttyUSB0\n    sysctls:\n      net.core.somaxconn: 1024\n";
 
 fn folder(test: &str, compose: &str) -> sv_frameworks::scratch::Scratch {
@@ -49,7 +49,7 @@ fn cv(root: &Path) -> (i32, String, serde_json::Value, String) {
 fn a_compose_service_with_seccomp_off_the_hosts_users_and_a_disk_needs_attention_for_each() {
     let root = folder(
         "all",
-        "services:\n  web:\n    image: shop/web:1.4\n    user: \"1000\"\n    security_opt:\n      - seccomp:unconfined\n    \
+        "services:\n  web:\n    image: shop/web:1.4@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n    user: \"1000\"\n    cap_drop: [ALL]\n    security_opt:\n      - no-new-privileges\n      - seccomp:unconfined\n    \
          userns_mode: host\n    devices:\n      - /dev/ttyUSB0:/dev/ttyUSB0\n      - /dev/sda:/dev/xvda\n    sysctls:\n      \
          net.core.somaxconn: 1024\n",
     );
@@ -57,11 +57,11 @@ fn a_compose_service_with_seccomp_off_the_hosts_users_and_a_disk_needs_attention
     assert_eq!(code, 1, "--fail-on attention, with a finding: {stdout}");
     for said in [
         "(cv.compose-unconfined) set, unsafe compose service `web` in compose.yaml: `seccomp:unconfined` at \
-         compose.yaml line 6",
+         compose.yaml line 8",
         "(cv.compose-privileged) set, unsafe compose service `web` in compose.yaml: `userns_mode: host` at \
-         compose.yaml line 7",
+         compose.yaml line 9",
         "(cv.compose-host-devices) set, unsafe compose service `web` in compose.yaml: `devices: /dev/sda:/dev/xvda (a \
-         disk of the host)` at compose.yaml line 10",
+         disk of the host)` at compose.yaml line 12",
         "3 findings",
         // The serial port and `sysctls` have no rule, and are still said so; what a rule spoke of is not.
         "Read past in compose.yaml: compose service `web` (line 3) sets `devices: /dev/ttyUSB0:/dev/ttyUSB0`, \
@@ -86,9 +86,9 @@ fn a_compose_service_with_seccomp_off_the_hosts_users_and_a_disk_needs_attention
     assert_eq!(
         rules,
         [
-            ("cv.compose-host-devices", "high", 10),
-            ("cv.compose-privileged", "high", 7),
-            ("cv.compose-unconfined", "high", 6),
+            ("cv.compose-host-devices", "high", 12),
+            ("cv.compose-privileged", "high", 9),
+            ("cv.compose-unconfined", "high", 8),
         ]
     );
     assert_eq!(
@@ -113,7 +113,7 @@ fn the_control_a_service_with_a_guard_added_and_a_serial_port_needs_none() {
     let root = folder("plain", PLAIN);
     let (code, stdout, report, _) = cv(&root);
     assert_eq!(code, 0, "{stdout}");
-    assert!(stdout.contains("0 findings, 1 credits"), "{stdout}");
+    assert!(stdout.contains("0 findings, 4 credits"), "{stdout}");
     assert!(!stdout.contains("cv.compose-host-devices"), "{stdout}");
     assert!(
         stdout.contains("(cv.compose-unconfined) not assessed"),
