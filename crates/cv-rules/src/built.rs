@@ -506,6 +506,21 @@ impl Built {
         }
     }
 
+    /// Who finishes `file` before it is deployed, as a report says it. `None` for one that is deployed as written.
+    pub fn finisher(&self, file: &str) -> Option<String> {
+        Some(match self.finished.get(file)? {
+            Finished::ByHelm(_) => {
+                "Helm fills this template in before it is deployed, and can add or change the setting".to_owned()
+            }
+            Finished::ByPatches(by) => format!(
+                "{by} changes this manifest with patches, which cv does not apply, and one can add or change the setting"
+            ),
+            Finished::IsPatch(by) => format!(
+                "this is a patch that {by} lays over a manifest, which can hold the setting itself, and cv applies no patch"
+            ),
+        })
+    }
+
     /// What can be said of a setting settled in a file that is finished elsewhere, before it becomes evidence. Any
     /// other is left as it is.
     pub fn settle(&self, mut one: Assessed) -> Assessed {
@@ -521,19 +536,8 @@ impl Built {
             }
             _ => one.unit_at.file.clone(),
         };
-        let Some(finished) = self.finished.get(&file) else {
+        let Some((finished, who)) = self.finished.get(&file).zip(self.finisher(&file)) else {
             return one;
-        };
-        let who = match finished {
-            Finished::ByHelm(_) => {
-                "Helm fills this template in before it is deployed, and can add or change the setting".to_owned()
-            }
-            Finished::ByPatches(by) => format!(
-                "{by} changes this manifest with patches, which cv does not apply, and one can add or change the setting"
-            ),
-            Finished::IsPatch(by) => format!(
-                "this is a patch that {by} lays over a manifest, which can hold the setting itself, and cv applies no patch"
-            ),
         };
         one.outcome = match one.outcome {
             Outcome::SetSafe { value, at } => Outcome::Unknown {

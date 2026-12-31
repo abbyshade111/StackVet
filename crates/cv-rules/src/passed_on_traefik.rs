@@ -7,8 +7,9 @@
 //! 3.8.3 on 30 December 2026.
 
 use crate::Folder;
-use crate::passed_on::{Kind, Sent, State, To, Written, named_by_another, to};
+use crate::passed_on::{Kind, Sent, State, To, Written, named_by_another, signs_in, to};
 use crate::traefik::{From, Source, is_image};
+use crate::traefik_kubernetes::{self as kubernetes, Behind};
 use crate::traefik_rules::given_elsewhere;
 use crate::unit::Layer;
 use std::cell::Cell;
@@ -50,7 +51,7 @@ struct Reader<'a> {
     header: &'a str,
     /// What Traefik starts with, wherever that is written.
     starts: Vec<&'a Source>,
-    /// The files and labels Traefik takes routes from, less the containers it is told to leave alone.
+    /// The files, labels, and objects Traefik takes routes from, less the containers it is told to leave alone.
     read: Vec<&'a Source>,
     /// The hosts `forwardAuth` asks who a visitor is.
     sign_in: Vec<String>,
@@ -61,6 +62,8 @@ struct Reader<'a> {
 /// A route's own settings, as far as they are asked here.
 struct Route<'a> {
     source: &'a Source,
+    /// The Traefiks that may serve it.
+    starts: Vec<&'a Source>,
     line: usize,
     entries: Vec<(Option<String>, usize)>,
     own: Vec<(Option<String>, usize)>,
@@ -136,9 +139,9 @@ impl<'a> Reader<'a> {
             .traefik
             .iter()
             .filter(|s| match s.from {
-                From::File => true,
+                From::File | From::Object => true,
                 From::Labels => !asked || enabled(s) == Some(true),
-                From::Container | From::Object => false,
+                From::Container => false,
             })
             .collect();
         Reader {
@@ -160,13 +163,17 @@ impl<'a> Reader<'a> {
 
     /// The places that hold something of this name, and the name without what says which provider it is from: for labels,
     /// its own compose file's when that holds it. `None` for a provider cv does not read.
-    fn holding(&self, kind: &str, named: &str, near: &Source) -> Option<(Vec<&'a Source>, String)> {
+    fn holding(&self, kind: &str, named: &str, near: &Source) -> Option<Vec<(&'a Source, String)>> {
         let (name, from) = match named.rsplit_once('@') {
             None => (named, near.from),
             Some((name, "file")) => (name, From::File),
             Some((name, "docker" | "swarm")) => (name, From::Labels),
+            Some((name, "kubernetescrd")) => (name, From::Object),
             Some(_) => return None,
         };
+        if from == From::Object {
+            return Some(self.object(kind, name, near, name != named));
+        }
         let mut found: Vec<&Source> = self
             .read
             .iter()
@@ -178,7 +185,37 @@ impl<'a> Reader<'a> {
         if from == From::Labels && found.iter().any(|s| s.file == near.file) {
             found.retain(|s| s.file == near.file);
         }
-        Some((found, name.to_owned()))
+        Some(found.into_iter().map(|s| (s, name.to_owned())).collect())
+    }
+
+    /// The objects in Kubernetes that hold something of this name, each with its own name for it.
+    fn object(
+        &self,
+        kind: &str,
+        name: &str,
+        near: &Source,
+        whole: bool,
+    ) -> Vec<(&'a Source, String)> {
+        let objects = || self.read.iter().copied().filter(|s| s.from == From::Object);
+        // What a route leads to is written with it.
+        if let Some(own) = objects().find(|s| std::ptr::eq(*s, near))
+            && own.has(&["http", kind, name])
+        {
+            return vec![(own, name.to_owned())];
+        }
+        // An `Ingress` has to say that what it names is an object of Traefik's own.
+        if is_plain(near) && !whole {
+            return Vec::new();
+        }
+        objects()
+            .flat_map(|s| {
+                s.names(&["http", kind])
+                    .into_iter()
+                    .map(move |own| (s, own))
+            })
+            .filter(|(_, own)| !own.contains('#') && kubernetes::is_named(own, name))
+            .map(|(s, own)| (s, own.to_owned()))
+            .collect()
     }
 
     /// The middlewares of a list, in order: the last that speaks of the header decides, and one that cannot be read may
@@ -203,18 +240,20 @@ impl<'a> Reader<'a> {
     fn middleware(&self, named: &str, near: &Source, deep: usize) -> Does {
         if !self.follows(deep) {
             return Does::Unsure(format!(
-                "the middleware `{named}` is named too deep, or after too many others, to follow"
+                "the middleware `{}` is named too deep, or after too many others, to follow",
+                kubernetes::shown(named)
             ));
         }
         let found = self.holding("middlewares", named, near);
-        let Some((sources, name)) = found.filter(|(sources, _)| !sources.is_empty()) else {
+        let Some(sources) = found.filter(|sources| !sources.is_empty()) else {
             return Does::Unsure(format!(
-                "it goes through the middleware `{named}`, which no file here that cv reads holds"
+                "it goes through the middleware `{}`, which no file here that cv reads holds",
+                kubernetes::shown(named)
             ));
         };
         let mut all = sources
             .into_iter()
-            .map(|source| self.one(source, &name, deep));
+            .map(|(source, name)| self.one(source, &name, deep));
         let first = all.next().unwrap_or(Does::Nothing);
         let alike = |other: &Does| {
             matches!(
@@ -226,17 +265,19 @@ impl<'a> Reader<'a> {
             first
         } else {
             Does::Unsure(format!(
-                "the middleware `{named}` is written more than once here, and not alike"
+                "the middleware `{}` is written more than once here, and not alike",
+                kubernetes::shown(named)
             ))
         }
     }
 
     fn one(&self, source: &Source, name: &str, deep: usize) -> Does {
-        if source.from == From::File
+        if source.from != From::Labels
             && let Some(doubt) = source.doubts.first()
         {
             return Does::Unsure(why(doubt));
         }
+        let called = kubernetes::shown(name);
         let sets = |value: String, line: usize| {
             Does::Sets(Written {
                 value,
@@ -246,14 +287,20 @@ impl<'a> Reader<'a> {
         };
         if let Some(s) = source.under(&within(name, &["plugin"])).next() {
             return Does::Unsure(format!(
-                "{} line {} has a plugin in its way (`{name}`), which can change a request's headers in a way cv does \
+                "{} line {} has a plugin in its way (`{called}`), which can change a request's headers in a way cv does \
                  not read",
                 source.file, s.line
             ));
         }
         let chain = source.list(&within(name, &["chain", "middlewares"]));
         if !chain.is_empty() {
-            return self.all(&chain, source, deep + 1);
+            return match (
+                self.all(&chain, source, deep + 1),
+                self.crosses(source, "middlewares", name),
+            ) {
+                (Does::Nothing, Some(why)) => Does::Unsure(why),
+                (does, _) => does,
+            };
         }
         for (item, line) in source.list(&within(name, &["forwardAuth", "authResponseHeaders"])) {
             match item {
@@ -263,7 +310,7 @@ impl<'a> Reader<'a> {
                 Some(_) => {}
                 None => {
                     return Does::Unsure(format!(
-                        "the headers `{name}` takes are filled in from somewhere else ({} line {line})",
+                        "the headers `{called}` takes are filled in from somewhere else ({} line {line})",
                         source.file
                     ));
                 }
@@ -275,7 +322,7 @@ impl<'a> Reader<'a> {
                 Some(Some(false)) => {}
                 _ => {
                     return Does::Unsure(format!(
-                        "whether the headers `{name}` takes hold `{}` is decided by a pattern cv does not work out ({} \
+                        "whether the headers `{called}` takes hold `{}` is decided by a pattern cv does not work out ({} \
                          line {})",
                         self.header, source.file, s.line
                     ));
@@ -293,7 +340,7 @@ impl<'a> Reader<'a> {
             };
             match s.value.as_deref() {
                 Some(field) if field == canonical(self.header) => {
-                    return sets(format!("whom `{name}` lets in"), s.line);
+                    return sets(format!("whom `{called}` lets in"), s.line);
                 }
                 // Traefik writes the name as it is given, and a visitor's own copy can stand beside it.
                 Some(field) if field.eq_ignore_ascii_case(self.header) => {
@@ -308,7 +355,7 @@ impl<'a> Reader<'a> {
                 Some(_) => {}
                 None => {
                     return Does::Unsure(format!(
-                        "the header `{name}` writes is filled in from somewhere else ({} line {})",
+                        "the header `{called}` writes is filled in from somewhere else ({} line {})",
                         source.file, s.line
                     ));
                 }
@@ -322,7 +369,7 @@ impl<'a> Reader<'a> {
             .last(&["http", "middlewares", name, "forwardAuth", "address"])
             .and_then(|s| s.value.clone())
             .map_or_else(
-                || format!("what `{name}` answers"),
+                || format!("what `{}` answers", kubernetes::shown(name)),
                 |address| format!("what {address} answers"),
             )
     }
@@ -331,7 +378,7 @@ impl<'a> Reader<'a> {
     /// middlewares.
     fn state(&self, route: &Route, service: &Does) -> State {
         let mut through: Vec<Does> = Vec::new();
-        for start in &self.starts {
+        for start in &route.starts {
             let mut names: Vec<String> = Vec::new();
             for (entry, line) in &route.entries {
                 match entry {
@@ -361,12 +408,17 @@ impl<'a> Reader<'a> {
                 });
             }
         }
-        if self.starts.is_empty() {
+        if route.starts.is_empty() {
             through.push(match self.all(&route.own, route.source, 0) {
                 Does::Nothing => Does::Unsure(format!(
-                    "nothing sets `{}` on that route, and no file here says how Traefik is started, where every route \
-                     can be given a middleware",
-                    self.header
+                    "nothing sets `{}` on that route, and no file here says how {} started, where every route can be \
+                     given a middleware",
+                    self.header,
+                    if self.starts.is_empty() {
+                        "Traefik is"
+                    } else {
+                        "the Traefik that serves it is"
+                    }
                 )),
                 does => does,
             });
@@ -382,7 +434,7 @@ impl<'a> Reader<'a> {
         match (bare, unsure, through.into_iter().next()) {
             (true, _, _) => self.bare(),
             (_, Some(why), _) => State::Unsure(why),
-            (_, _, Some(Does::Sets(written))) => State::Set(self.alias(written)),
+            (_, _, Some(Does::Sets(written))) => State::Set(self.alias(written, &route.starts)),
             _ => self.bare(),
         }
     }
@@ -405,7 +457,7 @@ impl<'a> Reader<'a> {
     }
 
     /// With what a credit leaves open: Traefik passes on `X_User` beside `X-User`, and some programs read the two as one.
-    fn alias(&self, mut written: Written) -> Written {
+    fn alias(&self, mut written: Written, starts: &[&Source]) -> Written {
         let told = |start: &&Source| {
             let names = entry_points(start);
             !names.is_empty()
@@ -417,7 +469,7 @@ impl<'a> Reader<'a> {
                         .is_some_and(|s| matches!(s, "delete" | "reject"))
                 })
         };
-        if self.header.contains('-') && !(self.starts.iter().all(told) && !self.starts.is_empty()) {
+        if self.header.contains('-') && !(starts.iter().all(told) && !starts.is_empty()) {
             if written.value.is_empty() {
                 written.value = "taken out".to_owned();
             }
@@ -430,8 +482,34 @@ impl<'a> Reader<'a> {
         written
     }
 
+    /// The `Service` of Kubernetes at an address, and what runs behind it, as far as its pods' images say.
+    fn in_cluster(&self, address: &str) -> Option<To> {
+        let host = host(address)?;
+        let (name, within) = kubernetes::service(&host)?;
+        let behind = self.folder.cluster.behind(name, within);
+        let asked = |own: &String| kubernetes::same_service(own, &host);
+        let kind = match behind {
+            Behind::App => Kind::App,
+            _ if signs_in(name) || address.ends_with(":4180") || self.sign_in.iter().any(asked) => {
+                Kind::SignIn
+            }
+            Behind::Another => Kind::Another,
+            Behind::Unknown => Kind::Unknown,
+        };
+        let space = within.map_or(String::new(), |within| format!(" in `{within}`"));
+        Some(To {
+            address: format!("the Kubernetes service `{name}`{space}"),
+            kind,
+        })
+    }
+
     /// What is at these addresses, with what signs people in known by its being asked.
     fn to(&self, addresses: &[String]) -> To {
+        if let [one] = addresses
+            && let Some(to) = self.in_cluster(one)
+        {
+            return to;
+        }
         let mut to = to(self.folder, addresses);
         let asked = |address: &String| host(address).is_some_and(|h| self.sign_in.contains(&h));
         if to.kind == Kind::Unknown && !addresses.is_empty() && addresses.iter().all(asked) {
@@ -477,7 +555,7 @@ impl<'a> Reader<'a> {
         }
         let not_shown = |out: &mut Vec<(To, Does)>| {
             let to = To {
-                address: format!("the service `{named}`"),
+                address: format!("the service `{}`", kubernetes::shown(named)),
                 kind: Kind::Unknown,
             };
             out.push((to, before.clone()));
@@ -486,14 +564,21 @@ impl<'a> Reader<'a> {
             return not_shown(out);
         }
         let found = self.holding("services", named, near);
-        let Some((sources, name)) = found.filter(|(sources, _)| !sources.is_empty()) else {
+        let Some(sources) = found.filter(|sources| !sources.is_empty()) else {
             return not_shown(out);
         };
-        for source in sources {
-            let own = source.list(&["http", "services", &name, "middlewares"]);
-            let does = match self.all(&own, source, 0) {
-                Does::Nothing => before.clone(),
-                does => does,
+        for (source, name) in sources {
+            let mut own = source.list(&["http", "services", &name, "middlewares"]);
+            if is_plain(source) {
+                own.extend(self.asked_by_service(source, &name));
+            }
+            let does = match (
+                self.all(&own, source, 0),
+                self.crosses(source, "services", &name),
+            ) {
+                (Does::Nothing, Some(why)) => Does::Unsure(why),
+                (Does::Nothing, None) => before.clone(),
+                (does, _) => does,
             };
             if source.from == From::Labels {
                 out.push((self.container(source), does));
@@ -532,6 +617,99 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// The middlewares a plain `Ingress`'s service asks for itself.
+    fn asked_by_service(&self, source: &Source, name: &str) -> Vec<(Option<String>, usize)> {
+        source
+            .last(&[
+                "http",
+                "services",
+                name,
+                "loadBalancer",
+                "servers",
+                "[0]",
+                "url",
+            ])
+            .and_then(|s| host(s.value.as_deref()?))
+            .and_then(|host| {
+                let (name, within) = kubernetes::service(&host)?;
+                Some(self.folder.cluster.asks_for(name, within).to_vec())
+            })
+            .unwrap_or_default()
+    }
+
+    /// The Traefiks that may serve the routes written here: of Kubernetes', those told to read them.
+    fn may_serve(&self, source: &Source) -> Vec<&'a Source> {
+        let provider = match source.from {
+            From::Object if is_plain(source) => "kubernetesIngress",
+            From::Object => "kubernetesCRD",
+            _ => return self.starts.clone(),
+        };
+        self.starts
+            .iter()
+            .copied()
+            .filter(|start| start.has(&["providers", provider]))
+            .collect()
+    }
+
+    /// Why Traefik may not serve a route written in Kubernetes at all, or may not serve it as written.
+    fn may_be_off(&self, route: &Route, name: &str) -> Option<String> {
+        let source = route.source;
+        let class = source.last(&["http", "routers", name, "ingressClass"]);
+        let class = class.map(|s| s.value.as_deref().unwrap_or("$"));
+        let mine =
+            |start: &&&Source| match start.last(&["providers", "kubernetesCRD", "ingressClass"]) {
+                Some(asked) => asked.value.as_deref() == Some(class.unwrap_or_default()),
+                None => matches!(class, None | Some("" | "traefik")),
+            };
+        if !is_plain(source) && !route.starts.iter().all(|start| mine(&start)) {
+            return Some(format!(
+                "its class{} is not the one the Traefik started here reads",
+                class.map_or(String::new(), |c| format!(" (`{c}`)"))
+            ));
+        }
+        self.crosses(source, "routers", name)
+    }
+
+    /// What is named in another namespace, which Traefik refuses unless it is told not to: it then serves no route that
+    /// comes to it.
+    fn crosses(&self, source: &Source, kind: &str, name: &str) -> Option<String> {
+        let other = source.last(&["http", kind, name, "crosses"])?;
+        let provider = |start: &&&Source| start.has(&["providers", "kubernetesCRD"]);
+        let allowed = self.starts.iter().filter(provider).all(|start| {
+            start
+                .last(&["providers", "kubernetesCRD", "allowCrossNamespace"])
+                .is_some_and(|s| s.flag() == Some(true))
+        });
+        (!allowed).then(|| {
+            format!(
+                "{} names {}, and Traefik then serves no such route unless `allowCrossNamespace` is on",
+                source.name,
+                other.value.as_deref().unwrap_or("something in another namespace")
+            )
+        })
+    }
+
+    /// What a route written in Kubernetes does. A middleware its service asks for is not counted on: an earlier Traefik
+    /// passes over one there and says nothing.
+    fn in_kubernetes(&self, route: &Route, name: &str, service: &Does) -> State {
+        if let Some(doubt) = route.source.doubts.first() {
+            return State::Unsure(why(doubt));
+        }
+        let state = match (self.state(route, &Does::Nothing), service) {
+            (State::Passed(_) | State::Unsure(_), Does::Sets(w)) => State::Unsure(format!(
+                "only its service has a middleware that sets `{}` ({} line {}), which an earlier Traefik passes over",
+                self.header, w.file, w.line
+            )),
+            (State::Passed(_) | State::Set(_), Does::Unsure(_)) => self.state(route, service),
+            (state, _) => state,
+        };
+        // A route that may not be served is no fault, and one that sets the header holds either way.
+        match (&state, self.may_be_off(route, name)) {
+            (State::Passed(_), Some(why)) => State::Unsure(why),
+            _ => state,
+        }
+    }
+
     fn routes(&self, out: &mut Vec<Sent>) {
         // Each route labels give: its name, its service, and where it stands in `out`.
         let mut labelled: Vec<(String, Option<&str>, usize)> = Vec::new();
@@ -541,6 +719,7 @@ impl<'a> Reader<'a> {
                 let service = source.last(&of_it("service"));
                 let route = Route {
                     source,
+                    starts: self.may_serve(source),
                     line: source
                         .under(&["http", "routers", name])
                         .next()
@@ -568,7 +747,11 @@ impl<'a> Reader<'a> {
                 }
                 let above = source.list(&of_it("parentRefs"));
                 for (to, does) in places {
-                    let mut state = self.state(&route, &does);
+                    let mut state = if source.from == From::Object {
+                        self.in_kubernetes(&route, name, &does)
+                    } else {
+                        self.state(&route, &does)
+                    };
                     if let State::Passed(_) = state {
                         if !above.is_empty() {
                             state = State::Unsure(
@@ -684,6 +867,7 @@ impl<'a> Reader<'a> {
             };
             let route = Route {
                 source: &bare,
+                starts: self.starts.clone(),
                 line: unit.line,
                 entries: Vec::new(),
                 own: Vec::new(),
@@ -723,25 +907,21 @@ impl<'a> Reader<'a> {
                 state: State::Unsure(why),
             });
         };
+        let mut settled = vec!["docker", "swarm"];
         for source in &self.folder.traefik {
-            match source.from {
-                From::Object if source.has(&["http", "routers"]) => unsure(
-                    &source.file,
-                    source.line,
-                    format!(
-                        "{} is a route, and cv does not read what stands in front of one written there",
-                        source.name
-                    ),
-                ),
-                From::Labels => {
-                    if let Some(doubt) = source.doubts.first() {
+            match (source.from, source.doubts.first()) {
+                (From::Labels, Some(doubt)) => unsure(&source.file, source.line, why(doubt)),
+                // The folder holds the cluster's routes, as far as it says.
+                (From::Object, doubt) if source.has(&["http", "routers"]) => {
+                    settled.extend(["kubernetescrd", "kubernetesingress"]);
+                    if let Some(doubt) = doubt {
                         unsure(&source.file, source.line, why(doubt));
                     }
                 }
                 _ => {}
             }
         }
-        if let Some(why) = given_elsewhere(self.folder, &["docker", "swarm"]) {
+        if let Some(why) = given_elsewhere(self.folder, &settled) {
             unsure("", 0, why);
         }
     }
@@ -752,6 +932,11 @@ fn why(doubt: &crate::terraform_source::Doubt) -> String {
     let (Doubt::Replaced(why) | Doubt::Open(why) | Doubt::Unsure(why) | Doubt::Environment(why)) =
         doubt;
     why.clone()
+}
+
+/// Whether it is Kubernetes' own kind of route, an `Ingress`.
+fn is_plain(source: &Source) -> bool {
+    source.from == From::Object && source.has(&["http", "routers", "*", "plainIngress"])
 }
 
 /// Whether a container's labels turn Traefik on for it, or off.

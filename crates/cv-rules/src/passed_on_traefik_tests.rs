@@ -373,14 +373,14 @@ fn routes_with_nothing_that_starts_traefik_are_not_assessed() {
 }
 
 #[test]
-fn a_route_written_as_a_kubernetes_object_is_named_and_not_assessed() {
+fn a_kubernetes_object_that_holds_no_route_is_not_assessed() {
     let object = "apiVersion: traefik.io/v1alpha1\nkind: IngressRoute\nmetadata:\n  name: shop\nspec:\n  routes: []\n";
     let said = said(&run(&[("k8s/route.yaml", object)], named("X-User")));
     holds(
         "an object",
         &said,
         "unsure ",
-        "IngressRoute `shop` in k8s/route.yaml is a route",
+        "no file here says what else Traefik reads",
     );
 }
 
