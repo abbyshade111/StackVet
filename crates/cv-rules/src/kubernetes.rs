@@ -369,17 +369,26 @@ const READ_SECURITY: &[&str] = &[
     "cgroupOptions",
 ];
 
-/// Each container read, and each pod whose `securityContext` sets something more, with its line and the settings it
+/// Each container read, and each pod that sets something more, with its line and the settings it
 /// sets that `cv` reads past and so does not assess, in the file's order (backlog 0849; compose's and the
 /// Dockerfile's are backlog 0820). A container's own `securityContext` settings are named `securityContext.<name>`.
 pub fn read_past(documents: &[Value]) -> Vec<(String, usize, Vec<String>)> {
     let mut out = Vec::new();
     for workload in workloads(documents) {
-        if let Some(context @ Value::Map(settings)) = workload.pod.get("securityContext") {
-            let past = unread_security(settings);
+        let context = workload.pod.get("securityContext");
+        let mut line = context.and_then(Value::line);
+        let mut past = Vec::new();
+        if let Value::Map(settings) = workload.pod {
+            past = unread_of_the_pod(settings);
             if !past.is_empty() {
-                out.push((workload.describe(), context.line().unwrap_or(1), past));
+                line = workload.pod.line();
             }
+        }
+        if let Some(Value::Map(settings)) = context {
+            past.extend(unread_security(settings));
+        }
+        if !past.is_empty() {
+            out.push((workload.describe(), line.unwrap_or(1), past));
         }
         for written in workload.containers() {
             let Value::Map(settings) = written.value else {
@@ -408,6 +417,17 @@ pub fn read_past(documents: &[Value]) -> Vec<(String, usize, Vec<String>)> {
         }
     }
     out
+}
+
+/// The pod's own settings beside its containers (backlog 1082). `volumes` is read for what each container mounts, and a
+/// name such as `$patch` is Kustomize's.
+fn unread_of_the_pod(settings: &[(String, Value)]) -> Vec<String> {
+    settings
+        .iter()
+        .map(|(key, _)| key)
+        .filter(|key| !is_of_a_pod(key) && *key != "volumes" && !key.starts_with('$'))
+        .cloned()
+        .collect()
 }
 
 fn unread_security(settings: &[(String, Value)]) -> Vec<String> {

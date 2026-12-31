@@ -32,6 +32,8 @@ pub struct Cluster {
     classes: Vec<(String, String)>,
     /// Each plain `Ingress`, until [`settle`] has told whether Traefik serves it.
     ingresses: Vec<Ingress>,
+    /// The file and line of each that [`settle`] left out as another program's.
+    pub(crate) not_traefiks: Vec<(String, usize)>,
 }
 
 #[derive(Debug)]
@@ -689,7 +691,11 @@ pub fn settle(folder: &mut Folder) {
         };
         match whose {
             Some(true) => {}
-            Some(false) => continue,
+            Some(false) => {
+                let left_out = (ingress.source.file, ingress.source.line);
+                folder.cluster.not_traefiks.push(left_out);
+                continue;
+            }
             None => ingress.source.doubts.push(Doubt::Open(format!(
                 "{} does not say which program serves it",
                 ingress.source.name

@@ -316,6 +316,11 @@ fn passed_over(found: &Found) -> String {
             "only take requests that change something",
         ),
         (
+            of(Why::AddressNotKnown),
+            "has an address that begins with something the code does not say",
+            "have an address that begins with something the code does not say",
+        ),
+        (
             of(Why::NotCleanly),
             "has a check sv cannot take out as a piece of its own",
             "have a check sv cannot take out as a piece of its own",
@@ -328,6 +333,20 @@ fn passed_over(found: &Found) -> String {
     let mut said = String::new();
     if !parts.is_empty() {
         said.push_str(&format!(" Others it passes over: {}.", parts.join("; ")));
+    }
+    if !found.on_no_page.is_empty() {
+        let places: Vec<String> = found
+            .on_no_page
+            .iter()
+            .take(3)
+            .map(|w| format!("{}:{}", clean(&w.file), w.line))
+            .collect();
+        said.push_str(&format!(
+            " It also saw {} on code it could not match to a page's address, and tried none of them: {}{}.",
+            counted(found.on_no_page.len(), "sign-in check", "sign-in checks"),
+            places.join(", "),
+            if found.on_no_page.len() > places.len() { ", and others" } else { "" }
+        ));
     }
     if !found.unread.is_empty() {
         let names: Vec<String> = found.unread.iter().take(3).map(|f| clean(f)).collect();

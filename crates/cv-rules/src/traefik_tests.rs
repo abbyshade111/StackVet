@@ -482,7 +482,9 @@ fn what_was_read_of_a_traefik_is_not_said_to_be_read_past_and_the_same_of_anothe
         past,
         [
             ("compose service `edge`", "labels restart".to_owned()),
-            ("compose service `app`", "command".to_owned())
+            ("compose service `app`", "command".to_owned()),
+            // The command was read, and one flag in it has no rule (backlog 1082).
+            ("Traefik in compose service `edge`", "ping".to_owned())
         ]
     );
 }

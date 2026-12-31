@@ -114,7 +114,7 @@ impl Kind {
         }
     }
 
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Kind::Vercel => "Vercel",
             Kind::Netlify => "Netlify",
@@ -155,7 +155,7 @@ pub fn read(file: &str, kind: Kind, text: &str) -> Result<PlatformFile, String> 
     })
 }
 
-fn yaml_to_json(value: &sv_yaml::Value) -> Value {
+pub(crate) fn yaml_to_json(value: &sv_yaml::Value) -> Value {
     match value {
         sv_yaml::Value::Scalar(s, _) => Value::String(s.clone()),
         sv_yaml::Value::Seq(items) => Value::Array(items.iter().map(yaml_to_json).collect()),
@@ -474,7 +474,7 @@ pub fn vercel_svg_images(folder: &crate::Folder, table: &Table) -> Vec<Assessed>
 // ---- HSTS, in Vercel's, Netlify's, and Render's files -----------------------------------------------------------
 
 /// Every header a platform file writes: its name, its value, and the path it is for.
-fn headers(f: &PlatformFile) -> Vec<(String, String, String)> {
+pub(crate) fn headers(f: &PlatformFile) -> Vec<(String, String, String)> {
     let mut out = Vec::new();
     match f.kind {
         Kind::Vercel => {

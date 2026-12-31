@@ -37,7 +37,7 @@ This page is for whoever relies on a ConfigVet report: the person whose app it i
 ## What follows when you read a report
 
 - **"Set safely" means a file says so.** It is only ever counted as part of the evidence for a requirement. To show what is running, look at the running system.
-- **"Not assessed" is neither a pass nor a failure.** Read `not-examined.md` beside the findings: it lists the files `cv` could not read, those it left out because their folder is named like test code, the tools that did not run, and the settings it has no rule for.
+- **"Not assessed" is neither a pass nor a failure.** Read `not-examined.md` beside the findings: it lists the files `cv` could not read, those it left out because their folder is named like test code, the tools that did not run, and the settings it has no rule for. Those are named without their values. In a web server's or a hosting platform's file, a line that says only where a request goes, such as a redirect, is not named.
 - **No findings does not mean a safe deployment.** It means the rules that ran found nothing in the files that were read.
 - **A live finding set aside is about one setting, as it was.** The entry names the account, the setting, and what the finding said. When the setting changes, or `cv` words it differently, the finding counts again.
 - **A drift finding compares two things.** With `--app`, `cv live` sets the account beside your Terraform plan. Drift says the two differ, and not which one is right.
