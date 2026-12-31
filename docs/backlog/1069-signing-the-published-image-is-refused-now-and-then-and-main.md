@@ -21,3 +21,7 @@ signing try again a few times, a little later each time, and still fail when the
 which the owner reviews. A test must hold that a step refused every time still turns the run red.
 
 Backlog 1070 was the same fault, filed by a second session, and was closed for this one.
+
+Seen again on 31 December 2026: Rust, publish (both images), "Publish them, as one image for both platforms": the registry said the amd64 image it had just been sent was not found. Run https://github.com/abbyshade111/StackVet/actions/runs/52784285697, commit d9cabcc (#3115), 30 December 2026 at 15:47 UTC.
+
+Seen again on 31 December 2026: Rust, publish (`stackvet/sv`), "Publish them, as one image for both platforms": every layer said "Pushed", then "error from registry: blob unknown to registry" (the words of backlog 0627). Run https://github.com/abbyshade111/StackVet/actions/runs/52891153053, commit 17b77af (#3179), 31 December 2026 at 03:05 UTC. The Rust runs after it on `main` published.
