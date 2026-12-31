@@ -25,6 +25,9 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+#[path = "sessions_set/record_changed.rs"]
+mod record_changed;
+
 /// Words the made-up sessions hold where a real one holds what the person typed, what the tool thought, what a
 /// helper it started said, what it said while working in another folder, what a call was given beyond its command, what a call answered, what lines that are nobody's message hold, and the task the tool gave a helper. None
 /// may reach a report. `NOTE-WORDS` stands, in the real session, for what Claude Code wrote for itself: its
@@ -295,6 +298,11 @@ struct Laid {
 }
 
 fn laid(name: &str, test: &str) -> Laid {
+    laid_with(name, test, &|_, _| {})
+}
+
+/// The same, with `change` made to the session's own lines and to what the hook was handed, before either is written.
+fn laid_with(name: &str, test: &str, change: &dyn Fn(&mut Vec<Value>, &mut Vec<Value>)) -> Laid {
     let folder = |what: &str| {
         sv_frameworks::scratch::Scratch::new_canonical(format!(
             "av-set-{test}-{name}-{what}-{}",
@@ -305,10 +313,22 @@ fn laid(name: &str, test: &str) -> Laid {
     let (app, home) = (folders[0].to_path_buf(), folders[1].to_path_buf());
     let file = home.join("elsewhere").join("session.jsonl");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let of = |file: &Path| {
+        if file.is_file() {
+            lines(file)
+        } else {
+            Vec::new()
+        }
+    };
+    let made = set().join(name).join("hook.jsonl");
+    let (mut session, mut handed) = (lines(&set().join(name).join("session.jsonl")), of(&made));
+    let before = handed.len();
+    change(&mut session, &mut handed);
+    let taken_out = before.saturating_sub(handed.len());
     let mut text = String::new();
     // The fingerprint of what each call was given, by the call's id, as the session's file holds it once filled.
     let mut given = std::collections::HashMap::new();
-    for mut line in lines(&set().join(name).join("session.jsonl")) {
+    for mut line in session {
         filled(&mut line, &app, &file);
         // The tool's own lines only: a copy of a request carries the same call's id, with what it was given as it
         // went over the wire, which can differ (an edit's copy leaves out `replace_all`).
@@ -465,10 +485,7 @@ fn laid(name: &str, test: &str) -> Laid {
     // The real session's record, as the hook wrote it: each line written as it stands, but for two things. Its
     // chain is made again, since its times were moved; and the fingerprint of a call whose input names the app's
     // folder or holds a file's text is made again from that call as the session's file holds it once filled.
-    let (real, made) = (
-        set().join(name).join("hook-record.jsonl"),
-        set().join(name).join("hook.jsonl"),
-    );
+    let real = set().join(name).join("hook-record.jsonl");
     if real.is_file() {
         moved_alike(name, &real);
     }
@@ -476,13 +493,6 @@ fn laid(name: &str, test: &str) -> Laid {
         real.is_file() != made.is_file(),
         "the setup: {name} holds one of hook.jsonl and hook-record.jsonl"
     );
-    let of = |file: &Path| {
-        if file.is_file() {
-            lines(file)
-        } else {
-            Vec::new()
-        }
-    };
     for mut line in of(&real) {
         if let Some(call) = line["print"]
             .as_str()
@@ -503,7 +513,7 @@ fn laid(name: &str, test: &str) -> Laid {
         av_record::hook_record::append(&record, line).expect("the line is written");
         kept += 1;
     }
-    for (n, mut input) in of(&made).into_iter().enumerate() {
+    for (n, mut input) in handed.into_iter().enumerate() {
         filled(&mut input, &app, &file);
         let at = format!("2026-12-11T10:01:{n:02}Z");
         if let Some(line) = av_record::hook_record::line_of(&input, &app, &at, rules) {
@@ -512,7 +522,7 @@ fn laid(name: &str, test: &str) -> Laid {
         }
     }
     assert!(
-        kept >= 3,
+        kept + taken_out >= 3,
         "the setup: {name}'s hook record holds {kept} lines"
     );
     Laid {
