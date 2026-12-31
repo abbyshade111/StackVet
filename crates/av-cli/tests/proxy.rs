@@ -221,7 +221,7 @@ fn av_proxy_s_own_options_end_at_the_two_dashes_and_the_rest_is_the_server_s() {
         (vec!["proxy", "--"], "needs the tool server's command"),
         (
             vec!["proxy", "--record-everything", "--", "sh"],
-            "does not know --record-everything",
+            "unknown option for `av proxy`: --record-everything",
         ),
         (
             vec!["proxy", "--app", "/nowhere/at/all", "--", "sh"],

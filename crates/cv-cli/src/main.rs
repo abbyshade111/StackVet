@@ -50,19 +50,16 @@ use cv_rules::{Checked, check_declared, defaults::Table};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use sv_core::Finding;
-
-const CLEAN: u8 = 0;
-const ATTENTION: u8 = 1;
-const NOT_ASSESSED: u8 = 2;
-const FAILED: u8 = 3;
+use sv_core::exit::{ATTENTION, CLEAN, FAILED, FailOn, NOT_ASSESSED};
+use sv_core::options::Takes;
 
 const USAGE: &str = "\
 cv: ConfigVet reviews the files that say how an app is deployed.
 
 Usage:
-  cv check <folder> [--out <folder>] [--fail-on attention|not-assessed] [--no-tools]
-  cv live github <owner>/<repo> [--app <folder>] [--out <folder>] [--fail-on attention|not-assessed]
-  cv live cloudflare <zone> [--app <folder>] [--out <folder>] [--fail-on attention|not-assessed]
+  cv check <folder> [--out <folder>] [--fail-on attention|not-assessed|any] [--no-tools]
+  cv live github <owner>/<repo> [--app <folder>] [--out <folder>] [--fail-on attention|not-assessed|any]
+  cv live cloudflare <zone> [--app <folder>] [--out <folder>] [--fail-on attention|not-assessed|any]
   cv verify <report folder>
   cv export --oscal <report folder> [--out <file>]
   cv mcp [--root <folder>]
@@ -89,13 +86,14 @@ folder inside --root, writes nothing, runs no other tool, and cannot run cv live
 /// Each subcommand's own usage, printed for `--help` or `-h` after it (backlog 0822).
 const CHECK_USAGE: &str = "\
 Usage:
-  cv check <folder> [--out <folder>] [--fail-on attention|not-assessed] [--no-tools]
+  cv check <folder> [--out <folder>] [--fail-on attention|not-assessed|any] [--no-tools]
 
 Reads the folder's deployment files and says for each setting whether it is set safely, set unsafely, missing with a
 safe or an unsafe default, or not assessed. Writes its report into --out, by default <folder>/cv-report, and seals it.
   --out <folder>     where the report goes
-  --fail-on attention     exit 1 when anything needs attention
+  --fail-on attention     exit 1 when anything needs attention; attention:high for high and critical alone
   --fail-on not-assessed  exit 2 when any setting, file, or tool was not assessed
+  --fail-on any           both, as attention,not-assessed is, and as giving --fail-on twice is
   --no-tools         run none of hadolint, Checkov, Trivy, or kube-linter";
 
 const VERIFY_USAGE: &str = "\
@@ -115,12 +113,28 @@ fn asks_for_help(args: &[String]) -> bool {
     args.iter().any(|a| a == "--help" || a == "-h")
 }
 
-#[derive(Debug, PartialEq, Eq)]
-enum FailOn {
-    Nothing,
-    Attention,
-    NotAssessed,
-}
+/// What each command takes, read as `sv` and `av` read theirs (`sv_core::options`).
+const CHECK: Takes = Takes {
+    command: "cv check",
+    word: Some("folder"),
+    flags: &["--no-tools"],
+    valued: &["--out", "--fail-on"],
+    maybe_valued: &[],
+};
+const VERIFY: Takes = Takes {
+    command: "cv verify",
+    word: Some("report folder"),
+    flags: &[],
+    valued: &[],
+    maybe_valued: &[],
+};
+const EXPORT: Takes = Takes {
+    command: "cv export",
+    word: Some("report folder"),
+    flags: &["--oscal"],
+    valued: &["--out"],
+    maybe_valued: &[],
+};
 
 #[derive(Debug)]
 struct Options {
@@ -131,27 +145,17 @@ struct Options {
 }
 
 fn parse(args: &[String]) -> Result<Options, String> {
+    let args = CHECK.read(args).map_err(|why| why.to_string())?;
+    let (fail_on, args) = FailOn::take(&args).map_err(|why| why.to_string())?;
     let mut folder = None;
     let mut out = None;
-    let mut fail_on = FailOn::Nothing;
     let mut tools = true;
-    let mut rest = args.iter();
+    let mut rest = args.into_iter();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--no-tools" => tools = false,
-            "--out" => out = Some(PathBuf::from(rest.next().ok_or("--out needs a folder")?)),
-            "--fail-on" => {
-                fail_on = match rest.next().map(String::as_str) {
-                    Some("attention") => FailOn::Attention,
-                    Some("not-assessed") => FailOn::NotAssessed,
-                    _ => return Err("--fail-on takes `attention` or `not-assessed`".to_owned()),
-                }
-            }
-            other if other.starts_with("--") => {
-                return Err(format!("cv check does not know {other}"));
-            }
-            other if folder.is_none() => folder = Some(PathBuf::from(other)),
-            other => return Err(format!("one folder at a time; {other} is a second")),
+            "--out" => out = rest.next().map(PathBuf::from),
+            _ => folder = Some(PathBuf::from(arg)),
         }
     }
     Ok(Options {
@@ -160,6 +164,30 @@ fn parse(args: &[String]) -> Result<Options, String> {
         fail_on,
         tools,
     })
+}
+
+/// The report folder and the file `cv export --oscal` was given.
+fn parse_export(args: &[String]) -> Result<(PathBuf, Option<PathBuf>), String> {
+    let args = EXPORT.read(args).map_err(|why| why.to_string())?;
+    let (mut oscal, mut folder, mut out) = (false, None, None);
+    let mut rest = args.into_iter();
+    while let Some(arg) = rest.next() {
+        match arg.as_str() {
+            "--oscal" => oscal = true,
+            "--out" => out = rest.next().map(PathBuf::from),
+            _ => folder = Some(PathBuf::from(arg)),
+        }
+    }
+    match folder {
+        Some(folder) if oscal => Ok((folder, out)),
+        _ => Err("cv export takes --oscal <report folder> [--out <file>]".to_owned()),
+    }
+}
+
+/// Says why a command's words were refused, with that command's own usage alone, so the reason stays on the screen.
+fn refused(why: &str, usage: &str) -> ExitCode {
+    eprintln!("cv: {why}\n\n{usage}");
+    ExitCode::from(FAILED)
 }
 
 fn main() -> ExitCode {
@@ -201,10 +229,7 @@ fn on_a_deep_stack() -> ExitCode {
         }
         Some("check") => match parse(&args[1..]) {
             Ok(options) => ExitCode::from(run(&options)),
-            Err(why) => {
-                eprintln!("cv: {why}\n\n{USAGE}");
-                ExitCode::from(FAILED)
-            }
+            Err(why) => refused(&why, CHECK_USAGE),
         },
         Some("live") => match args.get(1).map(String::as_str) {
             Some("--help" | "-h") | None => {
@@ -219,31 +244,25 @@ fn on_a_deep_stack() -> ExitCode {
                 }
             },
         },
-        Some("export") => match &args[1..] {
-            [flag, folder] if flag == "--oscal" => {
-                ExitCode::from(export_oscal(Path::new(folder), None))
-            }
-            [flag, folder, out, file] if flag == "--oscal" && out == "--out" => {
-                ExitCode::from(export_oscal(Path::new(folder), Some(Path::new(file))))
-            }
-            _ => {
-                eprintln!("cv: cv export takes --oscal <report folder> [--out <file>]\n\n{USAGE}");
-                ExitCode::from(FAILED)
-            }
+        Some("export") => match parse_export(&args[1..]) {
+            Ok((folder, file)) => ExitCode::from(export_oscal(&folder, file.as_deref())),
+            Err(why) => refused(&why, EXPORT_USAGE),
         },
-        Some("verify") => match &args[1..] {
-            [folder] => ExitCode::from(verify(Path::new(folder))),
-            _ => {
-                eprintln!("cv: cv verify takes one report folder\n\n{USAGE}");
-                ExitCode::from(FAILED)
-            }
+        Some("verify") => match VERIFY.read(&args[1..]).as_deref() {
+            Ok([folder]) => ExitCode::from(verify(Path::new(folder))),
+            Ok(_) => refused("cv verify takes one report folder", VERIFY_USAGE),
+            Err(why) => refused(&why.to_string(), VERIFY_USAGE),
         },
         Some("mcp") => ExitCode::from(mcp::cmd(&args[1..])),
         Some("--help" | "-h" | "help") => {
             println!("{USAGE}");
             ExitCode::from(CLEAN)
         }
-        _ => {
+        Some(other) => {
+            eprintln!("{USAGE}\n\ncv: unknown command: {other}");
+            ExitCode::from(FAILED)
+        }
+        None => {
             eprintln!("{USAGE}");
             ExitCode::from(FAILED)
         }
@@ -331,8 +350,9 @@ fn run(options: &Options) -> u8 {
 }
 
 fn exit_code(checked: &Checked, tools: Option<&tools::Tools>, fail_on: &FailOn) -> u8 {
-    let tool_findings = tools.is_some_and(|t| !t.findings.is_empty());
-    if *fail_on == FailOn::Attention && (!checked.evidence.findings.is_empty() || tool_findings) {
+    let found = checked.evidence.findings.iter();
+    let by_tools = tools.into_iter().flat_map(|t| &t.findings);
+    if fail_on.attention_for(found.chain(by_tools).map(|f| f.severity)) {
         return ATTENTION;
     }
     let gaps = !checked.unread.is_empty() || checked.read.is_empty();
@@ -350,7 +370,7 @@ fn exit_code(checked: &Checked, tools: Option<&tools::Tools>, fail_on: &FailOn) 
     // it fails nobody's build: a folder with nothing else in it is one with nothing read, which does.
     let no_reader = !checked.no_reader.is_empty();
     if gaps
-        || (*fail_on == FailOn::NotAssessed
+        || (fail_on.not_assessed
             && (!checked.evidence.not_assessed.is_empty()
                 || tool_gaps
                 || in_part
@@ -804,7 +824,8 @@ fn export_oscal(folder: &Path, file: Option<&Path>) -> u8 {
                  cv check that cv wrote on this computer, unchanged since; run cv check again.",
                 folder.display()
             );
-            return ATTENTION;
+            // Nothing is written, so there is no result: as `sv export` ends.
+            return FAILED;
         }
     };
     if let Some(file) = file {

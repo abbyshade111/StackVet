@@ -32,6 +32,7 @@ use cv_rules::{Checked, check_declared, defaults::Table};
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
+use sv_core::options::Takes;
 use sv_frameworks::served::{Request, read_request, too_wide};
 use sv_report::fence::{Fence, fenced};
 
@@ -86,25 +87,24 @@ pub(crate) struct Server {
     table: Table,
 }
 
+const MCP: Takes = Takes {
+    command: "cv mcp",
+    word: None,
+    flags: &[],
+    valued: &["--root"],
+    maybe_valued: &[],
+};
+
 /// `cv mcp`: serves standard input and output until input ends. The exit code, as `cv`'s other commands give theirs.
 pub(crate) fn cmd(args: &[String]) -> u8 {
-    let mut root = PathBuf::from(".");
-    let mut rest = args.iter();
-    while let Some(arg) = rest.next() {
-        match arg.as_str() {
-            "--root" => match rest.next() {
-                Some(folder) => root = PathBuf::from(folder),
-                None => {
-                    eprintln!("cv: --root needs a folder\n\n{USAGE}");
-                    return super::FAILED;
-                }
-            },
-            other => {
-                eprintln!("cv: cv mcp does not know {other}\n\n{USAGE}");
-                return super::FAILED;
-            }
+    let args = match MCP.read(args) {
+        Ok(args) => args,
+        Err(why) => {
+            eprintln!("cv: {why}\n\n{USAGE}");
+            return super::FAILED;
         }
-    }
+    };
+    let root = args.get(1).map_or(PathBuf::from("."), PathBuf::from);
     let home = sv_frameworks::home::folder().and_then(|h| sv_frameworks::paths::canonical(&h).ok());
     let server = match Server::new(&root, home.as_deref()) {
         Ok(server) => server,

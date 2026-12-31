@@ -1,6 +1,6 @@
 # sv, cv, and av each parse their arguments, and say their exit codes, in their own way
 
-**Status:** claimed by user-and-rmf, 30 December 2026
+**Status:** done, 30 December 2026
 
 **Found,** by reading, in the deep review the owner asked for on 23 December 2026 (pass 2, item 5). The owner's word
 was to fix what the review found in its order; this one is filed, not built, because it changes every command's front

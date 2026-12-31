@@ -47,5 +47,8 @@ fn an_unknown_word_after_check_is_still_refused() {
     // The control: only the two help words are taken; any other unknown word still fails as before.
     let (code, _, err) = cv(&["check", "some-folder", "--hepl"]);
     assert_eq!(code, 3, "{err}");
-    assert!(err.contains("cv check does not know --hepl"), "{err}");
+    assert!(
+        err.contains("unknown option for `cv check`: --hepl"),
+        "{err}"
+    );
 }

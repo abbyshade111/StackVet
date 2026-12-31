@@ -246,7 +246,7 @@ fn av_checkpoint_with_the_task_file_option_is_still_only_for_a_terminal() {
     );
     let (ok, err) = run(&[app.to_str().unwrap(), "--all"]);
     assert!(
-        !ok && err.contains("takes --task-file and no other option"),
+        !ok && err.contains("it takes --task-file, and --help"),
         "{err}"
     );
     let name = av_record::plain::sha256(app.display().to_string().as_bytes());

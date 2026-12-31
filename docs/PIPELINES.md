@@ -28,7 +28,7 @@ The script does the first four for you. The others need something from your pipe
 
 1. **A home folder StackVet can write to.** It keeps the key it seals a report with there. The user a runner gives a container often has no home folder, or one it cannot write to. The script makes a temporary one.
 2. **Which exit codes are a result.** 0, 1, and 2 are results, and there is a report. 3 means StackVet failed, and there is nothing to use. 2 is common and is not a failure of the app: part of what was asked could not be checked, and the
-   report says which part. Findings alone do not fail a run, unless you say so with `STACKVET_FAIL_ON`.
+   report says which part. Findings alone do not fail a run, unless you say so with `STACKVET_FAIL_ON`. `cv` and `av` end with the same numbers, for the same reasons.
 3. **What is written stays out of the checkout.** Otherwise the next run could read the last report as part of the app.
 4. **The OSCAL file is written in the same run as the report.** StackVet writes it only from a report it can show it wrote, and the key for that is gone when the container is.
 5. **What you signed counts only if the pipeline knows your key.** Without `SV_TRUSTED_SEALS`, what you recorded with `sv review` is reported as not counted. Set it to the one line `sv review` showed you

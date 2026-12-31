@@ -17,6 +17,8 @@ sv-report = { path = "../sv-report" }
 sv-scan = { path = "../sv-scan" }
 sv-run = { path = "../sv-run" }
 sv-check = { path = "../sv-check" }
+# The options and exit numbers `sv`, `cv`, and `av` share (ADR-029; backlog 0872).
+sv-core = { path = "../sv-core" }
 # The records of what the AI coding tool did, shared with AgentVet (ADR-159).
 av-record = { path = "../av-record" }
 toml_edit = "0.25"
