@@ -267,6 +267,11 @@ connection from Cloudflare to the app's server), the lowest TLS version accepted
 Automatic HTTPS Rewrites, the cache rules, and how many of the zone's proxied DNS records send requests on to a
 server, which says whether the SSL/TLS mode guards anything. It keeps how many records there are, never their names.
 
+It also reads what the zone's DNS records say about mail and certificates: whether mail that forges the domain is
+refused (DMARC), which servers may send its mail (SPF), whether its mail-signing keys are long enough (DKIM), which
+certificate authorities may issue for it (CAA), and whether its DNS answers are signed (DNSSEC). It looks nothing up
+elsewhere, so a record your mail service keeps for you is *not assessed*.
+
 A live reading counts as the provider's own account of its settings: a safe setting is *checked in part*, since it
 shows a setting's value, never the behavior the setting is meant to cause. What the provider does not show the token
 is *not assessed*.
@@ -287,7 +292,7 @@ It was tried first on stackvet.dev, this site's own zone, with a read-only token
   part 4" (backlog 0717) and its Later entry of 21 November 2026; `cv live cloudflare` is "As built, part 4,
   Cloudflare" (backlog 0732) and its Later entry of 22 November 2026, with the DNS records and the third join in
   backlog 0739's record. Drift is ADR-157's Later entry on `--app` (`crates/cv-live/src/drift.rs`).
-- The limits: at most 40 requests of 1 MB and 20 seconds each (`crates/cv-live/src/lib.rs`); about eleven for one
+- The limits: at most 40 requests of 1 MB and 20 seconds each (`crates/cv-live/src/lib.rs`); about sixteen for one
   Cloudflare zone. How to make each token, and which permissions it needs, is `docs/INSTALL.md`'s.
 - The page makes no claim that `cv` connects nowhere: `cv check` connects nowhere, and the two live commands connect
   to `api.github.com` and `api.cloudflare.com` only, as `docs/ARCHITECTURE.md`, "The fence", says.

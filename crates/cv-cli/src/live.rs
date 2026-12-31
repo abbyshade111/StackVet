@@ -25,12 +25,13 @@ say a fine-grained token's permissions, so cv cannot confirm one is read-only: m
 repository's Administration and Actions, and nothing else.
 
 cv live cloudflare reads one Cloudflare zone's settings with the token in CLOUDFLARE_API_TOKEN: its SSL/TLS mode, the
-lowest TLS version, TLS 1.3, Always Use HTTPS, HSTS, Automatic HTTPS Rewrites, and its cache rules. Every request is a
-GET to api.cloudflare.com, and each is listed in the report. A Global API Key and Wrangler's own sign-in token are
+lowest TLS version, TLS 1.3, Always Use HTTPS, HSTS, Automatic HTTPS Rewrites, its cache rules, and what its DNS records
+say about mail sent in its name (DMARC, SPF, and DKIM) and certificates made for it (CAA), with DNSSEC. Every request is
+a GET to api.cloudflare.com, and each is listed in the report. A Global API Key and Wrangler's own sign-in token are
 refused before anything is sent. Cloudflare does not show a token its own permissions unless it may read every API
 token, which cv does not ask for, so cv cannot confirm the token is read-only: make it with Zone Read, Zone Settings
 Read, Cache Rules Read, and DNS Read for the one zone, and nothing else. DNS Read tells cv whether the SSL/TLS mode
-guards a connection to a server at all; the report keeps only how many records there are, never their addresses.
+guards a connection to a server at all, and what the records say; the report never keeps a record's name or address.
 
 With --app <folder>, cv live cloudflare also reads that folder's Django settings, offline, as cv check reads them, and
 joins the two: a zone in Flexible mode, with a proxied record to a server, under Django's HSTS, is a finding. The folder

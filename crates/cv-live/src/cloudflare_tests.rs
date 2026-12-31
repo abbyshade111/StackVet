@@ -91,6 +91,30 @@ pub(crate) fn whole() -> Fake {
         &format!("{Z}/dns_records?proxied=true&per_page=5000"),
         r#"{"success":true,"result":[{"type":"A","content":"203.0.113.7","proxied":true,"name":"app.stackvet.dev"}],"result_info":{"page":1,"total_pages":1,"count":1,"total_count":1}}"#,
     )
+    // What its records say of mail and certificates, all as it should be (backlog 0901).
+    .ok(
+        &format!("{Z}/dns_records?name.exact=stackvet.dev&per_page=5000"),
+        r#"{"success":true,"result":[{"type":"TXT","name":"stackvet.dev","content":"\"v=spf1 include:mail.example.net -all\""},{"type":"CAA","name":"stackvet.dev","content":"0 issue \"ca.example.net\"","data":{"flags":0,"tag":"issue","value":"ca.example.net"}}]}"#,
+    )
+    .ok(
+        &format!("{Z}/dns_records?name.exact=_dmarc.stackvet.dev&per_page=5000"),
+        r#"{"success":true,"result":[{"type":"TXT","name":"_dmarc.stackvet.dev","content":"\"v=DMARC1; p=reject; rua=mailto:reports@example.net\""}]}"#,
+    )
+    .ok(
+        &format!("{Z}/dns_records?name.exact=*.stackvet.dev&per_page=5000"),
+        r#"{"success":true,"result":[]}"#,
+    )
+    .ok(
+        &format!("{Z}/dns_records?name.endswith=._domainkey.stackvet.dev&per_page=5000"),
+        &format!(
+            r#"{{"success":true,"result":[{{"type":"TXT","name":"sel1._domainkey.stackvet.dev","content":"\"v=DKIM1; k=rsa; p={}\""}}]}}"#,
+            crate::cloudflare_records::cloudflare_records_tests::RSA_2048
+        ),
+    )
+    .ok(
+        &format!("{Z}/dnssec"),
+        r#"{"success":true,"result":{"status":"active"}}"#,
+    )
 }
 
 fn zone() -> Zone {
@@ -120,8 +144,17 @@ fn a_whole_reading_asks_the_zone_the_token_each_setting_the_cache_rules_and_the_
     want.push(format!(
         "{Z}/rulesets/phases/http_request_cache_settings/entrypoint"
     ));
-    // Last, the proxied DNS records (backlog 0739).
-    want.push(format!("{Z}/dns_records?proxied=true&per_page=5000"));
+    // The proxied DNS records (backlog 0739), and last, by name, those that speak of mail and certificates (0901).
+    for filter in [
+        "proxied=true",
+        "name.exact=stackvet.dev",
+        "name.exact=_dmarc.stackvet.dev",
+        "name.exact=*.stackvet.dev",
+        "name.endswith=._domainkey.stackvet.dev",
+    ] {
+        want.push(format!("{Z}/dns_records?{filter}&per_page=5000"));
+    }
+    want.push(format!("{Z}/dnssec"));
     assert_eq!(paths, want);
     // Every request went to the one host, with the token given, and each is listed with its status.
     assert!(

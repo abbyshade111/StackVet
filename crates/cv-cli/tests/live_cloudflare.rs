@@ -62,6 +62,15 @@ fn answers(ssl: &str) -> serde_json::Value {
         format!("{z}/settings/automatic_https_rewrites"): v("on".into()),
         format!("{z}/rulesets/phases/http_request_cache_settings/entrypoint"): [200, {"success": true, "result": {"rules": []}}],
         format!("{z}/dns_records?proxied=true&per_page=5000"): [200, {"success": true, "result": [{"type": "A", "content": "203.0.113.7", "proxied": true, "name": "app.stackvet.dev"}], "result_info": {"page": 1, "total_pages": 1, "count": 1, "total_count": 1}}],
+        // What its records say of mail and certificates (backlog 0901): no DMARC, and the rest as it should be.
+        format!("{z}/dns_records?name.exact=stackvet.dev&per_page=5000"): [200, {"success": true, "result": [
+            {"type": "TXT", "name": "stackvet.dev", "content": "\"v=spf1 include:mail.example.net -all\""},
+            {"type": "CAA", "name": "stackvet.dev", "content": "0 issue \"ca.example.net\""}]}],
+        format!("{z}/dns_records?name.exact=_dmarc.stackvet.dev&per_page=5000"): [200, {"success": true, "result": []}],
+        format!("{z}/dns_records?name.exact=*.stackvet.dev&per_page=5000"): [200, {"success": true, "result": []}],
+        format!("{z}/dns_records?name.endswith=._domainkey.stackvet.dev&per_page=5000"): [200, {"success": true, "result": [
+            {"type": "CNAME", "name": "sel1._domainkey.stackvet.dev", "content": "sel1.example.net"}]}],
+        format!("{z}/dnssec"): [200, {"success": true, "result": {"status": "active"}}],
     })
 }
 
@@ -133,8 +142,8 @@ fn a_whole_reading_sends_the_token_on_stdin_only_and_lists_every_request() {
     assert_eq!(ran.code, 0, "{}", ran.said);
     assert_eq!(
         ran.calls.len(),
-        11,
-        "the zone, the verify, seven settings, the cache rules, and the DNS records: {}",
+        16,
+        "the zone, the verify, seven settings, the cache rules, the DNS records four ways and by proxy, and DNSSEC: {}",
         ran.said
     );
     for call in &ran.calls {
@@ -198,6 +207,18 @@ fn a_whole_reading_sends_the_token_on_stdin_only_and_lists_every_request() {
             !text.contains("203.0.113.7") && !text.contains("app.stackvet.dev"),
             "a record's address or name was printed or written"
         );
+        assert!(
+            !text.contains("example.net") && !text.contains("sel1"),
+            "what a record holds was printed or written"
+        );
+        // What the records say is: a finding, a credit in part, and a line not assessed (backlog 0901).
+        for said in [
+            "stackvet.dev: it has no DMARC record.",
+            "its SPF record ends in `-all`",
+            "its DKIM keys are kept under other names",
+        ] {
+            assert!(text.contains(said), "{said:?} is not in {text}");
+        }
     }
     assert_eq!(
         ran.report["live"]["reading"]["settings"]["origins"]["to_a_server"], 1,
@@ -281,7 +302,7 @@ fn with_app_a_flexible_zone_under_django_s_hsts_is_joined_and_written() {
         &answers("flexible"),
     );
     assert_eq!(ran.code, 0, "{}", ran.said);
-    assert_eq!(ran.calls.len(), 11, "the app adds no request: {}", ran.said);
+    assert_eq!(ran.calls.len(), 16, "the app adds no request: {}", ran.said);
     assert!(
         ran.said
             .contains("cv.cloudflare-flexible-under-django-hsts"),
@@ -375,7 +396,7 @@ fn with_app_a_plan_in_the_folder_is_compared_with_the_zone_and_adds_no_request()
     assert_eq!(ran.code, 0, "{}", ran.said);
     assert_eq!(
         ran.calls.len(),
-        11,
+        16,
         "the plan adds no request: {}",
         ran.said
     );

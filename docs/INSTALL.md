@@ -449,15 +449,22 @@ a setting is not a test of what it does; what GitHub did not show the token is *
 to your app's server), the lowest TLS version it accepts, TLS 1.3, Always Use HTTPS, HSTS, Automatic HTTPS Rewrites,
 its cache rules, and how many of its proxied DNS records send requests on to a server, which says whether the SSL/TLS
 mode guards anything (a zone served by Workers alone has no such server). Every request is a `GET` to
-`api.cloudflare.com`, listed in its report, about eleven for one zone. The report keeps how many records there are,
-never their names or addresses.
+`api.cloudflare.com`, listed in its report, about sixteen for one zone.
+
+It also reads what the zone's DNS records say about two things. The first is mail sent in the domain's name: whether
+other mail services are told to refuse forgeries (DMARC), which servers may send (SPF), and whether the keys that sign
+your mail are long enough (DKIM). The second is who can stand in for the domain: which certificate authorities may issue
+for it (CAA), and whether its DNS answers are signed (DNSSEC). It reads the zone's own records and looks nothing up, so a
+record kept by your mail service, under its name, is *not assessed*. No ASVS requirement speaks of these, so none is
+cited. The report keeps how many records there are and what they say, never their names, addresses, or text.
 
 It needs an API token that can only read:
 
 1. In the Cloudflare dashboard: your profile, **API Tokens**, **Create Token**, **Create Custom Token**.
 2. **Permissions:** **Zone**, **Zone**, **Read**; **Zone**, **Zone Settings**, **Read**; **Zone**, **Cache
    Rules**, **Read**; and **Zone**, **DNS**, **Read**. Nothing that edits, and not **API Tokens**. Without DNS Read,
-   `cv` still reads the rest, and says it could not tell whether the SSL/TLS mode guards a server.
+   `cv` still reads the rest, and says it could not tell whether the SSL/TLS mode guards a server, or what the records
+   say about mail and certificates.
 3. **Zone Resources:** **Include**, **Specific zone**, and pick the one to read. A short expiry is fine.
 4. Put it in `CLOUDFLARE_API_TOKEN` for the command. On a Mac, keep it in the keychain and read it for the one command:
 

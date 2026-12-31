@@ -29,6 +29,7 @@
 
 pub mod cloudflare;
 pub mod cloudflare_judge;
+pub mod cloudflare_records;
 pub mod drift;
 pub mod github;
 pub mod judge;
