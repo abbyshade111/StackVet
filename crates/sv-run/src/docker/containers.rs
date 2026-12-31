@@ -79,6 +79,38 @@ pub(super) const APP_TMP: &str = "/tmp:size=256m";
 /// only ever read out with `exec`.
 pub(super) const REPORT_TMPFS: &str = "/sv-reports:size=16m";
 
+/// What the sidecar runs until it is removed: `limit` seconds of waiting, in a shell rather than as `sleep` alone.
+/// Each request leaves behind the program that timed it (`timeout`), and only a container's first program can clear
+/// those away. `sleep` never does, so they filled the sidecar up to `PROCESS_LIMIT`: after about 510 questions
+/// nothing more could be started in it, and every later question read as the app giving no answer (ADR-025, Later,
+/// 31 December 2026). A shell that is waiting clears them as they end.
+pub(super) fn sidecar_first_program(limit: u64) -> String {
+    format!("sleep {limit} & wait")
+}
+
+/// How the sidecar is started, running `first_program`.
+pub(super) fn sidecar_args<'a>(
+    network: &'a str,
+    name: &'a str,
+    first_program: &'a str,
+) -> Vec<&'a str> {
+    vec![
+        "run",
+        "-d",
+        "--rm",
+        "--name",
+        name,
+        "--network",
+        network,
+        "--tmpfs",
+        PROBE_TMPFS,
+        PROBE_IMAGE,
+        "sh",
+        "-c",
+        first_program,
+    ]
+}
+
 /// How the app itself is started: on the fenced network, and hardened like every helper — a
 /// read-only file system, no capabilities, no way to gain any (ADR-019, "Later, 30 September
 /// 2026"). Its writable places are two in-memory folders with a size each, `/tmp` and the report

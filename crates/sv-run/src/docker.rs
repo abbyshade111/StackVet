@@ -370,22 +370,29 @@ impl DockerBackend {
         }
     }
 
-    /// Whether `out`, from a request that failed with `code`, says the container it was sent
-    /// through is gone (the sidecar ended, or was removed), and if so writes it down once: the
-    /// difference between the app not answering and nothing being there to ask it (ADR-025,
-    /// Later, 8 October 2026).
+    /// Whether `out`, from a request that ended with `code`, says the container it was sent
+    /// through is gone (the sidecar ended, or was removed) or can start nothing more, and if so
+    /// writes it down once: the difference between the app not answering and nothing being there
+    /// to ask it (ADR-025, Later, 8 October and 31 December 2026).
     fn note_if_sidecar_lost(&self, request_id: &str, code: i32, out: &str) -> bool {
-        if code == 0 || !sidecar_gone(out) {
+        // In `sv`'s own words, whatever the backend said and however it cased it (backlog 0519).
+        let why = if code != 0 && sidecar_gone(out) {
+            format!(
+                "the container the questions are sent from was gone when `{request_id}` was sent: \
+                 it had stopped, or been removed, before the request reached it"
+            )
+        } else if sidecar_full(out) {
+            format!(
+                "the container the questions are sent from could not send `{request_id}`: it held \
+                 as many programs as it is allowed, and could start no more"
+            )
+        } else {
             return false;
-        }
+        };
         if let Ok(mut lost) = self.sidecar_lost.lock()
             && lost.is_none()
         {
-            // In `sv`'s own words, whatever the backend said and however it cased it (backlog 0519).
-            *lost = Some(format!(
-                "the container the questions are sent from was gone when `{request_id}` was sent: \
-                 it had stopped, or been removed, before the request reached it"
-            ));
+            *lost = Some(why);
         }
         true
     }
@@ -2405,6 +2412,9 @@ mod gateway_tests;
 
 #[cfg(test)]
 mod at_once_tests;
+
+#[cfg(test)]
+mod sidecar_full_tests;
 
 #[cfg(test)]
 mod websocket_frames_tests;

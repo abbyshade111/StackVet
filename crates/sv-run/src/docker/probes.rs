@@ -283,6 +283,12 @@ impl DockerBackend {
         let (_, out) = self
             .inside_fence_with_input(via, &["sh", "-c", &script], &raw)
             .ok()?;
+        eprintln!(
+            "DBG {path} len {} head {:?} tail {:?}",
+            out.len(),
+            out.chars().take(200).collect::<String>(),
+            out.chars().rev().take(120).collect::<String>()
+        );
         let (head, body) = out.split_once("\r\n\r\n")?;
         head.split_whitespace()
             .nth(1)
@@ -296,6 +302,17 @@ impl DockerBackend {
 pub(super) fn sidecar_gone(out: &str) -> bool {
     let out = out.to_lowercase();
     out.contains("no such container") || out.contains("is not running")
+}
+
+/// Whether what came back from a request says the container it is sent from could start no program to send it. Read
+/// whatever the exit code, since the script that sends one ends with a clean-up that succeeds; and never in an answer
+/// from the app, which begins `HTTP/`.
+pub(super) fn sidecar_full(out: &str) -> bool {
+    let out = out.trim_start();
+    !out.starts_with("HTTP/")
+        && out.lines().take(3).any(|line| {
+            line.contains("can't fork") || line.contains("fork: Resource temporarily unavailable")
+        })
 }
 
 /// The first line of the app's output that speaks of a `Content-Length`, cut to a line's worth: what a server says
