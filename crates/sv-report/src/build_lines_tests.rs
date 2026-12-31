@@ -182,16 +182,16 @@ fn the_tests_to_write_put_the_web_applications_own_requirements_first_at_each_le
     let f = frameworks(&[
         ("C1.1.1", 1, &[]),
         ("V1.1.1", 2, &[]),
-        ("V2.10.1", 1, &[]),
-        ("V2.9.1", 1, &[]),
+        ("V10.4.1", 1, &[]),
+        ("V2.2.1", 1, &[]),
     ]);
-    let report = built(&f, &["C1.1.1", "V1.1.1", "V2.10.1", "V2.9.1"], &[], |_| {});
+    let report = built(&f, &["C1.1.1", "V1.1.1", "V10.4.1", "V2.2.1"], &[], |_| {});
     let ids: Vec<&str> = report
         .tests_to_write
         .iter()
         .map(|t| t.id.as_str())
         .collect();
-    assert_eq!(ids, ["V2.9.1", "V2.10.1", "C1.1.1", "V1.1.1"]);
+    assert_eq!(ids, ["V2.2.1", "V10.4.1", "C1.1.1", "V1.1.1"]);
 }
 
 /// A gap can name a file of the app's, and a file's name can hold a line break: written as it is, what follows would
