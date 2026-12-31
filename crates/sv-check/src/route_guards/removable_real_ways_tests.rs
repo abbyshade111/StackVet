@@ -256,3 +256,96 @@ fn a_route_written_as_nothing_at_all_is_not_read_and_its_check_is_named() {
     assert!(found.checks.is_empty(), "{found:?}");
     assert_eq!(found.on_no_page.len(), 1, "{found:?}");
 }
+
+/// A `urls.py` for the lists below, with `shelf` and `lend` behind a sign-in check in `views.py`.
+const LIBRARY_VIEWS: &str = "@login_required\ndef shelf(request):\n    pass\n\n\n@login_required\ndef lend(request):\n    pass\n";
+
+/// Every address with a check, tried or passed over, in the order the lines are written.
+fn all_addresses(urls: &str, root: &str) -> Vec<String> {
+    let found = found(&[
+        ("library/urls.py", urls),
+        ("library/views.py", LIBRARY_VIEWS),
+        ("site/urls.py", root),
+    ]);
+    assert!(found.on_no_page.is_empty(), "{found:?}");
+    let mut all: Vec<(usize, String)> = found
+        .checks
+        .iter()
+        .map(|c| (c.line, c.address.clone()))
+        .chain(found.passed_over.iter().map(|p| (p.line, p.path.clone())))
+        .collect();
+    all.sort();
+    all.into_iter().map(|(_, address)| address).collect()
+}
+
+const ROOT: &str = "urlpatterns = [path('town/', include('library.urls'))]\n";
+
+#[test]
+fn a_list_of_addresses_included_by_its_name_keeps_what_comes_before_it() {
+    for (urls, expected) in [
+        // Made before it is included, as Python needs, with the other list in between.
+        (
+            "book_urls = [\n    path('shelf/', views.shelf),\n]\nother_urls = [\n    path('lend/', views.lend),\n]\nurlpatterns = [\n    path('books/', include(book_urls)),\n    path('others/', include((other_urls, 'others'))),\n]\n",
+            ["/town/books/shelf/", "/town/others/lend/"],
+        ),
+        // One list inside another, and one page that is in no list with a name of its own.
+        (
+            "inner = [\n    path('shelf/', views.shelf),\n]\nouter = [path('inner/', include(inner))]\nurlpatterns = [\n    path('outer/', include(outer)),\n    path('lend/', views.lend),\n]\n",
+            ["/town/outer/inner/shelf/", "/town/lend/"],
+        ),
+        // Added to `urlpatterns`, and not included: nothing comes before it but what comes before the file.
+        (
+            "more = [\n    path('shelf/', views.shelf),\n]\nurlpatterns = more + [\n    path('lend/', views.lend),\n]\n",
+            ["/town/shelf/", "/town/lend/"],
+        ),
+        // Written out where it is included.
+        (
+            "urlpatterns = [\n    path('books/', include([\n        path('shelf/', views.shelf),\n        path('deep/', include([path('lend/', views.lend)])),\n    ])),\n]\n",
+            ["/town/books/shelf/", "/town/books/deep/lend/"],
+        ),
+    ] {
+        assert_eq!(all_addresses(urls, ROOT), expected, "{urls}");
+    }
+}
+
+#[test]
+fn a_page_in_a_list_whose_beginning_has_a_part_to_fill_in_is_passed_over_and_not_tried_without_it()
+{
+    let urls = "book_urls = [\n    path('shelf/', views.shelf),\n]\nurlpatterns = [\n    path('books/<int:n>/', include(book_urls)),\n    path('lend/', views.lend),\n]\n";
+    let found = found(&[
+        ("library/urls.py", urls),
+        ("library/views.py", LIBRARY_VIEWS),
+    ]);
+    assert_eq!(addresses(&found), ["/lend/"]);
+    assert_eq!(found.passed_over.len(), 1, "{found:?}");
+    assert_eq!(found.passed_over[0].path, "/books/<int:n>/shelf/");
+    assert_eq!(found.passed_over[0].why, Why::PartToFillIn);
+}
+
+#[test]
+fn a_list_from_another_file_is_followed_and_one_of_the_same_name_is_not_taken_for_it() {
+    let given = [
+        (
+            "site/urls.py",
+            "from library.urls import book_urls as books\n\nurlpatterns = [path('town/', include(books))]\n",
+        ),
+        (
+            "library/urls.py",
+            "book_urls = [path('shelf/', views.shelf)]\n",
+        ),
+        ("library/views.py", LIBRARY_VIEWS),
+        ("other/urls.py", "book_urls = [path('mine/', other.mine)]\n"),
+        (
+            "other/views.py",
+            "@login_required\ndef mine(request):\n    pass\n",
+        ),
+    ];
+    assert_eq!(addresses(&found(&given)), ["/town/shelf/", "/mine/"]);
+}
+
+#[test]
+fn lists_that_include_each_other_do_not_go_around_for_ever() {
+    let urls = "a = [\n    path('a/', include(b)),\n]\nb = [\n    path('b/', include(a)),\n    path('shelf/', views.shelf),\n    path('lend/', views.lend),\n]\n";
+    let all = all_addresses(urls, "");
+    assert_eq!(all.len(), 2, "{all:?}");
+}
