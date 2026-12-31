@@ -35,6 +35,7 @@ mod followed;
 mod followed_rust;
 mod html;
 mod macro_args;
+mod shell_quoted;
 mod templates;
 pub(crate) use fixed::*;
 pub use html::*;
@@ -148,6 +149,10 @@ pub struct AstRule {
     /// the whole would report every page built the safe way beside the one that is not.
     #[serde(default)]
     pub safe_argument_pieces_read: bool,
+    /// When true, a command line is also safe when every value in it is quoted for the shell, where the quoting holds
+    /// (`ast/shell_quoted.rs`; backlog 1078, ADR-135). Read in PHP, Python, and Ruby.
+    #[serde(default)]
+    pub quoted_for_shell_is_safe: bool,
     /// When true, a Python argument is also safe when the names in it are (backlog 0582): a name every value of which,
     /// set in the same file, is fixed text, matches `safeArgumentPatterns`, or is made by `secrets.token_*` or
     /// `uuid4`; or a parameter a narrow check before the call stops the function without (`ast/followed.rs`).
@@ -161,6 +166,11 @@ pub struct AstRule {
     /// Rust binding does not apply. A match with no `@kw` capture is not reported.
     #[serde(default)]
     pub keyword_patterns: BTreeMap<String, String>,
+    /// Per language, what an option between a shell and its `-c` looks like (`bash -o pipefail -c`). `modulePatterns` is
+    /// then asked of the program: the first part before `@fn` in the same list that is no such option, or what stands
+    /// before the list (`spawn('sh', ['-c', cmd])`). A query cannot say it: its repeats lose their place.
+    #[serde(default)]
+    pub between_patterns: BTreeMap<String, String>,
     /// Per language, calls whose argument that matters is not the first: a pattern over `@fn`, and
     /// the position (from 0) of the argument to judge in its place.
     ///
@@ -319,6 +329,33 @@ impl LazyQuery {
     }
 }
 
+/// The program an option in a list of arguments belongs to: see `AstRule::between_patterns`.
+fn program_before(option: Node, source: &[u8], between: &regex::Regex) -> Option<String> {
+    let mut part = option;
+    // PHP and Kotlin wrap each part of a list.
+    if let Some(wrapper) = part.parent()
+        && matches!(
+            wrapper.kind(),
+            "array_element_initializer" | "value_argument"
+        )
+    {
+        part = wrapper;
+    }
+    let list = part.parent()?;
+    let text = |n: Node| n.utf8_text(source).ok().map(str::to_owned);
+    while let Some(before) = part.prev_named_sibling() {
+        part = before;
+        if part.kind() != "comment" && !between.is_match(&text(part)?) {
+            return text(part);
+        }
+    }
+    // A call's own arguments begin with the option: what stands before them is the function's name.
+    if list.kind().contains("argument") {
+        return None;
+    }
+    text(list.prev_named_sibling()?)
+}
+
 /// A rule with its queries, one per language, each compiled on first use.
 struct Compiled {
     rule: AstRule,
@@ -332,6 +369,7 @@ struct Compiled {
     argument: BTreeMap<String, regex::Regex>,
     safe_argument: BTreeMap<String, regex::Regex>,
     keyword: BTreeMap<String, regex::Regex>,
+    between: BTreeMap<String, regex::Regex>,
     positions: BTreeMap<String, Vec<(regex::Regex, usize)>>,
     common_names: BTreeMap<String, Vec<(regex::Regex, regex::Regex)>>,
     by_hash: BTreeMap<String, Vec<(regex::Regex, regex::Regex)>>,
@@ -481,6 +519,7 @@ impl AstRules {
             let safe_argument =
                 compile_patterns(&rule.safe_argument_patterns, "safeArgumentPattern")?;
             let keyword = compile_patterns(&rule.keyword_patterns, "keywordPattern")?;
+            let between = compile_patterns(&rule.between_patterns, "betweenPattern")?;
             let mut positions = BTreeMap::new();
             for (language, by_name) in &rule.argument_positions {
                 anyhow::ensure!(
@@ -555,6 +594,7 @@ impl AstRules {
                 ("argumentPattern", &rule.argument_patterns),
                 ("safeArgumentPattern", &rule.safe_argument_patterns),
                 ("keywordPattern", &rule.keyword_patterns),
+                ("betweenPattern", &rule.between_patterns),
             ] {
                 if let Some(language) = patterns.keys().find(|l| !queries.contains_key(*l)) {
                     anyhow::bail!(
@@ -665,6 +705,7 @@ impl AstRules {
                 safe_argument,
                 also,
                 keyword,
+                between,
                 positions,
                 common_names,
                 by_hash,
@@ -1044,7 +1085,13 @@ fn read_parsed(
                 }
             }
             if let Some(pattern) = compiled.module.get(language) {
-                match text_of(m, mod_index) {
+                let named = match compiled.between.get(language) {
+                    Some(option) => fn_index
+                        .and_then(|index| m.captures().iter().find(|c| c.index == index))
+                        .and_then(|c| program_before(c.node, source.as_bytes(), option)),
+                    None => text_of(m, mod_index),
+                };
+                match named {
                     Some(name) if pattern.is_match(&name) => {}
                     _ => continue,
                 }
@@ -1188,6 +1235,13 @@ fn read_parsed(
                     Some(name) if pattern.is_match(&name) => {}
                     _ => continue,
                 }
+            }
+            if compiled.rule.quoted_for_shell_is_safe
+                && arg_node.is_some_and(|arg| {
+                    shell_quoted::quoted_for_the_shell(arg, source.as_bytes(), language)
+                })
+            {
+                continue;
             }
             if let Some(pattern) = compiled.safe_argument.get(language)
                 && match arg_node {
@@ -2805,3 +2859,6 @@ mod also_cites_tests;
 
 #[cfg(test)]
 mod shell_as_list_tests;
+
+#[cfg(test)]
+mod shell_quoted_tests;
