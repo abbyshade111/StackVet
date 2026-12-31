@@ -1,6 +1,6 @@
 # Teach sv weaken Express, and then decide about owner checks
 
-**Status:** open
+**Status:** claimed by the sv weaken session on the Mac, 31 December 2026
 
 **Asked for,** by the owner's choices of 30 December 2026 (ADR-190): Flask and Django first, then Express, and then a decision about owner checks ("is this note yours?") with real results to look at.
 
