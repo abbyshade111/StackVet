@@ -1,6 +1,6 @@
 # On the Mac a session tests what it changed, and GitHub runs the full suite
 
-**Status:** claimed by user-and-rmf, 31 December 2026
+**Status:** partly done: the nightly run on the Mac: it waits for the owner to have seen its start time and exactly what it would do
 
 **Asked for** by the owner on 31 December 2026, who read the wording below and said to build it after backlog 1069.
 

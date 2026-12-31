@@ -14,7 +14,7 @@ to v1 is made there. **History is never rewritten** (no `filter-repo`, no squash
 ## Commands
 
 - As CI runs them: `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --workspace`.
-  Run `cargo fmt` before committing, not after.
+  Run `cargo fmt` before committing, not after. What to run on the Mac before a push is less: the next section says.
 - `docs/COVERAGE.md`, `docs/REQUIREMENTS.md` and `data/reach.json` are generated: after changing a rule, an adapter map,
   or a hard-coded citation, run `python3 tools/coverage.py`. A new check written in Rust is cited in
   `tools/coverage_new_checks.json`, not in the script, which is code-owned; that file only adds.
@@ -31,6 +31,21 @@ to v1 is made there. **History is never rewritten** (no `filter-repo`, no squash
   sandbox's temporary folder, or run cargo in the Terminal panel. `tools/pwned_passwords.py`,
   `tools/atlas_references.py`, `tools/popular_packages.py`, `tools/nist_controls.py`, `tools/rulesets_check.py`, `tools/merge_judged.py`, and `tools/session_token.py` need the network: run them outside the sandbox, whose
   proxy cuts downloads short.
+
+## What to test before a push
+
+**On the Mac, test what you changed; GitHub runs the full suite** (the owner's choice, 31 December 2026; ADR-051). Before a
+push, run `cargo fmt --all --check`, clippy, and what `python3 tools/local_tests.py` lists: the tests of each crate you
+changed and each crate that depends on it, and the tests that read the repository's own files (its documents, tools,
+workflows, and code). It leaves out the five slowest of `sv-cli`'s test files, unless you changed what they test.
+
+- **GitHub decides.** Nothing merges on a local run alone: the required `test` check runs the full suite, except on a
+  pull request that changes only backlog items (ADR-104). Say in the pull request what you ran.
+- **Take turns** with tests that start containers; the tool names them.
+- **Run the full suite on the Mac** only when you changed the test tools (what the tests run through: `.cargo/`,
+  `test_support`), how `sv` uses Docker, or something that behaves differently on a Mac (shell scripts, file links, the
+  terminal), or when the owner asks. The tool lists it all for the first two; the third is yours to notice. No workflow runs on a
+  Mac, so GitHub cannot find a fault only a Mac has.
 
 ## Rules that hold everywhere
 
