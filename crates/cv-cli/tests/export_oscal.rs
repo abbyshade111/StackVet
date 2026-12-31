@@ -225,7 +225,8 @@ fn a_changed_report_is_refused_and_the_file_never_goes_into_the_report_folder() 
     )
     .unwrap();
     let (code, out, err) = run.export();
-    assert_eq!(code, 1, "{out}{err}");
+    // No result, so 3, as `sv export` ends (ADR-156; backlog 0872).
+    assert_eq!(code, 3, "{out}{err}");
     assert!(
         out.is_empty(),
         "nothing exported from a changed report: {out}"
@@ -244,7 +245,8 @@ fn a_report_missing_its_sarif_file_is_refused() {
         std::fs::copy(run.out().join(f), partial.join(f)).unwrap();
     }
     let (code, out, err) = run.cv(&["export", "--oscal", partial.to_str().unwrap()]);
-    assert_eq!(code, 1, "{err}");
+    // No result, so 3, as `sv export` ends (ADR-156; backlog 0872).
+    assert_eq!(code, 3, "{err}");
     assert!(out.is_empty(), "{out}");
 }
 

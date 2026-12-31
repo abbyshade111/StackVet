@@ -719,7 +719,10 @@ fn a_folder_that_is_not_there_or_an_unknown_option_exits_3() {
     let app = folder("failed");
     let (code, _, err) = av(&["report", app.to_str().unwrap(), "--transcripts"], &state);
     assert_eq!(code, 3);
-    assert!(err.contains("does not know --transcripts"), "{err}");
+    assert!(
+        err.contains("unknown option for `av report`: --transcripts"),
+        "{err}"
+    );
     let (code, _, _) = av(&[], &state);
     assert_eq!(code, 3);
 }
@@ -813,6 +816,9 @@ fn av_s_own_source_names_nothing_that_connects_and_starts_a_program_in_one_place
             "serde_json",
             "av-record",
             "sv-check",
+            // The options and exit numbers all three programs share; `sv-check` already brought it in (backlog 0872;
+            // ADR-159, Later, 30 December 2026).
+            "sv-core",
             "sv-report",
             "sv-frameworks",
             // The typed passphrase wiped from memory, as `sv review` wipes it (backlog 0747; ADR-159, Later,

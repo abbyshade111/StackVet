@@ -33,6 +33,8 @@
 use av_record::{build_loop, envelope, groups, held, hook_record, proxy_seen, tool_behavior};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use sv_core::exit::{CLEAN as MADE, FAILED, FailOn, NOT_ASSESSED as NOTHING_READ};
+use sv_core::options::{Problem, Takes};
 
 // Everything `av` prints goes through `sv_report::visible`: a file name, a command, or a commit message is the
 // tool's text, and an escape character in one must not reach the terminal. These shadow the standard macros in
@@ -52,11 +54,8 @@ mod seal;
 mod transcript;
 mod written;
 
-const MADE: u8 = 0;
-const NOTHING_READ: u8 = 2;
-const FAILED: u8 = 3;
 /// `av verify`: the seal does not hold, or there is none (as `cv verify` says it).
-const DOES_NOT_HOLD: u8 = 1;
+const DOES_NOT_HOLD: u8 = sv_core::exit::ATTENTION;
 
 const USAGE: &str = "\
 av: AgentVet says what the record shows an AI coding tool did.
@@ -136,51 +135,96 @@ struct Options {
     fail_not_assessed: bool,
 }
 
+/// What each command takes, read as `sv` and `cv` read theirs (`sv_core::options`).
+const REPORT: Takes = Takes {
+    command: "av report",
+    word: Some("folder"),
+    flags: &["--hook-record", "--proxy-record", "--timeline", "--json"],
+    valued: &["--out", "--fail-on"],
+    // The word after it is the file, unless it is another option or there is none: then the person is offered the ones
+    // av finds. So the folder goes before --transcript, or the file is named.
+    maybe_valued: &["--transcript"],
+};
+const VERIFY: Takes = Takes {
+    command: "av verify",
+    word: Some("report folder"),
+    flags: &[],
+    valued: &[],
+    maybe_valued: &[],
+};
+const CHECKPOINT: Takes = Takes {
+    command: "av checkpoint",
+    word: Some("folder"),
+    flags: &["--task-file"],
+    valued: &[],
+    maybe_valued: &[],
+};
+const PROXY: Takes = Takes {
+    command: "av proxy",
+    word: None,
+    flags: &[],
+    valued: &["--app", "--to", "--port"],
+    maybe_valued: &[],
+};
+
+/// The lines of the help that show how one command is given, and where the rest is, for a command whose words were
+/// refused: the whole help is sixty lines, and would push the reason off the screen.
+fn usage_of(command: &str) -> String {
+    let mut lines = Vec::new();
+    let mut ours = false;
+    for line in USAGE
+        .lines()
+        .skip_while(|l| *l != "Usage:")
+        .skip(1)
+        .take_while(|l| !l.is_empty())
+    {
+        if line.starts_with("  av ") {
+            ours = line.starts_with(&format!("  av {command}"));
+        }
+        if ours {
+            lines.push(line);
+        }
+    }
+    format!(
+        "Usage:\n{}\n\n`av --help` says what each part does.",
+        lines.join("\n")
+    )
+}
+
+/// Says why a command's words were refused, with how that command is given.
+fn refused(why: &str, command: &str) -> u8 {
+    eprintln!("av: {why}\n\n{}", usage_of(command));
+    FAILED
+}
+
 fn parse(args: &[String]) -> Result<Options, String> {
+    let args = REPORT.read(args).map_err(|why| why.to_string())?;
+    let (fail_on, args) = FailOn::take(&args).map_err(|why| why.to_string())?;
+    if fail_on.attention.is_some() {
+        return Err(
+            "--fail-on takes `not-assessed`: av judges nothing, so nothing it says needs attention"
+                .to_owned(),
+        );
+    }
     let mut folder = None;
     let (mut hook_record, mut proxy_record, mut json, mut timeline) = (false, false, false, false);
     let mut transcript = None;
     let mut out = None;
-    let mut fail_not_assessed = false;
-    let mut rest = args.iter().peekable();
+    let mut rest = args.into_iter().peekable();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
-            "--fail-on" => match rest.next().map(String::as_str) {
-                Some("not-assessed") => fail_not_assessed = true,
-                _ => {
-                    return Err(
-                        "--fail-on takes `not-assessed`: av judges nothing, so nothing it says needs attention"
-                            .to_owned(),
-                    );
-                }
-            },
             "--hook-record" => hook_record = true,
             "--proxy-record" => proxy_record = true,
             "--json" => json = true,
             "--timeline" => timeline = true,
-            "--out" if out.is_some() => {
-                return Err("one report folder at a time; --out was given twice".to_owned());
-            }
-            "--out" => match rest.next_if(|next| !next.starts_with("--")) {
-                Some(folder) => out = Some(PathBuf::from(folder)),
-                None => return Err("--out needs a folder to write the report into".to_owned()),
-            },
-            "--transcript" if transcript.is_some() => {
-                return Err("one transcript at a time; --transcript was given twice".to_owned());
-            }
-            // The word after it is the file, unless it is another option or there is none: then the person is
-            // offered the ones av finds. So the folder goes before --transcript, or the file is named.
+            "--out" => out = rest.next().map(PathBuf::from),
             "--transcript" => {
                 transcript = Some(match rest.next_if(|next| !next.starts_with("--")) {
                     Some(file) => transcript::Asked::Named(PathBuf::from(file)),
                     None => transcript::Asked::Offer,
                 });
             }
-            other if other.starts_with("--") => {
-                return Err(format!("av report does not know {other}"));
-            }
-            other if folder.is_none() => folder = Some(PathBuf::from(other)),
-            other => return Err(format!("one folder at a time; {other} is a second")),
+            _ => folder = Some(PathBuf::from(arg)),
         }
     }
     let folder = match (folder, &transcript) {
@@ -202,7 +246,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         timeline,
         json,
         out,
-        fail_not_assessed,
+        fail_not_assessed: fail_on.not_assessed,
     })
 }
 
@@ -221,34 +265,28 @@ fn parse_proxy(args: &[String]) -> Result<(PathBuf, ProxyTo), String> {
         Some(split) => (&args[..split], Some(&args[split + 1..])),
         None => (args, None),
     };
+    let ours = PROXY.read(ours).map_err(|why| match &why.problem {
+        // With no `--`, a word that is not an option is most likely the server's command with the `--` left out.
+        Problem::NoWord(other) if server.is_none() => format!(
+            "av proxy needs `--` and then the tool server's command ({other} is not one of av proxy's own options), or \
+             --to and the server's address"
+        ),
+        _ => why.to_string(),
+    })?;
     let mut app = None;
     let (mut to, mut port) = (None, None);
-    let mut rest = ours.iter();
+    let mut rest = ours.into_iter();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
-            "--app" => app = Some(PathBuf::from(rest.next().ok_or("--app needs a folder")?)),
-            "--to" => {
-                to = Some(
-                    rest.next()
-                        .ok_or("--to needs the tool server's address")?
-                        .clone(),
-                )
-            }
-            "--port" => {
+            "--app" => app = rest.next().map(PathBuf::from),
+            "--to" => to = rest.next(),
+            _ => {
                 port = Some(
                     rest.next()
                         .and_then(|p| p.parse::<u16>().ok())
                         .ok_or("--port needs a port, a number from 0 to 65535")?,
                 );
             }
-            // With no `--`, a word that is not an option is most likely the server's command with the `--` left out.
-            other if server.is_none() && !other.starts_with('-') => {
-                return Err(format!(
-                    "av proxy needs `--` and then the tool server's command ({other} is not one of av proxy's own \
-                     options), or --to and the server's address"
-                ));
-            }
-            other => return Err(format!("av proxy does not know {other}")),
         }
     }
     let server = match (server, to, port) {
@@ -285,14 +323,13 @@ fn parse_proxy(args: &[String]) -> Result<(PathBuf, ProxyTo), String> {
 
 /// What `av checkpoint` was asked for: whether it is your word for the task file (`--task-file`, a signing of its
 /// own that signs nothing of the records: backlog 0791), and the folder. `None` for anything else.
-fn checkpoint_args(args: &[String]) -> Option<(bool, &String)> {
-    match args {
-        [folder] if !folder.starts_with("--") => Some((false, folder)),
-        [flag, folder] | [folder, flag] if flag == "--task-file" && !folder.starts_with("--") => {
-            Some((true, folder))
-        }
-        _ => None,
-    }
+fn checkpoint_args(args: &[String]) -> Result<(bool, String), String> {
+    let args = CHECKPOINT.read(args).map_err(|why| why.to_string())?;
+    let task_file = args.iter().any(|a| a == "--task-file");
+    args.into_iter()
+        .find(|a| a != "--task-file")
+        .map(|folder| (task_file, folder))
+        .ok_or_else(|| "av checkpoint needs a folder".to_owned())
 }
 
 /// `av checkpoint <folder>`: only at a terminal, since a checkpoint is the owner's own act; a passphrase typed there
@@ -300,13 +337,11 @@ fn checkpoint_args(args: &[String]) -> Option<(bool, &String)> {
 fn run_checkpoint(args: &[String]) -> u8 {
     use std::io::IsTerminal as _;
     use sv_frameworks::paths::Canonical as _;
-    let Some((task_file, folder)) = checkpoint_args(args) else {
-        eprintln!(
-            "av: av checkpoint needs one folder, and takes --task-file and no other option\n\n{USAGE}"
-        );
-        return FAILED;
+    let (task_file, folder) = match checkpoint_args(args) {
+        Ok(asked) => asked,
+        Err(why) => return refused(&why, "checkpoint"),
     };
-    let Ok(app) = Path::new(folder).canonical() else {
+    let Ok(app) = Path::new(&folder).canonical() else {
         eprintln!("av: {folder} is not a folder av can open");
         return FAILED;
     };
@@ -402,18 +437,13 @@ fn main() -> ExitCode {
         }
         Some("report") => match parse(&args[1..]) {
             Ok(options) => ExitCode::from(run(&options)),
-            Err(why) => {
-                eprintln!("av: {why}\n\n{USAGE}");
-                ExitCode::from(FAILED)
-            }
+            Err(why) => ExitCode::from(refused(&why, "report")),
         },
         Some("checkpoint") => ExitCode::from(run_checkpoint(&args[1..])),
-        Some("verify") => match &args[1..] {
-            [folder] if !folder.starts_with("--") => ExitCode::from(verify(Path::new(folder))),
-            _ => {
-                eprintln!("av: av verify takes one report folder\n\n{USAGE}");
-                ExitCode::from(FAILED)
-            }
+        Some("verify") => match VERIFY.read(&args[1..]).as_deref() {
+            Ok([folder]) => ExitCode::from(verify(Path::new(folder))),
+            Ok(_) => ExitCode::from(refused("av verify takes one report folder", "verify")),
+            Err(why) => ExitCode::from(refused(&why.to_string(), "verify")),
         },
         Some("proxy") => match parse_proxy(&args[1..]) {
             Ok((app, server)) => match match server {
@@ -426,16 +456,17 @@ fn main() -> ExitCode {
                     ExitCode::from(FAILED)
                 }
             },
-            Err(why) => {
-                eprintln!("av: {why}\n\n{USAGE}");
-                ExitCode::from(FAILED)
-            }
+            Err(why) => ExitCode::from(refused(&why, "proxy")),
         },
         Some("help") => {
             println!("{USAGE}");
             ExitCode::from(MADE)
         }
-        _ => {
+        Some(other) => {
+            eprintln!("{USAGE}\n\nav: unknown command: {other}");
+            ExitCode::from(FAILED)
+        }
+        None => {
             eprintln!("{USAGE}");
             ExitCode::from(FAILED)
         }

@@ -19,6 +19,7 @@ use sv_check::advisories;
 use sv_check::probes;
 use sv_check::sbom;
 use sv_check::secrets::SecretRules;
+use sv_core::options::Takes;
 use sv_frameworks::applicability::{ApplicabilityConfig, bucket, requirements_gated_on};
 use sv_frameworks::{Condition, Source};
 use sv_manifest::{ClaimState, Manifest, consistency, spec};
@@ -169,7 +170,8 @@ fn run() -> Result<i32> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(first) = args.first().map(String::as_str) else {
         print_help();
-        return Ok(exit::CLEAN);
+        // Nothing was asked for, so nothing was done: a pipeline whose command came out empty must not pass.
+        return Ok(exit::FAILED);
     };
     match first {
         "--help" | "-h" | "help" => {
@@ -204,7 +206,7 @@ fn run() -> Result<i32> {
     if let Err(why) = sv_frameworks::data::dir() {
         bail!("{why}");
     }
-    check_args(command, rest)?;
+    let rest = &check_args(command, rest)?[..];
     let finished = |done: Result<()>| done.map(|()| exit::CLEAN);
     match command.name {
         "init" => {
@@ -271,64 +273,19 @@ fn run() -> Result<i32> {
     }
 }
 
-/// Refuses what a command cannot take before it runs, so an option is never read as a folder: an unknown
-/// option, an option missing its value, and a second word where the command takes one or none.
-fn check_args(command: &Command, args: &[String]) -> Result<()> {
-    let refuse = |problem: String| -> Result<()> {
-        bail!("{problem}\n\nUSAGE:\n{}", command.help.trim_end())
+/// The words after a command, read as `sv`, `cv`, and `av` all read theirs (`sv_core::options`), or refused with the
+/// command's own lines of the help before the command runs.
+fn check_args(command: &Command, args: &[String]) -> Result<Vec<String>> {
+    let takes = Takes {
+        command: &format!("sv {}", command.name),
+        word: command.word,
+        flags: command.flags,
+        valued: command.valued,
+        maybe_valued: &[],
     };
-    let name = command.name;
-    let mut words = 0;
-    let mut rest = args.iter();
-    while let Some(arg) = rest.next() {
-        if command.valued.contains(&arg.as_str()) {
-            match rest.next() {
-                None => return refuse(format!("`{arg}` needs a value after it")),
-                // `sv report --out --run` once wrote the report to a folder named `--run` and did
-                // not run the app (the deep review's improvement 7).
-                Some(value) if value.starts_with("--") => {
-                    return refuse(format!(
-                        "`{arg}` needs a value after it, and was given the option {value}. A \
-                         folder or file whose name starts with `-` can be given as ./{value}"
-                    ));
-                }
-                Some(_) => {}
-            }
-        } else if command.flags.contains(&arg.as_str()) {
-        } else if arg.starts_with('-') && arg.len() > 1 {
-            let known: Vec<&str> = command
-                .flags
-                .iter()
-                .chain(command.valued)
-                .copied()
-                .collect();
-            let takes = if known.is_empty() {
-                "it takes no options but --help".to_owned()
-            } else {
-                format!("it takes {}, and --help", known.join(", "))
-            };
-            return refuse(format!(
-                "unknown option for `sv {name}`: {arg} ({takes}). A folder whose name starts with `-` \
-                 can be given as ./{arg}"
-            ));
-        } else {
-            words += 1;
-            match command.word {
-                None => {
-                    return refuse(format!(
-                        "`sv {name}` takes only options, and was given {arg}"
-                    ));
-                }
-                Some(word) if words > 1 && !word.ends_with("...") => {
-                    return refuse(format!(
-                        "`sv {name}` takes one {word}, and was given a second: {arg}"
-                    ));
-                }
-                Some(_) => {}
-            }
-        }
-    }
-    Ok(())
+    takes
+        .read(args)
+        .map_err(|why| anyhow::anyhow!("{why}\n\nUSAGE:\n{}", command.help.trim_end()))
 }
 
 /// `sv --version`: the version, and the commit the build was made from, as a bundle records it.

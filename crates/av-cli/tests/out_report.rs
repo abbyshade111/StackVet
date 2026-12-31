@@ -140,7 +140,7 @@ fn out_needs_a_folder_and_verify_needs_one_report_folder() {
     let (app, state) = app_and_state(&base);
     let (code, _, err) = av(&[&"report", &app, &"--out"], &state);
     assert_eq!(code, 3);
-    assert!(err.contains("--out needs a folder"), "{err}");
+    assert!(err.contains("`--out` needs a value after it"), "{err}");
     let (code, _, err) = av(&[&"verify"], &state);
     assert_eq!(code, 3);
     assert!(err.contains("av verify takes one report folder"), "{err}");

@@ -20,7 +20,9 @@
 // No `unsafe` in this crate, and none can be added without taking this line out (backlog 0925).
 #![forbid(unsafe_code)]
 
+pub mod exit;
 pub mod finding;
+pub mod options;
 pub mod rule_ids;
 pub mod text;
 pub mod verified;

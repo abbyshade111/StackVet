@@ -27,9 +27,9 @@ it never counts what it could not establish as a pass.
 far fewer real deployments than the tools it runs beside. The end of this page lists what it does not do yet.
 
 ```
-cv check <folder> [--out <folder>] [--fail-on attention|not-assessed] [--no-tools]
-cv live github <owner>/<repo> [--app <folder>] [--out <folder>] [--fail-on attention|not-assessed]
-cv live cloudflare <zone> [--app <folder>] [--out <folder>] [--fail-on attention|not-assessed]
+cv check <folder> [--out <folder>] [--fail-on attention|not-assessed|any] [--no-tools]
+cv live github <owner>/<repo> [--app <folder>] [--out <folder>] [--fail-on attention|not-assessed|any]
+cv live cloudflare <zone> [--app <folder>] [--out <folder>] [--fail-on attention|not-assessed|any]
 cv verify <report folder>
 cv export --oscal <report folder> [--out <file>]
 cv mcp [--root <folder>]

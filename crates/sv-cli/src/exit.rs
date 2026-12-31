@@ -22,17 +22,19 @@
 //! that need a Dockerfile, a git repository, or a package manifest it lacked. Exiting 2 for those
 //! would fail every pipeline every time, and a status that is always 2 says nothing.
 
-use anyhow::{Result, bail};
 use sv_check::finding::Severity;
 
+/// What `--fail-on` asked for, read as `cv` and `av` read theirs.
+pub use sv_core::exit::FailOn;
+
 /// The run finished and nothing it was asked to fail on happened.
-pub const CLEAN: i32 = 0;
+pub const CLEAN: i32 = sv_core::exit::CLEAN as i32;
 /// Something needs a person.
-pub const ATTENTION: i32 = 1;
+pub const ATTENTION: i32 = sv_core::exit::ATTENTION as i32;
 /// Not assessed: part of what was asked could not be checked.
-pub const NOT_ASSESSED: i32 = 2;
+pub const NOT_ASSESSED: i32 = sv_core::exit::NOT_ASSESSED as i32;
 /// `sv` itself failed, so there is no result at all.
-pub const FAILED: i32 = 3;
+pub const FAILED: i32 = sv_core::exit::FAILED as i32;
 
 /// Of two statuses, the one that says more is wrong: something needing attention, then something not
 /// assessed, then clean.
@@ -82,74 +84,6 @@ pub fn exit_with(code: i32) -> ! {
     let _ = std::io::stdout().flush();
     let _ = std::io::stderr().flush();
     std::process::exit(code)
-}
-
-/// What `--fail-on` asked for. The default, nothing, still exits 2 when a check could not run.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub struct FailOn {
-    /// Exit 1 for a finding at this severity or worse.
-    pub attention: Option<Severity>,
-    /// Exit 2 also for the narrower gaps (`Gaps::partly`).
-    pub not_assessed: bool,
-}
-
-impl FailOn {
-    /// `attention`, `attention:SEVERITY`, `not-assessed`, or `any`, several separated by commas.
-    pub fn parse(value: &str) -> Result<FailOn> {
-        let mut fail_on = FailOn::default();
-        for word in value.split(',').map(str::trim) {
-            match word.split_once(':') {
-                None if word == "attention" => fail_on.attention = Some(Severity::Low),
-                None if word == "not-assessed" => fail_on.not_assessed = true,
-                None if word == "any" => {
-                    fail_on.attention = Some(Severity::Low);
-                    fail_on.not_assessed = true;
-                }
-                Some(("attention", severity)) => {
-                    fail_on.attention = Some(match severity {
-                        "critical" => Severity::Critical,
-                        "high" => Severity::High,
-                        "medium" => Severity::Medium,
-                        "low" => Severity::Low,
-                        "info" => Severity::Info,
-                        other => bail!(
-                            "--fail-on attention:{other}: the severity is one of critical, high, \
-                             medium, low, or info"
-                        ),
-                    })
-                }
-                _ => bail!(
-                    "--fail-on {word}: it takes attention, attention:SEVERITY, not-assessed, or \
-                     any, several separated by commas"
-                ),
-            }
-        }
-        Ok(fail_on)
-    }
-
-    /// `--fail-on WHAT` taken out of `args`, with the arguments left over.
-    pub fn take(args: &[String]) -> Result<(FailOn, Vec<String>)> {
-        let mut fail_on = FailOn::default();
-        let mut rest = Vec::new();
-        let mut words = args.iter();
-        while let Some(arg) = words.next() {
-            if arg == "--fail-on" {
-                let Some(value) = words.next() else {
-                    bail!("--fail-on needs a value: attention[:SEVERITY], not-assessed, or any");
-                };
-                let more = FailOn::parse(value)?;
-                fail_on.attention = match (fail_on.attention, more.attention) {
-                    // Severity orders worst first, so the lower bar of two is the larger.
-                    (Some(a), Some(b)) => Some(a.max(b)),
-                    (a, b) => a.or(b),
-                };
-                fail_on.not_assessed |= more.not_assessed;
-            } else {
-                rest.push(arg.clone());
-            }
-        }
-        Ok((fail_on, rest))
-    }
 }
 
 /// What a run could not see, in two lists: what always makes it exit 2, and what does only with

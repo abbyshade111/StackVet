@@ -13,10 +13,12 @@ use cv_live::github::{self, Reading, Repo};
 use cv_live::judge::{judge, token_words};
 use cv_rules::outcome::{Evidence, Outcome};
 use std::path::{Path, PathBuf};
+use sv_core::exit::FailOn;
+use sv_core::options::{Problem, Takes};
 
 pub const USAGE: &str = "\
-  cv live github <owner>/<repo> [--app <folder>] [--out <folder>] [--fail-on attention|not-assessed]
-  cv live cloudflare <zone> [--app <folder>] [--out <folder>] [--fail-on attention|not-assessed]
+  cv live github <owner>/<repo> [--app <folder>] [--out <folder>] [--fail-on attention|not-assessed|any]
+  cv live cloudflare <zone> [--app <folder>] [--out <folder>] [--fail-on attention|not-assessed|any]
 
 cv live github reads one GitHub repository's settings with the token in GH_TOKEN (or GITHUB_TOKEN): the rules on its
 default branch, what workflows may do, which actions may run, its environments, and secret scanning. Every request is a
@@ -56,11 +58,20 @@ pub enum Target {
 pub struct Options {
     pub target: Target,
     pub out: Option<PathBuf>,
-    pub fail_on: super::FailOn,
+    pub fail_on: FailOn,
     /// `--app <folder>`: the app's folder, read offline for the joins and for drift against its Terraform plans
     /// (backlog 0733).
     pub app: Option<PathBuf>,
 }
+
+/// What either form takes after the provider's name.
+const LIVE: Takes = Takes {
+    command: "cv live",
+    word: Some("repository or zone"),
+    flags: &[],
+    valued: &["--app", "--out", "--fail-on"],
+    maybe_valued: &[],
+};
 
 pub fn parse(args: &[String]) -> Result<Options, String> {
     let mut rest = args.iter();
@@ -78,53 +89,53 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
             );
         }
     };
+    // `--token=<value>` too, before anything that names an option back: until 23 December 2026 that form fell to "cv
+    // live does not know …", which printed the whole token.
+    if args
+        .iter()
+        .any(|a| a == "--token" || a.starts_with("--token="))
+    {
+        return Err(format!(
+            "cv never takes a token as an option, since options are kept in shell history; put it in {}",
+            if provider == "github" {
+                "GH_TOKEN"
+            } else {
+                cloudflare::TOKEN_ENV
+            }
+        ));
+    }
+    let args = LIVE
+        .read(rest.as_slice())
+        .map_err(|why| match &why.problem {
+            // Only the option's name, and only one that reads as a name.
+            Problem::Unknown(name) => match plain_word(name.trim_start_matches('-')) {
+                Some(_) => format!("cv live does not know {name}"),
+                None => "cv live does not know one of the options it was given".to_owned(),
+            },
+            Problem::OptionForValue(name, _) => {
+                format!("`{name}` needs a value after it, and was given another option")
+            }
+            // The second word is not said back: a token pasted after the repository would be printed whole.
+            Problem::SecondWord(_) => {
+                "one at a time: cv live reads one repository or zone, and was given a second word"
+                    .to_owned()
+            }
+            _ => why.to_string(),
+        })?;
+    // What was given is not said back here either.
+    let (fail_on, args) = FailOn::take(&args).map_err(|_| {
+        "--fail-on takes attention, attention:SEVERITY, not-assessed, or any, several separated by commas"
+            .to_owned()
+    })?;
     let mut repo = None;
     let mut out = None;
-    let mut fail_on = super::FailOn::Nothing;
     let mut app = None;
+    let mut rest = args.into_iter();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
-            "--out" => out = Some(PathBuf::from(rest.next().ok_or("--out needs a folder")?)),
-            "--app" => {
-                app = Some(PathBuf::from(
-                    rest.next().ok_or("--app needs the app's folder")?,
-                ))
-            }
-            "--fail-on" => {
-                fail_on = match rest.next().map(String::as_str) {
-                    Some("attention") => super::FailOn::Attention,
-                    Some("not-assessed") => super::FailOn::NotAssessed,
-                    _ => return Err("--fail-on takes `attention` or `not-assessed`".to_owned()),
-                }
-            }
-            // `--token=<value>` too, before anything that names an option back: until 23 December 2026 that form
-            // fell to "cv live does not know …", which printed the whole token.
-            token if token == "--token" || token.starts_with("--token=") => {
-                return Err(format!(
-                    "cv never takes a token as an option, since options are kept in shell history; put it in {}",
-                    if provider == "github" {
-                        "GH_TOKEN"
-                    } else {
-                        cloudflare::TOKEN_ENV
-                    }
-                ));
-            }
-            other if other.starts_with("--") => {
-                // Only the option's name, never what follows an `=`, and only a name that reads as one.
-                let name = other.split('=').next().unwrap_or_default();
-                return Err(match plain_word(name.trim_start_matches('-')) {
-                    Some(_) => format!("cv live does not know {name}"),
-                    None => "cv live does not know one of the options it was given".to_owned(),
-                });
-            }
-            other if repo.is_none() => repo = Some(other.to_owned()),
-            // The second word is not said back: a token pasted after the repository would be printed whole.
-            _ => {
-                return Err(
-                    "one at a time: cv live reads one repository or zone, and was given a second word"
-                        .to_owned(),
-                );
-            }
+            "--out" => out = rest.next().map(PathBuf::from),
+            "--app" => app = rest.next().map(PathBuf::from),
+            _ => repo = Some(arg),
         }
     }
     let target = match provider {
@@ -357,11 +368,14 @@ fn run_cloudflare(zone: &str, options: &Options) -> u8 {
             return super::FAILED;
         }
     }
-    if options.fail_on == super::FailOn::Attention && !evidence.findings.is_empty() {
+    if options
+        .fail_on
+        .attention_for(evidence.findings.iter().map(|f| f.severity))
+    {
         return super::ATTENTION;
     }
     if reading.stopped.is_some()
-        || (options.fail_on == super::FailOn::NotAssessed
+        || (options.fail_on.not_assessed
             && (!evidence.not_assessed.is_empty() || !reading.unread.is_empty()))
     {
         return super::NOT_ASSESSED;
@@ -459,13 +473,13 @@ fn findings_and_credits(out: &mut String, evidence: &Evidence) {
     }
 }
 
-fn exit_code(reading: &Reading, evidence: &Evidence, fail_on: &super::FailOn) -> u8 {
-    if *fail_on == super::FailOn::Attention && !evidence.findings.is_empty() {
+fn exit_code(reading: &Reading, evidence: &Evidence, fail_on: &FailOn) -> u8 {
+    if fail_on.attention_for(evidence.findings.iter().map(|f| f.severity)) {
         return super::ATTENTION;
     }
     // A reading that stopped settled nothing, whatever was asked.
     if reading.stopped.is_some()
-        || (*fail_on == super::FailOn::NotAssessed
+        || (fail_on.not_assessed
             && (!evidence.not_assessed.is_empty() || !reading.unread.is_empty()))
     {
         return super::NOT_ASSESSED;
