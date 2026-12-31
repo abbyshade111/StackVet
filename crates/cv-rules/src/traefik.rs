@@ -1,6 +1,7 @@
 //! Traefik's settings (backlog 1051), read from each place a folder writes them: its own files (`traefik.yml`, and the
-//! routes it is told to read), the flags and environment of a container that runs it, a compose service's labels, and
-//! Traefik's own kinds of Kubernetes object. Each becomes one list of settings, by path, for [`crate::traefik_rules`].
+//! routes it is told to read), the flags and environment of what runs it ([`crate::traefik_started`] has those that are
+//! no container of compose's or Kubernetes'), a compose service's labels, and Kubernetes' objects
+//! ([`crate::traefik_kubernetes`]). Each becomes one list of settings, by path, for [`crate::traefik_rules`].
 //!
 //! What Traefik takes from where was read in the source of 3.8.3 (`pkg/cli`, and `github.com/traefik/paerser` 0.2.2) and
 //! tried on that release on 30 December 2026: a settings file it finds is read alone, then flags alone, then the
@@ -298,7 +299,7 @@ const HASHES: [&str; 7] = ["2a$", "2b$", "2y$", "apr1$", "1$", "5$", "6$"];
 /// A value, unless a variable or a template decides it. Traefik fills in no variable in its own files, so a `$` there is
 /// one only where another tool could: before a name, and not in a password's hash, at the end of a pattern, or before a
 /// number, which stands for a part of one.
-fn settled(value: &str) -> Option<String> {
+pub(crate) fn settled(value: &str) -> Option<String> {
     let mut plain = String::with_capacity(value.len());
     let mut rest = value;
     while let Some((before, after)) = rest.split_once('$') {
@@ -325,7 +326,7 @@ fn of_yaml(text: &str) -> Result<Vec<Setting>, String> {
     Ok(out)
 }
 
-fn from_yaml(value: &Value, text: &str, path: &mut Vec<String>, out: &mut Vec<Setting>) {
+pub(crate) fn from_yaml(value: &Value, text: &str, path: &mut Vec<String>, out: &mut Vec<Setting>) {
     match value {
         Value::Map(pairs) if !pairs.is_empty() => {
             for (key, value) in pairs {
@@ -441,22 +442,22 @@ pub fn is_image(name: &str) -> bool {
 }
 
 /// What a container's file says of how it is started.
-struct Container<'a> {
-    file: &'a str,
-    line: usize,
-    layer: Layer,
-    name: String,
-    image: Option<String>,
+pub(crate) struct Container<'a> {
+    pub file: &'a str,
+    pub line: usize,
+    pub layer: Layer,
+    pub name: String,
+    pub image: Option<String>,
     /// What replaces the image's own program, and what it is given: compose's `entrypoint` and `command`, Kubernetes'
     /// `command` and `args`.
-    program: Option<&'a Value>,
-    given: Option<&'a Value>,
-    env: Vec<Setting>,
+    pub program: Option<&'a Value>,
+    pub given: Option<&'a Value>,
+    pub env: Vec<Setting>,
     /// The place more variables come from.
-    env_elsewhere: Option<&'a str>,
-    /// Where in the container something is mounted, and its working folder.
-    mounted: Vec<String>,
-    working: Option<&'a str>,
+    pub env_elsewhere: Option<&'a str>,
+    /// Where in the container something is mounted, or copied to when its image is built, and its working folder.
+    pub mounted: Vec<String>,
+    pub working: Option<&'a str>,
 }
 
 /// The words of a command, each with its line: a list's items, or a text split as a shell splits it.
@@ -533,7 +534,7 @@ fn may_hold_settings(target: &str, working: Option<&str>) -> bool {
 }
 
 /// What a container gives Traefik, if it runs Traefik and gives it anything.
-fn of_container(container: Container) -> Option<Source> {
+pub(crate) fn of_container(container: Container) -> Option<Source> {
     let mut doubts = Vec::new();
     let mut doubt = |why: String| doubts.push(Doubt::Replaced(why));
     let program = words(container.program);
@@ -585,7 +586,12 @@ fn of_container(container: Container) -> Option<Source> {
         .find(|target| may_hold_settings(target, container.working))
     {
         doubt(format!(
-            "what is mounted at `{at}` can hold a settings file, which Traefik then reads alone"
+            "what is {} `{at}` can hold a settings file, which Traefik then reads alone",
+            if container.layer == Layer::Dockerfile {
+                "copied to"
+            } else {
+                "mounted at"
+            }
         ));
     }
     if let Some(why) = more {
@@ -612,7 +618,7 @@ fn of_container(container: Container) -> Option<Source> {
 }
 
 /// A variable that gives Traefik a setting: `TRAEFIK_API_INSECURE` is `api.insecure`.
-fn of_variable(name: &str, value: Option<&str>, line: usize) -> Option<Setting> {
+pub(crate) fn of_variable(name: &str, value: Option<&str>, line: usize) -> Option<Setting> {
     let lower = name.to_ascii_lowercase();
     Some(Setting {
         path: lower
@@ -766,7 +772,17 @@ pub fn read_here(sources: &[Source], file: &str, part: &str) -> &'static [&'stat
     };
     match (of_it(From::Container), of_it(From::Labels)) {
         (true, true) => &["entrypoint", "command", "args", "labels"],
-        (true, false) => &["entrypoint", "command", "args"],
+        // As compose, Kubernetes, ECS (Terraform's spelling and CloudFormation's), and a Dockerfile write them.
+        (true, false) => &[
+            "entrypoint",
+            "command",
+            "args",
+            "entryPoint",
+            "EntryPoint",
+            "Command",
+            "ENTRYPOINT",
+            "CMD",
+        ],
         (false, true) => &["labels"],
         (false, false) => &[],
     }
@@ -774,7 +790,7 @@ pub fn read_here(sources: &[Source], file: &str, part: &str) -> &'static [&'stat
 
 // ---- Kubernetes -------------------------------------------------------------------------------------------------
 
-/// The Traefiks a manifest runs, and its objects of Traefik's own kinds.
+/// The Traefiks a manifest runs. What its objects say of routes is read by [`crate::traefik_kubernetes`].
 pub fn of_manifest(relative: &str, layer: Layer, documents: &[Value]) -> Vec<Source> {
     let mut out = Vec::new();
     for workload in kubernetes::workloads(documents) {
@@ -812,11 +828,6 @@ pub fn of_manifest(relative: &str, layer: Layer, documents: &[Value]) -> Vec<Sou
             }));
         }
     }
-    out.extend(
-        documents
-            .iter()
-            .filter_map(|document| of_object(relative, layer, document)),
-    );
     out
 }
 
@@ -831,105 +842,4 @@ fn variables(env: Option<&Value>) -> Vec<Setting> {
             of_variable(item.get("name")?.text()?, item.get("value")?.text(), line)
         })
         .collect()
-}
-
-/// An object of one of Traefik's own kinds that a rule speaks of, as the settings the same thing has in a file. Its names
-/// count to the letter, since Kubernetes drops one it does not know.
-fn of_object(relative: &str, layer: Layer, document: &Value) -> Option<Source> {
-    let group = document.get("apiVersion")?.text()?.split('/').next()?;
-    if !matches!(group, "traefik.io" | "traefik.containo.us") {
-        return None;
-    }
-    let kind = document.get("kind")?.text()?;
-    let name = document
-        .get("metadata")
-        .and_then(|m| m.get("name"))
-        .and_then(Value::text)
-        .unwrap_or("unnamed");
-    let spec = document.get("spec");
-    let within = |path: &[&str]| path.iter().try_fold(spec?, |at, key| at.get(key));
-    let line = document.line().unwrap_or(1);
-    // What a route names is not read: that there is one is.
-    if kind == "IngressRoute" {
-        return Some(Source {
-            from: From::Object,
-            file: relative.to_owned(),
-            line,
-            layer,
-            name: format!("{kind} `{name}` in {relative}"),
-            settings: vec![Setting {
-                path: ["http", "routers", name].map(str::to_owned).to_vec(),
-                value: Some(String::new()),
-                line,
-            }],
-            doubts: Vec::new(),
-            image: None,
-        });
-    }
-    let (place, value): (&[&str], Option<&Value>) = match kind {
-        "ServersTransport" => (
-            &["http", "serversTransports", name, "insecureSkipVerify"],
-            within(&["insecureSkipVerify"]),
-        ),
-        "ServersTransportTCP" => (
-            &[
-                "tcp",
-                "serversTransports",
-                name,
-                "tls",
-                "insecureSkipVerify",
-            ],
-            within(&["tls", "insecureSkipVerify"]),
-        ),
-        "Middleware" => (
-            &[
-                "http",
-                "middlewares",
-                name,
-                "forwardAuth",
-                "tls",
-                "insecureSkipVerify",
-            ],
-            within(&["forwardAuth", "tls", "insecureSkipVerify"]),
-        ),
-        "TLSOption" => (
-            &["tls", "options", name, "minVersion"],
-            within(&["minVersion"]),
-        ),
-        _ => return None,
-    };
-    let mut path: Vec<String> = place.iter().map(|p| (*p).to_owned()).collect();
-    let setting = match value {
-        Some(value) if !matches!(value, Value::Null) => Setting {
-            path,
-            value: value.text().and_then(settled),
-            line: value.line().unwrap_or(line),
-        },
-        // One with no lowest version of its own is still an option that sites can use.
-        _ if kind == "TLSOption" => {
-            path.pop();
-            Setting {
-                path,
-                value: Some(String::new()),
-                line,
-            }
-        }
-        _ => return None,
-    };
-    let spiffe = within(&["spiffe"]).is_some();
-    Some(Source {
-        from: From::Object,
-        file: relative.to_owned(),
-        line,
-        layer,
-        name: format!("{kind} `{name}` in {relative}"),
-        settings: vec![setting],
-        doubts: spiffe
-            .then(|| {
-                Doubt::Replaced("its `spiffe` checks the server in a way of its own".to_owned())
-            })
-            .into_iter()
-            .collect(),
-        image: None,
-    })
 }

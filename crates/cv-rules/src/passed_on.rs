@@ -51,9 +51,10 @@ pub struct To {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// A compose service built from this folder.
+    /// A compose service built from this folder, or the one program in Kubernetes here that is none of the well-known
+    /// ones.
     App,
-    /// A compose service run from an image.
+    /// A compose service run from an image, or a well-known program in Kubernetes.
     Another,
     /// What signs people in, by its name, or since the proxy asks it.
     SignIn,
@@ -72,6 +73,11 @@ const SIGN_IN: [&str; 7] = [
     "pomerium",
     "keycloak",
 ];
+
+/// Whether a host, or an image, is named like a program that signs people in.
+pub fn signs_in(name: &str) -> bool {
+    SIGN_IN.iter().any(|own| name.contains(own))
+}
 
 /// Headers whose names another company's proxy gives them. One in front of nginx, Caddy, or Traefik sets it, and passing it on is
 /// then right, so what is in the file settles nothing.
@@ -128,7 +134,7 @@ pub fn to(folder: &Folder, written: &[String]) -> To {
             .find(|u| u.layer == Layer::Compose && u.name == format!("compose service `{host}`"));
         kinds.push(match service {
             Some(u) if u.build.is_some() => Kind::App,
-            _ if port == "4180" || SIGN_IN.iter().any(|name| host.contains(name)) => Kind::SignIn,
+            _ if port == "4180" || signs_in(&host) => Kind::SignIn,
             Some(_) => Kind::Another,
             None => Kind::Unknown,
         });

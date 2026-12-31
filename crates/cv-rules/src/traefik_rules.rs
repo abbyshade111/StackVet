@@ -11,7 +11,7 @@ use crate::defaults::{Table, Version, major_minor};
 use crate::outcome::{Assessed, Outcome, Place, Rule};
 use crate::terraform_source::doubted;
 use crate::traefik::{From, Setting, Source, is_image};
-use crate::unit::Image;
+use crate::unit::{Image, Layer};
 use crate::{Folder, terraform_source::Doubt};
 use sv_core::Severity;
 
@@ -114,6 +114,11 @@ fn version_of(image: &str) -> Option<Version> {
 
 /// The version that reads these settings: a container's own, or the one every Traefik image of the folder names.
 fn version(folder: &Folder, source: &Source) -> Result<Version, String> {
+    if source.layer == Layer::Systemd {
+        return Err(
+            "a systemd service does not say which version of Traefik is installed".to_owned(),
+        );
+    }
     if let Some(image) = &source.image {
         return version_of(image)
             .ok_or_else(|| format!("the image `{image}` names no version of Traefik"));
@@ -478,7 +483,8 @@ pub(crate) fn given_elsewhere(folder: &Folder, settled: &[&str]) -> Option<Strin
         return Some("no file here says what else Traefik reads".to_owned());
     }
     // Labels hold no TLS option, and what is said of routes asks of each one's own doubts.
-    for source in folder.traefik.iter().filter(|s| s.from != From::Labels) {
+    let whole = |s: &&Source| !matches!(s.from, From::Labels | From::Object);
+    for source in folder.traefik.iter().filter(whole) {
         if let Some(Doubt::Replaced(why) | Doubt::Open(why)) = source.doubts.first() {
             return Some(why.clone());
         }

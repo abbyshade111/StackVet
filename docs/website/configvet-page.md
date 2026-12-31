@@ -64,8 +64,8 @@ reads:
 - **systemd services:** the `.service` files that start a program on a Linux computer, with the drop-ins kept beside
   them: who each runs as, and, for an Express app, whether it is told to run in production.
 - **nginx configuration and Caddyfiles:** whether nginx sends its version, and which TLS versions each accepts.
-- **Traefik's settings:** its own files, the flags or environment of the container that runs it, a compose service's
-  labels, and its Kubernetes objects: whether its dashboard is open to anyone, whether it checks the certificates of the
+- **Traefik's settings:** its own files, the flags or environment of what starts it (a container, an Amazon ECS task, a
+  systemd service, or a Dockerfile's own command), a compose service's labels, and its Kubernetes objects: whether its dashboard is open to anyone, whether it checks the certificates of the
   servers behind it, which TLS versions it accepts, and whether it believes what anyone says of a visitor's address.
 - **Hosting platforms' own files:** `vercel.json`, `netlify.toml`, `fly.toml`, and `render.yaml`.
 - **The app itself:** `package.json`, for which version of Express the defaults are for and whether the app reads a `.env`
@@ -138,7 +138,8 @@ sends requests to the app. That counts as part of the evidence for its requireme
   Traefik are `cv.traefik-api-open`, `cv.traefik-certificate-unchecked`, and `cv.traefik-tls-versions` in
   `crates/cv-rules/src/traefik_rules.rs` (ADR-157, Later, 30 December 2026; backlog 1051), and
   `cv.traefik-forwarded-headers` and `cv.traefik-proxy-protocol` in `crates/cv-rules/src/traefik_trust.rs` (ADR-157,
-  Later, 30 December 2026; backlog 1060).
+  Later, 30 December 2026; backlog 1060). Its routes in Kubernetes are read by
+  `crates/cv-rules/src/traefik_kubernetes.rs` (ADR-157, Later, 31 December 2026; backlog 1067).
 - The five that read two layers are `crates/cv-rules/src/joins.rs`: `cv.django-proxy-header-open-port`,
   `cv.django-secret-key-fallback`, `cv.identity-header-open-port` (ADR-157, Later, 27 December 2026; backlog 0821),
   `cv.identity-header-passed-on` (ADR-157, Later, 30 December 2026; backlogs 0965 and
@@ -333,8 +334,8 @@ field's own terms.
   Fly.io, Render, or a cloud provider.
 - **Of Terraform and CloudFormation, it judges only Amazon ECS containers.**
 - **It has no reader for Cloudflare's wrangler files.** It names each one it meets as not examined.
-- **Of Traefik, it judges five settings, and its routes in files and labels.** What stands in front of a route written
-  as a Kubernetes object is not read, and neither is a Traefik started by systemd, an Amazon ECS task, or a Dockerfile.
+- **Of Traefik, it judges five settings, and its routes.** The values given to Traefik's Helm chart are not read. A route
+  that a chart of your own or a Kustomize patch finishes is not assessed.
 - **Of a systemd service, it judges only who it runs as and, for Express, `NODE_ENV`.** Its other settings are named as read past, and what is set
   only on the computer it runs on is in no file ConfigVet sees.
 - **It doesn't fill in a Helm chart or apply a Kustomize patch.** What those programs write is a file it reads, as

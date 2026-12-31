@@ -6,7 +6,7 @@ use crate::unit::Layer;
 use crate::{Checked, check, defaults, traefik};
 use sv_frameworks::scratch::Scratch;
 
-fn checked(files: &[(&str, &str)]) -> Checked {
+pub fn checked(files: &[(&str, &str)]) -> Checked {
     let root = Scratch::new("cv-traefik");
     for (path, text) in files {
         let path = root.path().join(path);
@@ -16,12 +16,12 @@ fn checked(files: &[(&str, &str)]) -> Checked {
     check(root.path(), &defaults::Table::load().unwrap())
 }
 
-const API: &str = "cv.traefik-api-open";
+pub const API: &str = "cv.traefik-api-open";
 const CERTIFICATE: &str = "cv.traefik-certificate-unchecked";
 const TLS: &str = "cv.traefik-tls-versions";
 
 /// What one rule says of these files, a line for each thing it speaks of.
-fn all(rule: &str, files: &[(&str, &str)]) -> Vec<String> {
+pub fn all(rule: &str, files: &[(&str, &str)]) -> Vec<String> {
     let checked = checked(files);
     checked
         .assessed
@@ -46,14 +46,14 @@ fn all(rule: &str, files: &[(&str, &str)]) -> Vec<String> {
 }
 
 /// The one thing a rule says of these files, without what it is of.
-fn one(rule: &str, files: &[(&str, &str)]) -> String {
+pub fn one(rule: &str, files: &[(&str, &str)]) -> String {
     let said = all(rule, files);
     assert_eq!(said.len(), 1, "{said:#?}");
     said[0].split_once(": ").unwrap().1.to_owned()
 }
 
 /// Whether it is not assessed, for a reason that holds these words.
-fn unknown(said: &str, why: &str) {
+pub fn unknown(said: &str, why: &str) {
     assert!(
         said.starts_with("unknown: ") && said.contains(why),
         "{said}"

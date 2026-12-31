@@ -55,7 +55,9 @@ pub mod terraform;
 pub mod terraform_follow;
 pub mod terraform_source;
 pub mod traefik;
+pub mod traefik_kubernetes;
 pub mod traefik_rules;
+pub mod traefik_started;
 pub mod traefik_trust;
 pub mod unit;
 
@@ -188,6 +190,8 @@ pub struct Folder {
     pub drop_ins: Vec<systemd::Unit>,
     /// What gives Traefik its settings (backlog 1051).
     pub traefik: Vec<traefik::Source>,
+    /// What Kubernetes' own objects say of where a route leads (backlog 1067).
+    pub cluster: traefik_kubernetes::Cluster,
     /// The charts and overlays that finish a manifest before it is deployed (backlog 0905).
     pub built: built::Built,
 }
@@ -355,6 +359,8 @@ impl Folder {
         // Last, since a file that was not read can change what another says.
         terraform_source::judge(&mut folder, listing);
         systemd::alone(&mut folder);
+        traefik_started::read(&mut folder);
+        traefik_kubernetes::settle(&mut folder);
         for past in &mut folder.read_past {
             let here = traefik::read_here(&folder.traefik, &past.file, &past.part);
             past.settings.retain(|s| !here.contains(&s.as_str()));
@@ -618,6 +624,7 @@ impl Folder {
             }
         }
         self.units.extend(units);
+        traefik_kubernetes::read(self, relative, layer, &documents);
     }
 
     fn layer(&mut self, layer: unit::Layer, relative: &str, units: Result<Vec<Unit>, String>) {
@@ -734,6 +741,14 @@ mod systemd_tests;
 #[cfg(test)]
 #[path = "systemd_env_tests.rs"]
 mod systemd_env_tests;
+
+#[cfg(test)]
+#[path = "traefik_kubernetes_tests.rs"]
+mod traefik_kubernetes_tests;
+
+#[cfg(test)]
+#[path = "traefik_started_tests.rs"]
+mod traefik_started_tests;
 
 #[cfg(test)]
 #[path = "traefik_tests.rs"]
