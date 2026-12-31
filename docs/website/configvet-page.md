@@ -65,7 +65,7 @@ reads:
 - **nginx configuration and Caddyfiles:** whether nginx sends its version, and which TLS versions each accepts.
 - **Traefik's settings:** its own files, the flags or environment of the container that runs it, a compose service's
   labels, and its Kubernetes objects: whether its dashboard is open to anyone, whether it checks the certificates of the
-  servers behind it, and which TLS versions it accepts.
+  servers behind it, which TLS versions it accepts, and whether it believes what anyone says of a visitor's address.
 - **Hosting platforms' own files:** `vercel.json`, `netlify.toml`, `fly.toml`, and `render.yaml`.
 - **The app itself:** `package.json`, for which version of Express the defaults are for and whether the app reads a `.env`
   file, and whether the script that starts it sets `NODE_ENV`; and a Django app's settings.
@@ -91,8 +91,8 @@ internet, Vercel's image optimizer serving SVG, and an HSTS header that lasts le
 
 One is for systemd services: one that runs as root, which it does when its file names nobody.
 
-Three are for Traefik: a dashboard that answers anyone who reaches its port, a server's certificate left unchecked, and
-TLS older than 1.2.
+Five are for Traefik: a dashboard that answers anyone who reaches its port, a server's certificate left unchecked, TLS
+older than 1.2, and a visitor's address taken from headers anyone can write or from whoever connects.
 
 **Five rules read two layers together,** because some weaknesses are in neither file alone:
 
@@ -102,9 +102,9 @@ TLS older than 1.2.
   header, but the service publishes the app's port to the network, so a visitor can go around the proxy and write
   anyone's name in the header. For some proxies (Tailscale Serve, for one) the proxy's own setup is in no file at all,
   and it is always listed as not examined.
-- **A sign-in the proxy lets anyone fake.** The same header, where the proxy is nginx or Caddy and its file is in the
-  folder. Both pass a visitor's own headers on unless they are told not to, so each place that sends requests to the
-  app has to set the header or take it out. ConfigVet names the place that does not, and says when it cannot tell.
+- **A sign-in the proxy lets anyone fake.** The same header, where the proxy is nginx, Caddy, or Traefik and its settings are
+  in the folder. Each passes a visitor's own headers on unless it is told not to, so each place that sends requests to
+  the app has to set the header or take it out. ConfigVet names the place that does not, and says when it cannot tell.
 - **A secret key from the code.** Django's `SECRET_KEY` falls back to a value written in the settings, and nothing
   that runs the app sets the variable, so anyone with the code knows the key. The report names the variable, never
   the value.
@@ -113,8 +113,8 @@ TLS older than 1.2.
 
 Where a layer can't be read in full, for example a port written with a variable, the rule is not assessed. Where both
 layers are read and nothing is wrong, that is not counted as a pass either: one way in being closed is not the same
-as the requirement being met. The one exception is the header an nginx or Caddy file sets in every place that sends
-requests to the app. That counts as part of the evidence for its requirement, never as all of it.
+as the requirement being met. The one exception is the header that nginx, Caddy, or Traefik sets in every place that
+sends requests to the app. That counts as part of the evidence for its requirement, never as all of it.
 
 - The readers: ADR-157, "As built", part 2, and its Later entries of 10 December 2026 (nginx, Caddy, and the
   platforms' files). The list is the usage text's.
@@ -133,12 +133,15 @@ requests to the app. That counts as part of the evidence for its requirement, ne
   `crates/cv-rules/src/proxies.rs` (`cv.nginx-server-tokens`, `cv.nginx-tls-protocols`, `cv.caddy-tls-protocols`) and
   five in `crates/cv-rules/src/platforms.rs` (`cv.fly-https-not-forced`, `cv.fly-old-tls`,
   `cv.render-datastore-open`, `cv.vercel-svg-images`, `cv.platform-hsts-weak`). The one for systemd is
-  `cv.service-root` in `crates/cv-rules/src/systemd.rs` (ADR-157, Later, 30 December 2026; backlog 1053). The three for
+  `cv.service-root` in `crates/cv-rules/src/systemd.rs` (ADR-157, Later, 30 December 2026; backlog 1053). The five for
   Traefik are `cv.traefik-api-open`, `cv.traefik-certificate-unchecked`, and `cv.traefik-tls-versions` in
-  `crates/cv-rules/src/traefik_rules.rs` (ADR-157, Later, 30 December 2026; backlog 1051).
+  `crates/cv-rules/src/traefik_rules.rs` (ADR-157, Later, 30 December 2026; backlog 1051), and
+  `cv.traefik-forwarded-headers` and `cv.traefik-proxy-protocol` in `crates/cv-rules/src/traefik_trust.rs` (ADR-157,
+  Later, 30 December 2026; backlog 1060).
 - The five that read two layers are `crates/cv-rules/src/joins.rs`: `cv.django-proxy-header-open-port`,
   `cv.django-secret-key-fallback`, `cv.identity-header-open-port` (ADR-157, Later, 27 December 2026; backlog 0821),
-  `cv.identity-header-passed-on` (ADR-157, Later, 30 December 2026; backlog 0965),
+  `cv.identity-header-passed-on` (ADR-157, Later, 30 December 2026; backlogs 0965 and
+  1060),
   and `cv.cloudflare-flexible-under-django-hsts`, which runs only in `cv live cloudflare --app` (ADR-157, Later,
   9 December 2026, and backlog 0739's record).
 
@@ -163,7 +166,7 @@ is unknown, and so is a version outside what the table was read for. A hardening
 on its own either: unless the default is unsafe, reporting it would pass a preference off as a weakness, and a report
 that cries wolf teaches its reader to ignore it.
 
-The table holds 22 defaults today, for Express, Django, the official `node` image, Docker, nginx, Caddy, Vercel,
+The table holds 23 defaults today, for Express, Django, the official `node` image, Docker, nginx, Caddy, Vercel,
 Render, Kubernetes, systemd, and Traefik.
 
 - ADR-157, decision 3, and "As built", part 2 (`outcome.rs`, `data/config-defaults.json`). "Cries wolf" is ADR-157's
@@ -324,7 +327,8 @@ field's own terms.
   Fly.io, Render, or a cloud provider.
 - **Of Terraform and CloudFormation, it judges only Amazon ECS containers.**
 - **It has no reader for Cloudflare's wrangler files.** It names each one it meets as not examined.
-- **Of Traefik, it judges three settings.** Which visitors' own headers it trusts, for one, is not judged.
+- **Of Traefik, it judges five settings, and its routes in files and labels.** What stands in front of a route written
+  as a Kubernetes object is not read, and neither is a Traefik started by systemd, an Amazon ECS task, or a Dockerfile.
 - **Of a systemd service, it judges only who it runs as and, for Express, `NODE_ENV`.** Its other settings are named as read past, and what is set
   only on the computer it runs on is in no file ConfigVet sees.
 - **It doesn't fill in a Helm chart or apply a Kustomize patch.** What those programs write is a file it reads, as

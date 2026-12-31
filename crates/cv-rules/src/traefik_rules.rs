@@ -64,11 +64,11 @@ pub const TRAEFIK_TLS_VERSIONS: Rule = Rule {
     scope: "The TLS versions accepted with",
 };
 
-fn unknown(why: impl Into<String>) -> Outcome {
+pub(crate) fn unknown(why: impl Into<String>) -> Outcome {
     Outcome::Unknown { why: why.into() }
 }
 
-fn at(source: &Source, line: usize) -> Place {
+pub(crate) fn at(source: &Source, line: usize) -> Place {
     Place {
         file: source.file.clone(),
         line,
@@ -76,7 +76,7 @@ fn at(source: &Source, line: usize) -> Place {
     }
 }
 
-fn assessed(
+pub(crate) fn assessed(
     rule: &'static Rule,
     source: &Source,
     line: usize,
@@ -172,7 +172,7 @@ pub fn api_open(folder: &Folder, table: &Table) -> Vec<Assessed> {
             let written = source.last(&["api", "insecure"]);
             let outcome = match written {
                 Some(setting) => api_written(source, setting),
-                None => api_left_out(folder, table, source),
+                None => off_since_two(folder, table, source, "traefik.api_insecure"),
             };
             let line = written.map_or(source.line, |s| s.line);
             assessed(rule, source, line, source.name.clone(), outcome)
@@ -211,16 +211,20 @@ fn api_written(source: &Source, setting: &Setting) -> Outcome {
 }
 
 /// Whether an entry point listens on the loopback address alone.
-fn only_itself(address: &Setting) -> bool {
+pub(crate) fn only_itself(address: &Setting) -> bool {
     address.value.as_deref().is_some_and(|value| {
         value.starts_with("127.") || value.starts_with("localhost:") || value.starts_with("[::1]")
     })
 }
 
-/// `api.insecure` came with Traefik 2, and Traefik 1's `[api]` alone opened the dashboard: with nothing set, a version is
-/// needed, or `providers`, which Traefik 1 did not have either.
-fn api_left_out(folder: &Folder, table: &Table, source: &Source) -> Outcome {
-    let id = "traefik.api_insecure";
+/// What Traefik 2 and later leave off, and Traefik 1 did not (its `[api]` alone opened the dashboard, and it believed
+/// anyone's `X-Forwarded-For`): with nothing set, a version is needed, or `providers`, which Traefik 1 did not have.
+pub(crate) fn off_since_two(
+    folder: &Folder,
+    table: &Table,
+    source: &Source,
+    id: &'static str,
+) -> Outcome {
     match table.get(id) {
         Some(default) if source.has(&["providers"]) => Outcome::MissingDefaultSafe {
             defaults: vec![default.clone()],
@@ -441,7 +445,7 @@ fn with_no_option(folder: &Folder, table: &Table) -> Vec<Assessed> {
             setting: TRAEFIK_TLS_VERSIONS.setting,
             unit: format!("no TLS option named, in {}", source.name),
             unit_at: at(source, source.line),
-            outcome: match given_elsewhere(folder) {
+            outcome: match given_elsewhere(folder, &HOLDS_NO_OPTION) {
                 Some(why) => unknown(format!(
                     "no file here sets it for the option named `default`, and {why}"
                 )),
@@ -452,8 +456,19 @@ fn with_no_option(folder: &Folder, table: &Table) -> Vec<Assessed> {
         .collect()
 }
 
-/// Why the option named `default` could be given somewhere this folder does not show.
-fn given_elsewhere(folder: &Folder) -> Option<String> {
+/// What gives Traefik routes by labels, or by objects that can name a TLS option and hold none.
+const HOLDS_NO_OPTION: [&str; 6] = [
+    "docker",
+    "swarm",
+    "ecs",
+    "nomad",
+    "consulcatalog",
+    "kubernetesingress",
+];
+
+/// Why some of what Traefik reads could be somewhere this folder does not show, past the providers named, which cannot
+/// hold it or are read here.
+pub(crate) fn given_elsewhere(folder: &Folder, settled: &[&str]) -> Option<String> {
     let mut starts = folder
         .traefik
         .iter()
@@ -462,7 +477,8 @@ fn given_elsewhere(folder: &Folder) -> Option<String> {
     if starts.peek().is_none() {
         return Some("no file here says what else Traefik reads".to_owned());
     }
-    for source in &folder.traefik {
+    // Labels hold no TLS option, and what is said of routes asks of each one's own doubts.
+    for source in folder.traefik.iter().filter(|s| s.from != From::Labels) {
         if let Some(Doubt::Replaced(why) | Doubt::Open(why)) = source.doubts.first() {
             return Some(why.clone());
         }
@@ -472,15 +488,8 @@ fn given_elsewhere(folder: &Folder) -> Option<String> {
             let provider = setting.path[1].to_ascii_lowercase();
             let line = format!("{} line {}", source.file, setting.line);
             match provider.as_str() {
-                // Each gives Traefik routes by labels, or by objects that can name an option and hold none.
-                "docker"
-                | "swarm"
-                | "ecs"
-                | "nomad"
-                | "consulcatalog"
-                | "kubernetesingress"
-                | "providersthrottleduration"
-                | "precedence" => {}
+                "providersthrottleduration" | "precedence" => {}
+                one if settled.contains(&one) => {}
                 "file" => {
                     let named = setting.is(&["providers", "file", "filename"])
                         || setting.is(&["providers", "file", "directory"]);
@@ -512,7 +521,7 @@ fn given_elsewhere(folder: &Folder) -> Option<String> {
 
 /// Whether a file, or a folder of them, that Traefik is told to read is one that was read here, by its last name: where
 /// it is in the container is not where it is in the folder.
-fn is_here(folder: &Folder, place: Option<&str>) -> bool {
+pub(crate) fn is_here(folder: &Folder, place: Option<&str>) -> bool {
     let Some(place) = place else { return false };
     let Some(last) = place.trim_end_matches('/').rsplit('/').next() else {
         return false;
