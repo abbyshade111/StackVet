@@ -1,6 +1,6 @@
 # Take a protection out of a copy of the person's own app and see whether their own tests notice
 
-**Status:** claimed by oscal-lasting-ids session, 30 December 2026
+**Status:** open
 
 **Asked for,** by the owner on 30 December 2026.
 
@@ -13,6 +13,3 @@ own tests on it, and say whether any test failed. A protection no test notices i
 
 **Decide first.** The record comes before the code, as `Status: proposed`, and goes to the owner. At least: whether this is its own command or part of a report; how `sv` finds a protection it can take out without breaking the app, and in which languages first; how long it may
 take, since the tests run once for each removal; how the tests are run and fenced, as the app's tests already are; and whether it speaks to any requirement at all, or is information only.
-
-**Decided,** 30 December 2026: ADR-190, proposed, holds the plan and the owner's six choices. A trial by hand on two small apps comes first, after backlog
-0975 has landed; if more than about a third of the removals end in "could not tell", that goes back to the owner before anything is built.
