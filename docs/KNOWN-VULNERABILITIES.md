@@ -13,6 +13,10 @@ agree to. The list comes from OSV, a free public database, as one zip file per k
 | Ruby | https://osv-vulnerabilities.storage.googleapis.com/RubyGems/all.zip |
 | PHP | https://osv-vulnerabilities.storage.googleapis.com/Packagist/all.zip |
 | Go | https://osv-vulnerabilities.storage.googleapis.com/Go/all.zip |
+| Java and Kotlin (Maven and Gradle) | https://osv-vulnerabilities.storage.googleapis.com/Maven/all.zip |
+| .NET (NuGet) | https://osv-vulnerabilities.storage.googleapis.com/NuGet/all.zip |
+| Dart and Flutter (pub) | https://osv-vulnerabilities.storage.googleapis.com/Pub/all.zip |
+| Swift | https://osv-vulnerabilities.storage.googleapis.com/SwiftURL/all.zip |
 
 You do not need to work out which ones your app needs: run `sv audit .` without anything more and it
 names the kinds your app uses, with the address of each download. Make a folder called `osv` beside
@@ -20,6 +24,25 @@ the app, unpack each download into a folder of its own inside it (for example `o
 `sv audit . --advisories ./osv`, or `sv report . --advisories ./osv` to put the result in the report.
 The list grows every day, so download it again before a check you rely on; a copy from last month says
 nothing about what was found since. A kind of package with no download here is reported as not assessed.
+
+## Java, Kotlin, .NET, Dart, and Swift
+
+StackVet compares these too, in the repository and in no release yet. What it can say depends on the files your project keeps:
+
+| Your project | What StackVet reads | When there is none |
+|---|---|---|
+| Java or Kotlin with Gradle | `gradle.lockfile` | Turn on dependency locking in the build, then run `./gradlew dependencies --write-locks` |
+| Java with Maven | The versions written in `pom.xml` | Maven has no lockfile |
+| .NET | `packages.lock.json`, or `packages.config` | `dotnet restore --use-lock-file` |
+| Dart or Flutter | `pubspec.lock` | `dart pub get`, or `flutter pub get` |
+| Swift | `Package.resolved`, the one Xcode keeps inside a project included | `swift package resolve`, or build once in Xcode |
+
+- **With no lockfile, a version written in a Java or .NET build file is still compared.** An old one is a finding. A clean result is not counted,
+  because the packages those packages bring in are not in the list.
+- **For Dart and Swift, finding nothing is never counted.** The public list holds very few records about them: 14 for Dart and 68 for Swift on
+  30 December 2026, where Java had 7,485. The report says how many yours held.
+- **What the app runs on is not looked at:** the Java runtime, .NET and ASP.NET Core themselves, the Dart and Flutter kits, and what comes with a
+  phone. Keep those up to date by their own notices.
 
 ## A package that is malicious
 

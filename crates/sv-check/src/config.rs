@@ -849,7 +849,7 @@ fn versions_pinned(
     if detected.is_empty() {
         if !unread_files.is_empty() {
             return Outcome::NotAssessed(format!(
-                "This app declares its dependencies in {}, which `sv` does not read, so whether \
+                "This app declares its dependencies in {}, which this check does not read, so whether \
                  their versions are pinned is not known.",
                 unread_named()
             ));
@@ -1035,7 +1035,7 @@ fn versions_pinned(
     if !unread_files.is_empty() {
         return Outcome::NotAssessed(format!(
             "Every lockfile `sv` reads pins what it installs, and this app also declares \
-             dependencies in {}, which `sv` does not read, so whether everything it installs is \
+             dependencies in {}, which this check does not read, so whether everything it installs is \
              pinned is still an open question, not a passed check.",
             unread_named()
         ));

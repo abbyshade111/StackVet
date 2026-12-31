@@ -35,6 +35,7 @@ use sv_manifest::FixWithinDays;
 
 mod facts;
 mod malicious;
+mod order;
 
 /// One OSV record, cut down to the fields a match needs.
 #[derive(Debug, Deserialize)]
@@ -124,10 +125,33 @@ pub struct AuditResult {
     pub uncovered: BTreeSet<String>,
     /// Components whose version could not be compared, so nothing can be said about them.
     pub uncomparable: Vec<(String, String)>,
+    /// The kinds in the app that OSV holds few records about, and how many the database held: a clean comparison with
+    /// those is never counted (ADR-189).
+    pub few_records: std::collections::BTreeMap<String, usize>,
     pub advisories_read: usize,
     pub components_checked: usize,
     /// For each finding's rule id, how it stands against the owner's time frame.
     pub due: std::collections::BTreeMap<String, Due>,
+}
+
+impl AuditResult {
+    /// What a comparison with a short list is worth, for each kind it was made for. `None` when there is none.
+    pub fn few_records_said(&self) -> Option<String> {
+        let kinds: Vec<String> = (self.few_records.iter())
+            .map(|(kind, n)| {
+                format!(
+                    "{} about {kind}",
+                    crate::sbom::count(*n, "record", "records")
+                )
+            })
+            .collect();
+        (!kinds.is_empty()).then(|| {
+            format!(
+                "the database holds only {}, so finding nothing there says very little, and nothing is counted as checked for it",
+                crate::ast::and_list(&kinds)
+            )
+        })
+    }
 }
 
 /// Loads every OSV JSON record under `dir`, recursively.
@@ -217,8 +241,18 @@ fn osv_ecosystem(ours: &str) -> Option<&'static str> {
         "Ruby" => "RubyGems",
         "PHP" => "Packagist",
         "Go" => "Go",
+        "Java (Maven)" | "Java (Gradle)" => "Maven",
+        sv_scan::ecosystems::NUGET => "NuGet",
+        sv_scan::ecosystems::PUB => "Pub",
+        sv_scan::ecosystems::SWIFT => "SwiftURL",
         _ => return None,
     })
+}
+
+/// The kinds OSV holds so few records about that finding none says very little: 14 for Dart and 68 for Swift on 30 December
+/// 2026, where Java had 7,485 (ADR-189). What they do say is a finding. That they say nothing is never counted.
+fn says_little(osv: &str) -> bool {
+    matches!(osv, "Pub" | "SwiftURL")
 }
 
 /// How many days after its newest record a folder of advisories nobody named for the run credits nothing (ADR-179).
@@ -238,7 +272,9 @@ pub struct GrownOld {
 pub fn grown_old(sbom: &Sbom, database: &[Advisory], today: Option<Day>) -> Vec<GrownOld> {
     let mut newest: std::collections::BTreeMap<&str, Option<Day>> = Default::default();
     for advisory in database {
-        let Some(about) = the_one_ecosystem(advisory) else {
+        // OSV seldom adds to a list this short, so its newest record says nothing of when it was downloaded, and a clean
+        // comparison with it is not counted however new it is.
+        let Some(about) = the_one_ecosystem(advisory).filter(|osv| !says_little(osv)) else {
             continue;
         };
         let day = advisory
@@ -294,8 +330,13 @@ pub fn how_to_download(ecosystems: &[&str], folder: &str) -> String {
          download into a folder of its own inside it (for example `{folder}/PyPI`). `sv` reads every \
          advisory file under `{folder}`, however the folders inside it are arranged.\n"
     );
+    let mut named = BTreeSet::new();
     for ours in ecosystems {
         match osv_download(ours) {
+            // Maven's and Gradle's packages are in one download.
+            Some(url) if !named.insert(url.clone()) => {
+                out.push_str(&format!("  {ours}: the same download, once\n"));
+            }
             Some(url) => out.push_str(&format!("  {ours}: {url}\n")),
             None => out.push_str(&format!(
                 "  {ours}: `sv` does not compare this ecosystem's packages against advisories yet\n"
@@ -379,11 +420,14 @@ fn compare_prerelease(a: &str, b: &str) -> std::cmp::Ordering {
 }
 
 /// `compare`, in the way the ecosystem's own installer orders versions: PEP 440 for PyPI, which writes a
-/// pre-release with no separator (`2.0.0rc1`), and semver for the rest.
+/// pre-release with no separator (`2.0.0rc1`), Maven's, NuGet's, and pub's own (`order`), and semver for the rest.
 fn compare_in(ecosystem: &str, a: &str, b: &str) -> Option<std::cmp::Ordering> {
     match ecosystem {
         "PyPI" => Some(pep440_key(a)?.cmp(&pep440_key(b)?)),
         "RubyGems" => compare_gem(a, b),
+        "Maven" => order::maven(a, b),
+        "NuGet" => order::nuget(a, b),
+        "Pub" => order::dart(a, b),
         _ => compare(a, b),
     }
 }
@@ -707,6 +751,17 @@ pub fn audit_against(
         }
     }
 
+    for component in &sbom.components {
+        let Some(osv) = osv_ecosystem(&component.ecosystem)
+            .filter(|osv| says_little(osv) && covered.contains(osv))
+        else {
+            continue;
+        };
+        let held = |a: &&Advisory| the_one_ecosystem(a) == Some(osv) && a.withdrawn.is_none();
+        (result.few_records.entry(component.ecosystem.clone()))
+            .or_insert_with(|| database.iter().filter(held).count());
+    }
+
     let index = advisory_index(database);
     for component in &sbom.components {
         let mut undecided = false;
@@ -808,6 +863,7 @@ pub fn audit_against(
         && result.components_checked > 0
         && result.uncovered.is_empty()
         && result.uncomparable.is_empty()
+        && result.few_records.is_empty()
         && complete_enough
     {
         result.verified.push(Verified::new(
@@ -828,7 +884,8 @@ fn clean_scope(sbom: &Sbom, advisories: usize) -> String {
          lockfile lists: the packages the app asks for, the packages those need in turn, and the \
          development packages a lockfile keeps beside them. Not in it: anything installed another \
          way, such as the system's own packages, a container image's, or a script loaded from \
-         another site",
+         another site; and what the app runs on, such as the Java runtime, or .NET and ASP.NET Core \
+         themselves",
         crate::sbom::count(sbom.components.len(), "package", "packages"),
         sbom.what_was_read(),
         advisories,
@@ -1305,6 +1362,10 @@ fn due_for(advisory: &Advisory, time_frames: Option<&FixWithinDays>, today: Opti
 mod index_tests;
 
 #[cfg(test)]
+#[path = "advisories_more_kinds_tests.rs"]
+mod more_kinds_tests;
+
+#[cfg(test)]
 mod tests {
     #[test]
     fn each_ecosystem_sv_compares_has_its_osv_download_named() {
@@ -1317,6 +1378,11 @@ mod tests {
             ("Ruby", "RubyGems"),
             ("PHP", "Packagist"),
             ("Go", "Go"),
+            ("Java (Maven)", "Maven"),
+            ("Java (Gradle)", "Maven"),
+            (".NET (NuGet)", "NuGet"),
+            ("Dart (pub)", "Pub"),
+            ("Swift (Swift Package Manager)", "SwiftURL"),
         ] {
             assert_eq!(
                 osv_download(ours).as_deref(),
@@ -1327,11 +1393,17 @@ mod tests {
                 "{ours}"
             );
         }
-        assert_eq!(osv_download("Maven"), None);
-        let steps = how_to_download(&["Python", "Maven"], "osv");
+        assert_eq!(osv_download("Elixir (Mix)"), None);
+        let steps = how_to_download(&["Python", "Elixir (Mix)"], "osv");
         assert!(steps.contains("PyPI/all.zip"), "{steps}");
-        assert!(steps.contains("Maven: `sv` does not compare"), "{steps}");
+        assert!(
+            steps.contains("Elixir (Mix): `sv` does not compare"),
+            "{steps}"
+        );
         assert!(steps.contains("`osv/PyPI`"), "{steps}");
+        // Maven and Gradle share one download, which is asked for once.
+        let java = how_to_download(&["Java (Gradle)", "Java (Maven)"], "osv");
+        assert_eq!(java.matches("Maven/all.zip").count(), 1, "{java}");
     }
 
     #[test]
@@ -1349,11 +1421,21 @@ mod tests {
             .filter(|w| w.starts_with("https://osv-vulnerabilities.storage.googleapis.com/"))
             .collect();
         assert!(!in_guide.is_empty(), "the guide's download table is gone");
-        let named: std::collections::BTreeSet<String> =
-            ["npm", "Python", "Rust", "Ruby", "PHP", "Go"]
-                .iter()
-                .filter_map(|e| osv_download(e))
-                .collect();
+        let named: std::collections::BTreeSet<String> = [
+            "npm",
+            "Python",
+            "Rust",
+            "Ruby",
+            "PHP",
+            "Go",
+            "Java (Maven)",
+            ".NET (NuGet)",
+            "Dart (pub)",
+            "Swift (Swift Package Manager)",
+        ]
+        .iter()
+        .filter_map(|e| osv_download(e))
+        .collect();
         assert_eq!(
             in_guide,
             named.iter().map(String::as_str).collect(),

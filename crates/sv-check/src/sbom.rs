@@ -18,10 +18,11 @@
 use crate::finding::{Confidence, Finding, Location, Severity};
 use serde::Serialize;
 use std::path::Path;
-use sv_scan::ecosystems::DetectedEcosystem;
+use sv_scan::ecosystems::{DetectedEcosystem, NUGET, PUB, SWIFT};
 
 mod cyclonedx;
 mod lockfiles;
+mod more_kinds;
 mod runs_on;
 pub use cyclonedx::*;
 use lockfiles::*;
@@ -55,9 +56,22 @@ impl Component {
             "Ruby" => "gem",
             "PHP" => "composer",
             "Go" => "golang",
+            NUGET => "nuget",
+            PUB => "pub",
+            SWIFT => "swift",
+            // The group and the name are two parts of the address.
+            _ if self.ecosystem.starts_with("Java") => {
+                let name = self.name.replacen(':', "/", 1);
+                return format!("pkg:maven/{name}@{}", self.version.replace('+', "%2B"));
+            }
             _ => "generic",
         };
-        format!("pkg:{kind}/{}@{}", self.name, self.version)
+        // pub counts what is after a `+`, which has a meaning of its own in an address.
+        let version = match self.ecosystem.as_str() {
+            NUGET | PUB | SWIFT => self.version.replace('+', "%2B"),
+            _ => self.version.clone(),
+        };
+        format!("pkg:{kind}/{}@{version}", self.name)
     }
 }
 
@@ -351,13 +365,19 @@ fn read_listing(listing: &sv_scan::files::Listing, leave_out: &dyn Fn(&str) -> b
     }
     // Dependencies in an ecosystem `sv` does not read (gap analysis, item 2): named, so the list is
     // not taken for complete and V15.2.1 is not credited on the rest.
-    for unread in sv_scan::ecosystems::unread_declarations_in(listing) {
+    let declarations = sv_scan::ecosystems::unread_declarations_in(listing);
+    for unread in &declarations {
         if test(&unread.path) {
             sbom.left_out.push(unread.path.clone());
             continue;
         }
-        sbom.unread
-            .push((unread.name.to_owned(), unread_reason(&unread)));
+        let before = sbom.components.len();
+        if !more_kinds::read(app_dir, unread, &declarations, &mut sbom) {
+            sbom.unread
+                .push((unread.name.to_owned(), unread_reason(unread)));
+        }
+        let file = unread.lockfile.as_ref().unwrap_or(&unread.path);
+        note_read_from(&mut sbom, before, file);
     }
     // Each names a file, and a folder's name can hold a line break: it would start a line of its own in a report.
     for (_, why) in &mut sbom.unread {
@@ -659,6 +679,49 @@ fn read_ecosystem(app_dir: &Path, eco: &DetectedEcosystem, sbom: &mut Sbom) {
             }
             pipfile.map(|(pinned, _)| pinned)
         }
+        // Maven has no lockfile, and Gradle's is one a project turns on: what the build writes out is listed as asked for
+        // (backlog 0892). A version given somewhere else, or a range, is named.
+        name @ ("pom.xml" | "build.gradle" | "build.gradle.kts") => {
+            let reading = if name == "pom.xml" {
+                sv_scan::jvm::read_pom(app_dir, &eco.manifest)
+            } else {
+                sv_scan::jvm::read_gradle(app_dir, &eco.manifest)
+            };
+            reading.and_then(|mut reading| {
+                reading.asked_for.retain(|(name, version)| {
+                    let whole = !name.contains('$') && !name.starts_with(':') && !version.is_empty();
+                    if !whole {
+                        reading.given_elsewhere.push(name.clone());
+                    }
+                    whole
+                });
+                if reading.asked_for.is_empty() {
+                    return None;
+                }
+                let mut rest = reading.given_elsewhere;
+                let moving = reading.floating.into_iter().chain(reading.unsettled);
+                rest.extend(moving.map(|v| v.dependency));
+                rest.sort();
+                rest.dedup();
+                reading.asked_for.sort();
+                reading.asked_for.dedup();
+                sbom.unread.push((
+                    eco.name.clone(),
+                    more_kinds::asked_for_only(
+                        &eco.manifest,
+                        reading.asked_for.len(),
+                        &rest,
+                        if name == "pom.xml" {
+                            "Maven has no lockfile to read instead"
+                        } else {
+                            "With dependency locking turned on in the build, `./gradlew dependencies --write-locks` writes \
+                             `gradle.lockfile`, which lists everything"
+                        },
+                    ),
+                ));
+                Some(reading.asked_for)
+            })
+        }
         _ => None,
     };
     match declared {
@@ -752,6 +815,18 @@ pub fn unread_reason(unread: &sv_scan::ecosystems::UnreadDeclaration) -> String 
         Some(lockfile) => format!(", nor its lockfile `{lockfile}`"),
         None => String::new(),
     };
+    if unread.is_read() {
+        let how = match unread.name {
+            NUGET => "`dotnet restore --use-lock-file` writes `packages.lock.json`",
+            PUB => "`dart pub get`, or `flutter pub get`, writes `pubspec.lock`",
+            _ => "`swift package resolve`, or building the app in Xcode, writes `Package.resolved`",
+        };
+        return format!(
+            "`{}` declares {} dependencies and has no lockfile beside it to say which versions are installed, so none of its \
+             packages is listed or compared with known vulnerabilities. {how}",
+            unread.path, unread.name
+        );
+    }
     format!(
         "`{}` declares {} dependencies, and `sv` does not read that file{lockfile}, so none of \
          its packages is listed or compared with known vulnerabilities",
@@ -867,6 +942,7 @@ pub fn read_as_every_lockfile(text: &str) {
     let _ = from_pylock(text);
     let _ = from_pinned_requirements(text);
     let _ = from_requirements(text);
+    more_kinds::read_as_each(text);
 }
 
 #[cfg(test)]

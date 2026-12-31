@@ -2469,6 +2469,9 @@ fn cmd_audit(args: &[String]) -> Result<i32> {
                 .join(", ")
         );
     }
+    if let Some(few) = result.few_records_said() {
+        println!("\nNot assessed — {few}.");
+    }
     if !result.uncomparable.is_empty() {
         println!(
             "\nNot assessed — {} package version(s) could not be compared with any range, so nothing is\n\
@@ -2638,6 +2641,10 @@ fn not_the_app_audit(
                 .collect::<Vec<_>>()
                 .join(", ")
         );
+        status = exit::NOT_ASSESSED;
+    }
+    if let Some(few) = result.few_records_said() {
+        println!("  Here {few}.");
         status = exit::NOT_ASSESSED;
     }
     if !result.uncomparable.is_empty() {

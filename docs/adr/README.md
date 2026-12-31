@@ -237,7 +237,7 @@ source files, and in two tests:
 | [ADR-186](ADR-186.md) | A package whose name is one letter from a well-known one is asked about, and never called safe or unsafe (accepted, 29 December 2026) |
 | [ADR-187](ADR-187.md) | What a person confirmed about a file is held to what the file said, not to its date (accepted, 29 December 2026) |
 | [ADR-188](ADR-188.md) | The credit for logging refused attempts is whole only when somebody signed in was refused too (accepted, 30 December 2026) |
-| [ADR-189](ADR-189.md) | Java, Kotlin, .NET, Dart, and Swift packages are compared with known vulnerabilities, and a clean result counts for Java and .NET only (proposed, 30 December 2026) |
+| [ADR-189](ADR-189.md) | Java, Kotlin, .NET, Dart, and Swift packages are compared with known vulnerabilities, and a clean result counts for Java and .NET only (30 December 2026) |
 
 ## Names in the records
 
