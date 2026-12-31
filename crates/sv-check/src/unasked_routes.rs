@@ -477,14 +477,14 @@ pub struct Answer {
 
 impl Answer {
     /// Whether it was a page, and not one that asks for a password.
-    fn opened(&self) -> bool {
+    pub(crate) fn opened(&self) -> bool {
         self.status.is_some_and(|s| (200..300).contains(&s)) && !self.password_box
     }
 }
 
 /// The address a plain `GET` can be sent to for a route: `None` for one not left for `GET`, and for one whose address has
 /// a part to fill in.
-fn plain_address(route: &RouteLine, left: &[&str]) -> Option<String> {
+pub(crate) fn plain_address(route: &RouteLine, left: &[&str]) -> Option<String> {
     let pattern = Pattern::of(route);
     if !left.iter().any(|m| matches!(*m, "GET" | "ANY" | "ALL"))
         || pattern.words() < pattern.0.len()
@@ -562,7 +562,8 @@ pub fn ask(
         .collect()
 }
 
-fn read(response: &crate::probes::ProbeResponse) -> Answer {
+/// What an answer to somebody not signed in comes to.
+pub(crate) fn read(response: &crate::probes::ProbeResponse) -> Answer {
     static PASSWORD_BOX: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r#"(?i)<input\b[^>]*\btype\s*=\s*["']?password\b"#).expect("a fixed pattern")
     });

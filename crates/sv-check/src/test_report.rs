@@ -163,6 +163,7 @@ fn tap(text: &str) -> Result<Vec<TestCase>, Unreadable> {
             name: description,
             classname: String::new(),
             passed: passed && !directed,
+            skipped: directed,
         });
     }
     if in_yaml.is_some() {
@@ -251,6 +252,7 @@ fn go_test_json(text: &str) -> Result<Vec<TestCase>, Unreadable> {
     ];
     // In the order first seen: (package, test) and the last word so far.
     let mut tests: Vec<((String, String), Option<bool>)> = Vec::new();
+    let mut skipped = std::collections::BTreeSet::new();
     for (n, line) in text.lines().enumerate() {
         if line.trim().is_empty() {
             continue;
@@ -289,7 +291,11 @@ fn go_test_json(text: &str) -> Result<Vec<TestCase>, Unreadable> {
         };
         match action {
             "pass" => tests[at].1 = Some(true),
-            "fail" | "skip" => tests[at].1 = Some(false),
+            "fail" => tests[at].1 = Some(false),
+            "skip" => {
+                tests[at].1 = Some(false);
+                skipped.insert(at);
+            }
             _ => {}
         }
     }
@@ -298,10 +304,12 @@ fn go_test_json(text: &str) -> Result<Vec<TestCase>, Unreadable> {
     }
     Ok(tests
         .into_iter()
-        .map(|((package, test), word)| TestCase {
+        .enumerate()
+        .map(|(at, ((package, test), word))| TestCase {
             name: test,
             classname: package,
             passed: word == Some(true),
+            skipped: skipped.contains(&at),
         })
         .collect())
 }
@@ -355,6 +363,7 @@ fn jest(whole: &serde_json::Value) -> Result<Vec<TestCase>, Unreadable> {
                 name: name.to_owned(),
                 classname: path.to_owned(),
                 passed,
+                skipped: !passed && status != "failed",
             });
         }
     }

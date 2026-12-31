@@ -186,6 +186,7 @@ This is the one table of them; the README and the guide link here (`crates/sv-cl
 | `sv check`, `sv report` | Finished | Only with `--fail-on attention`: a finding of low severity or worse, leaving out those marked only for information (`attention:high` for high and critical only) | A check could not run (a file that could not be read or parsed, a language nothing here reads, a code rule that would not compile), no file of the app was read, or, for `sv report --run`, the app could not be started; with `--fail-on not-assessed`, also a symbolic link not followed, an outside tool that did not run, or a comparison with the advisory database (`--advisories`, or a default folder) that did not cover the app | `sv` itself failed: a folder that is not there, an option it does not know, a `stackvet.toml` that is there and cannot be read (for `sv report`, none at all), or a fault in `sv`; there is no result |
 | `sv audit` | Every package was compared, and none matched a known vulnerability | A package matched a known vulnerability | The comparison did not cover the whole app: no database, a default folder more than 30 days old, an ecosystem the database holds nothing about, or a list of packages `sv` could not complete | As above |
 | `sv run` | The app started and answered | Never | The app could not be started, or never answered, so nothing about it running was checked | As above |
+| `sv weaken` | At least one page got an answer: a test failed, or none noticed | Never | Nothing could be told: the app could not be started, its tests are missing or do not pass as they are, there is no check `sv` can take out, or every page tried ended in "could not tell" | As above |
 | `sv probe` | The address answered | Never | The address was not reached, or its answer came from an address `sv` had not checked, so nothing about it was checked | As above |
 | Every other command | Finished | Never | Never | Its own failure |
 
@@ -331,6 +332,7 @@ vulnerability in `sv` (`SECURITY.md`).
 | A rule that reads code | `data/ast-rules.json`, then `python3 tools/coverage.py` (a test holds `docs/COVERAGE.md` current) |
 | Whether a test would notice a rule or a default gone from `data/` | `tools/rule_data_breaks.py` (ADR-191) |
 | A check of the running app | `crates/sv-check/src/signed_in/`, against the fake app in its tests; the run's script in `crates/sv-run/src/docker/probes.rs` |
+| What `sv weaken` takes out of a copy of an app, and what a result means | `crates/sv-check/src/route_guards/removable.rs`, `crates/sv-check/src/weaken.rs`; the command in `crates/sv-cli/src/weaken.rs` (ADR-190) |
 | What a report says | `crates/sv-report/src/` (`lib.rs` decides, `html.rs`, `markdown.rs`, `sarif.rs`, `json.rs` render) |
 | What the AI coding tool is told | `crates/sv-cli/src/mcp/catalog.rs` (tools and prompts), `check_text.rs` |
 | What a person can set aside or confirm | `crates/sv-check/src/review.rs`, `confirm.rs`, `seal.rs`; `sv review` in `crates/sv-cli/src/review.rs`; for `cv`'s findings, `crates/cv-cli/src/set_aside.rs` |

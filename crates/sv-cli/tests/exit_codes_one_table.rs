@@ -29,6 +29,7 @@ fn the_exit_codes_are_one_table_and_the_other_pages_link_to_it() {
         "| `sv check`, `sv report` |",
         "| `sv audit` |",
         "| `sv run` |",
+        "| `sv weaken` |",
         "| `sv probe` |",
         "| Every other command |",
     ] {

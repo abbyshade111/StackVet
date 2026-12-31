@@ -331,7 +331,7 @@ pub(super) fn django_routes(
     out
 }
 
-fn parse(key: &str, source: &str) -> Option<tree_sitter::Tree> {
+pub(super) fn parse(key: &str, source: &str) -> Option<tree_sitter::Tree> {
     let grammar = crate::ast::grammar(key)?;
     let mut parser = Parser::new();
     parser.set_language(&grammar).ok()?;

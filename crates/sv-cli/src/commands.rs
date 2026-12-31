@@ -105,6 +105,13 @@ pub(crate) const COMMANDS: &[Command] = &[
         help: "  sv run [PATH] [--slow]\n                     start the app behind the network fence, check it answers, ask it\n                     questions as a stranger and as the test users, and run its tests;\n                     with `install = true` it first downloads the packages the app names,\n                     in a container that sees only the dependency files;\n                     --slow also waits out the session timeouts you state,\n                     and ten minutes before using an emailed sign-in code\n                     exit status: 0 the app ran; 2 not assessed: it could not be started\n                     or never answered; 3 sv itself failed (no stackvet.toml, a bad manifest)\n",
     },
     Command {
+        name: "weaken",
+        word: Some("PATH"),
+        flags: &[],
+        valued: &["--most"],
+        help: "  sv weaken [PATH] [--most N]\n                     would your own tests notice if a sign-in check were gone? it takes\n                     one out of a copy of your app, starts the copy behind the network\n                     fence, and runs your tests on it: 5 pages unless you ask for more;\n                     your folder is not changed, and it counts toward no requirement;\n                     Flask and Django so far\n                     exit status: 0 at least one page got an answer, whatever it was;\n                     2 not assessed: your tests do not pass as they are, the app could\n                     not be started, or nothing could be told; 3 sv itself failed\n",
+    },
+    Command {
         name: "check",
         word: Some("PATH"),
         flags: &[],

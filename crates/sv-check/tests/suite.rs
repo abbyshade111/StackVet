@@ -439,6 +439,7 @@ fn cases(passed: &[&str], failed: &[&str]) -> Vec<TestCase> {
         name: (*name).to_owned(),
         classname: "c".to_owned(),
         passed,
+        skipped: false,
     };
     passed
         .iter()
