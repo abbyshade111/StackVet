@@ -1,6 +1,6 @@
 # An iPhone app's CocoaPods packages are not listed and not named as missing
 
-**Status:** claimed by user-and-rmf, 30 December 2026
+**Status:** done, 30 December 2026
 
 **Found** on 30 December 2026, building backlog 0892 (ADR-189), by reading the code. No app was tried.
 

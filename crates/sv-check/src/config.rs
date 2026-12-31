@@ -2227,6 +2227,7 @@ mod tests {
                 "Elixir (Mix)",
             ),
             ("deno.json", "{\"imports\":{}}", "Deno"),
+            ("ios/Podfile", "pod 'Alamofire'\n", "CocoaPods"),
         ] {
             // Beside a locked npm app: neither passes, and the list is not complete.
             let dir = scratch("unread-mixed");
