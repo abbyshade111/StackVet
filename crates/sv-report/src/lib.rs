@@ -3965,6 +3965,14 @@ mod timing_inside_tests;
 #[cfg(test)]
 mod whose_word_tests;
 
+// The lines a trial could change without one test noticing, each held here now (backlog 1065).
+#[cfg(test)]
+mod build_lines_tests;
+#[cfg(test)]
+mod said_exactly_tests;
+#[cfg(test)]
+mod set_aside_and_baseline_tests;
+
 #[cfg(test)]
 #[path = "status_of_tests.rs"]
 mod status_of_tests;

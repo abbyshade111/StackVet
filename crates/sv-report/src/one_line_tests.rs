@@ -33,3 +33,21 @@ fn what_could_start_a_line_or_hide_text_is_shown_and_the_rest_is_kept() {
     let out = one_line(&every);
     assert_eq!(out.lines().count(), 1, "{out:?}");
 }
+
+/// What a terminal is given keeps its lines and tabs, and nothing in it can move the cursor or hide text (backlog 1065).
+#[test]
+fn what_a_terminal_shows_keeps_its_lines_and_writes_out_what_could_act_on_it() {
+    use super::{visible, visible_json};
+    let plain = "one line\n\tand another, with café and 📝";
+    assert_eq!(visible(plain), plain);
+    assert_eq!(visible_json(plain), plain);
+    for (c, shown, in_json) in [
+        ('\u{1b}', "\\u{001b}", "\\u001b"),
+        ('\r', "\\u{000d}", "\\u000d"),
+        ('\u{202e}', "\\u{202e}", "\\u202e"),
+    ] {
+        let text = format!("a\n\tb{c}d");
+        assert_eq!(visible(&text), format!("a\n\tb{shown}d"));
+        assert_eq!(visible_json(&text), format!("a\n\tb{in_json}d"));
+    }
+}
