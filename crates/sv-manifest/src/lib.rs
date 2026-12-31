@@ -291,6 +291,15 @@ pub struct RunSection {
     /// sets itself, is refused before the run.
     #[serde(default)]
     pub env: std::collections::BTreeMap<String, String>,
+    /// The app's setup step: a command run inside its container once it is up, on the fresh database of that copy. The
+    /// same thing as `seed` under `[stack.run.users]`, for an app whose run needs no test users, and never both.
+    /// `sv weaken` runs it when `records` is set, and `sv run` when there is a users table (ADR-192).
+    #[serde(default)]
+    pub seed: Option<String>,
+    /// One address of a real record for each kind the app has, such as `/topic/1`: `sv weaken` asks for every page that
+    /// begins the same way at that record. A value that is new at every start is one `seed` prints, `{seed:NAME}`.
+    #[serde(default)]
+    pub records: Vec<String>,
     /// The databases the app needs to start, from `sv`'s own short list: `postgres`, `pgvector` (PostgreSQL with
     /// that extension), `redis`, `mysql`, and `mongodb` (ADR-177).
     /// `sv` starts each beside the app, on the same fenced network, empty and thrown away when the run ends, and tells the
@@ -343,6 +352,15 @@ pub struct RunSection {
 }
 
 impl RunSection {
+    /// The app's setup step, wherever it is written.
+    pub fn setup(&self) -> Option<&str> {
+        self.seed
+            .as_deref()
+            .or_else(|| self.users.as_ref()?.seed.as_deref())
+            .map(str::trim)
+            .filter(|seed| !seed.is_empty())
+    }
+
     /// Every WebSocket path named for the anonymous probes, from `websockets`, or the one
     /// `websocket` names (ADR-118). Empty when there is none.
     pub fn websocket_paths(&self) -> Vec<String> {
@@ -2395,6 +2413,17 @@ impl Manifest {
              `websockets`, and leave out `websocket`",
             path.display(),
         );
+        // One setup step, wherever it is written (ADR-192): what reads the users table finds it there.
+        let run = &mut manifest.stack.run;
+        if let Some(users) = run.users.as_mut() {
+            anyhow::ensure!(
+                run.seed.is_none() || users.seed.is_none(),
+                "{} gives `seed` under both `[stack.run]` and `[stack.run.users]`: keep one of them, which does the \
+                 whole setup",
+                path.display(),
+            );
+            users.seed = users.seed.take().or_else(|| run.seed.take());
+        }
         // The two lines about a proxy's header take requirements away, so a pair that cannot be used is refused
         // with what to write, never read as half of what was meant (ADR-171).
         if let Some(why) = manifest.identity_header_refused() {
@@ -3867,3 +3896,7 @@ mod seed_value_tests;
 
 #[cfg(test)]
 mod resolve_after_run_tests;
+
+#[cfg(test)]
+#[path = "records_and_seed_tests.rs"]
+mod records_and_seed_tests;

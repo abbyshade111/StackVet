@@ -262,6 +262,7 @@ fn run_gap_reason(why: &sv_run::CannotRun) -> sv_report::GapReason {
         | CannotRun::NeverReady { .. }
         | CannotRun::AppFolderUnseen { .. }
         | CannotRun::InstallRefused { .. }
+        | CannotRun::SetupFailed { .. }
         | CannotRun::InstallFailed { .. } => GapReason::Stopped,
     }
 }

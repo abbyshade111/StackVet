@@ -35,6 +35,7 @@ fn outcome() -> RunOutcome {
         request_timings: Vec::new(),
         reached: Vec::new(),
         answered_last: Vec::new(),
+        setup_values: Default::default(),
     }
 }
 

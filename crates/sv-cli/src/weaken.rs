@@ -7,20 +7,26 @@
 
 use crate::exit;
 use anyhow::{Context, Result, bail};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use sv_check::adapters::PrivateFolder;
 use sv_check::probes::ProbeRequest;
+use sv_check::probes::WHOLE_ID;
+use sv_check::route_guards::removable::records::{self, Record};
 use sv_check::route_guards::removable::{self, Found, SignInCheck, Why};
-use sv_check::weaken::{Before, NoBefore, Page, Seen, Tests, Unclear, Verdict};
+use sv_check::weaken::{Before, NoBefore, Page, Seen, Tests, Unclear, Verdict, made_up};
 use sv_manifest::Manifest;
 use sv_run::{RunOutcome, RunPlan};
 
 /// How many checks are taken out unless more are asked for (the owner's choice, 30 December 2026).
 pub const USUAL: usize = 5;
 
-/// The most pages asked for in one start.
-const MOST_ASKED: usize = 60;
+/// The most pages asked for in one start, besides the health page. One about a record is asked for three times.
+/// Said in words where a page is left out.
+const MOST_ASKED: usize = 200;
+
+/// The most kinds of record named in the sentence to hand on.
+const MOST_KINDS: usize = 12;
 
 /// The most an app's folder may hold to be copied.
 const MOST_COPIED: u64 = 2 * 1024 * 1024 * 1024;
@@ -91,16 +97,28 @@ fn seen(outcome: &RunOutcome, asked: &[ProbeRequest]) -> Result<Seen, String> {
     if let Some(lost) = &tests.database_lost {
         return Err(format!("the app's database had stopped: {lost}"));
     }
+    // ADR-124: nothing the setup step printed is said. As in `sv run`, a value under four characters would match ordinary
+    // text.
+    let mut output = tests.output.clone();
+    for value in outcome
+        .setup_values
+        .values()
+        .filter(|v| v.chars().count() >= 4)
+    {
+        output = output.replace(value, sv_check::script::SEED_VALUE_SHOWN);
+    }
     let cases = sv_check::suite::reported_cases(tests.report.as_deref()).and_then(Result::ok);
     Ok(Seen {
         pages: asked
             .iter()
+            .filter(|question| !question.id.contains(MADE_UP))
             .map(|question| {
                 let answer = outcome.probe_responses.iter().find(|a| a.id == question.id);
                 (question.path.clone(), Page::of(answer))
             })
             .collect(),
-        tests: Tests::new(tests.exit_code, cases.as_deref()).that_printed(&tests.output),
+        no_record_shown: no_record_shown(outcome, asked),
+        tests: Tests::new(tests.exit_code, cases.as_deref()).that_printed(&output),
     })
 }
 
@@ -122,28 +140,64 @@ pub fn weaken(
             "stackvet.toml names no tests (`test` under `[stack.run]`), so there is nothing that could notice.".to_owned(),
         );
     }
+    let run = &manifest.stack.run;
+    let mut records = Vec::new();
+    for line in &run.records {
+        match Record::read(line) {
+            Ok(record) => records.push(record),
+            Err(why) => {
+                return not_assessed(
+                    say,
+                    format!(
+                        "`records` in stackvet.toml names {}, which is not an address sv can ask for: {}.",
+                        clean(&format!("{line:?}")),
+                        clean(&why)
+                    ),
+                );
+            }
+        }
+    }
+    if let Some(name) = records.iter().flat_map(Record::cites).next()
+        && run.setup().is_none()
+    {
+        return not_assessed(
+            say,
+            format!(
+                "`records` in stackvet.toml cites `{{seed:{name}}}`, and no `seed` is set that would print it."
+            ),
+        );
+    }
     let copy = Copy::of(&plan.app_dir, kept_in)?;
-    let found = removable::find(&sv_scan::files::Listing::of(&copy.app));
+    let found = removable::find(&sv_scan::files::Listing::of(&copy.app), &records);
     if found.checks.is_empty() {
         return not_assessed(
             say,
             format!(
                 "sv found no sign-in check it can take out. It reads `@login_required` and the like on Flask and Django \
-             pages, not a check inside a page's own code, or one on every page at once.{}",
-                passed_over(&found)
+             pages, not a check inside a page's own code, or one on every page at once.{}{}",
+                passed_over(&found),
+                records_said(&found)
             ),
         );
     }
     plan.app_dir.clone_from(&copy.app);
     plan.only_given_questions = true;
+    // Only for the records: with none named, a start is what it was.
+    plan.setup = found
+        .checks
+        .iter()
+        .any(|c| c.made_up.is_some())
+        .then(|| run.setup().map(str::to_owned))
+        .flatten();
     let asked = questions(&plan.health_path, &found.checks);
 
     say(&format!(
         "Your app's folder is not changed: sv works on a copy, and removes it afterward.\n\n\
-         sv found {} with a sign-in check it can take out.{}\n\n\
+         sv found {} with a sign-in check it can take out.{}{}\n\n\
          First, the copy as it is, twice, to see that your tests pass and answer the same both times…",
         counted(found.checks.len(), "page", "pages"),
         passed_over(&found),
+        records_said(&found),
     ));
     let first = match start(&plan, &asked) {
         Ok(seen) => seen,
@@ -186,11 +240,12 @@ pub fn weaken(
                             "no such page: the app may have it switched off, or sv may have its address wrong"
                         }
                         Some(Page::Other(405)) => "it takes no plain request, as an address for a form does not",
+                        None => "never asked for: sv has a limit of 200 pages",
                         _ => "no answer to go by",
                     };
                     format!(
                         "  {} ({}:{}): {answered}",
-                        clean(&c.address),
+                        shown(c),
                         clean(&c.file),
                         c.line
                     )
@@ -235,7 +290,7 @@ pub fn weaken(
         }
         told += usize::from(!matches!(verdict, Verdict::CouldNotTell(_)));
         unnoticed += usize::from(matches!(verdict, Verdict::NoTestNoticed(_)));
-        let address = clean(&check.address);
+        let address = shown(check);
         let (short, rest) = verdict.said(&address, before.passed(), &clean);
         say(&format!(
             "\n{address}: {short}.\n  {rest}\n  Taken out: {}.",
@@ -263,28 +318,81 @@ pub fn weaken(
     })
 }
 
+/// A page as it is named to the person. An address with a value that is new at every start says less than the path the code
+/// writes.
+fn shown(check: &SignInCheck) -> String {
+    clean(if check.address.contains("{seed:") {
+        &check.path
+    } else {
+        &check.address
+    })
+}
+
 fn not_assessed(say: &mut dyn FnMut(&str), why: String) -> Result<i32> {
     say(&format!("Not assessed: {why}"));
     Ok(exit::NOT_ASSESSED)
 }
 
-/// The questions of every start: the health page, and each page found, as somebody not signed in.
+/// The questions of every start, as somebody not signed in: the health page, each page found, and then, for each page about
+/// one record, the same page twice at a record that is not there. The same ones every time, so that nothing differs between
+/// two starts but the check taken out.
 fn questions(health: &str, checks: &[SignInCheck]) -> Vec<ProbeRequest> {
-    let mut addresses = vec![health.to_owned()];
+    let mut pages: Vec<(&str, Option<&str>)> = vec![(health, None)];
     for check in checks {
-        if !addresses.contains(&check.address) && addresses.len() <= MOST_ASKED {
-            addresses.push(check.address.clone());
+        if !pages.iter().any(|(address, _)| *address == check.address) && pages.len() <= MOST_ASKED
+        {
+            pages.push((&check.address, check.made_up.as_deref()));
         }
     }
-    addresses
-        .into_iter()
+    let question = |id: String, path: &str| ProbeRequest {
+        id,
+        method: "GET".to_owned(),
+        path: path.to_owned(),
+        headers: Vec::new(),
+        body: None,
+    };
+    let mut out: Vec<ProbeRequest> = pages
+        .iter()
         .enumerate()
-        .map(|(n, path)| ProbeRequest {
-            id: format!("weaken:{n}"),
-            method: "GET".to_owned(),
-            path,
-            headers: Vec::new(),
-            body: None,
+        .map(|(n, (address, made_up))| {
+            let whole = if made_up.is_some() { WHOLE_ID } else { "" };
+            question(format!("{whole}weaken:{n}"), address)
+        })
+        .collect();
+    for time in 1..=2 {
+        out.extend(pages.iter().enumerate().filter_map(|(n, (_, made_up))| {
+            Some(question(
+                made_up_id(&format!("{WHOLE_ID}weaken:{n}"), time),
+                (*made_up)?,
+            ))
+        }));
+    }
+    out
+}
+
+/// The id of the question at a made-up record that stands beside the question `id`, the first time or the second.
+fn made_up_id(id: &str, time: usize) -> String {
+    format!("{id}{MADE_UP}{time}")
+}
+
+const MADE_UP: &str = ":made-up:";
+
+/// Those of `asked` whose page read the same at a record that is not there.
+fn no_record_shown(outcome: &RunOutcome, asked: &[ProbeRequest]) -> BTreeSet<String> {
+    let answer = |id: &str| outcome.probe_responses.iter().find(|a| a.id == id);
+    let sent = |path: &str| records::filled(path, &outcome.setup_values).unwrap_or_default();
+    asked
+        .iter()
+        .filter(|question| !question.id.contains(MADE_UP))
+        .filter_map(|question| {
+            let ids = [1, 2].map(|time| made_up_id(&question.id, time));
+            let made_up = asked.iter().find(|other| other.id == ids[0])?;
+            made_up::shows_no_record(
+                answer(&question.id),
+                [answer(&ids[0]), answer(&ids[1])],
+                (&sent(&question.path), &sent(&made_up.path)),
+            )
+            .then(|| question.path.clone())
         })
         .collect()
 }
@@ -303,6 +411,41 @@ fn minutes(time: std::time::Duration) -> String {
         s @ 0..90 => counted(s.max(1) as usize, "second", "seconds"),
         s => counted(s.div_ceil(60) as usize, "minute", "minutes"),
     }
+}
+
+/// What the pages about one record need, in a sentence to hand on, and the lines of `records` that no page begins like.
+fn records_said(found: &Found) -> String {
+    let mut said = String::new();
+    if !found.records_unused.is_empty() {
+        let lines: Vec<String> = found.records_unused.iter().map(|l| clean(l)).collect();
+        said.push_str(&format!(
+            "\n\nNo page with a sign-in check begins like {} in `records`.",
+            lines.join(", ")
+        ));
+    }
+    if !found.kinds_unnamed.is_empty() {
+        let kinds: Vec<String> = found
+            .kinds_unnamed
+            .iter()
+            .take(MOST_KINDS)
+            .map(|k| clean(k))
+            .collect();
+        let more = found.kinds_unnamed.len() - kinds.len();
+        said.push_str(&format!(
+            "\n\nTo try pages with a part to fill in, sv needs the address of a real record of each kind. Ask your AI \
+             coding tool: \"In stackvet.toml, add to `records` under `[stack.run]` the address of one real record for \
+             each of these: {}{}. It must be there every time the app starts fresh. If nothing makes it, write a `seed` \
+             command that does, and have it print any number or code that is new each time as a NAME=value line, \
+             written {{seed:NAME}} in the address.\"",
+            kinds.join(", "),
+            if more > 0 {
+                format!(", and {more} more")
+            } else {
+                String::new()
+            }
+        ));
+    }
+    said
 }
 
 fn passed_over(found: &Found) -> String {
@@ -517,3 +660,7 @@ fn remove_left_behind(kept_in: &Path) {
 #[cfg(test)]
 #[path = "weaken_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "weaken_records_tests.rs"]
+mod records_tests;

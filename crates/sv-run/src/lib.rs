@@ -134,6 +134,8 @@ pub enum CannotRun {
     /// `install = true`, and the app's dependency files do not allow an install of exact versions:
     /// nothing was downloaded, and the app was not started.
     InstallRefused { why: String },
+    /// The app came up, and its setup step failed, or did not print what an address asked for cites (ADR-192).
+    SetupFailed { why: String },
     /// The install step ran and did not finish. `detail` is the end of its output.
     InstallFailed {
         registry: &'static str,
@@ -165,6 +167,7 @@ impl CannotRun {
             CannotRun::NeverReady { .. } => "it started and never answered",
             CannotRun::AppFolderUnseen { .. } => "its folder arrived empty in the container",
             CannotRun::InstallRefused { .. } => "the install was refused",
+            CannotRun::SetupFailed { .. } => "its setup step did not do what was needed",
             CannotRun::InstallFailed { .. } => "the install did not finish",
         }
     }
@@ -210,6 +213,10 @@ impl CannotRun {
                  running is reported as not assessed. Name a path such as `/health` or \
                  `/healthz?full=1`: `/`, then letters, digits, and `-._~/`, and after a `?` the \
                  same with `=` and `&`."
+            ),
+            CannotRun::SetupFailed { why } => format!(
+                "The app started, and its setup step (`seed` in stackvet.toml) did not make the records to ask for: \
+                 {why} Nothing was asked, since every page about a record would have looked as if it were not there."
             ),
             CannotRun::BadService { name } => format!(
                 "stackvet.toml names {name:?} in `services` under `[stack.run]`, and `sv` can start {}, so the app was not \
@@ -732,6 +739,9 @@ pub struct RunPlan {
     /// the rest: `sv weaken` starts an app once for each check it takes out (ADR-190). What the app is told as it starts
     /// is the same either way, so an app that needs one of those settings still starts.
     pub only_given_questions: bool,
+    /// With `only_given_questions`, the app's setup step, run before the questions, whose addresses may cite what it
+    /// prints (ADR-192). `None` runs none.
+    pub setup: Option<String>,
 }
 
 /// The port the app is told to listen on. Fixed rather than chosen: nothing is published to the
@@ -823,6 +833,7 @@ impl RunPlan {
             routes: Vec::new(),
             public_keys: Vec::new(),
             only_given_questions: false,
+            setup: None,
         })
     }
 }
@@ -1023,6 +1034,9 @@ pub struct RunOutcome {
     pub reached: Vec<sv_check::unasked_routes::Reached>,
     /// What the routes nothing else had asked for then answered somebody not signed in, not in `reached`.
     pub answered_last: Vec<sv_check::unasked_routes::Answered>,
+    /// What the setup step printed as `NAME=value` lines, when `RunPlan::setup` was run (ADR-192). Values the app may mean
+    /// to keep to itself: for working out what was asked, never to be printed or written down.
+    pub setup_values: std::collections::BTreeMap<String, String>,
 }
 
 impl RunOutcome {
@@ -1057,6 +1071,7 @@ impl RunOutcome {
             request_timings: _,
             reached: _,
             answered_last: _,
+            setup_values: _,
         } = self;
         [
             ("as two test users", signed_in),

@@ -17,6 +17,8 @@
 //!   every test failed or fewer ran.
 
 use crate::junit::TestCase;
+pub mod made_up;
+
 use crate::unasked_routes::Answer;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -131,6 +133,8 @@ impl Tests {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Seen {
     pub pages: BTreeMap<String, Page>,
+    /// The addresses of pages about one record that read the same for one that is not there (`made_up`).
+    pub no_record_shown: BTreeSet<String>,
     pub tests: Tests,
 }
 
@@ -215,9 +219,13 @@ impl Before {
             return Verdict::CouldNotTell(Unclear::NotRefusedBefore);
         }
         let to_a_stranger = match after.pages.get(address) {
+            Some(Page::Opened) if after.no_record_shown.contains(address) => {
+                return Verdict::CouldNotTell(Unclear::NoRecordShown);
+            }
             Some(Page::Opened) => WithoutIt::Opened,
             Some(Page::Crashed) => WithoutIt::Crashed,
             Some(Page::Refused) => return Verdict::CouldNotTell(Unclear::StillRefused),
+            Some(Page::Other(404 | 410)) => return Verdict::CouldNotTell(Unclear::NoSuchPage),
             _ => return Verdict::CouldNotTell(Unclear::AnsweredOtherwise),
         };
         let others = self
@@ -296,6 +304,10 @@ pub enum Unclear {
     NotRefusedBefore,
     StillRefused,
     AnsweredOtherwise,
+    /// The app said there is no such page, which a missing record and a second guard that hides one both look like.
+    NoSuchPage,
+    /// It opened, and read the same for a record that is not there.
+    NoRecordShown,
     /// So many other pages answered differently too.
     OthersChanged(usize),
     FewerTests,
@@ -377,6 +389,13 @@ impl Unclear {
                                       page. Something else may guard this one too, or it may send everybody on, as a \
                                       page for signing out does."
                 .to_owned(),
+            Unclear::NoSuchPage => "With the sign-in check gone, the app said there is no such page. If the page is about \
+                                    one record, that one may not be there, or something else may be hiding it."
+                .to_owned(),
+            Unclear::NoRecordShown => "With the sign-in check gone, this page opened, and it read the same for a record \
+                                       that sv made up. So it showed nothing of the record it was asked for: that one \
+                                       may not be there, or something else may be guarding it."
+                .to_owned(),
             Unclear::AnsweredOtherwise => {
                 "With the sign-in check gone, the page neither opened nor refused, so what the tests did says nothing \
                  about the check."
@@ -402,3 +421,7 @@ impl Unclear {
 #[cfg(test)]
 #[path = "weaken_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "weaken_records_tests.rs"]
+mod records_tests;

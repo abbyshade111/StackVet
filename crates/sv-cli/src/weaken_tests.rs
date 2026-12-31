@@ -67,6 +67,7 @@ fn as_the_copy_says(plan: &RunPlan, asked: &[ProbeRequest]) -> Result<Seen, Stri
                 (q.path.clone(), page)
             })
             .collect(),
+        no_record_shown: Default::default(),
         tests: Tests::new(
             i32::from(noticed),
             Some(&[case("a needs sign in", !noticed), case("adds", true)]),
@@ -138,7 +139,7 @@ fn a_python_file_that_cannot_be_read_is_named() {
     let dir = app("unread", "test = \"t\"\n");
     std::fs::write(dir.join("app/odd.py"), b"x = 1\n\0\0\0\0\n").unwrap();
     let copy = super::Copy::of(&dir.join("app"), &dir.join("kept")).unwrap();
-    let found = super::removable::find(&sv_scan::files::Listing::of(&copy.app));
+    let found = super::removable::find(&sv_scan::files::Listing::of(&copy.app), &[]);
     assert_eq!(
         found.unread,
         ["odd.py"],

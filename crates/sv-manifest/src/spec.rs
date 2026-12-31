@@ -41,6 +41,10 @@ health = "/"              # a path that returns 200 once the app is up
 # signaling = { path = "/ws", message = '{"type":"ping"}', answer = "pong" }   # only for video or voice calls
 #   (WebRTC): the signaling WebSocket, a message it answers, and a word in the answer; malformed messages are sent
 #   there, and the normal one must still be answered after them (V17.3.2)
+# records = ["/topic/1", "/order/{seed:ORDER}"]   # for `sv weaken`: one real record of each kind, so it can try the
+#   pages about one (`/topic/<id>/edit`), each at the record it begins like. It must be there once the app is up, or
+#   once `seed` has run. A number or code that is new at every start: have `seed` print it as a `NAME=value` line.
+# seed = "python seed.py"   # makes them, when the app's test users need no `seed` of their own (below): never both
 # services = ["postgres"]   # the databases it needs to start, of "postgres", "pgvector", "redis", "mysql", "mongodb"
 # env = { DATABASE_PATH = "/tmp/app.db" }  # set only in the copy of the app `sv` runs: see below
 #   `services`: `sv` starts each one named beside the app, empty, on the same closed network, and
