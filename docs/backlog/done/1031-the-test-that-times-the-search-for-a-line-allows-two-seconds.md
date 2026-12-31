@@ -1,6 +1,6 @@
 # The test that times the search for a line allows two seconds, and a busy Windows runner took three
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-31
+**Status:** done, 2026-12-31
 
 Found on 29 December 2026, when the Windows run on `main` at `37fdf4656` (1004's merge) failed on this test alone: `a_line_is_found_in_a_file_the_size_of_reach_json_in_seconds`, in `crates/sv-check/src/review_line_search_tests.rs`, said "finding the line took 2.9264671s". Its limit is 2 seconds.
 

@@ -78,6 +78,22 @@ const STARTED: &[Protection] = &[
         still: "V7.4.1",
     },
     Protection {
+        name: "common-passwords-refused-at-a-change",
+        out: "if len(new) < 8 or new in COMMON:",
+        left: "if len(new) < 8:",
+        requirement: "V6.2.4",
+        finding: Some("probe.common-password-accepted"),
+        still: "V7.4.1",
+    },
+    Protection {
+        name: "short-passwords-refused-at-a-change",
+        out: "if len(new) < 8 or new in COMMON:",
+        left: "if new in COMMON:",
+        requirement: "V6.2.1",
+        finding: Some("probe.short-password-accepted"),
+        still: "V7.4.1",
+    },
+    Protection {
         name: "sign-out-ends-the-session",
         out: "if self.path == \"/logout\":\n            with db() as conn:\n                conn.execute(\"delete from sessions where id = ?\", (sid,))",
         left: "if self.path == \"/logout\":",

@@ -153,13 +153,13 @@ health = "/"              # a path that returns 200 once the app is up
 # reported as "not assessed"; to use it, remove the `#` from the line above as well as from each key. `sv` makes two ordinary accounts, A and B, with fresh passwords.
 # The app's folder is read-only while `sv` runs it: point its data at /tmp with the `env` setting
 # above, under the run section, and keep the app's own default elsewhere.
-# `sv` signs in up to 62 times in one run, all from one address, a few of them on purpose with a
+# `sv` signs in up to 70 times in one run, all from one address, a few of them on purpose with a
 # wrong password, and last of all the wrong passwords of the guessing check (`failed-sign-ins`
 # under [policy], plus two). An app should limit sign-in attempts. The copy `sv` runs must keep
 # stopping wrong passwords at the number `failed-sign-ins` declares, as the real app does: never
 # raise that limit for it, or the guessing check reports a limit the app has as missing. Only if
 # the app also has a limit that counts every sign-in, right passwords too (for example, by
-# address), let the copy `sv` runs allow 62 of those, through a setting only the test copy is
+# address), let the copy `sv` runs allow 70 of those, through a setting only the test copy is
 # started with, and keep the real limit everywhere else. A sign-in a limit refuses is named in the
 # report, and the checks that needed it are not assessed.
 # seed = "python seed.py"   # creates them; gets SV_USER_A, SV_PASSWORD_A, SV_USER_B, SV_PASSWORD_B,

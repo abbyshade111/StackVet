@@ -374,6 +374,18 @@ fn scenarios() -> Vec<Scenario> {
             },
             true,
         ),
+        // Where a password is changed, the app takes what its sign-up refuses (backlog 1055): a crash anywhere on the way
+        // must not leave the credit from sign-up standing over it.
+        Scenario::new(
+            "a password change that takes a short password and a common one",
+            Flaws {
+                change_takes_short: true,
+                change_takes_common: true,
+                ..Default::default()
+            },
+            with_signup(),
+            false,
+        ),
         // Ending sessions as asked (backlog 0492): a crash at an ended session's page must not read as it ended,
         // so neither credit stands on one.
         Scenario::new(

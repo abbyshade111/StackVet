@@ -437,8 +437,7 @@ pub fn sidecar_lost_gap(lost: Option<&str>) -> Option<sv_report::Gap> {
         why: format!(
             "{lost}. From then on every request got no answer, because nothing was there to send \
              it, not because the app was silent: nothing asked after it is judged either way. Run \
-             again; if it happens again, the run is taking longer than the container it asks \
-             through is allowed to live, which is a fault in sv to report."
+             again; if it happens again, that is a fault in sv to report."
         ),
         reason: sv_report::GapReason::Stopped,
         requirements: Vec::new(),
