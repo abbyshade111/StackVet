@@ -90,11 +90,8 @@ fn with_no_line_each_kind_is_named_once_and_a_line_no_page_begins_like_is_named(
     assert_eq!(asked(&none), [("/hide", None)]);
     assert_eq!(
         none.kinds_unnamed,
-        [
-            "/topic/<int:id>",
-            "/post/<int:id>",
-            "/topic/<int:id>/<slug>"
-        ]
+        ["/topic/<int:id>", "/post/<int:id>"],
+        "the last page has two addresses and one check, so one line does for it"
     );
     let wrong = found(&["/topics/1", "/post/2"]);
     assert_eq!(wrong.records_unused, ["/topics/1"]);

@@ -233,6 +233,9 @@ pub fn weaken(
             open.iter()
                 .map(|c| {
                     let answered = match before.page(&c.address) {
+                        Some(Page::Opened) if before.showed_no_record(&c.address) => {
+                            "it opened, and read the same for a record that sv made up: this one may not be there"
+                        }
                         Some(Page::Opened) => {
                             "it opened, with the check in place: look at this one"
                         }

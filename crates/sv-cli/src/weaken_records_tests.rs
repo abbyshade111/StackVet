@@ -39,6 +39,17 @@ fn weakened(name: &str, manifest: &str) -> Went {
 }
 
 fn weakened_app(name: &str, code: &str, manifest: &str) -> Went {
+    started(name, code, manifest, &|_| Page::Refused, &[])
+}
+
+/// With each page answered as `answer` says, and `no_record_shown` for the pages that showed none.
+fn started(
+    name: &str,
+    code: &str,
+    manifest: &str,
+    answer: &dyn Fn(&str) -> Page,
+    no_record_shown: &[&str],
+) -> Went {
     let dir = Scratch::new(format!("sv-weaken-records-{name}-{}", std::process::id()));
     let app = dir.join("app");
     std::fs::create_dir_all(&app).unwrap();
@@ -63,9 +74,9 @@ fn weakened_app(name: &str, code: &str, manifest: &str) -> Went {
             Ok(Seen {
                 pages: asked
                     .iter()
-                    .map(|q| (q.path.clone(), Page::Refused))
+                    .map(|q| (q.path.clone(), answer(&q.path)))
                     .collect(),
-                no_record_shown: Default::default(),
+                no_record_shown: no_record_shown.iter().map(|a| (*a).to_owned()).collect(),
                 tests: Tests::new(0, None),
             })
         },
@@ -241,5 +252,36 @@ fn a_page_past_the_most_asked_for_is_said_to_have_been_left_out() {
         said.lines()
             .any(|l| l.contains(&last) && l.contains("never asked for")),
         "{said}"
+    );
+}
+
+#[test]
+fn a_page_that_opens_with_its_check_in_place_is_a_matter_to_look_at_only_when_it_shows_a_record() {
+    let went = |shows_nothing: bool| {
+        started(
+            "opens",
+            APP,
+            "records = [\"/note/1\"]\n",
+            &|address| {
+                if address == "/note/1/edit" {
+                    Page::Opened
+                } else {
+                    Page::Refused
+                }
+            },
+            if shows_nothing {
+                &["/note/1/edit"]
+            } else {
+                &[]
+            },
+        )
+        .1
+    };
+    let (gone, there) = (went(true), went(false));
+    let look = "look at this one";
+    assert!(there.contains(look), "{there}");
+    assert!(
+        !gone.contains(look) && gone.contains("this one may not be there"),
+        "{gone}"
     );
 }

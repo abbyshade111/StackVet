@@ -197,6 +197,11 @@ impl Before {
         })
     }
 
+    /// Whether a page about one record read the same, as it is, for one that is not there.
+    pub fn showed_no_record(&self, address: &str) -> bool {
+        self.seen.no_record_shown.contains(address)
+    }
+
     /// How a stranger's request for `address` was answered both times, `None` when the two differed or it was not asked.
     pub fn page(&self, address: &str) -> Option<&Page> {
         (!self.unsteady.contains(address))

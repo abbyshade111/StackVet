@@ -255,13 +255,18 @@ pub fn in_files(files: &[(String, String)], records: &[records::Record]) -> Foun
             not_cleanly.push(over(Why::NotCleanly));
         }
     }
+    let mut asked_for: Vec<&[Edit]> = Vec::new();
     for (over, kind, edits) in to_fill_in {
         // The same check is tried at another of its addresses.
         if out.checks.iter().any(|c| c.edits == edits) {
             continue;
         }
-        if let Some(kind) = kind.filter(|k| !out.kinds_unnamed.contains(k)) {
-            out.kinds_unnamed.push(kind);
+        // One line is enough for a check at two addresses, so the second is not asked for.
+        if let Some(kind) = kind.filter(|_| !asked_for.contains(&edits)) {
+            asked_for.push(edits);
+            if !out.kinds_unnamed.contains(&kind) {
+                out.kinds_unnamed.push(kind);
+            }
         }
         out.passed_over.push(over);
     }
