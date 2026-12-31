@@ -1,6 +1,6 @@
 # Nightly: Rust fails: suite (cli-2), the_report_names_the_database_and_blames_nothing_on_the_app
 
-**Status:** open
+**Status:** done, 2026-12-31
 
 Recorded by the nightly CI routine on 31 December 2026. This routine records; it does not fix.
 
@@ -26,3 +26,7 @@ brought the test is #3135; the merge that was red, #3165, changed documents alon
 since, apart from the publish refusals in backlog 1069), so no fix-forward was owed within the hour. What is left: make
 the test hold whichever of `sv`'s looks first sees the stopped database, or make the stop happen at a moment the test
 controls, without loosening what it checks: that the database is named and the app is not blamed.
+
+**Closed,** 2026-12-31: this is backlog 1068, found and fixed the same night (990cf4308, on `main` at 01:09 UTC). It was a fault of `sv`'s and not of the test's: Docker goes on calling a container
+running for a moment after its server has gone, and `sv` now asks the database itself as well (ADR-177, Later, 31 December 2026). The 24 Rust runs on `main` since then passed this test,
+and the one that was red was a publish refusal (backlog 1069).
