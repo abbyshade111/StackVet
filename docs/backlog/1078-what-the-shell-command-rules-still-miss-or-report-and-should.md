@@ -1,6 +1,6 @@
 # What the shell-command rules still miss, or report and should not
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-31
 
 Left over from backlog 1077 (31 December 2026), which reads a shell given its command in a list, and stopped the rules reporting ordinary calls. Each line here was run and seen, save the one that says otherwise.
 
