@@ -1,6 +1,6 @@
 # Two test runs at once can delete each other's scratch folders
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-31
 
 **Found** on 30 December 2026, building backlog 0892: three runs of `sv-check`'s tests side by side, with nothing in the code broken, and `advisories_grown_old_tests.rs` failed with an app that had no packages in it.
 
