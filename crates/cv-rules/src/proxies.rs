@@ -15,6 +15,7 @@ use crate::defaults::{Table, Version, major_minor};
 use crate::outcome::{Assessed, Outcome, Place, Rule};
 use crate::unit::{Image, Layer};
 use crate::{Directive, Folder, nginx};
+use std::collections::BTreeSet;
 use sv_core::Severity;
 
 pub const NGINX_SERVER_TOKENS: Rule = Rule {
@@ -80,6 +81,9 @@ pub(crate) struct Node {
 /// this folder does not hold. It sets nothing the rules here read, but `proxy_params` sets headers.
 pub(crate) const PARAMETERS: &str = "(parameters)";
 
+/// The name of a block that holds what a file sets that was only taken for the one an `include` means.
+const GUESSED: &str = "(guessed)";
+
 impl Node {
     fn place(&self) -> Place {
         Place {
@@ -107,24 +111,37 @@ fn expand(
     left: &mut usize,
     included: &mut Vec<String>,
 ) -> Vec<Node> {
+    let node = |d: &Directive, block: Option<Vec<Node>>| Node {
+        file: file.to_owned(),
+        name: d.name.clone(),
+        args: d.args.clone(),
+        line: d.line,
+        block,
+    };
     let mut out = Vec::new();
     for d in directives {
         if d.name == "include" && d.block.is_none() {
             let pattern = d.args.first().map(String::as_str).unwrap_or("");
-            let matched: Vec<&(String, Vec<Directive>)> = all
-                .iter()
-                .filter(|(other, _)| {
-                    other != file
-                        && nginx::name_matches(pattern, other.rsplit('/').next().unwrap_or(other))
-                })
-                .collect();
+            let matched = nginx::included(all, file, directives, pattern);
             if !matched.is_empty() && depth < DEEPEST && *left >= matched.len() {
                 *left -= matched.len();
-                for (other, inner) in matched {
-                    if !included.contains(other) {
-                        included.push(other.clone());
+                for one in matched {
+                    if !included.iter().any(|file| file == one.file) {
+                        included.push(one.file.to_owned());
                     }
-                    out.extend(expand(all, other, inner, depth + 1, left, included));
+                    let inner = expand(all, one.file, one.directives, depth + 1, left, included);
+                    let (blocks, plain): (Vec<_>, Vec<_>) = inner
+                        .into_iter()
+                        .partition(|n| one.sure || n.block.is_some());
+                    out.extend(blocks);
+                    if !plain.is_empty() {
+                        // What it sets is looked at, and is not taken as set for what includes it.
+                        out.push(node(d, None));
+                        out.push(Node {
+                            name: GUESSED.to_owned(),
+                            ..node(d, Some(plain))
+                        });
+                    }
                 }
                 continue;
             }
@@ -141,16 +158,9 @@ fn expand(
                 continue;
             }
         }
-        out.push(Node {
-            file: file.to_owned(),
-            name: d.name.clone(),
-            args: d.args.clone(),
-            line: d.line,
-            block: d
-                .block
-                .as_ref()
-                .map(|b| expand(all, file, b, depth, left, included)),
-        });
+        let block = d.block.as_ref();
+        let block = block.map(|b| expand(all, file, b, depth, left, included));
+        out.push(node(d, block));
     }
     out
 }
@@ -269,22 +279,39 @@ fn every(nodes: &[Node], out: &mut Walked) {
 }
 
 /// The folder's nginx files that no other file includes, each with what it includes put in place: where nginx starts
-/// reading.
+/// reading. Of files that include each other the first is one of these, so that none is ever left out of all of them.
 pub(crate) fn nginx_files(folder: &Folder) -> Vec<(String, Vec<Node>)> {
-    let mut included = Vec::new();
     let mut left = MOST_INCLUDED;
-    let mut expanded: Vec<(String, Vec<Node>)> = folder
+    let expanded: Vec<(String, Vec<Node>, Vec<String>)> = folder
         .nginx
         .iter()
         .map(|(file, directives)| {
-            (
-                file.clone(),
-                expand(&folder.nginx, file, directives, 0, &mut left, &mut included),
-            )
+            let mut brought = Vec::new();
+            let nodes = expand(&folder.nginx, file, directives, 0, &mut left, &mut brought);
+            (file.clone(), nodes, brought)
         })
         .collect();
-    expanded.retain(|(file, _)| !included.contains(file));
+    let included: BTreeSet<&String> = expanded
+        .iter()
+        .flat_map(|(file, _, brought)| brought.iter().filter(move |other| *other != file))
+        .collect();
+    let mut held: BTreeSet<&String> = BTreeSet::new();
+    let mut starts = vec![false; expanded.len()];
+    // First those nothing includes, then any that is still in none of them.
+    for only_included in [false, true] {
+        for (at, (file, _, brought)) in expanded.iter().enumerate() {
+            if included.contains(file) == only_included && !held.contains(file) {
+                starts[at] = true;
+                held.insert(file);
+                held.extend(brought);
+            }
+        }
+    }
     expanded
+        .into_iter()
+        .zip(starts)
+        .filter_map(|((file, nodes, _), starts)| starts.then_some((file, nodes)))
+        .collect()
 }
 
 /// Every server the folder's nginx files hold, and every value they write. A file with no `http` block is a part of a
