@@ -19,3 +19,5 @@ and each time somebody has to read the log to learn that.
 **What to do.** See what the 400 says beyond its number, and whether two runs were publishing at the same time. If nothing explains it, let the push and the
 signing try again a few times, a little later each time, and still fail when the last try is refused. The change is in `.github/workflows/rust.yml`,
 which the owner reviews. A test must hold that a step refused every time still turns the run red.
+
+Backlog 1070 was the same fault, filed by a second session, and was closed for this one.

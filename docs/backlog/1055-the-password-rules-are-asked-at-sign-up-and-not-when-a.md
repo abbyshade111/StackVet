@@ -1,6 +1,6 @@
 # The password rules are asked at sign-up and not when a password is changed
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-31
 
 **Found,** on 30 December 2026, by taking protections out of `examples/notes-with-users` one at a time (backlog 0973).
 

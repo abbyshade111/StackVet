@@ -1,6 +1,6 @@
 # Publishing the image fails now and then: ghcr.io answers 400 to a signature
 
-**Status:** open
+**Status:** done, 2026-12-31
 
 **Found** on 31 December 2026, looking at why `main` was red after a merge that changed only documents.
 
@@ -25,3 +25,6 @@ platforms", in runs 52784285697 (both images) and 52856688655 (the tools image).
 **What to do.** Read those logs first. Then have each signing step tried again when the registry refuses it, a small number of times, with the check
 that everything is signed left as it is, since that is what keeps `latest` honest. The steps are in `.github/workflows/rust.yml`, which is
 code-owned: a session on the owner's Mac opens the pull request as the App, and it waits for the owner's review.
+
+**Closed,** 31 December 2026, as a duplicate of 1069, which another session filed the same evening and which says more. The owner agreed. Nothing was built
+for this item; the fault is still open there.
