@@ -62,7 +62,7 @@ const CASES: &[(&str, &str, &[&str])] = &[
     ("php", "<?php assert($_GET['check']);", &[CODE]),
     ("php", "<?php assert('is_int(' . $x . ')');", &[CODE]),
     ("php", "<?php assert($_GET['a'] === 'b');", &[]),
-    ("php", r#"<?php proc_open(["bash", "-o", "pipefail", "-c", $cmd], $s, $p);"#, &[SHELL]),
+    ("php", r#"<?php proc_open(["bash", "-o", "pipefail", "-c", $cmd], $s, $p);"#, &[SHELL, LIST]),
     ("java", r#"class A { void f(String b) { new ProcessBuilder("sh", "-c", b).start(); } }"#, &[LIST]),
     ("java", r#"class A { void f(String b) { pb.command("sh", "-c", b); } }"#, &[LIST]),
     ("java", r#"class A { void f(String b) { Runtime.getRuntime().exec(new String[]{"sh", "-c", b}); } }"#, &[SHELL, LIST]),
@@ -83,7 +83,7 @@ const CASES: &[(&str, &str, &[&str])] = &[
     ("kotlin", "fun f() { embeddedServer(Netty, port = 8080).start(true) }", &[]),
     ("csharp", r#"class A { void F(string d) { Process.Start("/bin/bash", $"-c \"{d}\""); } }"#, &[LIST]),
     ("csharp", r#"class A { void F(string d) { var i = new ProcessStartInfo("cmd.exe", "/c " + d); } }"#, &[LIST]),
-    ("csharp", r#"class A { void F(string d) { Process.Start(new ProcessStartInfo { FileName = "cmd.exe", Arguments = $"/c {d}" }); } }"#, &[SHELL, LIST]),
+    ("csharp", r#"class A { void F(string d) { Process.Start(new ProcessStartInfo { FileName = "cmd.exe", Arguments = $"/c {d}" }); } }"#, &[LIST]),
     ("csharp", r#"class A { void F(string d) { p.StartInfo.Arguments = "/c " + d; } }"#, &[LIST]),
     ("csharp", r#"class A { void F(string d) { Process.Start("cmd.exe", "/c dir " + d); } }"#, &[LIST]),
     ("csharp", "class A { void F(string c) { Process.Start(c); } }", &[SHELL]),
@@ -102,6 +102,42 @@ const CASES: &[(&str, &str, &[&str])] = &[
     ("c", r#"void f(char *b) { char *a[] = {"sh", "-c", b, NULL}; execv("/bin/sh", a); }"#, &[LIST]),
     ("c", r#"void f(char *b) { execlp("ping", "ping", "-c", b, NULL); }"#, &[]),
     ("cpp", r#"void f(const char *b) { execl("/bin/sh", "sh", "-c", b, NULL); }"#, &[LIST]),
+    // An option between the shell and its `-c`.
+    ("python", r#"subprocess.run(["bash", "-o", "pipefail", "-c", cmd])"#, &[LIST]),
+    ("python", r#"subprocess.run(["bash", "--norc", "-e", "-c", cmd])"#, &[LIST]),
+    ("python", r#"subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", cmd])"#, &[LIST]),
+    ("python", r#"subprocess.run(["bash", "run.sh", "-c", conf])"#, &[]),
+    ("python", r#"subprocess.run(["bash", script, "-c", conf])"#, &[]),
+    ("python", r#"subprocess.run(["docker", "run", "bash", "ping", "-c", n])"#, &[]),
+    ("javascript", "spawn('cmd.exe', ['/d', '/s', '/c', cmd])", &[LIST]),
+    ("javascript", "spawn('bash', ['-o', 'pipefail', '-c', cmd])", &[LIST]),
+    ("javascript", "const a = ['bash', '-e', '-c', cmd]", &[LIST]),
+    ("javascript", "spawn('bash', ['build.sh', '-c', conf])", &[]),
+    ("typescript", "spawn('cmd.exe', ['/d', '/s', '/c', cmd])", &[LIST]),
+    ("ruby", r#"system("bash", "-e", "-c", cmd)"#, &[LIST]),
+    ("php", r#"<?php proc_open(["bash", "-e", "-c", $cmd], $s, $p);"#, &[SHELL, LIST]),
+    ("java", r#"class A { void f(String b) { new ProcessBuilder("bash", "-o", "pipefail", "-c", b); } }"#, &[LIST]),
+    ("kotlin", r#"fun f(b: String) { ProcessBuilder("bash", "-e", "-c", b).start() }"#, &[LIST]),
+    ("c", r#"void f(char *b) { execl("/bin/bash", "bash", "-e", "-c", b, NULL); }"#, &[LIST]),
+    ("cpp", r#"void f(const char *b) { execl("/bin/bash", "bash", "-e", "-c", b, NULL); }"#, &[LIST]),
+    // PHP's full names, and a command run on another computer.
+    ("php", "<?php \\exec($cmd);", &[SHELL]),
+    ("php", "<?php ssh2_exec($conn, $cmd);", &[SHELL]),
+    ("php", "<?php ssh2_exec($conn, 'uptime');", &[]),
+    // C#: what the program is, and not the settings it is started with.
+    ("csharp", "class A { void F(ProcessStartInfo psi) { Process.Start(psi); } }", &[]),
+    ("csharp", "class A { void F() { var pinfo = new ProcessStartInfo(\"uname\"); Process.Start(pinfo); } }", &[]),
+    ("csharp", r#"class A { void F(string c) { var psi = new ProcessStartInfo(); psi.FileName = c; Process.Start(psi); } }"#, &[SHELL]),
+    ("csharp", r#"class A { void F(string c) { var psi = new ProcessStartInfo(); psi.FileName = "git"; psi.Arguments = c; Process.Start(psi); } }"#, &[]),
+    ("csharp", "class A { void F(string c) { p.StartInfo.FileName = c; } }", &[SHELL]),
+    ("csharp", "class A { void F(string c) { var i = new ProcessStartInfo { FileName = c }; } }", &[SHELL]),
+    ("csharp", "class A { void F(string c) { ProcessStartInfo i = new() { FileName = c }; } }", &[SHELL]),
+    ("csharp", "class A { void F(string c) { ProcessStartInfo i = new(c); } }", &[SHELL]),
+    ("csharp", r#"class A { void F(string c) { ProcessStartInfo i = new("git", c); } }"#, &[]),
+    ("csharp", r#"class A { void F(string c) { Process.Start(new ProcessStartInfo { FileName = "git", Arguments = c }); } }"#, &[]),
+    ("csharp", "class A { void F(string c) { dialog.FileName = c; } }", &[]),
+    ("csharp", "class A { void F(string c) { var d = new SaveFileDialog { FileName = c }; } }", &[]),
+    ("csharp", "class A { void F(string c) { Process.Start(Make(c)); } }", &[SHELL]),
 ];
 
 fn rules() -> AstRules {
@@ -126,6 +162,37 @@ fn a_shell_is_found_however_it_is_given_its_command_and_an_ordinary_call_is_not(
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// PHP's own `exec` starts a program, and only a connection's `exec` sends a query (backlog 1078).
+#[test]
+fn a_php_program_started_is_no_query() {
+    let rules = rules();
+    let sql = |code: &str| {
+        let read = read_file(&rules, "php", "src/app.php", code);
+        assert!(!read.parse_error, "did not parse: {code}");
+        read.findings
+            .iter()
+            .any(|f| f.rule_id == "ast.sql-built-by-hand")
+    };
+    for code in ["exec(\"ls $d\")", "exec($cmd)"] {
+        assert!(!sql(&format!("<?php {code};")), "{code}");
+    }
+    for code in [
+        "$pdo->exec(\"delete from t where id = $d\")",
+        "$this->db->exec($sql)",
+        "DB::connection()->exec($sql)",
+        "DB::exec($sql)",
+        "mysqli_query($db, \"select $d\")",
+        "pg_query($db, $sql)",
+        "query($sql)",
+        "$exec->query($sql)",
+        "execute()->query($sql)",
+        "Ex::select(\"select $d\")",
+        "DB::select(\"select $d\")",
+    ] {
+        assert!(sql(&format!("<?php {code};")), "{code}");
+    }
 }
 
 /// The list rule only ever reports: finding none is no evidence that no shell is given a command.

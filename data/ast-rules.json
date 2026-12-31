@@ -93,14 +93,15 @@
       "impact": "A semicolon or a backtick in the wrong place turns one command into two, and the second one is whatever the attacker wanted.",
       "fix": "Pass the program and its arguments as a list instead of a string, so the shell never parses them. Where a shell is genuinely needed, validate the value against a fixed set first.",
       "literalArgumentIsSafe": true,
+      "quotedForShellIsSafe": true,
       "queries": {
         "python": "[(call function: (attribute object: (identifier) @mod attribute: (identifier) @fn)\n              arguments: (argument_list . (_) @arg))\n       (call function: (identifier) @fn arguments: (argument_list . (_) @arg))] @hit",
         "javascript": "[(call_expression function: (identifier) @fn @mod arguments: (arguments . (_) @arg))\n       (call_expression function: (member_expression object: (_) @mod property: (property_identifier) @fn)\n                        arguments: (arguments . (_) @arg))] @hit",
         "typescript": "[(call_expression function: (identifier) @fn @mod arguments: (arguments . (_) @arg))\n       (call_expression function: (member_expression object: (_) @mod property: (property_identifier) @fn)\n                        arguments: (arguments . (_) @arg))] @hit",
         "ruby": "[(call !receiver method: (identifier) @fn @mod arguments: (argument_list . (_) @arg))\n (call receiver: (_) @mod method: (identifier) @fn arguments: (argument_list . (_) @arg))] @hit",
-        "php": "[(function_call_expression function: (name) @fn @mod\n                            arguments: (arguments . (argument (_) @arg)))\n (member_call_expression object: (_) @mod name: (name) @fn\n                         arguments: (arguments . (argument (_) @arg)))] @hit",
+        "php": "[(function_call_expression function: [(name) (qualified_name)] @fn @mod\n                            arguments: (arguments . (argument (_) @arg)))\n (member_call_expression object: (_) @mod name: (name) @fn\n                         arguments: (arguments . (argument (_) @arg)))] @hit",
         "java": "(method_invocation name: (identifier) @fn\n                   arguments: (argument_list . (_) @arg)) @hit",
-        "csharp": "(invocation_expression function: (member_access_expression expression: (_) @mod name: (identifier) @fn)\n                       arguments: (argument_list . (argument (_) @arg))) @hit",
+        "csharp": "[(invocation_expression function: (member_access_expression expression: (_) @mod name: (identifier) @fn)\n                        arguments: (argument_list . (argument (_) @arg)))\n (object_creation_expression type: (_) @fn @mod arguments: (argument_list . (argument (_) @arg)))\n (variable_declaration type: (_) @fn @mod\n                       (variable_declarator (implicit_object_creation_expression (argument_list . (argument (_) @arg)))))\n (object_creation_expression type: (_) @mod\n                             initializer: (initializer_expression (assignment_expression left: (identifier) @fn right: (_) @arg)))\n (implicit_object_creation_expression (initializer_expression (assignment_expression left: (identifier) @fn @mod right: (_) @arg)))\n (assignment_expression left: (member_access_expression expression: (_) @mod name: (identifier) @fn) right: (_) @arg)] @hit",
         "kotlin": "[(call_expression (navigation_expression (_) (identifier) @fn)\n                  (value_arguments . (value_argument (_) @arg)))\n (call_expression (identifier) @fn (value_arguments . (value_argument (_) @arg)))] @hit",
         "c": "(call_expression function: (identifier) @fn\n                 arguments: (argument_list . (_) @arg)) @hit",
         "dart": "[(call_expression function: (member_expression object: (identifier) @mod property: (identifier) @fn)\n                 arguments: (arguments . (_) @arg))\n (call_expression function: (member_expression object: (identifier) @mod property: (identifier))\n                  arguments: (arguments . (string_literal) @fn . (list_literal) @arg))] @hit",
@@ -115,9 +116,9 @@
         "javascript": "^(exec|execSync)$",
         "typescript": "^(exec|execSync)$",
         "ruby": "^(system|exec|spawn)$",
-        "php": "^(shell_exec|exec|system|passthru|popen|proc_open)$",
+        "php": "^\\\\?(shell_exec|exec|system|passthru|popen|proc_open|ssh2_exec)$",
         "java": "^exec$",
-        "csharp": "^(Start)$",
+        "csharp": "^(Start|FileName|([\\w.]+\\.)?ProcessStartInfo)$",
         "kotlin": "^exec$",
         "c": "^(system|popen|execl|execlp|execvp|execv)$",
         "dart": "^(run|runSync|start|\"(/bin/|/usr/bin/)?(sh|bash|zsh|dash)\"|'(/bin/|/usr/bin/)?(sh|bash|zsh|dash)')$",
@@ -136,26 +137,31 @@
         "javascript": "^(exec|execSync|child_process|childProcess|cp|shell|shelljs|require\\(\\s*['\"](node:)?child_process['\"]\\s*\\))$",
         "typescript": "^(exec|execSync|child_process|childProcess|cp|shell|shelljs|require\\(\\s*['\"](node:)?child_process['\"]\\s*\\))$",
         "ruby": "^(system|exec|spawn|self|(::)?(Kernel|Process|PTY))$|(?i:ssh)",
-        "php": "^(shell_exec|exec|system|passthru|popen|proc_open)$|(?i:ssh|sftp)",
-        "csharp": "(^|\\.)Process$"
+        "php": "^\\\\?(shell_exec|exec|system|passthru|popen|proc_open|ssh2_exec)$|(?i:ssh|sftp)",
+        "csharp": "(^|\\.)(Process|ProcessStartInfo)$|^FileName$|(?i:(^|\\.)_?\\w*(startinfo|psi|procinfo|processinfo|pinfo)|(^|\\.)_?info)$"
       },
-      "looksFor": "a command line built from a value and handed to a shell to run",
+      "looksFor": "a command line built from a value and handed to a shell to run; in Python, one quoted with `shlex.quote` is taken as safe where that quoting holds, outside the command's own quotes and with no second shell or other program that runs what it is given",
       "looksForIn": {
         "shell": "sh, bash, or another shell asked to run (-c) a command built from a variable",
         "rust": "a program given `-c` and then a command built from a value, through `.arg(\"-c\").arg(...)` or `.args([\"-c\", ...])`, whether the program is a shell written out (`sh`, `bash`, `zsh`, `dash`) or a value; `Command::new(value)` with no `-c` starts that program with its arguments as a list and no shell, and is not read as a shell command",
         "go": "a program given `-c` and then a command built from a value, as `exec.Command(\"sh\", \"-c\", value)` or `exec.CommandContext(ctx, shell, \"-c\", value)`, whether the program is a shell written out (`sh`, `bash`, `zsh`, `dash`) or a value; `exec.Command(value, ...)` with no `-c` starts that program with its arguments as a list and no shell, and is not read as a shell command",
-        "ruby": "a command built from a value and given to `system`, `exec`, or `spawn`, called alone or on `Kernel`, `Process`, `PTY`, or something named for ssh; `exec` on anything else, such as a database connection, is not read",
-        "php": "a command built from a value and given to `shell_exec`, `exec`, `system`, `passthru`, `popen`, or `proc_open`, or to `exec` on something named for ssh or sftp; `exec` on anything else, such as a PDO connection, is not read",
+        "ruby": "a command built from a value and given to `system`, `exec`, or `spawn`, called alone or on `Kernel`, `Process`, `PTY`, or something named for ssh; `exec` on anything else, such as a database connection, is not read. A value quoted with `Shellwords.escape` or `shellescape` is taken as safe where that quoting holds: outside the command's own quotes, with no second shell or other program that runs what it is given",
+        "php": "a command built from a value and given to `shell_exec`, `exec`, `system`, `passthru`, `popen`, `proc_open`, or `ssh2_exec`, or to `exec` on something named for ssh or sftp; `exec` on anything else, such as a PDO connection, is not read. A value quoted with `escapeshellarg` is taken as safe where that quoting holds: outside the command's own quotes, with no second shell or other program that runs what it is given",
         "java": "a command built from a value and given to `exec`; an array written in the call is a program and its arguments, and is read only for a shell's `-c` or `/c`",
         "kotlin": "a command built from a value and given to `exec`; an array written in the call is a program and its arguments, and is read only for a shell's `-c` or `/c`",
-        "csharp": "a program or command built from a value and given to `Process.Start`; `Start` on anything else, such as a timer or a thread, is not read"
+        "csharp": "a program built from a value and given to `Process.Start` or `ProcessStartInfo`, or set as the `FileName` of one; settings held in a name such as `psi`, `info`, or `startInfo` are read where their `FileName` is set, and `Start` on anything else, such as a timer or a thread, is not read"
       },
       "inPart": true,
       "safeArgumentPatterns": {
         "java": "^new\\s+String\\s*\\[\\s*\\]\\s*\\{([^\"'{}]|\"([^-/\"\\\\][^\"\\\\]*|-[^\"\\\\cCkK]*|/([^cCkK\"\\\\][^\"\\\\]*|[cCkK][^\"\\\\]+)?)?\")*\\}$",
         "kotlin": "^arrayOf\\s*\\(([^\"'{}]|\"([^-/\"\\\\][^\"\\\\]*|-[^\"\\\\cCkK]*|/([^cCkK\"\\\\][^\"\\\\]*|[cCkK][^\"\\\\]+)?)?\")*\\)$",
         "php": "^(\\[|array\\s*\\()([^\"'{}]|\"([^-/\"\\\\][^\"\\\\]*|-[^\"\\\\cCkK]*|/([^cCkK\"\\\\][^\"\\\\]*|[cCkK][^\"\\\\]+)?)?\"|'([^-/'\\\\][^'\\\\]*|-[^'\\\\cCkK]*|/([^cCkK'\\\\][^'\\\\]*|[cCkK][^'\\\\]+)?)?')*[\\])]$",
-        "csharp": "^new\\s+([\\w.]+\\.)?ProcessStartInfo\\s*\\(\\s*\"[^\"]*\"\\s*\\)$"
+        "csharp": "^new\\s+([\\w.]+\\.)?ProcessStartInfo\\b|(?i:(^|\\.)_?\\w*(startinfo|psi|procinfo|processinfo|pinfo)|(^|\\.)_?info)$"
+      },
+      "argumentPositions": {
+        "php": {
+          "^ssh2_exec$": 1
+        }
       }
     },
     {
@@ -179,7 +185,7 @@
         "typescript": "(call_expression function: (member_expression object: [(identifier) (member_expression) (this) (await_expression) (parenthesized_expression) (subscript_expression) (non_null_expression)]\n                                                   property: (property_identifier) @fn)\n                       arguments: (arguments . (_) @arg)) @hit\n(call_expression function: (member_expression object: (call_expression)\n                                              property: (property_identifier)) @fn\n                 arguments: (arguments . (_) @arg)) @hit\n(pair key: [(property_identifier) @fn (string (string_fragment) @fn)] value: (_) @arg) @hit",
         "go": "[(call_expression function: (selector_expression field: (field_identifier) @fn)\n                       arguments: (argument_list . (_) @arg))\n (keyed_element key: (literal_element (interpreted_string_literal (interpreted_string_literal_content) @fn)) value: (literal_element (_) @arg))\n (literal_value . (literal_element (interpreted_string_literal (interpreted_string_literal_content) @fn)) . (literal_element (_) @arg) .)\n (literal_value (keyed_element value: (literal_element (interpreted_string_literal (interpreted_string_literal_content) @fn))) . (keyed_element value: (literal_element (_) @arg)))] @hit",
         "ruby": "(call method: (identifier) @fn\n            arguments: (argument_list . (_) @arg)) @hit",
-        "php": "[(function_call_expression function: (name) @fn\n                            arguments: (arguments . (argument (_) @arg)))\n (member_call_expression name: (name) @fn\n                         arguments: (arguments . (argument (_) @arg)))\n (scoped_call_expression name: (name) @fn\n                         arguments: (arguments . (argument (_) @arg)))] @hit",
+        "php": "[(function_call_expression function: (name) @fn @mod\n                            arguments: (arguments . (argument (_) @arg)))\n (member_call_expression object: (_) @mod name: (name) @fn\n                         arguments: (arguments . (argument (_) @arg)))\n (scoped_call_expression scope: (_) @mod name: (name) @fn\n                         arguments: (arguments . (argument (_) @arg)))] @hit",
         "java": "(method_invocation name: (identifier) @fn\n                   arguments: (argument_list . (_) @arg)) @hit",
         "csharp": "[(invocation_expression function: (member_access_expression name: (identifier) @fn)\n                       arguments: (argument_list . (argument (_) @arg)))\n (invocation_expression function: (member_access_expression name: (generic_name (identifier) @fn))\n                       arguments: (argument_list . (argument (_) @arg)))\n (invocation_expression function: (identifier) @fn\n                       arguments: (argument_list . (argument (_) @arg)))\n (object_creation_expression type: (identifier) @fn\n                            arguments: (argument_list . (argument (_) @arg)))\n (assignment_expression left: (member_access_expression name: (identifier) @fn) right: (_) @arg)\n (assignment_expression left: (identifier) @fn right: (_) @arg)] @hit",
         "kotlin": "[(call_expression (navigation_expression (_) (identifier) @fn)\n                  (value_arguments . (value_argument (_) @arg)))\n (call_expression (identifier) @fn (value_arguments . (value_argument (_) @arg)))] @hit",
@@ -213,7 +219,8 @@
         "typescript": "^(?:sql|Prisma\\.sql)(?:`|\\.raw\\()"
       },
       "modulePatterns": {
-        "shell": "^(-c|-e|--command|--execute|--query)$|\\.(db|sqlite3?)$"
+        "shell": "^(-c|-e|--command|--execute|--query)$|\\.(db|sqlite3?)$",
+        "php": "(?is)^([^e].*|e|e[^x].*|ex|ex[^e].*|exe|exe[^c].*|exec.+)$"
       },
       "looksFor": "a database query, sent through the usual database libraries' query calls, joined together from text and values rather than sent with its values kept separate",
       "looksForIn": {
@@ -358,6 +365,7 @@
       "impact": "Whatever ends up inside the backticks is run by a shell, so a semicolon in someone's input starts a second command with the app's own permissions.",
       "fix": "Run the program directly with its arguments as a list, rather than building one string for a shell to pull apart.",
       "literalArgumentIsSafe": true,
+      "quotedForShellIsSafe": true,
       "queries": {
         "ruby": "(subshell) @hit @arg",
         "php": "(shell_command_expression) @hit @arg"
@@ -394,6 +402,7 @@
       "impact": "Whatever ends up in the command is run by a shell, so a semicolon or a quote in someone's input starts a second command with the app's own permissions.",
       "fix": "Leave the shell option out and pass the program and its arguments separately, as in Python's subprocess.run([\"notes-export\", title, \"out.pdf\"]) or Node's execFile(\"notes-export\", [title, \"out.pdf\"]). Each argument then reaches the program as it is, and nothing in it is read as shell syntax.",
       "literalArgumentIsSafe": true,
+      "quotedForShellIsSafe": true,
       "functionPatterns": {
         "python": "^(run|call|check_call|check_output|Popen)$",
         "javascript": "^(spawn|spawnSync|execFile|execFileSync)$",
@@ -453,15 +462,15 @@
       "fix": "Start the program itself, with its arguments as a list, and leave the shell out: `[\"git\", \"log\", branch]` and not `[\"sh\", \"-c\", \"git log \" + branch]`. Where a shell is needed, keep its command fixed text and pass the value after it, as in `[\"sh\", \"-c\", 'git log \"$1\"', \"sh\", branch]`.",
       "literalArgumentIsSafe": true,
       "queries": {
-        "python": "[(list (_) @mod . (string) @fn . (_) @arg)\n (tuple (_) @mod . (string) @fn . (_) @arg)\n (argument_list (_) @mod . (string) @fn . (_) @arg)] @hit",
-        "javascript": "[(array (_) @mod . (string) @fn . (_) @arg)\n (arguments (_) @mod . (array . (string) @fn . (_) @arg))] @hit",
-        "typescript": "[(array (_) @mod . (string) @fn . (_) @arg)\n (arguments (_) @mod . (array . (string) @fn . (_) @arg))] @hit",
-        "ruby": "[(argument_list (_) @mod . (string) @fn . (_) @arg)\n (array (_) @mod . (string) @fn . (_) @arg)] @hit",
-        "php": "[(array_creation_expression (array_element_initializer (_) @mod) . (array_element_initializer [(string) (encapsed_string)] @fn) . (array_element_initializer (_) @arg))] @hit",
-        "java": "[(argument_list (_) @mod . (string_literal) @fn . (_) @arg)\n (array_initializer (_) @mod . (string_literal) @fn . (_) @arg)] @hit",
-        "kotlin": "[(value_arguments (value_argument (_) @mod) . (value_argument (string_literal) @fn) . (value_argument (_) @arg))] @hit",
-        "c": "[(argument_list (_) @mod . (string_literal) @fn . (_) @arg)\n (initializer_list (_) @mod . (string_literal) @fn . (_) @arg)] @hit",
-        "cpp": "[(argument_list (_) @mod . (string_literal) @fn . (_) @arg)\n (initializer_list (_) @mod . (string_literal) @fn . (_) @arg)] @hit",
+        "python": "[(list (string) @fn . (_) @arg)\n (tuple (string) @fn . (_) @arg)\n (argument_list (string) @fn . (_) @arg)] @hit",
+        "javascript": "[(array (string) @fn . (_) @arg)] @hit",
+        "typescript": "[(array (string) @fn . (_) @arg)] @hit",
+        "ruby": "[(argument_list (string) @fn . (_) @arg)\n (array (string) @fn . (_) @arg)] @hit",
+        "php": "[(array_creation_expression (array_element_initializer [(string) (encapsed_string)] @fn) . (array_element_initializer (_) @arg))] @hit",
+        "java": "[(argument_list (string_literal) @fn . (_) @arg)\n (array_initializer (string_literal) @fn . (_) @arg)] @hit",
+        "kotlin": "[(value_arguments (value_argument (string_literal) @fn) . (value_argument (_) @arg))] @hit",
+        "c": "[(argument_list (string_literal) @fn . (_) @arg)\n (initializer_list (string_literal) @fn . (_) @arg)] @hit",
+        "cpp": "[(argument_list (string_literal) @fn . (_) @arg)\n (initializer_list (string_literal) @fn . (_) @arg)] @hit",
         "csharp": "[(invocation_expression function: (member_access_expression expression: (_) @mod name: (identifier))\n                        arguments: (argument_list . (argument (_) @fn) . (argument (_) @arg)))\n (object_creation_expression type: (_) @mod\n                             arguments: (argument_list . (argument (_) @fn) . (argument (_) @arg)))\n (assignment_expression left: (identifier) @fn @mod right: (_) @arg)\n (assignment_expression left: (member_access_expression name: (identifier) @fn @mod) right: (_) @arg)] @hit"
       },
       "functionPatterns": {
@@ -488,6 +497,17 @@
         "cpp": "(?is)^([$@]?[\\\"'`](([^\\\"'` ]*[\\\\/])?(ba|z|da|k|a)?sh(\\.exe)?|([^\\\"'` ]*[\\\\/])?(cmd|powershell|pwsh)(\\.exe)?)[\\\"'`]|[^\\\"'`].*(shell|bash|comspec|[\\\"'`](([^\\\"'` ]*[\\\\/])?(ba|z|da|k|a)?sh(\\.exe)?|([^\\\"'` ]*[\\\\/])?(cmd|powershell|pwsh)(\\.exe)?)[\\\"'`]).*|\\$?(sh|shell|bash|comspec)(_?(path|exe|bin))?)$",
         "csharp": "^(([\\w.]+\\.)?(Process|ProcessStartInfo)|Arguments)$"
       },
+      "betweenPatterns": {
+        "python": "(?i)^[\\\"'`](--?[a-z][a-z-]*|\\+[a-z]|/[a-z](:[a-z]+)?|pipefail|errexit|nounset|xtrace|bypass|remotesigned|unrestricted|allsigned|hidden)[\\\"'`]$",
+        "javascript": "(?i)^[\\\"'`](--?[a-z][a-z-]*|\\+[a-z]|/[a-z](:[a-z]+)?|pipefail|errexit|nounset|xtrace|bypass|remotesigned|unrestricted|allsigned|hidden)[\\\"'`]$",
+        "typescript": "(?i)^[\\\"'`](--?[a-z][a-z-]*|\\+[a-z]|/[a-z](:[a-z]+)?|pipefail|errexit|nounset|xtrace|bypass|remotesigned|unrestricted|allsigned|hidden)[\\\"'`]$",
+        "ruby": "(?i)^[\\\"'`](--?[a-z][a-z-]*|\\+[a-z]|/[a-z](:[a-z]+)?|pipefail|errexit|nounset|xtrace|bypass|remotesigned|unrestricted|allsigned|hidden)[\\\"'`]$",
+        "php": "(?i)^[\\\"'`](--?[a-z][a-z-]*|\\+[a-z]|/[a-z](:[a-z]+)?|pipefail|errexit|nounset|xtrace|bypass|remotesigned|unrestricted|allsigned|hidden)[\\\"'`]$",
+        "java": "(?i)^[\\\"'`](--?[a-z][a-z-]*|\\+[a-z]|/[a-z](:[a-z]+)?|pipefail|errexit|nounset|xtrace|bypass|remotesigned|unrestricted|allsigned|hidden)[\\\"'`]$",
+        "kotlin": "(?i)^[\\\"'`](--?[a-z][a-z-]*|\\+[a-z]|/[a-z](:[a-z]+)?|pipefail|errexit|nounset|xtrace|bypass|remotesigned|unrestricted|allsigned|hidden)[\\\"'`]$",
+        "c": "(?i)^[\\\"'`](--?[a-z][a-z-]*|\\+[a-z]|/[a-z](:[a-z]+)?|pipefail|errexit|nounset|xtrace|bypass|remotesigned|unrestricted|allsigned|hidden)[\\\"'`]$",
+        "cpp": "(?i)^[\\\"'`](--?[a-z][a-z-]*|\\+[a-z]|/[a-z](:[a-z]+)?|pipefail|errexit|nounset|xtrace|bypass|remotesigned|unrestricted|allsigned|hidden)[\\\"'`]$"
+      },
       "argumentsForCommonNames": {
         "csharp": {
           "^Arguments$": "(?i)^[$@]*\\\"\\s*(/[ck]\\s|-l?c\\s+(\\\\?['\\\"]|\\{))"
@@ -500,7 +520,7 @@
         "swift": "The shell-command rule itself reads a shell given its command as a list here.",
         "shell": "The shell-command rule itself reads a shell given its command as a list here."
       },
-      "looksFor": "a shell named in a list of arguments, `-c` or `/c` after it, and then a command built from a value; an option between the two, or a list put together in several steps, is not seen",
+      "looksFor": "a shell named in a list of arguments, then `-c` or `/c`, with only options between the two, and then a command built from a value; a list put together in several steps is not seen",
       "looksForIn": {
         "csharp": "`Process.Start` or `ProcessStartInfo` given a shell and then its arguments built from a value, or an `Arguments` that starts with `/c` or `-c` and is built from one"
       },

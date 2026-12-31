@@ -107,6 +107,8 @@ What a match must look like to be reported, each optional (per language unless i
 - `argumentsForCommonNames` (per language, pattern to pattern): calls with a name too common to report on alone, and
   what their argument must look like to be reported.
 - `keywordPatterns`: what `@kw` must match. A match with no `@kw` is not reported.
+- `betweenPatterns`: what an option between a shell and its `-c` looks like. `modulePatterns` is then asked of the program
+  that comes before those options, and `@mod` is not used (ADR-135).
 - `enclosingFunctionPatterns`: what the name of the function around the match must match, written as lower-case
   words joined by `_`.
 - `valueNamePatterns`: what one of the names given to the value at `@hit` must match, written the same way.
@@ -126,6 +128,8 @@ What a match must look like to be reported, each optional (per language unless i
   value, so a field picked out of a request body (`body.name`) is not the whole body (backlog 0661).
 - `functionNamesRead` (true or false): `functionPatterns` also matches through the name `@fn` begins with, read as
   what the function around it sets it to.
+- `quotedForShellIsSafe` (true or false; PHP, Python, and Ruby): a command is safe when every value in it is quoted for
+  the shell where the quoting holds (ADR-135).
 - `safeNamesRead` (true or false, Python only): an argument is also safe when each name in it is, followed to where
   the same file sets it: every value fixed text, matching `safeArgumentPatterns`, or made by `secrets.token_*` or
   `uuid4`; a parameter only when a narrow check before the call stops the function without it (backlog 0582).
