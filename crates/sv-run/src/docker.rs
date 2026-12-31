@@ -259,6 +259,8 @@ mod database_start_tests;
 #[cfg(all(test, unix))]
 mod databases_stopped_tests;
 #[cfg(all(test, unix))]
+mod health_answered_tests;
+#[cfg(all(test, unix))]
 mod reached_tests;
 #[cfg(all(test, unix))]
 mod resource_reading_tests;
@@ -267,12 +269,14 @@ mod short_body_tests;
 #[cfg(all(test, unix))]
 mod stand_in_ready_tests;
 
-/// How the wait for the app to answer ended: whether it answered, after how many seconds, and how
-/// it ended when it stopped of its own accord first.
+/// How the wait for the app to answer ended: whether it answered with a page, after how many seconds,
+/// how it ended when it stopped of its own accord first, and, when no answer was a page, what the last one
+/// was (backlog 1086).
 struct Readiness {
     answered: bool,
     after_seconds: u64,
     exited: Option<crate::Exited>,
+    turned_away: Option<crate::HealthAnswer>,
 }
 
 /// How a container ended, from `docker inspect`'s "status exit-code out-of-memory", or `None` while
@@ -1076,13 +1080,18 @@ impl DockerBackend {
             if let Some(unseen) = crate::unseen_folder(&plan.app_dir, inside.as_deref()) {
                 return Err(unseen);
             }
-            let (detail, crashed) = never_ready_detail(&logs, plan.build.as_deref());
+            let (detail, crashed) = never_ready_detail(
+                &logs,
+                plan.build.as_deref(),
+                ready.exited.is_none() && ready.turned_away.is_some(),
+            );
             return Err(CannotRun::NeverReady {
                 waited_seconds: ready.after_seconds,
                 detail,
                 loopback: crate::loopback_named_in(&plan.start),
                 crashed,
                 exited: ready.exited,
+                answered: ready.turned_away,
                 wants: crate::services::spoken_of(&logs, &plan.services),
             });
         }
@@ -1717,14 +1726,17 @@ impl sv_check::signed_in::Http for DockerHttp<'_> {
 /// and nothing outside `/tmp` written, so one that installs packages fails whatever it prints:
 /// `pip install` says its package folder "is not writeable", and before the app ran read-only it
 /// said the network was unreachable. Neither line names the cause, so this does.
-fn never_ready_detail(logs: &str, build: Option<&str>) -> (String, bool) {
+fn never_ready_detail(logs: &str, build: Option<&str>, still_answering: bool) -> (String, bool) {
     // An app that crashed says what went wrong in its error line, which a Python traceback writes
     // last; one that is still running, or waiting, says the most in its last line (the review of
     // the loop's item 6, 6 October 2026: three crashes were quoted as "Traceback (most recent call
     // last):").
     let crash = crash_line(logs);
     let last = match &crash {
+        // An app that still answers has not stopped, whatever error it printed.
+        Some(line) if still_answering => format!("Its output holds an error: {line}"),
         Some(line) => format!("It stopped with an error: {line}"),
+        None if logs.trim().is_empty() => "It printed nothing.".to_owned(),
         None => format!("Its last output was: {}", last_line(logs)),
     };
     let crashed = crash.is_some();
@@ -2027,11 +2039,13 @@ impl DockerBackend {
         let url = format!("http://{app}:{}{}", plan.port, plan.health_path);
         let started = std::time::Instant::now();
         let deadline = started + std::time::Duration::from_secs(READY_TIMEOUT_SECONDS);
-        let ended = |answered, exited| Readiness {
+        let ended = |answered, exited, turned_away| Readiness {
             answered,
             after_seconds: started.elapsed().as_secs(),
             exited,
+            turned_away,
         };
+        let mut turned_away = None;
         let mut tries = 0;
         while std::time::Instant::now() < deadline {
             // If the app has already given up, waiting the full minute tells nobody anything; how
@@ -2044,17 +2058,22 @@ impl DockerBackend {
                 app,
             ]) && let Some(exited) = exited_from(&state)
             {
-                return ended(false, Some(exited));
+                return ended(false, Some(exited), turned_away);
             }
-            if let Ok((0, _)) =
-                self.inside_fence(via, &["wget", "-q", "-T", "3", "-O", "/dev/null", &url])
-            {
-                return ended(true, None);
+            // `-S` prints the status of each answer, redirects among them, so an app that turns `sv` away is told
+            // from one that is not there.
+            let asked = ["wget", "-q", "-S", "-T", "3", "-O", "/dev/null", &url];
+            match self.inside_fence(via, &asked) {
+                Ok((0, _)) => return ended(true, None, None),
+                Ok((_, printed)) => {
+                    turned_away = crate::HealthAnswer::read(&printed).or(turned_away);
+                }
+                Err(_) => {}
             }
             std::thread::sleep(ready_pause(tries));
             tries += 1;
         }
-        ended(false, None)
+        ended(false, None, turned_away)
     }
 }
 

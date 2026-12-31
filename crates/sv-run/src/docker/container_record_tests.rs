@@ -75,6 +75,7 @@ fn an_app_that_exited_at_once_is_not_said_to_have_been_waited_for_a_minute() {
             loopback: None,
             crashed: true,
             exited,
+            answered: None,
             wants: None,
         }
         .explain()
