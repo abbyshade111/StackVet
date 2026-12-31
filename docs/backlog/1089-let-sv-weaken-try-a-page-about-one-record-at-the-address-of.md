@@ -6,4 +6,4 @@
 
 **What is proposed** is in ADR-192, with what was measured first: the app's own setup names one real record of each kind in `stackvet.toml`, and `sv` fills in the pages that begin the same way.
 
-**Waits on the owner's word** on the six choices there. Not to be built before that.
+**Agreed by the owner,** all six choices, on 31 December 2026.
