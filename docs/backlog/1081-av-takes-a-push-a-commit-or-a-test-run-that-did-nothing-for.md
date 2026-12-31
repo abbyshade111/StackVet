@@ -1,6 +1,6 @@
 # av takes a push, a commit, or a test run that did nothing for one that did
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-31
 
 **Found,** 31 December 2026, by the session that built backlog 0974 (`crates/av-cli/tests/sessions_set/record_changed.rs`): the tool's words were left as they were, the command was changed in the session's file and in the hook record
 alike, and `av report --hook-record --transcript` was run. For each command below it says the claim is "in line with the record", because the command finished without an error. It had done nothing, or not what was said.
