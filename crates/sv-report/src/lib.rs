@@ -2442,13 +2442,16 @@ fn reading_line(r: &seen::Reading) -> String {
         state.push_str(", out of memory");
     }
     format!(
-        "The app's container, {}: it {state}, and {} its health path",
+        "The app's container, {}: it {state}, and {} its health path{}",
         r.after,
-        if r.answered {
+        if r.answered || r.answered_with.is_some() {
             "answered"
         } else {
             "did not answer"
-        }
+        },
+        r.answered_with.map_or(String::new(), |status| format!(
+            " with {status}, not a page"
+        ))
     )
 }
 

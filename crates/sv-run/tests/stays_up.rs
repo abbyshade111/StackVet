@@ -85,4 +85,51 @@ fn an_app_a_request_stopped_is_found_stopped_and_one_left_alone_is_not() {
         "{:?}",
         stopped.liveness
     );
+
+    // Asked for the page that has it turn everybody away, it is up: no fault, and no credit (backlog 1090).
+    let limited = backend
+        .run(&plan, &[get("limit", "/cgi-bin/limit.sh")])
+        .expect("the fixture app should come up");
+    let l = &limited.liveness[0];
+    assert_eq!(
+        (l.status.as_str(), l.answered, l.turned_away),
+        ("running", false, Some(429)),
+        "{l:?}"
+    );
+    let away = sv_check::running::evaluate(&[], &[], &[], &limited.liveness);
+    assert!(away.findings.is_empty(), "{:?}", away.findings);
+    assert!(
+        away.verified
+            .iter()
+            .all(|v| v.check_id != sv_check::running::STAYED_UP),
+        "{:?}",
+        away.verified
+    );
+    assert!(
+        away.not_assessed
+            .iter()
+            .any(|(_, why)| why.contains("rate limiter")),
+        "{:?}",
+        away.not_assessed
+    );
+
+    // Asked for the page that makes it hang, it gives no answer at all, and that is still a finding.
+    let hung = backend
+        .run(&plan, &[get("hang", "/cgi-bin/hang.sh")])
+        .expect("the fixture app should come up");
+    let l = &hung.liveness[0];
+    assert_eq!(
+        (l.status.as_str(), l.answered, l.turned_away),
+        ("running", false, None),
+        "{l:?}"
+    );
+    let found = sv_check::running::evaluate(&[], &[], &[], &hung.liveness);
+    assert!(
+        found
+            .findings
+            .iter()
+            .any(|f| f.description.contains("no longer answered")),
+        "{:?}",
+        found.findings
+    );
 }

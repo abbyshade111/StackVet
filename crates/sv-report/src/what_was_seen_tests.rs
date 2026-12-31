@@ -72,6 +72,7 @@ fn a_reading_of_the_container_says_what_it_was_doing() {
         exit_code: 0,
         out_of_memory: false,
         answered: false,
+        answered_with: None,
     };
     assert_eq!(
         reading_line(&r),
@@ -90,6 +91,7 @@ fn a_finding_quotes_the_reading_it_names_and_no_other() {
         exit_code: 0,
         out_of_memory: false,
         answered: true,
+        answered_with: None,
     };
     let mut report = crate::next_step_tests::empty_report(Vec::new());
     report.seen = Some(seen::Seen {
@@ -107,6 +109,16 @@ fn a_finding_quotes_the_reading_it_names_and_no_other() {
             "The app's container, after the questions: it was running, and answered its health path",
             "Each is in full in seen.json, beside this report.",
         ]
+    );
+    // One that answered, and not with its page, is said to have done both (backlog 1090).
+    let bad_gateway = seen::Reading {
+        answered: false,
+        answered_with: Some(502),
+        ..reading("liveness-1", "after the questions")
+    };
+    assert_eq!(
+        reading_line(&bad_gateway),
+        "The app's container, after the questions: it was running, and answered its health path with 502, not a page"
     );
 }
 

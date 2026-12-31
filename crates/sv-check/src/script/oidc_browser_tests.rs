@@ -46,6 +46,7 @@ impl Services for Recorded {
             exit_code: 0,
             out_of_memory: false,
             answered: true,
+            turned_away: None,
         }
     }
 }

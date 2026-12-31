@@ -1,6 +1,6 @@
 # An app that only turns requests away is said to have been stopped by one
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-31
+**Status:** done, 2026-12-31
 
 **Found,** on 31 December 2026, while building backlog 1086.
 
@@ -13,3 +13,5 @@
 **What to do.** Read the status the way backlog 1086 does (`HealthAnswer::read` in `crates/sv-run/src/health_answer.rs`), and keep it on `Liveness`. An app that is still running and answered 429 has not been stopped: it is no finding. Whether it is a credit is to be settled with V16.5.4's text at hand; "not assessed", with the reason, is the safe answer. An app still running that answers its health path with a 500 is worth saying, in words that say it was up. No answer at all, a stopped container, and a restart stay as they are. A test should have an app that turns requests away, one that stops, and one that hangs, and tell the three apart.
 
 **Order,** after 1086.
+
+**Built,** on 31 December 2026. The last of the three tries' status is kept. No answer, a stop, a restart, 502, and 504 are findings as before; any other answer that is not a page is *not assessed*, 500 among them: an app that answers 500 has caught its error, which is what V16.5.4 asks for. The decision is ADR-090, "Later, 31 December 2026".

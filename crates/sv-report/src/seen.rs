@@ -65,8 +65,11 @@ pub struct Reading {
     pub restarts: u32,
     pub exit_code: i32,
     pub out_of_memory: bool,
-    /// Whether the app answered its health path.
+    /// Whether the app answered its health path with a page.
     pub answered: bool,
+    /// What it answered with, when it answered and not with a page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answered_with: Option<u16>,
 }
 
 fn is_zero(n: &usize) -> bool {

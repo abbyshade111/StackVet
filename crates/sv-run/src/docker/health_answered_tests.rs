@@ -3,9 +3,12 @@
 use super::*;
 use crate::HealthAnswer;
 
-/// Waits for an app that `docker` stands in for: each request prints the next of `answers`, when it asks for the
+/// An app that `docker` stands in for: each request prints the next of `answers`, when it asks for the
 /// answer's status as `wget -S` does, and the app stops when there are none left.
-fn waited(test: &str, answers: &[(&str, i32)]) -> Readiness {
+fn standing_in(
+    test: &str,
+    answers: &[(&str, i32)],
+) -> (DockerBackend, RunPlan, std::path::PathBuf) {
     // Its paths outlive this function, so the folder stays until the tests end (backlog 0813).
     let dir = sv_frameworks::scratch::removed_at_exit(format!(
         "sv-health-answered-{test}-{}",
@@ -22,7 +25,8 @@ fn waited(test: &str, answers: &[(&str, i32)]) -> Readiness {
         &format!(
             "#!/bin/sh\ncd '{}' || exit 9\nn=$(cat n 2>/dev/null || echo 0)\n\
              case \"$1\" in\n\
-             inspect) if [ -f $n.out ]; then echo 'running 0 false'; else echo 'exited 3 false'; fi ;;\n\
+             inspect) case \"$*\" in *RestartCount*) echo 'running 0 0 false'; exit ;; esac\n\
+               if [ -f $n.out ]; then echo 'running 0 false'; else echo 'exited 3 false'; fi ;;\n\
              exec) echo $((n + 1)) > n; echo \"$*\" >> asked; case \"$*\" in *' -S '*) cat $n.out >&2 ;; esac; exit $(cat $n.code) ;;\n\
              esac\n",
             dir.display()
@@ -38,11 +42,30 @@ fn waited(test: &str, answers: &[(&str, i32)]) -> Readiness {
     )
     .unwrap();
     let plan = RunPlan::from_manifest(&manifest, &dir).unwrap();
-    let ended = backend.wait_until_ready(&Via::Sidecar("sidecar"), "app", &plan);
-    // The setup: it really was asked, once for each answer.
+    (backend, plan, dir.to_path_buf())
+}
+
+/// The setup: the app really was asked, this many times.
+fn assert_asked(dir: &std::path::Path, times: usize) {
     let asked = std::fs::read_to_string(dir.join("asked")).unwrap();
-    assert_eq!(asked.lines().count(), answers.len(), "{asked}");
+    assert_eq!(asked.lines().count(), times, "{asked}");
+}
+
+fn waited(test: &str, answers: &[(&str, i32)]) -> Readiness {
+    let (backend, plan, dir) = standing_in(test, answers);
+    let ended = backend.wait_until_ready(&Via::Sidecar("sidecar"), "app", &plan);
+    assert_asked(&dir, answers.len());
     ended
+}
+
+/// The reading taken after a stage of the questions (backlog 1090): whether the app gave its page, and what it answered
+/// with when it did not.
+fn read_after(test: &str, answers: &[(&str, i32)]) -> (bool, Option<u16>) {
+    let (backend, plan, dir) = standing_in(test, answers);
+    let reading = backend.liveness(&Via::Sidecar("sidecar"), "app", &plan, "the questions");
+    assert_eq!(reading.status, "running", "the setup");
+    assert_asked(&dir, answers.len());
+    (reading.answered, reading.turned_away)
 }
 
 const REFUSED: (&str, i32) = (
@@ -90,4 +113,25 @@ fn an_app_that_still_answers_is_not_said_to_have_stopped() {
         never_ready_detail(" \n", None, true).0,
         "It printed nothing."
     );
+}
+
+#[test]
+fn the_reading_after_the_questions_goes_by_the_last_of_its_three_tries() {
+    const LIMITED: (&str, i32) = ("  HTTP/1.1 429 Too Many Requests\n", 1);
+    const PAGE: (&str, i32) = ("  HTTP/1.0 200 OK\n", 0);
+    assert_eq!(
+        read_after("limited", &[LIMITED, LIMITED, LIMITED]),
+        (false, Some(429))
+    );
+    assert_eq!(
+        read_after("silent-then-limited", &[REFUSED, REFUSED, LIMITED]),
+        (false, Some(429))
+    );
+    // One that answered and then went is not saved by what it answered.
+    assert_eq!(
+        read_after("gone", &[LIMITED, LIMITED, REFUSED]),
+        (false, None)
+    );
+    // A page settles it, and leaves no other answer behind.
+    assert_eq!(read_after("page", &[LIMITED, PAGE]), (true, None));
 }
