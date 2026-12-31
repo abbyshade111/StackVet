@@ -2,6 +2,7 @@
 //! back, how the helpers are fenced and hardened, the run's label and teardown, and the install step's words. Moved out
 //! of `docker.rs` unchanged (backlog 0324).
 
+use super::listening_tests::wait_until_listening;
 use super::*;
 
 #[test]
@@ -684,8 +685,8 @@ fn an_answer_a_node_server_takes_a_moment_over_still_arrives() {
             "-e",
             "require('http').createServer(async (q, s) => { await new Promise(r => setTimeout(r, 200)); s.end('late but here') }).listen(8080)",
         ]);
-    let answer = matches!(started, Ok((0, _))).then(|| {
-        std::thread::sleep(std::time::Duration::from_secs(2));
+    let up = matches!(started, Ok((0, _))) && wait_until_listening(&backend, &server, 8080);
+    let answer = up.then(|| {
         let request = sv_check::probes::ProbeRequest {
             id: "slow".to_owned(),
             method: "GET".to_owned(),
@@ -697,7 +698,8 @@ fn an_answer_a_node_server_takes_a_moment_over_still_arrives() {
     });
     let _ = backend.docker(&["rm", "-f", &server]);
     let _ = backend.docker(&["network", "rm", &network]);
-    let answer = answer.unwrap_or_else(|| panic!("the test server did not start: {started:?}"));
+    let answer =
+        answer.unwrap_or_else(|| panic!("the test server did not start and listen: {started:?}"));
     let answer = answer.expect("no answer: the reply was dropped while the server worked on it");
     assert_eq!(answer.status, 200);
     assert!(answer.body.contains("late but here"), "{}", answer.body);
@@ -939,10 +941,11 @@ http.createServer((q, s) => {
         "-e",
         app,
     ]);
-    let ready = matches!(started, Ok((0, _))) && backend.start_browser(&network, &browser) && {
-        std::thread::sleep(std::time::Duration::from_secs(3));
-        backend.forward_browser(&browser, &server, 8080)
-    };
+    // The browser is waited for by its own driver, as in a run; the app is waited for here.
+    let ready = matches!(started, Ok((0, _)))
+        && backend.start_browser(&network, &browser)
+        && wait_until_listening(&backend, &server, 8080)
+        && backend.forward_browser(&browser, &server, 8080);
     let answers = ready.then(|| {
         let via = Via::FreshContainer(&network);
         let mut http = DockerHttp {
@@ -1173,10 +1176,11 @@ http.createServer((q, s) => {
         "-e",
         app,
     ]);
-    let ready = matches!(started, Ok((0, _))) && backend.start_browser(&network, &browser) && {
-        std::thread::sleep(std::time::Duration::from_secs(3));
-        backend.forward_browser(&browser, &server, 8080)
-    };
+    // The browser is waited for by its own driver, as in a run; the app is waited for here.
+    let ready = matches!(started, Ok((0, _)))
+        && backend.start_browser(&network, &browser)
+        && wait_until_listening(&backend, &server, 8080)
+        && backend.forward_browser(&browser, &server, 8080);
     let address = backend
         .docker(&[
             "inspect",
@@ -1186,6 +1190,18 @@ http.createServer((q, s) => {
         ])
         .map(|(_, out)| out.trim().to_owned())
         .unwrap_or_default();
+    // The control, and first: from inside the browser's own network, where the driver is, it answers. Asked until it
+    // does, at most 20 seconds, so that a browser still starting is not taken below for one the app cannot reach.
+    let loopback = backend.docker(&[
+        "run",
+        "--rm",
+        "--network",
+        &format!("container:{browser}"),
+        PROBE_IMAGE,
+        "sh",
+        "-c",
+        "for i in $(seq 40); do wget -q -O- -T 3 http://127.0.0.1:9223/json/version && exit 0; sleep 0.5; done; exit 1",
+    ]);
     // From the app's own container, by the browser's address, as an app would ask: a name is
     // refused by DevTools itself, an address is not.
     let from_the_app: Vec<(u16, bool)> = [9222u16, 9223]
@@ -1203,20 +1219,6 @@ http.createServer((q, s) => {
             (*port, reached)
         })
         .collect();
-    // The control: from inside the browser's own network, where the driver is, it answers.
-    let loopback = backend.docker(&[
-        "run",
-        "--rm",
-        "--network",
-        &format!("container:{browser}"),
-        PROBE_IMAGE,
-        "wget",
-        "-q",
-        "-O-",
-        "-T",
-        "3",
-        "http://127.0.0.1:9223/json/version",
-    ]);
     let answers = ready.then(|| {
         let via = Via::FreshContainer(&network);
         let mut http = DockerHttp {
@@ -1317,10 +1319,11 @@ http.createServer((q, s) => {
         "-e",
         app,
     ]);
-    let ready = matches!(started, Ok((0, _))) && backend.start_browser(&network, &browser) && {
-        std::thread::sleep(std::time::Duration::from_secs(3));
-        backend.forward_browser(&browser, &server, 8080)
-    };
+    // The browser is waited for by its own driver, as in a run; the app is waited for here.
+    let ready = matches!(started, Ok((0, _)))
+        && backend.start_browser(&network, &browser)
+        && wait_until_listening(&backend, &server, 8080)
+        && backend.forward_browser(&browser, &server, 8080);
     let answers = ready.then(|| {
         let via = Via::FreshContainer(&network);
         let mut http = DockerHttp {
@@ -1431,10 +1434,11 @@ http.createServer((q, s) => {
         "-e",
         app,
     ]);
-    let ready = matches!(started, Ok((0, _))) && backend.start_browser(&network, &browser) && {
-        std::thread::sleep(std::time::Duration::from_secs(3));
-        backend.forward_browser(&browser, &server, 8080)
-    };
+    // The browser is waited for by its own driver, as in a run; the app is waited for here.
+    let ready = matches!(started, Ok((0, _)))
+        && backend.start_browser(&network, &browser)
+        && wait_until_listening(&backend, &server, 8080)
+        && backend.forward_browser(&browser, &server, 8080);
     use sv_check::browser::{Action, BrowserCookie, Job};
     use sv_check::signed_in::Http;
     // As family-hub set it: `Secure`, `HttpOnly`, `SameSite=Lax`, path `/`.
