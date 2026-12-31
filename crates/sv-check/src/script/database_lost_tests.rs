@@ -54,6 +54,7 @@ impl Services for Beside {
             exit_code: 0,
             out_of_memory: false,
             answered: true,
+            turned_away: None,
         }
     }
     fn databases_stopped(&self) -> Option<Stopped> {

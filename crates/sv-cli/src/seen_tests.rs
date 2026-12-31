@@ -414,6 +414,7 @@ fn each_reading_of_the_container_is_kept_with_the_id_it_is_named_by() {
             exit_code,
             out_of_memory: false,
             answered,
+            turned_away: None,
         };
     let readings = [
         reading(
@@ -431,5 +432,13 @@ fn each_reading_of_the_container_is_kept_with_the_id_it_is_named_by() {
     assert_eq!(seen.liveness[1].status, "exited");
     assert_eq!(seen.liveness[1].exit_code, 1);
     assert!(!seen.liveness[1].answered);
+    // What it answered with, when that was not a page, is kept beside it (backlog 1090).
+    let turned_away = sv_check::running::Liveness {
+        turned_away: Some(429),
+        ..readings[1].clone()
+    };
+    liveness(rules(), &[turned_away], &mut seen);
+    assert_eq!(seen.liveness[1].answered_with, None);
+    assert_eq!(seen.liveness[2].answered_with, Some(429));
     assert_eq!(seen.credentials_removed, 0);
 }

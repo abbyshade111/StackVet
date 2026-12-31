@@ -130,6 +130,7 @@ pub fn liveness(rules: &SecretRules, readings: &[sv_check::running::Liveness], s
             exit_code: reading.exit_code,
             out_of_memory: reading.out_of_memory,
             answered: reading.answered,
+            answered_with: reading.turned_away,
         });
     }
 }

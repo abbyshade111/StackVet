@@ -2012,7 +2012,8 @@ impl DockerBackend {
     /// Whether the app is still running and answering, after `after`.
     ///
     /// Read from `docker inspect` and one request to the health path, tried three times two seconds
-    /// apart so a moment of slowness is not taken for a stopped app.
+    /// apart so a moment of slowness is not taken for a stopped app. Of an answer that is not a page, the last try's
+    /// status is kept (backlog 1090), and of no earlier one: an app that answered and then fell silent is silent.
     fn liveness(
         &self,
         via: &Via,
@@ -2042,15 +2043,19 @@ impl DockerBackend {
             _ => (String::new(), 0, 0, false),
         };
         let url = format!("http://{app}:{}{}", plan.port, plan.health_path);
+        let mut turned_away = None;
         let answered = status == "running"
             && (0..3).any(|attempt| {
                 if attempt > 0 {
                     std::thread::sleep(std::time::Duration::from_secs(2));
                 }
-                matches!(
-                    self.inside_fence(via, &["wget", "-q", "-T", "5", "-O", "/dev/null", &url]),
-                    Ok((0, _))
-                )
+                let asked = ["wget", "-q", "-S", "-T", "5", "-O", "/dev/null", &url];
+                let (code, printed) = self.inside_fence(via, &asked).unwrap_or((1, String::new()));
+                turned_away = (code != 0)
+                    .then(|| crate::HealthAnswer::read(&printed))
+                    .flatten()
+                    .map(|answer| answer.last);
+                code == 0
             });
         sv_check::running::Liveness {
             after: after.to_owned(),
@@ -2059,6 +2064,7 @@ impl DockerBackend {
             exit_code,
             out_of_memory,
             answered,
+            turned_away,
         }
     }
 
