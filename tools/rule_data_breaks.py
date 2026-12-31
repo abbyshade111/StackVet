@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Changes one entry at a time in the rule data and lists the changes no test notices (docs/adr/ADR-189.md).
+"""Changes one entry at a time in the rule data and lists the changes no test notices (docs/adr/ADR-191.md).
 
 The weekly run of changed lines (ADR-170) changes Rust only. Much of what `sv` and `cv` decide is in `data/`, and an
 entry gone from there is invisible to it. This tries:

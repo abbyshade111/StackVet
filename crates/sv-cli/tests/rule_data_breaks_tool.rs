@@ -1,4 +1,4 @@
-//! Backlog 0975, ADR-189: `tools/rule_data_breaks.py` changes one entry of the rule data at a time, on a copy, and lists
+//! Backlog 0975, ADR-191: `tools/rule_data_breaks.py` changes one entry of the rule data at a time, on a copy, and lists
 //! the changes no test notices. The whole run takes over an hour, so this runs the script's self-test, which holds that
 //! a run that tested nothing, or never read the copy, gives no list; and checks that the script finds every entry.
 
