@@ -39,4 +39,4 @@ finding of its own for a base image with no digest, and rules for the settings n
 
 **Built, 31 December 2026** (ADR-157, Later, of that day). Three rules for a compose service (`cv.compose-capabilities-kept`, `cv.compose-privilege-escalation`, and `cv.compose-read-only`, in
 `crates/cv-rules/src/hardening.rs`) and one for an image with no digest (`cv.image-no-digest`, in `crates/cv-rules/src/images.rs`), which a Dockerfile's `FROM`, `COPY --from`, and `RUN --mount` and a compose service's
-`image` are asked. The trap is gone for compose; Kubernetes' and ECS's rules still have it (backlog 1081). Limits stay read past, on purpose.
+`image` are asked. The trap is gone for compose; Kubernetes' and ECS's rules still have it (backlog 1083). Limits stay read past, on purpose.
