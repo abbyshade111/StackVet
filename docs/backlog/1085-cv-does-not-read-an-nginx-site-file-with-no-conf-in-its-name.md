@@ -1,6 +1,6 @@
 # cv does not read an nginx site file with no .conf in its name
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-31
 
 **Found,** 31 December 2026, by the session that built backlog 1082. Debian and Ubuntu keep a site in `sites-available/default` and `sites-enabled/default`, with no `.conf`, and nginx's own settings include `/etc/nginx/sites-enabled/*`. `cv` reads a file in those
 folders only when its name ends in `.conf` (`crates/cv-rules/src/nginx.rs`, `is_nginx`), so the site is not read, and the report does not say that a file was left.
@@ -11,3 +11,10 @@ folders only when its name ends in `.conf` (`crates/cv-rules/src/nginx.rs`, `is_
 
 **What to do.** Read every file in `sites-available/` and `sites-enabled/` that parses as nginx's, whatever its name, and say so of one that does not. Match an `include` by the last folder of its path as well as the name, where a file here is in a folder of that name.
 A folder can hold the same site in both places: one of them is often a link, which `cv` does not follow, so count it once.
+
+**Two worse faults, found when it was claimed,** each tried with `cv check` on 31 December 2026:
+
+- **A wrong finding on Ubuntu's own `nginx.conf`.** Its second line includes `/etc/nginx/modules-enabled/*.conf`, outside `http`. `cv` takes any site file here as the answer, reads the site as if it were outside `http`, and says that nginx sends its version when `http` has `server_tokens off;`.
+- **Two apps hide each other.** Where a folder holds two `nginx.conf`, each including `/etc/nginx/conf.d/*.conf`, each is taken as a part of the other, so neither is judged: `server_tokens on;` in both gives no finding and no word of it.
+
+**What nginx loads,** by running 1.24.0: `sites-enabled/*` brings in every file but those whose names begin with a dot, a backup (`default~`, `shop.bak`) and a link among them.
