@@ -32,8 +32,10 @@ pub mod defaults;
 pub mod dockerfile;
 pub mod ecs;
 mod env_file;
+pub mod hardening;
 pub mod hcl;
 pub mod helm;
+pub mod images;
 pub mod joins;
 pub mod kubernetes;
 pub mod nginx;
@@ -840,6 +842,10 @@ mod node_env_tests;
 #[cfg(test)]
 #[path = "spellings_tests.rs"]
 mod spellings_tests;
+
+#[cfg(test)]
+#[path = "sample_tests.rs"]
+mod sample_tests;
 
 #[cfg(test)]
 #[path = "compose_privileged_tests.rs"]

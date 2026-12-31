@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-const PLAIN: &str = "services:\n  web:\n    image: shop/web:1.4\n    user: \"1000\"\n    volumes:\n      - ./data:/data\n";
+const PLAIN: &str = "services:\n  web:\n    image: shop/web:1.4@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n    user: \"1000\"\n    cap_drop: [ALL]\n    security_opt: [no-new-privileges]\n    volumes:\n      - ./data:/data\n";
 
 fn folder(test: &str, compose: &str) -> sv_frameworks::scratch::Scratch {
     let root = sv_frameworks::scratch::Scratch::unmade(format!(
@@ -54,7 +54,7 @@ fn a_compose_service_that_mounts_the_docker_socket_needs_attention() {
     assert!(
         stdout.contains(
             "(cv.compose-docker-socket) set, unsafe compose service `web` in compose.yaml: \
-             `/var/run/docker.sock:/var/run/docker.sock:ro` at compose.yaml line 7"
+             `/var/run/docker.sock:/var/run/docker.sock:ro` at compose.yaml line 9"
         ),
         "{stdout}"
     );
@@ -75,7 +75,7 @@ fn a_compose_service_that_mounts_the_docker_socket_needs_attention() {
     assert_eq!(findings.len(), 1, "{findings:?}");
     assert_eq!(findings[0]["rule_id"], "cv.compose-docker-socket");
     assert_eq!(findings[0]["severity"], "high");
-    assert_eq!(findings[0]["location"]["line"], 7);
+    assert_eq!(findings[0]["location"]["line"], 9);
     assert_eq!(
         report["checked"]["read_past"][0]["settings"],
         serde_json::json!(["volumes: ./data:/data"])
@@ -93,7 +93,7 @@ fn the_control_a_service_with_an_ordinary_mount_needs_none() {
     let root = folder("plain", PLAIN);
     let (code, stdout, report, _) = cv(&root);
     assert_eq!(code, 0, "{stdout}");
-    assert!(stdout.contains("0 findings, 1 credits"), "{stdout}");
+    assert!(stdout.contains("0 findings, 4 credits"), "{stdout}");
     assert!(!stdout.contains("cv.compose-docker-socket"), "{stdout}");
     assert_eq!(report["checked"]["findings"], serde_json::json!([]));
     assert!(

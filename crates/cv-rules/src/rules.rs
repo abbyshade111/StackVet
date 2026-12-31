@@ -20,6 +20,10 @@
 //! - [`COMPOSE_SSH_AGENT`]: a compose service mounts an SSH agent's socket (backlog 0930).
 //! - [`COMPOSE_UNCONFINED`]: a compose service turns off seccomp, AppArmor, SELinux's labels, or the cover over the
 //!   system's own paths (backlog 0921).
+//! - [`COMPOSE_CAPABILITIES_KEPT`], [`COMPOSE_ESCALATION`], and [`COMPOSE_READ_ONLY`]: what a compose service writes to
+//!   have less than a container is given, judged in [`crate::hardening`] (backlog 0820).
+//! - [`IMAGE_NO_DIGEST`]: a Dockerfile or a compose service names an image with no digest, judged in [`crate::images`]
+//!   (backlog 0820).
 //! - [`COMPOSE_HOST_DEVICES`]: a compose service is handed a disk of the host, its memory, or every device (backlog
 //!   0921).
 //!
@@ -302,6 +306,75 @@ pub const COMPOSE_UNCONFINED: Rule = Rule {
           one, find the one request the guard refuses and allow only that, in a seccomp or AppArmor profile of your \
           own that starts from Docker's default, rather than turning the whole guard off.",
     scope: "The kernel's guards around",
+};
+
+pub const COMPOSE_CAPABILITIES_KEPT: Rule = Rule {
+    id: "cv.compose-capabilities-kept",
+    setting: "cap_drop",
+    // `KUBERNETES_CAPABILITIES_KEPT`'s twin. No ASVS 5.0 requirement asks this of an app's container (read again on 31
+    // December 2026, with `COMPOSE_UNCONFINED`), so the finding cites none.
+    requirement_ids: &[],
+    cwe: &["CWE-250"],
+    severity: Severity::Low,
+    title: "A compose service keeps capabilities it is given by default",
+    impact: "A container starts with 14 of root's powers (capabilities): to change who owns a file, or to make \
+             network packets by hand, say. An app that answers requests needs few of them or none. Whoever takes over a \
+             process that runs as root has each one that was kept, and one that runs as another user can reach them \
+             through a program in the image that is set to run as root.",
+    fix: "Set `cap_drop: [ALL]` on the service. An app that runs as an ordinary user mostly needs nothing back. An image \
+          that starts as root and then changes to another user, as the official Postgres and MySQL images do, does not \
+          start without a few: add `cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]` beside it. Start the service \
+          once with the change before you rely on it.",
+    scope: "The capabilities of",
+};
+
+pub const COMPOSE_ESCALATION: Rule = Rule {
+    id: "cv.compose-privilege-escalation",
+    setting: "no-new-privileges",
+    // `KUBERNETES_ESCALATION`'s twin, and cites no requirement for the same reason.
+    requirement_ids: &[],
+    cwe: &["CWE-250"],
+    severity: Severity::Low,
+    title: "A compose service's processes can gain more privileges than they started with",
+    impact: "A process that starts as an ordinary user can become root inside the container by running a program that is \
+             set to run as root (`sudo`, or a flawed one the image happens to hold). It is one step on the way out of a \
+             container for someone who has already taken over the app's process.",
+    fix: "Add `no-new-privileges:true` to the service's `security_opt` list, with no space after the colon. An app that \
+          answers requests works the same, unless it calls `sudo` or the like.",
+    scope: "Whether more privileges can be gained in",
+};
+
+pub const COMPOSE_READ_ONLY: Rule = Rule {
+    id: "cv.compose-read-only",
+    setting: "read_only",
+    // Never a finding: that an app can write to its own container's files is no weakness by itself, and ADR-157 turns
+    // down "a finding because a hardening guide recommends it". A service that writes it is credited, for no requirement.
+    requirement_ids: &[],
+    cwe: &[],
+    severity: Severity::Info,
+    title: "A compose service can write to its own files",
+    impact: "Whoever takes over the app's process can change the files of its image while the container runs.",
+    fix: "Set `read_only: true` on the service, with a `tmpfs` or a volume for each folder the app writes to.",
+    scope: "Whether the files of its image can be changed, and not those of a volume mounted over them, in",
+};
+
+pub const IMAGE_NO_DIGEST: Rule = Rule {
+    id: "cv.image-no-digest",
+    setting: "the image it starts from",
+    // No requirement asks this (read on 31 December 2026). ASVS 5.0's V15.2.4 is about which place a component comes
+    // from, which a tag says as well as a digest does, and V15.2.1 about how old one is. AISVS 1.0's pinning is of
+    // models and of a GPU's firmware. The finding cites none.
+    requirement_ids: &[],
+    cwe: &["CWE-494"],
+    severity: Severity::Low,
+    title: "An image is named with no digest, so what it holds can change",
+    impact: "A tag such as `3.12-slim` is a name whoever publishes the image can move to another one. The next build or \
+             pull can then hold other code, with nothing in your files to show it: a new version that breaks the app, \
+             or one put there by someone who got into the publisher's account.",
+    fix: "Write the digest after the tag, as in `python:3.12-slim@sha256:...`. `docker buildx imagetools inspect \
+          python:3.12-slim` prints it. Have a tool such as Dependabot or Renovate propose each newer one: a digest that \
+          nobody changes also keeps the old image's known weaknesses.",
+    scope: "Whether what is fetched under one name can change, for",
 };
 
 pub const COMPOSE_HOST_DEVICES: Rule = Rule {
@@ -604,6 +677,8 @@ pub fn run(folder: &Folder, table: &Table) -> Vec<(&'static Rule, Vec<Assessed>)
             crate::traefik_trust::proxy_protocol(folder),
         ),
     ];
+    out.extend(crate::hardening::run(folder, table));
+    out.push((&IMAGE_NO_DIGEST, crate::images::no_digest(folder)));
     out.extend(crate::pods::run(folder, table));
     out
 }
@@ -1274,8 +1349,8 @@ fn compose_privileged(folder: &Folder) -> Vec<Assessed> {
         Layer::Compose,
         "the compose file",
         "the service sets none of `privileged`, `pid: host`, `ipc: host`, `network_mode: host`, `userns_mode: host`, \
-         `cgroup: host`, `uts: host`, or an added capability; Docker leaves them off unless asked, but cv's table of \
-         defaults holds no entry to credit that with",
+         `cgroup: host`, `uts: host`, or a capability beyond those Docker gives every container; Docker leaves them off \
+         unless asked, but cv's table of defaults holds no entry to credit that with",
     )
 }
 

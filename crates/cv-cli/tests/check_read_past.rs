@@ -44,10 +44,9 @@ fn cv(root: &Path) -> (i32, String, serde_json::Value, String) {
 fn the_settings_cv_reads_past_are_named_as_not_assessed() {
     let root = folder();
     let (code, stdout, report, not_examined) = cv(&root);
-    // `security_opt` was once named here too; since backlog 0921 a rule reads it, and `no-new-privileges:true` turns
-    // no guard off.
-    let compose_said = "compose service `web` (line 3) sets `read_only`, `cap_drop`, `mem_limit`, which cv read past: \
-                        it has no rule for them, so they were not assessed, safe or not";
+    // `security_opt`, `read_only`, and `cap_drop` were once named here too; since backlogs 0921 and 0820 rules read them.
+    let compose_said = "compose service `web` (line 3) sets `mem_limit`, which cv read past: it has no rule for it, so \
+                        it was not assessed, safe or not";
     let docker_said = "the Dockerfile (line 2) sets `WORKDIR`, `COPY`, `RUN`, `EXPOSE`, `CMD`, which cv read past";
     let stdout_flat = stdout.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(
@@ -65,10 +64,28 @@ fn the_settings_cv_reads_past_are_named_as_not_assessed() {
         .expect("report.json lists what was read past");
     assert_eq!(past.len(), 2, "{past:?}");
     let web = past.iter().find(|p| p["file"] == "compose.yaml").unwrap();
-    assert_eq!(
-        web["settings"],
-        serde_json::json!(["read_only", "cap_drop", "mem_limit"])
-    );
+    assert_eq!(web["settings"], serde_json::json!(["mem_limit"]));
+    // Each of the three is credited in part, and the image with no digest is the one finding.
+    let credited: Vec<&str> = report["checked"]["verified"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|v| v["check_id"].as_str())
+        .collect();
+    for rule in [
+        "cv.compose-capabilities-kept",
+        "cv.compose-privilege-escalation",
+        "cv.compose-read-only",
+    ] {
+        assert!(credited.contains(&rule), "{rule}: {credited:?}");
+    }
+    let found: Vec<&str> = report["checked"]["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|f| f["rule_id"].as_str())
+        .collect();
+    assert_eq!(found, ["cv.image-no-digest"]);
     // The settings it does read are not said to be read past.
     for read in ["`build`", "`ports`", "`user`"] {
         assert!(!stdout_flat.contains(&format!("sets {read}")), "{stdout}");

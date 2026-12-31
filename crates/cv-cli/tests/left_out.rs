@@ -4,8 +4,8 @@
 use std::path::Path;
 
 const MANIFEST: &str = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: sample\nspec:\n  template:\n    spec:\n      containers:\n        - name: sample\n          image: nginx\n          securityContext:\n            privileged: true\n";
-const SAFE: &str = "FROM node:24-alpine\nUSER node\n";
-const ROOT: &str = "FROM node:24-alpine\nUSER root\n";
+const SAFE: &str = "FROM node:24-alpine@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\nUSER node\n";
+const ROOT: &str = "FROM node:24-alpine@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\nUSER root\n";
 
 struct Ran {
     code: i32,

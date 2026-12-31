@@ -85,25 +85,25 @@ fn a_finding_a_credit_and_a_setting_not_assessed_each_land_where_they_belong() {
     // A finding: an image with no user runs as root.
     std::fs::write(
         root.join("app/Dockerfile"),
-        "FROM node:24-alpine\nCMD [\"node\", \"index.js\"]\n",
+        "FROM node:24-alpine@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\nCMD [\"node\", \"index.js\"]\n",
     )
     .unwrap();
     // A second finding, so a page that lists only the first is caught.
     std::fs::write(
         root.join("app/worker/Dockerfile"),
-        "FROM node:24-bookworm-slim\nCMD [\"node\", \"worker.js\"]\n",
+        "FROM node:24-bookworm-slim@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\nCMD [\"node\", \"worker.js\"]\n",
     )
     .unwrap();
     // A credit, in part: an image that names its user.
     std::fs::write(
         root.join("app/api/Dockerfile"),
-        "FROM node:24-alpine\nUSER node\nCMD [\"node\", \"index.js\"]\n",
+        "FROM node:24-alpine@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\nUSER node\nCMD [\"node\", \"index.js\"]\n",
     )
     .unwrap();
-    // Not assessed: the user comes from a variable. The service's name is markup, which no page may run.
+    // Not assessed: the user and the rest come from variables. The service's name is markup, which no page may run.
     std::fs::write(
         root.join("app/compose.yaml"),
-        "services:\n  \"<b>web</b>\":\n    image: node:24\n    user: ${RUN_AS}\n",
+        "services:\n  \"<b>web</b>\":\n    image: ${IMAGE}\n    cap_drop: [\"${DROP}\"]\n    security_opt: [\"${OPT}\"]\n    user: ${RUN_AS}\n",
     )
     .unwrap();
     let report = check(&root);
@@ -212,7 +212,7 @@ fn nothing_found_is_never_said_to_be_safe() {
     let root = scratch("nothing");
     std::fs::write(
         root.join("app/compose.yaml"),
-        "services:\n  web:\n    image: node:24\n    user: ${RUN_AS}\n",
+        "services:\n  web:\n    image: node:24@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n    cap_drop: [ALL]\n    security_opt: [no-new-privileges]\n    user: ${RUN_AS}\n",
     )
     .unwrap();
     let report = check(&root);
@@ -233,7 +233,7 @@ fn nothing_found_is_never_said_to_be_safe() {
 #[test]
 fn every_page_is_sealed_with_the_report() {
     let root = scratch("seal");
-    std::fs::write(root.join("app/Dockerfile"), "FROM node:24-alpine\n").unwrap();
+    std::fs::write(root.join("app/Dockerfile"), "FROM node:24-alpine@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n").unwrap();
     check(&root);
     let (code, words) = verify(&root);
     assert_eq!(code, 0, "{words}");

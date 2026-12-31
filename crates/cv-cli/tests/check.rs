@@ -35,7 +35,7 @@ const APP: &[(&str, &str)] = &[
     ("package.json", r#"{"dependencies":{"express":"5.1.0"}}"#),
     (
         "Dockerfile",
-        "FROM node:24-alpine\nCMD [\"node\", \"index.js\"]\n",
+        "FROM node:24-alpine@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\nCMD [\"node\", \"index.js\"]\n",
     ),
 ];
 

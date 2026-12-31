@@ -51,7 +51,7 @@ pub(super) fn checked_text(test: &str, files: &[(&str, &str)]) -> String {
 /// A Dockerfile with no `USER`: `cv check` finds that the container runs as root.
 pub(super) const ROOT_IMAGE: (&str, &str) = (
     "Dockerfile",
-    "FROM node:24-alpine\nCMD [\"node\", \"index.js\"]\n",
+    "FROM node:24-alpine@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\nCMD [\"node\", \"index.js\"]\n",
 );
 
 /// Every file and folder below `dir`, with each file's bytes: what "it wrote nothing" is held to.
