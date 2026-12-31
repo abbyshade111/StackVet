@@ -1,6 +1,6 @@
 # cv does not read an nginx site file with no .conf in its name
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-31
+**Status:** done, 2026-12-31
 
 **Found,** 31 December 2026, by the session that built backlog 1082. Debian and Ubuntu keep a site in `sites-available/default` and `sites-enabled/default`, with no `.conf`, and nginx's own settings include `/etc/nginx/sites-enabled/*`. `cv` reads a file in those
 folders only when its name ends in `.conf` (`crates/cv-rules/src/nginx.rs`, `is_nginx`), so the site is not read, and the report does not say that a file was left.
@@ -18,3 +18,8 @@ A folder can hold the same site in both places: one of them is often a link, whi
 - **Two apps hide each other.** Where a folder holds two `nginx.conf`, each including `/etc/nginx/conf.d/*.conf`, each is taken as a part of the other, so neither is judged: `server_tokens on;` in both gives no finding and no word of it.
 
 **What nginx loads,** by running 1.24.0: `sites-enabled/*` brings in every file but those whose names begin with a dot, a backup (`default~`, `shop.bak`) and a link among them.
+
+**Built, 31 December 2026.** A site is read whatever its name, an `include` is answered by the folder it names, and both worse faults are gone. ADR-157's entry of this date has the rules, and what a run of 7,760 random folders against the real nginx showed.
+
+- **Going further than asked:** a file only taken for the one an `include` means can no longer earn a credit. The comparison with nginx found that it did.
+- **Still not told apart:** a site in `sites-available/` that nothing enables is judged as one that is.

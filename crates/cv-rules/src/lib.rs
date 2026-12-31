@@ -229,7 +229,10 @@ fn named_as(relative: &str) -> Option<&'static str> {
         ("Dockerfile", may_be_dockerfile(name)),
         ("compose", compose::is_compose(name)),
         ("package.json", name.eq_ignore_ascii_case("package.json")),
-        ("nginx", nginx::named_nginx(relative)),
+        (
+            "nginx",
+            nginx::named_nginx(relative) || nginx::is_site(relative),
+        ),
         ("Caddyfile", caddy::is_caddyfile(name)),
         ("platform", platforms::Kind::of(name).is_some()),
         ("Kustomize", built::is_kustomization(name)),
@@ -245,6 +248,9 @@ fn named_as(relative: &str) -> Option<&'static str> {
 /// Whether a link leads to a file of the folder's own that is read there as what the link's name says it is: then
 /// nothing was left unread.
 fn read_under_its_own_name(listing: &Listing, link: &str) -> bool {
+    if leads_to_a_site_here(listing, link) {
+        return true;
+    }
     let Ok(root) = sv_frameworks::paths::canonical(&listing.root) else {
         return false;
     };
@@ -259,6 +265,29 @@ fn read_under_its_own_name(listing: &Listing, link: &str) -> bool {
             && !listing.is_test_code(&entry.relative)
             && named_as(&entry.relative) == named_as(link)
     })
+}
+
+/// Whether a link in `sites-enabled/` leads to a site this folder holds beside it. Such a link is often written as the
+/// server has it, `/etc/nginx/sites-available/shop`, which leads nowhere in a copy of those folders.
+fn leads_to_a_site_here(listing: &Listing, link: &str) -> bool {
+    let Ok(to) = std::fs::read_link(listing.root.join(link)) else {
+        return false;
+    };
+    let mut to = to.iter().rev().filter_map(|part| part.to_str());
+    let (Some(name), Some("sites-available")) = (to.next(), to.next()) else {
+        return false;
+    };
+    let Some(before) = link
+        .rsplit_once('/')
+        .and_then(|(folder, _)| folder.strip_suffix("sites-enabled"))
+    else {
+        return false;
+    };
+    let site = format!("{before}sites-available/{name}");
+    nginx::is_site(&site)
+        && listing
+            .app_files()
+            .any(|entry| entry.relative == site && !listing.is_test_code(&site))
 }
 
 /// The deployment files `Folder::of` left out for being where test code is kept. Read by the same reader, since a
@@ -414,6 +443,7 @@ impl Folder {
             || is_python_deps(name)
             || is_django_settings(relative)
             || nginx::is_nginx(relative)
+            || nginx::is_site(relative)
             || caddy::is_caddyfile(name)
             || platforms::Kind::of(name).is_some()
             || cloudformation::may_be_template(name)
@@ -492,15 +522,7 @@ impl Folder {
                 Err(why) => self.unread(relative, why),
             }
         } else if nginx::is_nginx(relative) {
-            match nginx::parse(&text) {
-                Ok(directives) => {
-                    self.read.push((unit::Layer::Nginx, relative.to_owned()));
-                    self.nginx.push((relative.to_owned(), directives));
-                }
-                // A `.conf` file in `conf.d/` may be another program's: only a file named as nginx's is said unread.
-                Err(why) if nginx::named_nginx(relative) => self.unread(relative, why),
-                Err(_) => {}
-            }
+            self.of_nginx(relative, &text);
         } else if caddy::is_caddyfile(name) {
             match caddy::parse(&text) {
                 Ok(directives) => {
@@ -591,8 +613,25 @@ impl Folder {
             self.django_settings.push((relative.to_owned(), text));
         } else if let Some(kind) = no_reader::kind(relative) {
             self.no_reader(relative, kind);
+        } else if nginx::is_site(relative) {
+            self.of_nginx(relative, &text);
         } else if traefik::is_one(relative, &text) {
             traefik::read(self, relative, &text);
+        }
+    }
+
+    /// Reads a file that its place or its name says may be nginx's. A `.conf` file in `conf.d/`, and any file where Debian
+    /// keeps its sites, may be another program's, and is passed over when nothing in it is nginx's.
+    fn of_nginx(&mut self, relative: &str, text: &str) {
+        match nginx::parse(text) {
+            Ok(directives) if nginx::is_nginx(relative) || nginx::holds_settings(&directives) => {
+                self.read.push((unit::Layer::Nginx, relative.to_owned()));
+                self.nginx.push((relative.to_owned(), directives));
+            }
+            Err(why) if nginx::named_nginx(relative) || nginx::opens_a_server(text) => {
+                self.unread(relative, why);
+            }
+            _ => {}
         }
     }
 
@@ -760,6 +799,10 @@ mod traefik_kubernetes_tests;
 #[cfg(test)]
 #[path = "traefik_started_tests.rs"]
 mod traefik_started_tests;
+
+#[cfg(test)]
+#[path = "nginx_sites_tests.rs"]
+mod nginx_sites_tests;
 
 #[cfg(test)]
 #[path = "skipped_tests.rs"]

@@ -148,11 +148,8 @@ fn of_nginx(folder: &Folder, file: &str, directives: &[Directive], out: &mut Nam
             // One that is here is read, and named, as a file of its own.
             None if name == "include" => {
                 let pattern = d.args.first().map_or("", String::as_str);
-                let here = folder.nginx.iter().any(|(other, _)| {
-                    other != file
-                        && nginx::name_matches(pattern, other.rsplit('/').next().unwrap_or(other))
-                });
-                if !here && !nginx::is_parameters_file(pattern) {
+                let here = nginx::included(&folder.nginx, file, directives, pattern);
+                if here.is_empty() && !nginx::is_parameters_file(pattern) {
                     out.add(format!("include {pattern}"), d.line);
                 }
             }
