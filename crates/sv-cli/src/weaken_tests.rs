@@ -177,6 +177,54 @@ fn a_check_it_saw_and_could_not_match_to_a_page_is_named_even_when_no_page_is_le
 }
 
 #[test]
+fn tests_that_do_not_pass_say_what_they_printed_last_and_never_a_key_in_it() {
+    let dir = app("printed", "test = \"t\"\n");
+    let key = ["AKIA", "Q7ZT", "X4MN", "8RWK", "2VBL"].concat();
+    let long = "x".repeat(500);
+    let printed = format!("collected\nmkdir: File exists\nsigned in with {key}\n{long}\n");
+    let (status, said) = weakened(&dir, 5, &|plan, asked| {
+        let mut seen = as_the_copy_says(plan, asked)?;
+        seen.tests.exit_code = 1;
+        seen.tests = seen.tests.that_printed(&printed);
+        Ok(seen)
+    });
+    assert_eq!(status, super::exit::NOT_ASSESSED);
+    assert!(
+        said.contains("The last thing they printed:\n    mkdir: File exists\n    signed in with "),
+        "{said}"
+    );
+    assert!(!said.contains(&key) && !said.contains(&key[4..]), "{said}");
+    assert!(said.contains(&format!("\n    {}…", &long[..200])), "{said}");
+}
+
+#[test]
+fn a_page_that_is_not_there_may_be_switched_off_and_one_for_a_form_says_so() {
+    let dir = app("absent", "test = \"t\"\n");
+    for (status, words) in [
+        (
+            404,
+            "the app may have it switched off, or sv may have its address wrong",
+        ),
+        (
+            405,
+            "it takes no plain request, as an address for a form does not",
+        ),
+        (418, "no answer to go by"),
+    ] {
+        let (_, said) = weakened(&dir, 5, &|plan, asked| {
+            let mut seen = as_the_copy_says(plan, asked)?;
+            seen.pages.insert("/a".to_owned(), Page::Other(status));
+            Ok(seen)
+        });
+        let line = said
+            .lines()
+            .find(|l| l.starts_with("  /a "))
+            .unwrap_or_else(|| panic!("/a is not among those not tried: {said}"));
+        assert!(line.contains(words), "{status}: {line}");
+    }
+}
+
+#[test]
 fn only_as_many_as_asked_for_are_tried_and_the_rest_are_said() {
     let dir = app("most", "test = \"t\"\n");
     let starts = RefCell::new(0);

@@ -349,3 +349,40 @@ fn lists_that_include_each_other_do_not_go_around_for_ever() {
     let all = all_addresses(urls, "");
     assert_eq!(all.len(), 2, "{all:?}");
 }
+
+#[test]
+fn a_django_view_that_only_takes_a_form_by_its_decorator_is_passed_over_for_that() {
+    for (decorator, tried) in [
+        ("@require_POST", false),
+        ("@http.require_POST", false),
+        ("@require_http_methods(['POST'])", false),
+        ("@require_http_methods(('POST', 'PUT'))", false),
+        ("@require_http_methods(['GET', 'POST'])", true),
+        ("@require_http_methods(['get'])", true),
+        // Which methods these are the line does not say, so the page is asked for.
+        ("@require_http_methods(METHODS)", true),
+        ("@require_http_methods([ONE])", true),
+        ("@require_GET", true),
+    ] {
+        for order in [
+            format!("{decorator}\n@login_required"),
+            format!("@login_required\n{decorator}"),
+        ] {
+            let views = format!("{order}\ndef shelf(request):\n    pass\n");
+            let found = found(&[
+                (
+                    "library/urls.py",
+                    "urlpatterns = [path('shelf/', views.shelf)]\n",
+                ),
+                ("library/views.py", &views),
+            ]);
+            if tried {
+                assert_eq!(addresses(&found), ["/shelf/"], "{order}");
+            } else {
+                assert!(found.checks.is_empty(), "{order}: {found:?}");
+                assert_eq!(found.passed_over.len(), 1, "{order}");
+                assert_eq!(found.passed_over[0].why, Why::OnlyChanges, "{order}");
+            }
+        }
+    }
+}
