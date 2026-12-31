@@ -1,6 +1,6 @@
 # av says nothing when only some of the tests ran, or a command ran in another folder
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-31
 
 **Found,** 31 December 2026, by the session that built backlog 0974, and split from backlog 1081 when that was built. Both bear a claim out today, and the report says nothing beside it:
 
