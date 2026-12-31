@@ -1,6 +1,6 @@
 # Rules on shell commands and run-time code report ordinary calls, and miss one that is not
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-31
 
 **Found** on 31 December 2026, building backlog 1073, by giving each rule everyday code in the languages that had no sample. Each line here was run and seen.
 
