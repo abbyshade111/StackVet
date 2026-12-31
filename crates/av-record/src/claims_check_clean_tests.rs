@@ -84,6 +84,7 @@ fn fact(at: &str, did: Did) -> Fact {
             Some(command) => crate::hook_record::Runs::of_command(command),
             None => crate::hook_record::Runs::default(),
         },
+        aside: crate::aside::Aside::default(),
     }
 }
 

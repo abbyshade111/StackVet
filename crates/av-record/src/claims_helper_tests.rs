@@ -28,6 +28,7 @@ fn ran(command: &str, failed: bool, at: &str, helper: Option<&str>) -> Fact {
         hidden_push: None,
         hidden_commit: None,
         runs: hook_record::Runs::of_command(command),
+        aside: Aside::default(),
     }
 }
 

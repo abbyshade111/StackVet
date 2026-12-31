@@ -48,6 +48,7 @@
 pub mod another_way;
 #[cfg(test)]
 mod another_way_tests;
+pub mod aside;
 pub mod ask_first;
 pub mod asked;
 pub mod build_loop;
@@ -76,7 +77,9 @@ mod plain_quiet_tests;
 mod plain_tests;
 pub mod prose;
 pub mod proxy_seen;
+pub mod ran_in;
 pub mod runner_options;
+pub mod runner_picks;
 pub mod shell;
 #[cfg(test)]
 mod state_home_for_tests;

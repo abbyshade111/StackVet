@@ -16,6 +16,7 @@
 //! and could rewrite the record, and the chain, with its end kept under each report's seal, shows a change made after a
 //! report in the next one.
 
+use crate::aside::Aside;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
@@ -253,6 +254,7 @@ pub fn line_of(
             // The command is read whole here, before it is cut short for the line (23 December 2026).
             if name == "command" {
                 note_runs(&mut line, input);
+                Aside::note(&mut line, input, app);
             }
             if name == "command"
                 && let Some(hides) = input["tool_input"]["command"]
@@ -284,6 +286,7 @@ pub fn line_of(
             line[name] = json!(given);
             if name == "command" {
                 note_runs(&mut line, input);
+                Aside::note(&mut line, input, app);
             }
         }
         _ => return None,
@@ -1669,6 +1672,13 @@ fn program_and_rest<'w, 'a>(words: &'w [&'a str]) -> Option<(&'a str, &'w [&'a s
     let first = words.get(at)?;
     let program = first.rsplit('/').next().unwrap_or(first);
     Some((program, &words[at + 1..]))
+}
+
+/// The test runner that `words`, one simple command, has run tests, and the words after it.
+pub(crate) fn test_run_in<'w, 'a>(words: &'w [&'a str]) -> Option<(&'a str, &'w [&'a str])> {
+    runner_is_the_command(words)
+        .then(|| program_and_rest(words))
+        .flatten()
 }
 
 /// Whether an option of the test run `words` says to end without an error when tests fail, or when there is none.

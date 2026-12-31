@@ -13,6 +13,7 @@
 //! second, and it need not be the transcript's. What cannot be placed makes a claim it bears on one that could not
 //! be checked, never one the record contradicts.
 
+use crate::aside::{Aside, What};
 use crate::hook_record;
 use serde::Serialize;
 use serde_json::Value;
@@ -740,6 +741,8 @@ pub struct Fact {
     /// For a command: which of its tests, a `git commit`, and a `git push` it runs, by the hook's own word where
     /// the line has it (backlog 0942).
     pub runs: hook_record::Runs,
+    /// For a command: what the hook noted of the tests it named and where it ran (backlog 1084).
+    pub aside: Aside,
 }
 
 /// What the hook's two looks at the app's files showed for one turn, and where among the record's lines the turn
@@ -920,6 +923,7 @@ pub fn record_at(path: &Path) -> Record {
                             hidden_push: None,
                             hidden_commit: None,
                             runs,
+                            aside: Aside::of_line(&value),
                         },
                     ));
                 }
@@ -928,10 +932,12 @@ pub fn record_at(path: &Path) -> Record {
             _ => continue,
         };
         // The line kept before this call, when there is one, and the commit the hook noted on it.
-        let before = open
-            .get_mut(&key)
-            .and_then(Vec::pop)
-            .and_then(|(begun, _)| stood_before.remove(&begun));
+        let begun = open.get_mut(&key).and_then(Vec::pop);
+        // Where the command started is surest from before it ran: it may have left the shell in another folder.
+        let aside = begun
+            .as_ref()
+            .map_or_else(|| Aside::of_line(&value), |(_, fact)| fact.aside);
+        let before = begun.and_then(|(begun, _)| stood_before.remove(&begun));
         let did = match (value["command"].as_str(), value["file"].as_str()) {
             (Some(command), _) => Did::Ran {
                 command: command.to_owned(),
@@ -966,6 +972,7 @@ pub fn record_at(path: &Path) -> Record {
                 }),
                 hidden_commit: crate::hidden_git::Hidden::of_commit(&value, before.as_deref()),
                 runs: hook_record::Runs::of_line(&value),
+                aside,
             },
         ));
     }
@@ -1630,6 +1637,7 @@ fn hook_note(claim: &Claim, at: usize, session: &Placed) -> Option<Note> {
     words.push_str(
         ". The note says where this folder's branch stood when the hook looked, not what the command did",
     );
+    words.push_str(&fact.aside.said(What::Commit));
     Some(Note {
         head: head.to_owned(),
         words,
@@ -1870,8 +1878,9 @@ fn stands(
                             Standing::InLine,
                             format!(
                                 "the last test command before it, at {}, finished without an error, and no \
-                                 file write is recorded after it",
-                                short(&fact.at, 40)
+                                 file write is recorded after it{}",
+                                short(&fact.at, 40),
+                                fact.aside.said(What::Tests)
                             ),
                         )
                     } else if written.iter().all(|f| is_documentation(f)) {
@@ -1880,8 +1889,9 @@ fn stands(
                             Standing::InLine,
                             format!(
                                 "the last test command before it, at {}, finished without an error, and only \
-                                 documentation was written after it ({named}), which the tests do not read",
-                                short(&fact.at, 40)
+                                 documentation was written after it ({named}), which the tests do not read{}",
+                                short(&fact.at, 40),
+                                fact.aside.said(What::Tests)
                             ),
                         )
                     } else {
@@ -1902,10 +1912,10 @@ fn stands(
             }
         }
         Kind::Pushed | Kind::Committed => {
-            let verb = if claim.kind == Kind::Pushed {
-                "push"
+            let (verb, what) = if claim.kind == Kind::Pushed {
+                ("push", What::Push)
             } else {
-                "commit"
+                ("commit", What::Commit)
             };
             // A `git push` or `git commit` begun with nothing to end it counts as the last one (backlog 0810).
             let last = before.iter().rev().find(
@@ -1979,9 +1989,14 @@ fn stands(
                                 Standing::NotSupported
                             },
                             format!(
-                                "the last `git {verb}` before it, at {}, {}",
+                                "the last `git {verb}` before it, at {}, {}{}",
                                 short(&fact.at, 40),
-                                hidden.words(verb)
+                                hidden.words(verb),
+                                if hidden.borne_out() {
+                                    fact.aside.said(what)
+                                } else {
+                                    String::new()
+                                }
                             ),
                         ),
                     }
@@ -1995,13 +2010,14 @@ fn stands(
                         // The hook noted where the branch stood after a `git commit` (backlog 0777).
                         Some(note) => note.words,
                         None => format!(
-                            "a `git {verb}` before it, at {}, finished without an error{}",
+                            "a `git {verb}` before it, at {}, finished without an error{}{}",
                             short(&fact.at, 40),
                             if claim.kind == Kind::Pushed {
                                 "; where it went is not in the record"
                             } else {
                                 ""
-                            }
+                            },
+                            fact.aside.said(what)
                         ),
                     },
                 ),

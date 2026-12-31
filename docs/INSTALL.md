@@ -612,6 +612,11 @@ Two things it reads are kept by something you install first:
   names at most 100 files, each cut short and with any key cut, and counts the rest. It says that a file changed,
   never what changed it. A folder that is not a git repository, or one where git tracks more than 20,000 files or
   more than 128 MB of them, is not compared, and the line says so. Nothing changes in your settings for this either.
+  And since 31 December 2026 (after sv 0.4.0: in a copy built from `main`, in no release yet), for a command that runs
+  tests, a commit, or a push, the line also keeps whether the command named which tests to run (`pytest -k one`), and
+  whether it ran in another folder than the app's (`cd /tmp/other && git push`). It never keeps which folder. A report says so
+  after a claim the record bears out, and the claim still counts as borne out: either may be just what the tool meant.
+  Nothing changes in your settings for this. A line written before then has neither, and the report says nothing.
 - **The pass-through's record** is kept by `av proxy`, put in front of a tool server's command in your AI coding
   tool's MCP settings: the command becomes `av`, and its arguments `proxy`, `--app`, the app's folder, `--`, and then
   the old command and its arguments, unchanged. For a tool server the settings reach at an address on this computer

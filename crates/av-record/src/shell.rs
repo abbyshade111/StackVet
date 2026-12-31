@@ -34,6 +34,8 @@ pub struct Part {
     pub substituted: bool,
     /// Which `( )`, `$( )`, or backticks it stands directly inside, by a number of its own; 0 for none.
     pub group: usize,
+    /// Each of those it stands inside, from the outermost: the last is `group`.
+    pub within: Vec<usize>,
 }
 
 /// What encloses the text being read: a `( )` group, or a `$( )` or backtick substitution, which keeps the command
@@ -124,6 +126,7 @@ impl Reader {
                 then,
                 substituted,
                 group: self.groups.last().copied().unwrap_or(0),
+                within: self.groups.clone(),
             });
         } else if let Some(last) = self.out.last_mut()
             && last.then == Then::End
