@@ -93,7 +93,7 @@ fn is_assignment(word: &str) -> bool {
 /// A redirection, which a shell allows before the program as well as after it: `>`, `>>`, `<`, `2>`, and `&>`,
 /// with the file it names in the same word (`2>/dev/null`, `2>&1`) or in the next one (`> out.txt`). `Some(true)`
 /// when the file is the next word.
-fn redirection(word: &str) -> Option<bool> {
+pub(crate) fn redirection(word: &str) -> Option<bool> {
     let from = word.trim_start_matches(|c: char| c.is_ascii_digit());
     let from = from.strip_prefix('&').unwrap_or(from);
     let file = from.trim_start_matches(['>', '<']);
@@ -156,12 +156,16 @@ fn commands(line: &str) -> Vec<Vec<String>> {
     out
 }
 
-/// A dry run: `--dry-run`, or `-n` alone or among other one-letter options, which is git's short name for it in
-/// `push`, `rm`, and `clean`.
-fn dry_run(words: &[String]) -> bool {
-    words.iter().any(|w| {
-        w == "--dry-run" || (w.starts_with('-') && !w.starts_with("--") && w[1..].contains('n'))
-    })
+/// A dry run of git's, its options read as git reads them (`crate::git_options`): `git clean -fd -enotes` deletes, and
+/// the `n` in it is a letter of the name it leaves alone.
+fn dry_run(words: &[String], verb: &str) -> bool {
+    let after = words
+        .iter()
+        .skip_while(|w| *w != verb)
+        .skip(1)
+        .map(String::as_str)
+        .collect::<Vec<_>>();
+    crate::git_options::is_a_dry_run(verb, &after)
 }
 
 /// What git is told to do: the first word after `git` that is not an option of git's own, or the value of one.
@@ -189,11 +193,13 @@ pub fn kinds(line: &str) -> Vec<&'static str> {
         {
             delete = true;
         }
-        if program == "git" && !dry_run(&words) {
-            match git_verb(&words) {
-                Some("push") => push = true,
-                Some("rm" | "clean") => delete = true,
-                _ => {}
+        if program == "git"
+            && let Some(verb @ ("push" | "rm" | "clean")) = git_verb(&words)
+            && !dry_run(&words, verb)
+        {
+            match verb {
+                "push" => push = true,
+                _ => delete = true,
             }
         }
         if SYSTEM_INSTALLS
