@@ -10,10 +10,10 @@ entry gone from there is invisible to it. This tries:
 It works on a copy of the files git tracks here, in the system's temporary folder, never on the checked-in ones, so a
 run stopped halfway leaves `data/` as it was. The copy has a build folder of its own (`--build`, or inside the copy).
 
-    python3 tools/rule_data_breaks.py                          # everything: about an hour and a quarter on a Mac
+    python3 tools/rule_data_breaks.py                          # everything: about an hour and a half on a Mac
     python3 tools/rule_data_breaks.py --file config-defaults   # one file
     python3 tools/rule_data_breaks.py --kind rule              # one kind of change: rule, language, default, flip
-    python3 tools/rule_data_breaks.py --only ast.csrf          # the entries whose name holds this
+    python3 tools/rule_data_breaks.py --only ast.csrf          # the entries whose name holds this; may be repeated
     python3 tools/rule_data_breaks.py --out list.json          # what each change turned red, as JSON
     python3 tools/rule_data_breaks.py --list                   # the changes, without trying them
     python3 tools/rule_data_breaks.py --self-test
@@ -23,7 +23,6 @@ A change nothing noticed means a test is missing, not that the rule is wrong. Th
 """
 
 import argparse
-import collections
 import copy
 import json
 import os
@@ -56,15 +55,32 @@ FILES = {
 }
 
 
+# The tests that ask only whether an entry is there. One that is noticed by nothing else could stop working unseen.
+LISTS = {
+    "every_real_rule_is_taught_every_language_it_meets_here",  # No rule is without a language `sv` reads.
+    "every_language_the_rule_reads_is_one_its_findings_are_listed_apart_in",  # One rule's languages, against a list.
+    "every_default_names_its_source",  # The names ConfigVet's rules ask for are in its table, each with a source.
+}
+
+
 class Stop(Exception):
     """The script cannot do its work, so it says why instead of giving a list."""
 
 
 def without_language(rule, language):
-    """The rule with everything it holds for one language gone: its query, and each other field that goes by language.
-    With the query alone gone the loader refuses the whole file, for a pattern kept for a language the rule lacks."""
-    return {k: {l: w for l, w in v.items() if l != language} if isinstance(v, dict) and set(v) <= set(rule["queries"])
-            else v for k, v in rule.items()}
+    """The rule with everything it holds for one language gone: its query, and each field, at any depth, that goes by
+    language. With the query alone gone the loader refuses the whole file, for a pattern kept for a language the rule
+    lacks. `jsxQuery` is added to the query for TypeScript, so it goes with that one."""
+    languages = set(rule["queries"])
+
+    def less(v):
+        if isinstance(v, list):
+            return [less(x) for x in v]
+        if isinstance(v, dict):
+            return {k: less(w) for k, w in v.items() if not (k == language and set(v) <= languages)}
+        return v
+
+    return {k: less(v) for k, v in rule.items() if not (k == "jsxQuery" and language == "typescript")}
 
 
 def changes(name, data):
@@ -144,29 +160,21 @@ def try_all(name, data, write, run, steps, wanted, say):
     return out
 
 
-def by_a_count_only(rows):
-    """The changes noticed only by tests that go red for at least half of the changes of that kind: such a test counts
-    or lists the entries and says little about the one that is gone. Asked only where ten or more were tried."""
-    out = []
-    for kind in {r["kind"] for r in rows}:
-        same = [r for r in rows if r["kind"] == kind and not r["refused"]]
-        if len(same) < 10:
-            continue
-        often = collections.Counter(t for r in same for t in r["failed"])
-        broad = {t for t, n in often.items() if n * 2 >= len(same)}
-        out += [r for r in same if r["failed"] and set(r["failed"]) <= broad]
-    return out
+def by_a_list_only(rows):
+    """The changes noticed by nothing but a test in `LISTS`: the entry was missed from a list, and what it does by nobody."""
+    return [r for r in rows if r["failed"] and not r["refused"]
+            and all(t.rsplit("::", 1)[-1] in LISTS for t in r["failed"])]
 
 
-def summary(rows, part=False):
+def summary(rows):
     missed = [r for r in rows if not r["failed"]]
     refused = [r for r in rows if r["refused"]]
-    # With only some entries asked for, a rule's own test goes red for all of them and would be taken for such a test.
-    count = [] if part else by_a_count_only(rows)
-    lines = [f"{len(rows)} changes tried: {len(rows) - len(missed) - len(refused)} noticed, {len(missed)} missed, "
+    listed = by_a_list_only(rows)
+    lines = [f"{len(rows)} changes tried: {len(rows) - len(missed) - len(refused)} noticed "
+             f"({len(listed)} only by a list), {len(missed)} missed, "
              f"{len(refused)} the file is refused without"]
     for title, some in [("Missed: no test went red", missed),
-                        ("Noticed only by tests that go red for most changes of their kind", count),
+                        ("Noticed only by a test that the entry is on a list; no test shows what it does", listed),
                         ("The whole file is refused, so nothing is said about the entry itself", refused)]:
         if some:
             lines += ["", f"{title}:"] + [f"  {r['kind']:8}  {r['change']}" for r in some]
@@ -187,7 +195,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--file", choices=sorted(FILES))
     p.add_argument("--kind", choices=["rule", "language", "default", "flip"])
-    p.add_argument("--only", default="")
+    p.add_argument("--only", action="append", default=[])
     p.add_argument("--build", type=Path)
     p.add_argument("--out", type=Path)
     p.add_argument("--list", action="store_true")
@@ -197,7 +205,7 @@ def main():
         return self_test()
 
     def wanted(kind, what):
-        return a.kind in (None, kind) and a.only in what
+        return a.kind in (None, kind) and (not a.only or any(o in what for o in a.only))
 
     todo = {n: json.loads((ROOT / f["path"]).read_text()) for n, f in FILES.items() if a.file in (None, n)}
     todo = {n: d for n, d in todo.items() if any(wanted(k, w) for k, w, _ in changes(n, d))}
@@ -232,7 +240,7 @@ def main():
             print(f"{n}: {time.time() - started:.0f} seconds\n", flush=True)
     if a.out:
         a.out.write_text(json.dumps(rows, indent=1) + "\n")
-    print(summary(rows, part=bool(a.only)))
+    print(summary(rows))
     return 0
 
 
@@ -255,6 +263,9 @@ def self_test():
         ("rule", "one"), ("rule", "two"), ("language", "one for python"), ("language", "one for ruby")]
     rule = {"id": "r", "queries": {"go": "q", "c": "q"}, "functionPatterns": {"go": ["f"]}, "other": {"go": 1, "x": 2}}
     assert without_language(rule, "go") == {"id": "r", "queries": {"c": "q"}, "functionPatterns": {}, "other": {"go": 1, "x": 2}}
+    rule = {"queries": {"typescript": "q", "c": "q"}, "jsxQuery": "j", "alsoCites": [{"patterns": {"typescript": "p"}}]}
+    assert without_language(rule, "typescript") == {"queries": {"c": "q"}, "alsoCites": [{"patterns": {}}]}
+    assert without_language(rule, "c")["jsxQuery"] == "j"
     defaults = {"defaults": [{"id": "d", "safe": False}]}
     assert [(k, w, n["defaults"]) for k, w, n in changes("config-defaults", defaults)] == [
         ("default", "d", []), ("flip", "d called safe", [{"id": "d", "safe": True}])]
@@ -282,7 +293,7 @@ def self_test():
     assert [r["change"] for r in rows if not r["failed"]] == ["two", "one for ruby"], rows
     assert not any(r["refused"] for r in rows)
     assert json.loads(now[0]) == rules, "the copy is put back"
-    assert "4 changes tried: 2 noticed, 2 missed, 0" in summary(rows)
+    assert "4 changes tried: 2 noticed (0 only by a list), 2 missed, 0" in summary(rows)
     for how, says in [("red", "with nothing changed"), ("blind", "do not read it"), ("fewer", "tests ran where")]:
         try:
             go(**{how: True})
@@ -294,10 +305,13 @@ def self_test():
     everything = {"has one", "has python"}
     assert [r["change"] for r in go() if r["refused"]] == ["one"]
 
-    many = [{"kind": "rule", "change": str(i), "refused": False, "failed": ["counts"] + (["own"] if i == 3 else [])}
-            for i in range(10)]
-    assert len(by_a_count_only(many)) == 9 and not by_a_count_only(many[:9])
-    assert "Noticed only by" in summary(many) and "Noticed only by" not in summary(many, part=True)
+    one = sorted(LISTS)[0]
+    some = [{"kind": "rule", "change": str(i), "refused": i == 3, "failed": f}
+            for i, f in enumerate([["a::" + one], ["a::" + one, "own"], [], [one]])]
+    assert [r["change"] for r in by_a_list_only(some)] == ["0"]
+    # A test in `LISTS` that was given another name would count as showing what an entry does.
+    code = "".join(f.read_text() for f in (ROOT / "crates").rglob("*.rs"))
+    assert not [t for t in LISTS if f"fn {t}()" not in code], "a test named in LISTS is gone"
     print("rule_data_breaks: self-test passed")
     return 0
 
