@@ -291,6 +291,17 @@ With `minVersion` left out, what Traefik accepts depends on its version, so name
 `traefik:latest`. Where Traefik could be reading a settings file instead of its flags, they are not assessed, because it then
 ignores them. **Reading Traefik's settings is in the repository and in no release yet.**
 
+For an app made with one of these, `cv` also judges one setting of the app's own, and says so when it is left out and the framework's
+default is unsafe:
+- **Flask:** `SESSION_COOKIE_SECURE`, on the app's `config`, in a class it loads, or in a file it loads;
+- **Rails:** `config.force_ssl`, in `config/environments/production.rb` or `config/application.rb`;
+- **Laravel:** `APP_DEBUG`, as a container or a Dockerfile gives it, or `debug` in `config/app.php`. A `.env` file usually sets it, and
+  `cv` never opens one, so with nothing else to go by it is not assessed;
+- **Next.js:** whether `images.remotePatterns` in `next.config.js` lets the server fetch an image from any host (`**`).
+
+`cv` reads these files as text and never runs them, so a setting inside an `if`, or taken from a variable, is not assessed. **This is in the
+repository and in no release yet.**
+
 An Express app that reads a `.env` file as it starts (it has the `dotenv` package, say) can take `NODE_ENV` from there. `cv` never opens a
 `.env` file. Where one could be in the container, by a `COPY` or a mount, it says that `NODE_ENV` was not assessed. A `.dockerignore` with
 a line `.env` shows that none is in the image, which is also where keys should not be. **This is in the repository and in no release yet.**
@@ -612,6 +623,11 @@ Two things it reads are kept by something you install first:
   names at most 100 files, each cut short and with any key cut, and counts the rest. It says that a file changed,
   never what changed it. A folder that is not a git repository, or one where git tracks more than 20,000 files or
   more than 128 MB of them, is not compared, and the line says so. Nothing changes in your settings for this either.
+  And since 31 December 2026 (after sv 0.4.0: in a copy built from `main`, in no release yet), for a command that runs
+  tests, a commit, or a push, the line also keeps whether the command named which tests to run (`pytest -k one`), and
+  whether it ran in another folder than the app's (`cd /tmp/other && git push`). It never keeps which folder. A report says so
+  after a claim the record bears out, and the claim still counts as borne out: either may be just what the tool meant.
+  Nothing changes in your settings for this. A line written before then has neither, and the report says nothing.
 - **The pass-through's record** is kept by `av proxy`, put in front of a tool server's command in your AI coding
   tool's MCP settings: the command becomes `av`, and its arguments `proxy`, `--app`, the app's folder, `--`, and then
   the old command and its arguments, unchanged. For a tool server the settings reach at an address on this computer

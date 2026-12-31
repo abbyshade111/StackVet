@@ -245,7 +245,8 @@ fn the_same_note_twice_says_the_branch_stood_where_it_had() {
                 "a `git commit` before it, at 2026-12-09T10:00:02Z, finished without an error, and the hook \
                  noted commit c0b722b after it; the hook noted that same commit after the `git commit` before \
                  that one, at 2026-12-09T10:00:01Z, so this folder's branch stood where it had, and the commit \
-                 may have been made in another copy of the folder{TAIL}"
+                 may have been made in another copy of the folder{TAIL}. That command ran in another folder than \
+                 the app's"
             )
         );
     }

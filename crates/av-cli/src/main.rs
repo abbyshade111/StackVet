@@ -1061,6 +1061,19 @@ fn kept_against_lines(seen: &av_record::kept_against::Seen) -> Vec<String> {
             claims(seen.kept),
             parts.join("; ")
         ));
+        for (n, what) in [
+            (seen.elsewhere, "ran in another folder than the app's"),
+            (
+                seen.folder_not_told,
+                "changed folder in a way its words do not show, so it may have run in another folder than the app's",
+            ),
+        ] {
+            if n > 0 {
+                out.push(format!(
+                    "  For {n} of those whose last one the record bears out, that command {what}."
+                ));
+            }
+        }
         for beside in &seen.to_read {
             use av_record::kept_against::Last;
             let Some(verb) = av_record::kept_against::verb(beside.kind) else {

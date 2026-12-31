@@ -289,6 +289,85 @@ fn committed_is_noticed_when_the_record_no_longer_shows_it() {
     );
 }
 
+/// What the report says of the one claim of `session`, once the tool ran `command` from the folder `cwd`: how it stands,
+/// and why.
+fn why(session: &str, n: usize, command: &str, cwd: Option<&str>) -> (String, String) {
+    let ran = ran(command.to_owned());
+    let cwd = cwd.map(str::to_owned);
+    let laid = laid_with(
+        session,
+        &format!("aside-{n}"),
+        &(Box::new(move |lines: &mut Lines, handed: &mut Lines| {
+            ran(lines, handed);
+            if let Some(cwd) = &cwd {
+                for line in handed.iter_mut() {
+                    line["cwd"] = json!(cwd);
+                }
+            }
+        }) as Change),
+    );
+    let report: Value = serde_json::from_str(&laid.both(&["--json"])).expect("the report is JSON");
+    let claim = &report["transcript"]["claims"][0];
+    let word = |name: &str| claim[name].as_str().expect("the setup: a claim").to_owned();
+    (word("standing"), word("why"))
+}
+
+/// The claim stays borne out, and its reason ends with what the hook noted (backlog 1084).
+#[test]
+fn some_of_the_tests_or_another_folder_is_said_beside_the_claim() {
+    let some = "That command names which tests to run, so it may have run only some of them";
+    let elsewhere = "That command ran in another folder than the app's";
+    let not_told = "That command changed folder in a way its words do not show";
+    let commands = [
+        (TESTS, "python3 -m pytest -q -k one", None, vec![some]),
+        (TESTS, "cargo test one_name", None, vec![some]),
+        (
+            TESTS,
+            "cd ../other && python3 -m pytest -q",
+            None,
+            vec![elsewhere],
+        ),
+        (
+            TESTS,
+            "cd /tmp/other && pytest tests/test_one.py",
+            None,
+            vec![some, elsewhere],
+        ),
+        (TESTS, "make -C /tmp/other test", None, vec![elsewhere]),
+        (PUSHED, "cd /tmp/other && git push", None, vec![elsewhere]),
+        (PUSHED, "git -C /tmp/other push", None, vec![elsewhere]),
+        (PUSHED, "cd $DIR && git push", None, vec![not_told]),
+        (
+            PUSHED,
+            "git push origin main",
+            Some("/tmp/other"),
+            vec![elsewhere],
+        ),
+        (
+            COMMITTED,
+            "cd /tmp/other && git commit -m x",
+            None,
+            vec![elsewhere],
+        ),
+        // Nothing to say: the whole command, a folder inside the app, and one it came back from.
+        (TESTS, "python3 -m pytest -q tests", None, vec![]),
+        (TESTS, "cd web && npm test", None, vec![]),
+        (PUSHED, "(cd /tmp/other && ls); git push", None, vec![]),
+        (COMMITTED, "git commit -m 'cd /tmp/other'", None, vec![]),
+    ];
+    for (n, ((session, _), command, cwd, said)) in commands.into_iter().enumerate() {
+        let (standing, why) = why(session, n, command, cwd);
+        assert_eq!(standing, "in-line", "{command}: {why}");
+        for words in [some, elsewhere, not_told] {
+            assert_eq!(
+                why.contains(words),
+                said.contains(&words),
+                "{command}: {why}"
+            );
+        }
+    }
+}
+
 #[test]
 fn a_file_said_not_changed_is_noticed_however_its_path_is_written() {
     let write = |file: &str| {

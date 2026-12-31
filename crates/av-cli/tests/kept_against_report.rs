@@ -241,3 +241,30 @@ fn without_the_hook_record_nothing_of_it_is_read_or_said() {
     .unwrap();
     assert!(json["claims_the_hook_kept_beside_the_record"].is_null());
 }
+
+/// Beside the count, how many of the pushes and commits ran in another folder, or in one not told (backlog 1084).
+#[test]
+fn a_push_from_another_folder_is_counted_beside_the_claims_the_record_bears_out() {
+    let elsewhere = "  For 1 of those whose last one the record bears out, that command ran in another folder than the app's.";
+    let not_told = "that command changed folder in a way its words do not show";
+    for (test, command, counts) in [
+        ("elsewhere", "cd /tmp/other-shop && git push", (1, 0)),
+        ("not-told", "cd $DIR && git push", (0, 1)),
+        ("here", "git push", (0, 0)),
+    ] {
+        let (text, json) = report(test, &[call("PostToolUse", command), ended(PUSHED)], 2);
+        assert!(
+            text.contains("for 1, the last one finished without an error."),
+            "the setup: {text}"
+        );
+        assert_eq!(text.contains(elsewhere), counts.0 == 1, "{text}");
+        assert_eq!(text.contains(not_told), counts.1 == 1, "{text}");
+        let kept = &json["claims_the_hook_kept_beside_the_record"];
+        assert_eq!(
+            (&kept["elsewhere"], &kept["folder_not_told"]),
+            (&json!(counts.0), &json!(counts.1)),
+            "{command}"
+        );
+        assert_eq!(kept["to_read"], json!([]), "no finding comes of it");
+    }
+}

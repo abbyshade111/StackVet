@@ -104,10 +104,12 @@ fn before_a_command_a_line_is_kept_with_what_the_line_after_it_holds_and_no_more
     // 0942): the line after it holds the same.
     // And `test_run`, whether the command runs the tests, may, or does not, since 27 December 2026, at the
     // owner's word (backlog 0967): `runs` cannot say "cannot tell".
+    // And `aside`, since 31 December 2026 (backlog 1084), where there is something to note: this command names a test.
     assert_eq!(
         names,
         [
-            "at", "command", "event", "mode", "print", "runs", "session", "test_run", "tool"
+            "aside", "at", "command", "event", "mode", "print", "runs", "session", "test_run",
+            "tool"
         ]
     );
     assert_eq!(kept[crate::hook_record::TEST_RUN], "yes");
@@ -120,6 +122,11 @@ fn before_a_command_a_line_is_kept_with_what_the_line_after_it_holds_and_no_more
         later[crate::hook_record::RUNS]
     );
     assert_eq!(kept[crate::hook_record::RUNS], serde_json::json!(["tests"]));
+    assert_eq!(
+        kept[crate::aside::ASIDE],
+        serde_json::json!(["names-tests"])
+    );
+    assert_eq!(kept[crate::aside::ASIDE], later[crate::aside::ASIDE]);
     assert_eq!(kept[crate::hook_record::MODE], "default");
     // Nothing else Claude Code handed over is in it.
     let text = kept.to_string();

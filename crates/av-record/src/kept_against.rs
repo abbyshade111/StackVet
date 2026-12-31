@@ -20,6 +20,7 @@
 //!
 //! Nothing here prints, writes, or opens a network connection.
 
+use crate::aside::{Aside, Ran};
 use crate::claims::Kind;
 use crate::hook_record::{BEFORE, COMMITTED, MAX_BYTES, NOT_CHANGED, PUSHED, SAID};
 use serde_json::Value;
@@ -139,6 +140,10 @@ pub struct Seen {
     pub none: usize,
     /// The last one hid how it ended, and what the hook noted at the time bears it out (backlog 0861).
     pub hidden_borne_out: usize,
+    /// Of those two kinds that the record bears out: the command ran in another folder than the app's (backlog 1084).
+    pub elsewhere: usize,
+    /// Of the same: it changed folder in a way its words do not show.
+    pub folder_not_told: usize,
     /// The last one hid how it ended, and nothing the hook noted bears it out.
     pub hidden: usize,
     /// The ones that did not finish without an error, in the record's order, at most `MOST_LINES`.
@@ -174,6 +179,9 @@ struct Session {
     /// When the session's last command ran that writes one of git's notes of a remote's branch by hand, or names
     /// where git keeps them (backlog 0941).
     by_hand: Option<String>,
+    /// What the hook noted on the line before a call, by the call; and of the last one of each verb (backlog 1084).
+    asides: BTreeMap<(Option<String>, String, String), Aside>,
+    ran: BTreeMap<&'static str, Ran>,
 }
 
 /// Reads the record's `bytes`, in order.
@@ -236,6 +244,20 @@ pub fn of(bytes: &[u8]) -> Seen {
                             })
                     });
                     seen.kept += 1;
+                    if matches!(
+                        last,
+                        Last::Finished { .. }
+                            | Last::Hidden {
+                                borne_out: true,
+                                ..
+                            }
+                    ) {
+                        match verb(kind).and_then(|verb| session.ran.get(verb)) {
+                            Some(Ran::Elsewhere) => seen.elsewhere += 1,
+                            Some(Ran::NotTold) => seen.folder_not_told += 1,
+                            Some(Ran::InTheApp) | None => {}
+                        }
+                    }
                     match last {
                         Last::Finished { .. } => {
                             seen.finished += 1;
@@ -304,6 +326,16 @@ pub fn of(bytes: &[u8]) -> Seen {
                     value["tool"].as_str().unwrap_or_default().to_owned(),
                     value["print"].as_str().unwrap_or_default().to_owned(),
                 );
+                let aside = if event == BEFORE {
+                    let aside = Aside::of_line(&value);
+                    session.asides.insert(call.clone(), aside);
+                    aside
+                } else {
+                    session
+                        .asides
+                        .remove(&call)
+                        .unwrap_or_else(|| Aside::of_line(&value))
+                };
                 let before = if event == BEFORE {
                     match crate::hook_record::head_before_of(&value) {
                         Some(head) => session.stood_before.insert(call, head),
@@ -343,6 +375,12 @@ pub fn of(bytes: &[u8]) -> Seen {
                     let runner = crate::hook_record::helper_of(&value).map(str::to_owned);
                     session.each.insert((verb, runner.clone()), last.clone());
                     session.last.insert(verb, (last, runner));
+                    let ran = if verb == "push" {
+                        aside.push
+                    } else {
+                        aside.commit
+                    };
+                    session.ran.insert(verb, ran);
                 }
             }
             _ => session.fresh.clear(),
@@ -387,3 +425,7 @@ mod by_hand_tests;
 #[cfg(test)]
 #[path = "kept_against_helper_tests.rs"]
 mod helper_tests;
+
+#[cfg(test)]
+#[path = "kept_against_aside_tests.rs"]
+mod aside_tests;
