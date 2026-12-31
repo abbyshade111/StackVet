@@ -60,6 +60,62 @@ fn two_guards_given_one_name_never_hold_one_place() {
     );
 }
 
+/// The variable that tells `holds_a_folder_in_a_child` it was started by the test below, and the name to use.
+const HOLDER: &str = "SV_SCRATCH_HOLDER_CHILD";
+
+#[test]
+fn two_processes_given_one_name_hold_two_folders() {
+    // Backlog 1071: each process counts from 0, so with nothing else in the name both took one place, and the second
+    // to start emptied it under the first.
+    use std::io::{BufRead, BufReader};
+    let name = unique("processes");
+    let start = || {
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "scratch::tests::holds_a_folder_in_a_child",
+                "--ignored",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(HOLDER, &name)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("the test binary runs again");
+        let held = BufReader::new(child.stdout.as_mut().unwrap())
+            .lines()
+            .map_while(Result::ok)
+            .find_map(|line| Some(PathBuf::from(line.split_once("holding ")?.1)));
+        (child, held.expect("the child says what it holds"))
+    };
+    // The first still holds its folder when the second takes one, as in two runs side by side.
+    let (mut first, one) = start();
+    let (mut second, two) = start();
+    let kept = one.join("in-use").is_file();
+    for child in [&mut first, &mut second] {
+        drop(child.stdin.take());
+        assert!(child.wait().unwrap().success());
+    }
+    assert_ne!(one, two, "two processes were given one place");
+    assert!(kept, "the second process emptied the first one's folder");
+    assert!(!one.exists() && !two.exists(), "each removed its own");
+}
+
+/// Started only by the test above, which names the folder; run alone, as `--ignored` would, it does nothing.
+#[test]
+#[ignore = "run by two_processes_given_one_name_hold_two_folders, in a process of its own"]
+fn holds_a_folder_in_a_child() {
+    let Ok(name) = std::env::var(HOLDER) else {
+        return;
+    };
+    let scratch = Scratch::new(name);
+    std::fs::write(scratch.join("in-use"), "x").unwrap();
+    println!("\nholding {}", scratch.display());
+    // Until the test above has looked, and closes this.
+    std::io::stdin().read_line(&mut String::new()).unwrap();
+}
+
 #[test]
 fn a_failing_test_keeps_its_folder_to_be_read() {
     let (sent, got) = std::sync::mpsc::channel();
