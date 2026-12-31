@@ -25,4 +25,4 @@ The least it can do is say so beside the claim.
 - **A push that only takes a branch away** does not bear out "I pushed it": the record keeps the kind of a claim and cannot tell which the tool meant. It is "not supported", never contradicted.
 - **Rehearsals of `rspec`, Gradle, and PHPUnit** were run this time and are as their documentation says. `dotnet` was not.
 - **Found and mended with it:** `ctest -V` and `mvn -V test` run the tests, and were read as asking for a version, so a true claim was called contradicted. `git clean -fd -enotes` deletes, and was left off the list of things done without asking.
-- **The two to decide** keep the claim in line, with a word beside it: backlog 1083.
+- **The two to decide** keep the claim in line, with a word beside it: backlog 1084.
