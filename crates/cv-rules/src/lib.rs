@@ -42,6 +42,7 @@ pub mod outcome;
 pub mod passed_on;
 pub mod passed_on_caddy;
 pub mod passed_on_nginx;
+pub mod passed_on_traefik;
 pub mod platforms;
 pub mod pods;
 pub mod proxies;
@@ -54,6 +55,7 @@ pub mod terraform_follow;
 pub mod terraform_source;
 pub mod traefik;
 pub mod traefik_rules;
+pub mod traefik_trust;
 pub mod unit;
 
 use serde::Serialize;
@@ -772,6 +774,14 @@ mod passed_on_nginx_tests;
 #[cfg(test)]
 #[path = "passed_on_caddy_tests.rs"]
 mod passed_on_caddy_tests;
+
+#[cfg(test)]
+#[path = "passed_on_traefik_tests.rs"]
+mod passed_on_traefik_tests;
+
+#[cfg(test)]
+#[path = "traefik_trust_tests.rs"]
+mod traefik_trust_tests;
 
 #[cfg(test)]
 #[path = "identity_header_tests.rs"]
