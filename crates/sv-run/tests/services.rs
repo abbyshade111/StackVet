@@ -196,6 +196,29 @@ fn looked_at_while_it_runs(services: &[Service]) {
                 ),
                 "{name}"
             );
+            // The question that shows its server is there: answered by this one, and not by its image with no server running.
+            let there = service.there_command();
+            let answers = |args: &[&str]| {
+                let mut asked = Command::new("docker");
+                asked.args(args).args(&there[1..]);
+                asked.output().expect("docker").status.code()
+            };
+            assert_eq!(answers(&["exec", &name, there[0]]), Some(0), "{there:?}");
+            let alone = [
+                "run",
+                "--rm",
+                "--network",
+                "none",
+                "--entrypoint",
+                there[0],
+                service.image(),
+            ];
+            let code = answers(&alone);
+            // 125 and over are Docker's own, for a container or a program that did not start.
+            assert!(
+                code.is_some_and(|c| c > 0 && c < 125),
+                "{there:?} with no server: {code:?}"
+            );
             // Its one network is closed: Docker gives such a network no way out, which `fence.rs` tries for real.
             let network = docker(&[
                 "inspect",
