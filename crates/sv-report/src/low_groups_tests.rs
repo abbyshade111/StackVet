@@ -185,5 +185,26 @@ fn a_low_finding_about_a_key_is_never_grouped() {
     assert_eq!(low.len(), 1, "the other low one is grouped");
 }
 
+/// Any one of the three ways a finding is about a key keeps it in full: a line per rule would hide the note saying
+/// whether it reads like a real one (backlog 1065).
+#[test]
+fn each_way_of_being_about_a_key_keeps_a_low_finding_in_full() {
+    use sv_check::Severity::Low;
+    let by_rule = finding("secrets.generic", "config.py", 1, Low);
+    let mut by_value = finding("semgrep.config", "config.py", 2, Low);
+    // A placeholder built from pieces, so the file holds nothing that looks like a key.
+    by_value.secret = Some(sv_check::Secret::redact(
+        &["example", "-placeholder", "-value"].concat(),
+    ));
+    let mut by_another = finding("semgrep.config", "config.py", 3, Low);
+    by_another.also_reported_by = vec!["bandit.B105".into(), "secrets.generic".into()];
+    for f in [&by_rule, &by_value, &by_another] {
+        assert!(!crate::is_grouped_low(f), "{f:?}");
+    }
+    let mut control = finding("semgrep.config", "config.py", 4, Low);
+    control.also_reported_by = vec!["bandit.B105".into()];
+    assert!(crate::is_grouped_low(&control));
+}
+
 #[path = "forged_sections_tests.rs"]
 mod forged_sections_tests;

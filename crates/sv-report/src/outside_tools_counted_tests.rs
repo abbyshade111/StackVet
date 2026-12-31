@@ -123,3 +123,67 @@ fn a_tool_does_not_agree_with_itself() {
         [("Bandit".into(), 0, 0), ("Semgrep".into(), 1, 0)]
     );
 }
+
+/// Who really looked is said in the tool's own row (backlog 1065): the program that stood in for it, and the files its
+/// rules came from.
+#[test]
+fn a_tools_row_names_the_program_that_stood_in_for_it_and_the_rules_it_read() {
+    use sv_check::adapters::{ToolRun, rules_folder::RulesRead};
+    let row = |run: ToolRun| {
+        let mut report = empty_report(Vec::new());
+        report.examined = vec![
+            crate::Examined::ran("semgrep.")
+                .with_tool(Some(run))
+                .as_outside_tool("Semgrep"),
+        ];
+        crate::outside_tools(&report).remove(0)
+    };
+    let by = |program: &str| ToolRun {
+        program: program.into(),
+        ..Default::default()
+    };
+    assert_eq!(row(by("opengrep")).name, "Semgrep (opengrep in its place)");
+    assert_eq!(row(by("Semgrep")).name, "Semgrep");
+    assert_eq!(row(by("")).name, "Semgrep");
+
+    let rules = |file: &str, changed: Option<&str>| RulesRead {
+        file: file.into(),
+        sha256: String::new(),
+        changed: changed.map(str::to_owned),
+    };
+    let with_rules = ToolRun {
+        rules: vec![
+            rules("python.yml", Some("2026-12-30")),
+            rules("ruby.yml", None),
+        ],
+        ..by("Semgrep")
+    };
+    assert_eq!(
+        row(with_rules).what,
+        "Ran. Its rules were read from files downloaded beforehand: `python.yml` (last changed 2026-12-30), `ruby.yml`."
+    );
+}
+
+#[test]
+fn a_tool_ran_when_its_version_or_its_time_is_known() {
+    let row = |version: Option<&str>, took: Option<&str>| crate::ToolRow {
+        name: "Bandit".into(),
+        what: String::new(),
+        version: version.map(str::to_owned),
+        found: 0,
+        agreed: 0,
+        took: took.map(str::to_owned),
+    };
+    let none = row(None, None);
+    assert!(crate::no_outside_tool_ran(std::slice::from_ref(&none)));
+    for ran in [
+        row(Some("1.9"), None),
+        row(None, Some("0.1 s")),
+        row(Some("1.9"), Some("0.1 s")),
+    ] {
+        assert!(
+            !crate::no_outside_tool_ran(&[none.clone(), ran.clone()]),
+            "{ran:?}"
+        );
+    }
+}
