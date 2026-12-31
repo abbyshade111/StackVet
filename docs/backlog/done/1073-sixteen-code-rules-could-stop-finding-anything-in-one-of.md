@@ -1,6 +1,6 @@
 # Sixteen code rules could stop finding anything in one of their languages without a test going red
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-31
+**Status:** done, 2026-12-31
 
 **Found** by the first run of `tools/rule_data_breaks.py` (backlog 0975, ADR-191) on 30 December 2026: 459 changes to the rule data, 454 noticed, 5 missed.
 
