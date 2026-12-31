@@ -1,6 +1,6 @@
 # cv check says 0 not assessed when it read past almost every compose and Dockerfile setting
 
-**Status:** partly done: a finding of its own for a base image named with no digest, and rules for the security settings now listed as read past (read_only, cap_drop, security_opt, and the rest)
+**Status:** claimed by user-and-rmf, 31 December 2026
 
 Found 18 December 2026, at the owner's word, by the session building Watch Later (`/Users/abigail/watch-later`, a Flask and SQLite app behind Tailscale Serve; identity comes from the `Tailscale-User-Login` header, with no passwords or sessions, and an iOS Shortcut posts with a bearer token), the first real build with ConfigVet and AgentVet (backlogs 0818 and 0819), using Homebrew's `sv`, `av` and `cv` 0.4.0 (`f5cbf90`) and `sv`'s MCP container. Its evidence is in that app's folder (`stackvet.toml`, `cv-report/`, `.stackvet/build-loop.jsonl`). Checked against `main` at `80ec188b8` before filing; the line numbers are from that commit.
 
@@ -25,3 +25,14 @@ than `FROM`, `ENV`, and `USER`, as read past with no rule for them, so not asses
 are neither findings nor credits, and the exit code is as before (`ReadPast`, `crates/cv-rules/src/lib.rs`;
 `compose::read_past`, `dockerfile::read_past`). Tests: `crates/cv-cli/tests/check_read_past.rs`. What remains: a
 finding of its own for a base image with no digest, and rules for the settings now listed as read past.
+
+**Claimed again, 31 December 2026, for what remains.** Checked against `main` at `e3cff2316`: the unsafe values have had rules since
+25 December (backlogs 0919 to 0930), so what is still read past is what makes a service safer. The plan:
+
+- `cap_drop` and `no-new-privileges`: the twins of the two Kubernetes rules (ADR-157, Later, 29 December 2026), Low, citing
+  no requirement. `read_only: true` is credited in part, and a service without it is not a finding, as for Kubernetes.
+- An image named with no digest, in a Dockerfile or a compose file: a finding of its own, Low.
+- **A trap found on the way:** `cv.compose-privileged` calls every capability under `cap_add` but `NET_BIND_SERVICE` High, so
+  a service that drops them all and adds back the few its image needs is told off harder than one that drops none.
+  Adding back one Docker gives anyway should not be a finding.
+- Limits on memory, processors, and processes stay listed as read past: whether a number is right for an app is not in the file.
