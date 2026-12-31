@@ -1,6 +1,6 @@
 # A stand-in test rewrites its tool in its own process, and can read it as not installed
 
-**Status:** partly done: running the test many times beside the rest of sv-check's, which waits for a build folder
+**Status:** done, 30 December 2026
 
 **Found** on 30 December 2026: the Rust workflow failed on `main` at 32c11bf67 (run 52847992001, `suite (check)`), a
 merge that only claimed a backlog item. The test was
@@ -25,6 +25,15 @@ run. This is the only one. Scripts given to `python3` or `sh` to read are not ru
 **Record.** None: test code only; `sv` itself does not change.
 
 **What was built,** 30 December 2026: the one line now writes the changed tool through `crate::test_support::executable`,
-as the file's `script` helper does. Nothing the test expects was changed. Not done yet: the test has not been run many
-times beside the others, because both of the build folders allowed on the owner's Mac were in use; the pull request's
-own checks are the only run of it so far.
+as the file's `script` helper does. Nothing the test expects was changed.
+
+**What was run,** 30 December 2026:
+
+- The test passed 29 times beside other `sv-check` tests that start programs, on the owner's Mac. The old line passed 29
+  times there too, so those runs do not show the fix works. A small program that rewrote a script in its own process and
+  ran it, from eight threads at once, never met the race on that Mac in about 20,500 tries.
+- The same comparison on Linux, in a container, met it: "text file busy" 42 times in 19,624 when the script was rewritten
+  in the program's own process, and never in 11,350 when a child wrote it. That is the cause this item names, shown for
+  the way of writing and not for this test itself, which was not run many times on Linux.
+- All of `sv-check`'s unit tests passed together once on the Mac with the change: 2,895, with 1 ignored.
+- The pull request's own checks (#3159) passed on Linux, where `main` had failed.
