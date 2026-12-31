@@ -144,6 +144,9 @@ mod tests;
 #[cfg(test)]
 mod absent_tests;
 
+#[cfg(test)]
+mod rewritten_tests;
+
 /// The last lines of a stand-in `curl` written as a shell script: what real curl prints last, its `--write-out` text
 /// with `address` where `%{remote_ip}` is, the address it says it connected to. `sv probe` throws away an answer
 /// that names no address, or one it had not checked (backlog 0865), so a stand-in that answers as a site would has
