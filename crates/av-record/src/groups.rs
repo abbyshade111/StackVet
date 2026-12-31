@@ -146,10 +146,7 @@ pub fn with_kept(mut gathered: Vec<Gathered>, kept: &crate::kept_against::Seen) 
                     "the last `git {verb}` before it, at {ran_at}{by}, has no end in the record: it was left \
                      running, or the tool went to run it and nothing follows"
                 ),
-                Last::None => format!(
-                    "no `git {verb}` is among that session's recorded commands before it. One made another way \
-                     (by a script, or by another program) would not show as one"
-                ),
+                Last::None => crate::claims::no_such_command(verb),
             };
             if let Some(other) = &beside.other {
                 holds.push_str(&crate::kept_against::other_words(verb, other));

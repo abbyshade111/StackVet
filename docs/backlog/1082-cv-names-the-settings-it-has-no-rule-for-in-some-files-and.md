@@ -1,6 +1,6 @@
 # cv names the settings it has no rule for in some files and not in others
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-31
 
 **Found,** 31 December 2026, by the session that built backlog 0974. `docs/CONFIGVET-TRUST.md` says that `not-examined.md` lists "the settings it has no rule for". For a compose service, a Dockerfile, a systemd service, a Kubernetes container, Terraform, and
 CloudFormation it does (backlog 0820 and 0849). For these it says nothing, so a reader takes the setting as looked at:

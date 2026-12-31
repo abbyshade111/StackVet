@@ -54,6 +54,7 @@ pub mod build_loop;
 pub mod checkpoint;
 pub mod claims;
 pub mod envelope;
+pub mod git_options;
 pub mod groups;
 pub mod held;
 pub mod hidden_git;
@@ -75,6 +76,7 @@ mod plain_quiet_tests;
 mod plain_tests;
 pub mod prose;
 pub mod proxy_seen;
+pub mod runner_options;
 pub mod shell;
 #[cfg(test)]
 mod state_home_for_tests;

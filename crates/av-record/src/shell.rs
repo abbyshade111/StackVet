@@ -32,6 +32,8 @@ pub struct Part {
     pub then: Then,
     /// Inside `$( )` or backticks: the shell keeps what it printed and throws its ending away.
     pub substituted: bool,
+    /// Which `( )`, `$( )`, or backticks it stands directly inside, by a number of its own; 0 for none.
+    pub group: usize,
 }
 
 /// What encloses the text being read: a `( )` group, or a `$( )` or backtick substitution, which keeps the command
@@ -85,9 +87,18 @@ struct Reader {
     word: Option<String>,
     inside: Vec<Inside>,
     double: bool,
+    /// The number of each of `inside`, and how many were opened so far.
+    groups: Vec<usize>,
+    opened: usize,
 }
 
 impl Reader {
+    fn enter(&mut self, inside: Inside) {
+        self.inside.push(inside);
+        self.opened += 1;
+        self.groups.push(self.opened);
+    }
+
     fn substituted(&self) -> bool {
         self.inside
             .iter()
@@ -112,6 +123,7 @@ impl Reader {
                 words: std::mem::take(&mut self.words),
                 then,
                 substituted,
+                group: self.groups.last().copied().unwrap_or(0),
             });
         } else if let Some(last) = self.out.last_mut()
             && last.then == Then::End
@@ -129,13 +141,14 @@ impl Reader {
             word: self.word.take(),
             double: self.double,
         };
-        self.inside.push(kept);
+        self.enter(kept);
         self.double = false;
     }
 
     /// Closes the innermost group or substitution, when what closes it matches.
     fn close(&mut self) {
         self.end_part(Then::End);
+        self.groups.pop();
         if let Some(Inside::Substitution {
             words,
             word,
@@ -169,6 +182,8 @@ pub fn parts(command: &str) -> Vec<Part> {
         word: None,
         inside: Vec::new(),
         double: false,
+        groups: Vec::new(),
+        opened: 0,
     };
     // The heredocs opened on the line being read, each by its end word and whether `<<-` lets the end line be
     // indented. A heredoc's body is text handed to a program, not commands: it is left out whole (24 December 2026).
@@ -242,7 +257,7 @@ pub fn parts(command: &str) -> Vec<Part> {
             ')' => r.close(),
             '(' => {
                 r.end_part(Then::End);
-                r.inside.push(Inside::Group);
+                r.enter(Inside::Group);
             }
             '&' if chars.peek() == Some(&'&') => {
                 chars.next();
@@ -290,6 +305,56 @@ pub fn parts(command: &str) -> Vec<Part> {
     }
     r.out
 }
+
+/// Which of `parts`, as `parts` reads them, the shell passes over whatever happens: what follows `true ||` or `false &&`
+/// (backlog 1081; ADR-159, Later, 31 December 2026). `true || git push` ends without an error and pushes nothing.
+///
+/// Only what is plain is said: `true`, `:`, or `false` written out, and a command beside it in the same `( )` or in
+/// none. Any other is taken to run, as it was before.
+pub fn never_run(parts: &[Part]) -> Vec<bool> {
+    let mut never = vec![false; parts.len()];
+    // The last command read outside a substitution, and how the commands up to it end, when that is known.
+    let (mut before, mut ends): (Option<usize>, Option<bool>) = (None, None);
+    for (at, part) in parts.iter().enumerate() {
+        if part.substituted {
+            continue;
+        }
+        let joined = before
+            .filter(|b| parts[*b].group == part.group)
+            .map_or(Then::End, |b| parts[b].then);
+        never[at] = match joined {
+            Then::Or => ends == Some(true),
+            Then::And => ends == Some(false),
+            Then::Pipe => before.is_some_and(|b| never[b]),
+            Then::End | Then::Next | Then::Background => false,
+        };
+        if never[at] {
+            // What stands in a command that never runs never runs either: `true || echo $(git push)`.
+            never[before.map_or(0, |b| b + 1)..at].fill(true);
+        } else {
+            let own = match part.words.first().map(String::as_str) {
+                Some("true" | ":") => Some(true),
+                Some("false") => Some(false),
+                _ => None,
+            };
+            ends = match joined {
+                // One of a pipe ends as the pipe does, which `set -o pipefail` changes: not known.
+                Then::Pipe => None,
+                // Reached only when what stands before it ended well, or did not: when that is not known, the two
+                // ways past it must agree. `a && true || b` runs `b` when `a` fails; `a || true || b` never does.
+                Then::And if ends != Some(true) => own.filter(|well| !well),
+                Then::Or if ends != Some(false) => own.filter(|well| *well),
+                _ => own,
+            };
+        }
+        before = Some(at);
+    }
+    never
+}
+
+#[cfg(test)]
+#[path = "shell_never_run_tests.rs"]
+mod never_run_tests;
 
 #[cfg(test)]
 #[path = "shell_tests.rs"]
