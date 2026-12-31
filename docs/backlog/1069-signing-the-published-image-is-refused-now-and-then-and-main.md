@@ -1,6 +1,6 @@
 # Signing the published image is refused now and then, and main goes red with every test passing
 
-**Status:** open
+**Status:** claimed by user-and-rmf, 31 December 2026
 
 **Found** on the evening of 30 December 2026 (Eastern time), in three Rust runs on `main`, each with every test passing. Runs between them published.
 
