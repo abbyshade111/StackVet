@@ -56,6 +56,8 @@ pub struct Tests {
     pub exit_code: i32,
     /// Each test's name and how it went, when the app's tests write a report that could be read.
     pub cases: Option<BTreeMap<String, Case>>,
+    /// The last lines they printed, which say why when they did not start at all.
+    pub last_lines: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,7 +95,26 @@ impl Tests {
             }
             out
         });
-        Tests { exit_code, cases }
+        Tests {
+            exit_code,
+            cases,
+            last_lines: Vec::new(),
+        }
+    }
+
+    /// With the last three lines of `output` that have something on them.
+    pub fn that_printed(mut self, output: &str) -> Tests {
+        let mut lines: Vec<String> = output
+            .lines()
+            .rev()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .take(3)
+            .map(str::to_owned)
+            .collect();
+        lines.reverse();
+        self.last_lines = lines;
+        self
     }
 
     fn passed(&self) -> BTreeSet<&str> {
@@ -124,8 +145,11 @@ pub struct Before {
 /// Why the unchanged copy gives nothing to compare with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NoBefore {
-    /// The tests did not pass, with the names of up to three that failed when they are known.
-    Failing(Vec<String>),
+    /// The tests did not pass, with the names of up to three that failed when they are known, and the last lines printed.
+    Failing {
+        names: Vec<String>,
+        last_lines: Vec<String>,
+    },
     /// The report could be read one time and not the other, or the tests that passed were not the same ones.
     Differed,
     /// The report names no test that passed.
@@ -145,7 +169,10 @@ impl Before {
                 .take(3)
                 .collect();
             if seen.tests.exit_code != 0 || !failed.is_empty() {
-                return Err(NoBefore::Failing(failed));
+                return Err(NoBefore::Failing {
+                    names: failed,
+                    last_lines: seen.tests.last_lines.clone(),
+                });
             }
         }
         if first.tests.cases != second.tests.cases {

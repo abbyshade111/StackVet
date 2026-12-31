@@ -157,12 +157,18 @@ fn tests_that_fail_differ_or_never_pass_on_the_unchanged_copy_stop_it() {
     let of = |first: Seen, second: Seen| Before::of(first, second).unwrap_err();
     let good = seen(&usual(), 0, Some(ALL));
     let bad = seen(&usual(), 1, Some(&[("a", FAIL), ("b", PASS), ("c", PASS)]));
-    let failing = NoBefore::Failing(vec!["a".to_owned()]);
+    let failing = NoBefore::Failing {
+        names: vec!["a".to_owned()],
+        last_lines: Vec::new(),
+    };
     assert_eq!(of(bad.clone(), good.clone()), failing);
     assert_eq!(of(good.clone(), bad), failing);
     assert_eq!(
         of(good.clone(), seen(&usual(), 2, None)),
-        NoBefore::Failing(Vec::new())
+        NoBefore::Failing {
+            names: Vec::new(),
+            last_lines: Vec::new(),
+        }
     );
     assert_eq!(
         of(good.clone(), seen(&usual(), 0, Some(&ALL[..2]))),
@@ -242,4 +248,19 @@ fn what_is_said_names_the_page_and_never_calls_it_well_tested() {
         rest.contains("Nothing was shown to a stranger") && rest.contains("opens /export without"),
         "{rest}"
     );
+}
+
+#[test]
+fn the_last_lines_the_tests_printed_are_kept_when_they_did_not_pass() {
+    let printed = Tests::new(1, None).that_printed("first\nsecond\n\n  third  \nfourth\n\n");
+    assert_eq!(printed.last_lines, ["second", "third", "fourth"]);
+    let seen = Seen {
+        tests: printed,
+        ..Seen::default()
+    };
+    let Err(NoBefore::Failing { names, last_lines }) = Before::of(seen.clone(), seen) else {
+        panic!("tests that ended with 1 did not pass");
+    };
+    assert!(names.is_empty());
+    assert_eq!(last_lines, ["second", "third", "fourth"]);
 }

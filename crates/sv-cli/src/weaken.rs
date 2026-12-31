@@ -100,7 +100,7 @@ fn seen(outcome: &RunOutcome, asked: &[ProbeRequest]) -> Result<Seen, String> {
                 (question.path.clone(), Page::of(answer))
             })
             .collect(),
-        tests: Tests::new(tests.exit_code, cases.as_deref()),
+        tests: Tests::new(tests.exit_code, cases.as_deref()).that_printed(&tests.output),
     })
 }
 
@@ -182,7 +182,10 @@ pub fn weaken(
                         Some(Page::Opened) => {
                             "it opened, with the check in place: look at this one"
                         }
-                        Some(Page::Other(404)) => "no such page: sv may have its address wrong",
+                        Some(Page::Other(404)) => {
+                            "no such page: the app may have it switched off, or sv may have its address wrong"
+                        }
+                        Some(Page::Other(405)) => "it takes no plain request, as an address for a form does not",
                         _ => "no answer to go by",
                     };
                     format!(
@@ -366,24 +369,34 @@ fn passed_over(found: &Found) -> String {
 
 fn no_before(why: &NoBefore) -> String {
     match why {
-        NoBefore::Failing(names) if names.is_empty() => {
-            "your tests do not pass on the app as it is, so nothing can be learned from them. Get them passing first."
+        NoBefore::Failing { names, last_lines } => {
+            let mut said = "your tests do not pass on the app as it is, so nothing can be learned from them. Get them \
+                            passing first"
+                .to_owned();
+            if !names.is_empty() {
+                let names: Vec<String> = names.iter().map(|n| clean(n)).collect();
+                said.push_str(&format!(": \"{}\" failed", names.join("\", \"")));
+            }
+            said.push('.');
+            if !last_lines.is_empty() {
+                said.push_str(" The last thing they printed:");
+                for line in last_lines {
+                    // Cut after a key in it is, so half of one is never what is left.
+                    let line = clean(line);
+                    let short: String = line.chars().take(200).collect();
+                    let more = if short.len() < line.len() { "…" } else { "" };
+                    said.push_str(&format!("\n    {short}{more}"));
+                }
+            }
+            said
+        }
+        NoBefore::Differed => {
+            "your tests answered two ways on the same app, so a change in them says nothing."
                 .to_owned()
         }
-        NoBefore::Failing(names) => format!(
-            "your tests do not pass on the app as it is, so nothing can be learned from them. Get them passing first: \
-             \"{}\" failed.",
-            names
-                .iter()
-                .map(|n| clean(n))
-                .collect::<Vec<_>>()
-                .join("\", \"")
-        ),
-        NoBefore::Differed => {
-            "your tests answered two ways on the same app, so a change in them says nothing.".to_owned()
-        }
         NoBefore::NonePassed => {
-            "your tests' report names no test that passed, so there is nothing that could notice.".to_owned()
+            "your tests' report names no test that passed, so there is nothing that could notice."
+                .to_owned()
         }
     }
 }

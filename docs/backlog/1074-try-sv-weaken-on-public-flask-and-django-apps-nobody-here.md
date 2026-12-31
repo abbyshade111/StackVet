@@ -32,11 +32,11 @@ Healthchecks v5.1, the next after NetBox. 52 of 179 could be tried, 16 were list
 
 **Done after that:** a list of addresses given to `include(...)` by name, which was all 16 wrong addresses in Healthchecks.
 
+**Three things seen in the Healthchecks run, done after it:** a Django view with `@require_POST`, or `@require_http_methods` with no `GET` in it, is passed over as one that only takes requests that change something; a page that is not there is
+said to be switched off, maybe, or at a wrong address; and tests that do not pass on the app as it is have the last lines they printed quoted.
+
 **Left to do:**
 
 - A Flask route written as an empty string (`@bp.route('')`), which is the blueprint's own address. It is named as on no page now.
 - Addresses kept in a file with another name than `urls.py`, as in JumpServer.
 - Healthchecks was started and tried on 31 December 2026: 11 of its 22 pages got an answer, and no test noticed for 9 (ADR-190). A Flask app has not been started yet.
-- Seen in that run: a view with `@require_POST` or `@require_http_methods(["POST"])` is listed as one to try, and only takes a form. It belongs among those passed over for that.
-- Seen in that run: a page that is not there is said to be "no such page: sv may have its address wrong", when all nine addresses were right and the pages were switched off. The words should give both reasons.
-- Seen in that run: "your tests do not pass on the app as it is" does not say what the tests printed last, which was the only clue when they had not started at all.

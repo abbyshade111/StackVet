@@ -627,6 +627,42 @@ struct View {
     guard: Guard,
     /// For a class with a function for each kind of request: `GET` when it has one for that, and `POST` when it has not.
     method: Option<&'static str>,
+    /// Django's own word that it takes only requests that change something: `@require_POST`, or `@require_http_methods`
+    /// with no `GET` among them.
+    only_changes: bool,
+}
+
+/// What `View::only_changes` says of a function or a class with decorators.
+fn takes_only_changes(node: Node, source: &str) -> bool {
+    let mut cursor = node.walk();
+    node.children(&mut cursor)
+        .filter(|d| d.kind() == "decorator")
+        .filter_map(|d| d.named_child(0))
+        .any(|expression| {
+            let called = expression
+                .child_by_field_name("function")
+                .unwrap_or(expression);
+            match text(called, source).rsplit('.').next() {
+                Some("require_POST") => true,
+                // One given its methods by a name says nothing here.
+                Some("require_http_methods") => expression
+                    .child_by_field_name("arguments")
+                    .and_then(|a| a.named_child(0))
+                    .filter(|list| matches!(list.kind(), "list" | "tuple"))
+                    .is_some_and(|list| {
+                        let mut cursor = list.walk();
+                        let methods: Vec<Option<String>> = list
+                            .named_children(&mut cursor)
+                            .map(|m| literal(m, source))
+                            .collect();
+                        !methods.is_empty()
+                            && methods
+                                .iter()
+                                .all(|m| m.as_ref().is_some_and(|m| !m.eq_ignore_ascii_case("GET")))
+                    }),
+                _ => false,
+            }
+        })
 }
 
 /// What `View::method` says of a class.
@@ -668,7 +704,7 @@ fn django(
         return Vec::new();
     }
     let mut included = Included::new();
-    let mut routes: Vec<(List, usize, String, On)> = Vec::new();
+    let mut routes: Vec<(List, usize, String, On, bool)> = Vec::new();
     for (file, source) in &urls {
         let Some(tree) = super::wider::parse("python", source) else {
             continue;
@@ -720,24 +756,28 @@ fn django(
             }
             let (guard, name) = around(view, file, source);
             let line = node.start_position().row + 1;
+            let mut only_changes = false;
             let guard = match view_named(views, name, file) {
-                Some(Some(on_view)) => On::One(guard.and(&on_view.guard)),
+                Some(Some(on_view)) => {
+                    only_changes = on_view.only_changes;
+                    On::One(guard.and(&on_view.guard))
+                }
                 // Several views of that name: said only when one of them has a check on it.
                 Some(None) => On::Several(written_on(views, name)),
                 None => On::One(guard),
             };
             if !matches!(&guard, On::One(guard) if guard.edits.is_empty()) {
-                routes.push((list, line, path, guard));
+                routes.push((list, line, path, guard, only_changes));
             }
         });
     }
     routes
         .into_iter()
-        .map(|(list, line, path, guard)| OnRoute {
+        .map(|(list, line, path, guard, only_changes)| OnRoute {
             route: RouteLine {
                 file: list.0.clone(),
                 line,
-                method: "ANY".to_owned(),
+                method: if only_changes { "POST" } else { "ANY" }.to_owned(),
                 path: joined(&django_prefix(&included, &list, 0), &path),
                 guards: Vec::new(),
             },
@@ -893,6 +933,7 @@ fn views(files: &[(String, String)]) -> BTreeMap<String, Vec<View>> {
                     file: file.clone(),
                     guard: guard_on(node, definition, file, source),
                     method: answers(definition, source),
+                    only_changes: takes_only_changes(node, source),
                 });
         }
     }
