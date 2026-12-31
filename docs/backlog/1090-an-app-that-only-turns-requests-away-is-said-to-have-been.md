@@ -1,6 +1,6 @@
 # An app that only turns requests away is said to have been stopped by one
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-31
 
 **Found,** on 31 December 2026, while building backlog 1086.
 
