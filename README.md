@@ -370,7 +370,7 @@ refused), one far down the common list that is known to be in breaches (V6.2.12)
 (V6.2.9), which is then tried with only its first 72, and the strong one with its capitals swapped, to
 see that the password is checked exactly as typed (V6.2.8). Each is compared with an
 ordinary strong password signed up first, and whether a password was accepted is told by signing in
-with it.
+with it. With `change-password` set, the short one and the three common ones are tried there as well.
 
 Each question first shows the thing it depends on actually worked — the session opens a private page,
 the owner can read back what they made, the admin can open the admin page — and when it cannot show

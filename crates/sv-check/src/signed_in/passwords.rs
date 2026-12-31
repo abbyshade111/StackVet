@@ -178,10 +178,20 @@ pub(super) fn account_works(
     confirm: &str,
     steps: &mut Vec<String>,
 ) -> bool {
+    signed_in_works(http, users, who, account, confirm, steps).is_some()
+}
+
+/// `account_works`, and the session it was shown with.
+pub(super) fn signed_in_works(
+    http: &mut dyn Http,
+    users: &UsersSection,
+    who: &str,
+    account: &Account,
+    confirm: &str,
+    steps: &mut Vec<String>,
+) -> Option<Session> {
     let mut quiet = Vec::new();
-    let Some(signed_in) = sign_in(http, users, who, account, &mut quiet) else {
-        return false;
-    };
+    let signed_in = sign_in(http, users, who, account, &mut quiet)?;
     let works = ok(&http.send(&get(&format!("private-{who}"), confirm, &signed_in.session)));
     steps.push(format!(
         "signed in as {} with {}: {}",
@@ -189,7 +199,7 @@ pub(super) fn account_works(
         describe_password(&account.password),
         if works { "opened" } else { "refused" }
     ));
-    works
+    works.then_some(signed_in.session)
 }
 
 fn describe_password(p: &str) -> String {
@@ -275,7 +285,8 @@ pub(super) fn password_checks(
         out.not_assessed.push((
             IDS.to_owned(),
             "The password rules are asked through the app's own sign-up, and stackvet.toml sets \
-             no `signup` under `[stack.run.users]`."
+             no `signup` under `[stack.run.users]`. Where it sets `change-password`, a short \
+             password and three common ones are tried there."
                 .to_owned(),
         ));
         return;
@@ -788,7 +799,7 @@ pub(super) fn without_password(template: &RequestTemplate) -> Option<RequestTemp
 /// change with a wrong current password takes, that is the finding, and it has also shown a
 /// password can be changed. If it does not, the same change with the right current password has to
 /// take, the new password signing in and the old one no longer, or the refusal before it cannot be
-/// told apart from a change that never works.
+/// told apart from a change that never works. Then the rules for a new password (`passwords_at_change.rs`).
 pub(super) fn change_password_checks(
     http: &mut dyn Http,
     users: &UsersSection,
@@ -992,14 +1003,9 @@ pub(super) fn change_password_checks(
         "asked to change the password giving the right current one ({})",
         status(&answer)
     ));
-    let new_works = account_works(
-        http,
-        users,
-        "changed",
-        &as_with(&second),
-        confirm,
-        &mut out.steps,
-    );
+    let changed = as_with(&second);
+    let signed_in = signed_in_works(http, users, "changed", &changed, confirm, &mut out.steps);
+    let new_works = signed_in.is_some();
     // The right change failing may be the left-out change having taken first: the password is then the one it
     // set, and the right current password is no longer right.
     if !new_works
@@ -1100,6 +1106,18 @@ pub(super) fn change_password_checks(
     ).in_part());
     sessions_after_change(bystander_open_after, &change.path, out);
     email_after_change(mail_after, &change.path, out);
+    // Where the old password still works, which password an account has cannot be told by signing in.
+    if let Some(session) = signed_in.filter(|_| !old_works) {
+        password_rules_at_change(
+            http,
+            users,
+            change,
+            (&changed, session),
+            confirm,
+            spare,
+            out,
+        );
+    }
 }
 
 /// V7.5.1: whether the email address can be changed without the password. Only ever asked of an
@@ -2441,7 +2459,10 @@ mod tests {
 
     #[test]
     fn with_no_sign_up_the_password_rules_are_not_assessed() {
-        let o = run_against(Flaws::default(), &users());
+        // Nor a `change-password`, where two of them are asked too (backlog 1055).
+        let mut u = users();
+        u.change_password = None;
+        let o = run_against(Flaws::default(), &u);
         let (_, why) = o
             .not_assessed
             .iter()
