@@ -176,7 +176,11 @@ fn of_two_views_with_one_name_the_one_beside_the_urls_is_meant_and_otherwise_nei
 #[test]
 fn what_only_looks_like_a_sign_in_check_is_left_alone() {
     let app = "# @login_required\n@app.route('/a')\n@login_not_required\ndef a():\n    '''\n    @login_required\n    '''\n\n\n@app.route('/b')\n@admin_required\ndef b():\n    login_required\n\n\n@login_required\ndef helper():\n    pass\n";
-    assert_eq!(in_files(&files(&[("app.py", app)])), Found::default());
+    let found = in_files(&files(&[("app.py", app)]));
+    assert!(found.checks.is_empty() && found.passed_over.is_empty());
+    // The one real check is on something that is no page, and is said to be. None of the look-alikes is.
+    let lines: Vec<usize> = found.on_no_page.iter().map(|w| w.line).collect();
+    assert_eq!(lines, [16]);
 }
 
 #[test]
