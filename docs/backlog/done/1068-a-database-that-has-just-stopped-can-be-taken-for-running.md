@@ -1,6 +1,6 @@
 # A database that has just stopped can be taken for running, and what was asked last is then kept
 
-**Status:** open
+**Status:** done, 2026-12-31
 
 **Found** on 31 December 2026, when a test of ADR-177's failed once on `main` (the Rust run at c89b4aa99).
 
@@ -17,3 +17,5 @@ taken for a protection. The moment is short, and how often it is met outside a t
 **What to do.** Look at whether asking the database itself (a `ping` where Redis or Postgres would answer) beside asking Docker closes it, or whether a
 group followed at the next look by a stopped database should be dropped too, since nothing shows which of the two it stopped in. The second needs no
 new command and errs toward claiming less. It changes what counts as evidence, so ADR-177 gets a Later entry.
+
+**How.** Pull request 3172: sv asks the database itself beside asking Docker, the first of the two ways named here (ADR-177, Later, 31 December 2026).
