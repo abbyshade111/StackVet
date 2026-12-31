@@ -595,6 +595,14 @@ pub fn run(folder: &Folder, table: &Table) -> Vec<(&'static Rule, Vec<Assessed>)
             &crate::traefik_rules::TRAEFIK_TLS_VERSIONS,
             crate::traefik_rules::tls_versions(folder, table),
         ),
+        (
+            &crate::traefik_trust::TRAEFIK_FORWARDED_HEADERS,
+            crate::traefik_trust::forwarded_headers(folder, table),
+        ),
+        (
+            &crate::traefik_trust::TRAEFIK_PROXY_PROTOCOL,
+            crate::traefik_trust::proxy_protocol(folder),
+        ),
     ];
     out.extend(crate::pods::run(folder, table));
     out

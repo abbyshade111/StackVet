@@ -267,11 +267,23 @@ which Express takes in just that spelling. With an `EnvironmentFile=`, which can
 **Reading systemd services is in
 the repository and in no release yet.**
 
-For Traefik it judges three things, wherever the folder sets them (Traefik's own files, the flags or environment of the
+For Traefik it judges five things, wherever the folder sets them (Traefik's own files, the flags or environment of the
 container that runs it, a compose service's labels, or its Kubernetes objects):
 - whether its dashboard is open to anyone who reaches its port (`api.insecure`);
 - whether it checks the certificate of the servers it sends requests to (`insecureSkipVerify`);
-- which TLS versions it accepts (`minVersion`).
+- which TLS versions it accepts (`minVersion`);
+- whether it passes on the `X-Forwarded-For` and the like that anyone sends (`forwardedHeaders.insecure`, or `trustedIPs` holding every
+  address);
+- whether it takes a visitor's address from whoever connects (`proxyProtocol.insecure`).
+
+Where a proxy of yours stands in front of Traefik, write that proxy's own addresses in `forwardedHeaders.trustedIPs`. `cv` then says it
+was not assessed, since no file says whose addresses they are.
+
+When `stackvet.toml` names the header a proxy signs people in with, `cv` also follows Traefik's routes to the app, in its files and in labels.
+`forwardAuth` takes out a visitor's own copy of the headers its `authResponseHeaders` lists, and of no other, so a header missing from that
+list is a finding, and so is a second route without the sign-in. Traefik also gives a container that names no route one of its own, unless
+`exposedByDefault` is off. A route written as a Kubernetes object is named, and not assessed. It needs the file or the flags that start
+Traefik in the folder too, since a sign-in can be set there for every route.
 
 With `minVersion` left out, what Traefik accepts depends on its version, so name one in the image: `traefik:v3.8`, not
 `traefik:latest`. Where Traefik could be reading a settings file instead of its flags, they are not assessed, because it then

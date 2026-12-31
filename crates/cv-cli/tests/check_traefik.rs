@@ -57,3 +57,72 @@ fn an_open_dashboard_in_flags_and_an_unchecked_certificate_in_a_file_are_finding
         ["cv.traefik-api-open", "cv.traefik-certificate-unchecked"]
     );
 }
+
+/// The app's own file names the header, one route leads to the app through the sign-in, and the sign-in's list leaves the
+/// header out; and Traefik believes anyone's `X-Forwarded-For` (backlog 1060).
+#[test]
+fn a_header_a_sign_in_does_not_take_and_an_entry_point_that_believes_anyone_are_findings() {
+    let root = Scratch::new("cv-cli-traefik-trust");
+    let app = root.path().join("app");
+    std::fs::create_dir_all(&app).unwrap();
+    for (file, text) in [
+        (
+            "Dockerfile",
+            "FROM python:3.13-slim\nUSER app\nCMD [\"python\", \"app.py\"]\n",
+        ),
+        (
+            "stackvet.toml",
+            "[capabilities]\nauth = true\n\n[stack.auth]\nvia = \"proxy-header\"\nheader = \"X-User\"\n",
+        ),
+        (
+            "compose.yml",
+            "services:\n  edge:\n    image: traefik:v3.8\n    ports: [\"443:443\"]\n    command:\n      - \
+             --providers.docker=true\n      - --entrypoints.web.address=:443\n      - \
+             --entrypoints.web.forwardedHeaders.insecure=true\n      - --entrypoints.web.proxyProtocol.insecure=true\n  \
+             web:\n    build: .\n    labels:\n      - traefik.http.routers.web.middlewares=who\n      - \
+             traefik.http.middlewares.who.forwardauth.address=http://login:9000\n      - \
+             traefik.http.middlewares.who.forwardauth.authresponseheaders=X-Email\n",
+        ),
+    ] {
+        std::fs::write(app.join(file), text).unwrap();
+    }
+    let out = root.path().join("out");
+    let ran = sv_frameworks::test_home::command(env!("CARGO_BIN_EXE_cv"))
+        .args(["check", "--no-tools", "--out"])
+        .arg(&out)
+        .arg(&app)
+        .output()
+        .unwrap();
+    assert!(ran.status.code().is_some(), "{ran:?}");
+    let report: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(out.join("report.json")).unwrap()).unwrap();
+    let found: Vec<(&str, &str)> = report["checked"]["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|f| Some((f["rule_id"].as_str()?, f["severity"].as_str()?)))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("cv.identity-header-passed-on", "high"),
+            ("cv.traefik-forwarded-headers", "medium"),
+            ("cv.traefik-proxy-protocol", "medium"),
+        ]
+    );
+    // The page a person is told to start from says where each is, and what to write instead.
+    let page = std::fs::read_to_string(out.join("fix-now.md")).unwrap();
+    for (line, said) in [
+        (13, "authResponseHeaders"),
+        (8, "forwardedHeaders.trustedIPs"),
+        (9, "proxyProtocol.trustedIPs"),
+    ] {
+        let at = format!("**Where:** `compose.yml` line {line}\n");
+        let after = page
+            .split_once(&at)
+            .unwrap_or_else(|| panic!("{at}\n{page}"))
+            .1;
+        let own = after.split("### ").next().unwrap();
+        assert!(own.contains(said), "{said}\n{own}");
+    }
+}
