@@ -134,6 +134,25 @@ fn each_page_gets_its_answer_and_neither_the_app_nor_the_copy_is_left_changed() 
 }
 
 #[test]
+fn a_python_file_that_cannot_be_read_is_named() {
+    let dir = app("unread", "test = \"t\"\n");
+    std::fs::write(dir.join("app/odd.py"), b"x = 1\n\0\0\0\0\n").unwrap();
+    let copy = super::Copy::of(&dir.join("app"), &dir.join("kept")).unwrap();
+    let found = super::removable::find(&sv_scan::files::Listing::of(&copy.app));
+    assert_eq!(
+        found.unread,
+        ["odd.py"],
+        "the setup: a file that is not text"
+    );
+    drop(copy);
+    let (_, said) = weakened(&dir, 5, &as_the_copy_says);
+    assert!(
+        said.contains("It could not read 1 Python file, and looked for no check there: odd.py."),
+        "{said}"
+    );
+}
+
+#[test]
 fn only_as_many_as_asked_for_are_tried_and_the_rest_are_said() {
     let dir = app("most", "test = \"t\"\n");
     let starts = RefCell::new(0);

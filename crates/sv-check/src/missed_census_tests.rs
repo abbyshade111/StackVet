@@ -130,6 +130,11 @@ const DIRECT: &[(&str, usize, &str)] = &[
          package.json not read is named by the scan",
     ),
     (
+        "route_guards/removable.rs",
+        1,
+        "a file not read is named in what `sv weaken` says it passes over (`Found::unread`)",
+    ),
+    (
         "route_guards.rs",
         1,
         "a list for a person to read, of code files only: a code file not read is named by the code scan",

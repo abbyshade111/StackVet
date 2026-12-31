@@ -89,6 +89,8 @@ pub struct PassedOver {
 pub struct Found {
     pub checks: Vec<SignInCheck>,
     pub passed_over: Vec<PassedOver>,
+    /// The Python files that could not be read, so whatever checks they hold were not looked for.
+    pub unread: Vec<String>,
 }
 
 impl SignInCheck {
@@ -128,12 +130,21 @@ impl SignInCheck {
 
 /// The sign-in checks in the app's own Python, not counting test code.
 pub fn find(listing: &sv_scan::files::Listing) -> Found {
-    let files: Vec<(String, String)> = listing
-        .app_files()
-        .filter(|e| e.language == Some("python") && !listing.is_test_code(&e.relative))
-        .filter_map(|e| Some((e.relative.clone(), e.read_text().ok()?)))
-        .collect();
-    in_files(&files)
+    let mut files = Vec::new();
+    let mut unread = Vec::new();
+    for entry in listing.app_files() {
+        if entry.language != Some("python") || listing.is_test_code(&entry.relative) {
+            continue;
+        }
+        match entry.read_text() {
+            Ok(source) => files.push((entry.relative.clone(), source)),
+            Err(_) => unread.push(entry.relative.clone()),
+        }
+    }
+    Found {
+        unread,
+        ..in_files(&files)
+    }
 }
 
 /// `find`, in files given with their text.

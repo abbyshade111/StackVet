@@ -119,7 +119,7 @@ pub fn weaken(
     };
     if plan.test.is_none() {
         return not_assessed(say,
-            "stackvet.toml names no tests (`test` under [stack.run]), so there is nothing that could notice.".to_owned(),
+            "stackvet.toml names no tests (`test` under `[stack.run]`), so there is nothing that could notice.".to_owned(),
         );
     }
     let copy = Copy::of(&plan.app_dir, kept_in)?;
@@ -325,11 +325,24 @@ fn passed_over(found: &Found) -> String {
     .filter(|(n, _, _)| *n > 0)
     .map(|(n, one, many)| format!("{n} {}", if n == 1 { one } else { many }))
     .collect();
-    if parts.is_empty() {
-        String::new()
-    } else {
-        format!(" Others it passes over: {}.", parts.join("; "))
+    let mut said = String::new();
+    if !parts.is_empty() {
+        said.push_str(&format!(" Others it passes over: {}.", parts.join("; ")));
     }
+    if !found.unread.is_empty() {
+        let names: Vec<String> = found.unread.iter().take(3).map(|f| clean(f)).collect();
+        said.push_str(&format!(
+            " It could not read {}, and looked for no check there: {}{}.",
+            counted(found.unread.len(), "Python file", "Python files"),
+            names.join(", "),
+            if found.unread.len() > names.len() {
+                ", and others"
+            } else {
+                ""
+            }
+        ));
+    }
+    said
 }
 
 fn no_before(why: &NoBefore) -> String {
@@ -368,8 +381,7 @@ impl Copy {
             .with_context(|| format!("making {}", kept_in.display()))?;
         remove_left_behind(kept_in);
         let real = |p: &Path| {
-            p.canonicalize()
-                .with_context(|| format!("reading {}", p.display()))
+            sv_frameworks::paths::canonical(p).with_context(|| format!("reading {}", p.display()))
         };
         let from = real(app_dir)?;
         if real(kept_in)?.starts_with(&from) {
@@ -411,8 +423,8 @@ impl Copy {
 
     /// A file of the copy, when it is one: an ordinary file whose folders are the copy's own. A link would lead out of it.
     fn file(&self, relative: &str) -> Option<PathBuf> {
-        let path = self.app.join(relative).canonicalize().ok()?;
-        let inside = path.starts_with(self.app.canonicalize().ok()?);
+        let path = sv_frameworks::paths::canonical(self.app.join(relative)).ok()?;
+        let inside = path.starts_with(sv_frameworks::paths::canonical(&self.app).ok()?);
         let ordinary =
             std::fs::symlink_metadata(self.app.join(relative)).is_ok_and(|m| m.is_file());
         (inside && ordinary).then_some(path)
