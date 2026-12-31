@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-const PLAIN: &str = "services:\n  deploy:\n    image: shop/deploy:2.1\n    user: \"1000\"\n    volumes:\n      - ./data:/data\n      \
+const PLAIN: &str = "services:\n  deploy:\n    image: shop/deploy:2.1@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n    user: \"1000\"\n    cap_drop: [ALL]\n    security_opt: [no-new-privileges]\n    volumes:\n      - ./data:/data\n      \
                      - ~/.ssh/known_hosts:/home/app/.ssh/known_hosts:ro\n";
 
 fn folder(test: &str, compose: &str) -> sv_frameworks::scratch::Scratch {
@@ -58,7 +58,7 @@ fn a_compose_service_handed_a_place_where_keys_are_kept_needs_attention_read_onl
     for said in [
         "(cv.compose-keys-mounted) set, unsafe compose service `deploy` in compose.yaml: `~/.ssh:/home/app/.ssh:ro \
          (SSH keys), ${HOME}/.aws/credentials:/home/app/.aws/credentials:ro (the keys to an AWS account), \
-         /home/ana/.kube/config:/kube/config (the sign-in to Kubernetes clusters)` at compose.yaml line 8",
+         /home/ana/.kube/config:/kube/config (the sign-in to Kubernetes clusters)` at compose.yaml line 10",
         "1 findings",
         // What sits beside the keys and holds none, and the app's own folder, have no finding and are still said.
         "Read past in compose.yaml: compose service `deploy` (line 3) sets `volumes: ./data:/data`, `volumes: \
@@ -72,7 +72,7 @@ fn a_compose_service_handed_a_place_where_keys_are_kept_needs_attention_read_onl
     assert_eq!(findings.len(), 1, "{findings:?}");
     assert_eq!(findings[0]["rule_id"], "cv.compose-keys-mounted");
     assert_eq!(findings[0]["severity"], "high");
-    assert_eq!(findings[0]["location"]["line"], 8);
+    assert_eq!(findings[0]["location"]["line"], 10);
     for said in [
         "A compose service is handed a folder or file where keys are kept",
         "If the service does not need the keys, remove the mount",
@@ -88,7 +88,7 @@ fn the_control_a_service_that_mounts_only_what_holds_no_key_needs_none() {
     let root = folder("plain", PLAIN);
     let (code, stdout, report, _) = cv(&root);
     assert_eq!(code, 0, "{stdout}");
-    assert!(stdout.contains("0 findings, 1 credits"), "{stdout}");
+    assert!(stdout.contains("0 findings, 4 credits"), "{stdout}");
     assert!(!stdout.contains("cv.compose-keys-mounted"), "{stdout}");
     assert_eq!(report["checked"]["findings"], serde_json::json!([]));
     assert!(

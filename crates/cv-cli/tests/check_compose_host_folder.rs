@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-const PLAIN: &str = "services:\n  agent:\n    image: shop/agent:2.1\n    user: \"1000\"\n    volumes:\n      - ./data:/data\n      \
+const PLAIN: &str = "services:\n  agent:\n    image: shop/agent:2.1@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n    user: \"1000\"\n    cap_drop: [ALL]\n    security_opt: [no-new-privileges]\n    volumes:\n      - ./data:/data\n      \
                      - /proc:/host/proc:ro\n      - /sys:/host/sys:ro\n";
 
 fn folder(test: &str, compose: &str) -> sv_frameworks::scratch::Scratch {
@@ -60,10 +60,10 @@ fn a_compose_service_that_mounts_the_hosts_own_folders_needs_attention_by_what_i
     for said in [
         "(cv.compose-host-folder-writable) set, unsafe compose service `agent` in compose.yaml: `/etc:/host-etc (the \
          host's settings, its accounts and passwords among them), hosthome:/host-home (a volume bound to /home at \
-         the top of the file) (the home folders of the host's users)` at compose.yaml line 9",
+         the top of the file) (the home folders of the host's users)` at compose.yaml line 11",
         "(cv.compose-host-folder-readable) set, unsafe compose service `agent` in compose.yaml: \
          `/var/lib/docker/containers:/var/lib/docker/containers:ro (the files of every container on the host)` at \
-         compose.yaml line 10",
+         compose.yaml line 12",
         "2 findings",
         // What a monitoring agent reads, and the app's own folder, have no finding and are still said.
         "Read past in compose.yaml: compose service `agent` (line 3) sets `volumes: ./data:/data`, `volumes: \
@@ -88,8 +88,8 @@ fn a_compose_service_that_mounts_the_hosts_own_folders_needs_attention_by_what_i
     assert_eq!(
         rules,
         [
-            ("cv.compose-host-folder-readable", "medium", 10),
-            ("cv.compose-host-folder-writable", "high", 9),
+            ("cv.compose-host-folder-readable", "medium", 12),
+            ("cv.compose-host-folder-writable", "high", 11),
         ]
     );
     for said in [
@@ -108,7 +108,7 @@ fn the_control_a_monitoring_agents_read_only_mounts_need_none() {
     let root = folder("plain", PLAIN);
     let (code, stdout, report, _) = cv(&root);
     assert_eq!(code, 0, "{stdout}");
-    assert!(stdout.contains("0 findings, 1 credits"), "{stdout}");
+    assert!(stdout.contains("0 findings, 4 credits"), "{stdout}");
     assert!(!stdout.contains("cv.compose-host-folder"), "{stdout}");
     assert_eq!(report["checked"]["findings"], serde_json::json!([]));
     assert!(

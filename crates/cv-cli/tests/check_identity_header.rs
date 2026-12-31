@@ -23,12 +23,12 @@ fn folder(test: &str, manifest: Option<&str>, ports: &str) -> sv_frameworks::scr
     std::fs::create_dir_all(&app).unwrap();
     std::fs::write(
         app.join("Dockerfile"),
-        "FROM python:3.13-slim\nUSER app\nCMD [\"python\", \"app.py\"]\n",
+        "FROM python:3.13-slim@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\nUSER app\nCMD [\"python\", \"app.py\"]\n",
     )
     .unwrap();
     std::fs::write(
         app.join("compose.yaml"),
-        format!("services:\n  web:\n    build: .\n{ports}"),
+        format!("services:\n  web:\n    build: .\n{ports}    cap_drop: [ALL]\n    security_opt: [no-new-privileges]\n"),
     )
     .unwrap();
     if let Some(text) = manifest {

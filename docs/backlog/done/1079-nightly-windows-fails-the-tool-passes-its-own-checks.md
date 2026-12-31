@@ -1,6 +1,6 @@
 # Nightly: Windows fails: the_tool_passes_its_own_checks
 
-**Status:** open
+**Status:** done, 2026-12-31
 
 Recorded by the nightly CI routine on 31 December 2026. This routine records; it does not fix.
 
@@ -24,3 +24,5 @@ compared a temporary folder's short Windows name (`RUNNER~1`) with its long one.
 (Windows)") landed at 17:10 UTC, and every Windows run on `main` after it passed this test, including last night's
 scheduled run on 3bfcb80 (7309 passed, 0 failed). No backlog item recorded the failure, so this one does. What is left:
 nothing to build; a session may close it with a done note.
+
+**Closed,** 2026-12-31. Looked at again: all 23 Windows runs on `main` that had ended since #3121 passed.

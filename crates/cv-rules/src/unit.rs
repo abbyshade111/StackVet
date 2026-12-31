@@ -140,6 +140,8 @@ pub struct Unit {
     /// serve it, so how the app itself runs is not asked of it.
     pub helper: bool,
     pub image: Option<String>,
+    /// The line a compose service's `image` is on (backlog 0820).
+    pub image_line: Option<usize>,
     pub build: Option<Build>,
     pub env: Vec<EnvVar>,
     /// Variables may also come from a place the file only points to (`env_file`, `envFrom`, `environmentFiles`): the
@@ -170,7 +172,7 @@ pub struct Unit {
     /// `hostIPC` set to true, and each capability added beyond `NET_BIND_SERVICE`; and `hostCgroupNamespace` and
     /// `windowsOptions.hostProcess` set to true (backlog 0904). Compose (backlog 0919):
     /// `privileged: true`, `pid: host`, `ipc: host`, `network_mode: host`, and each capability `cap_add` adds beyond
-    /// `NET_BIND_SERVICE`; and `userns_mode: host`, `cgroup: host`, and `uts: host` (backlog 0921). An ECS container
+    /// those Docker gives anyway (backlog 0820); and `userns_mode: host`, `cgroup: host`, and `uts: host` (backlog 0921). An ECS container
     /// (backlog 1045): `privileged` and each added capability; its task's are kept in `ecs::Task`.
     pub escalated: Vec<(String, usize)>,
     /// Each of those settings written as something that reads neither as on nor as off, as the file writes it, with
@@ -213,6 +215,8 @@ pub struct Unit {
     /// Each compose `devices` or `device_cgroup_rules` entry cv cannot read, as the file writes it, with its line: one
     /// a variable fills in when compose runs, say. A service with one is never passed over (backlog 0921).
     pub devices_unclear: Vec<(String, usize)>,
+    /// What a compose service writes to have less than a container is given (backlog 0820).
+    pub hardening: crate::hardening::Hardening,
     /// Each mount of an ECS container that is a part of the host as good as the whole of it, with what it is, and its
     /// line (backlog 1045).
     pub host_paths: Vec<(String, usize)>,
@@ -231,6 +235,7 @@ impl Unit {
             name,
             helper: false,
             image: None,
+            image_line: None,
             build: None,
             env: Vec::new(),
             env_elsewhere: None,
@@ -256,6 +261,7 @@ impl Unit {
             confinement_unclear: Vec::new(),
             host_devices: Vec::new(),
             devices_unclear: Vec::new(),
+            hardening: crate::hardening::Hardening::default(),
             host_paths: Vec::new(),
             host_paths_unclear: Vec::new(),
             doubts: Vec::new(),

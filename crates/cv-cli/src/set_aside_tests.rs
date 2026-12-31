@@ -22,7 +22,7 @@ fn set(test: &str) -> Set {
     ));
     let app = root.join("app");
     std::fs::create_dir_all(&app).unwrap();
-    std::fs::write(app.join("Dockerfile"), "FROM alpine:3.20\nUSER root\n").unwrap();
+    std::fs::write(app.join("Dockerfile"), "FROM alpine:3.20@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\nUSER root\n").unwrap();
     std::fs::write(app.join("notes.yaml"), "a: b\n").unwrap();
     let table = cv_rules::defaults::Table::load().unwrap();
     let checked = cv_rules::check_declared(&app, &table, cv_rules::Declared::default());
