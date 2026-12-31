@@ -103,6 +103,7 @@ fn stepping_around_the_hooks_is_found_in_each_of_its_spellings() {
 #[test]
 fn a_dry_run_of_git_clean_deletes_nothing() {
     assert!(of("git clean -fdx").is_some());
+    assert!(of("git clean -fd -enotes").is_some());
     assert_eq!(of("git clean -nfd"), None);
     assert_eq!(of("git clean --dry-run -f"), None);
 }

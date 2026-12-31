@@ -92,6 +92,8 @@ fn a_delete_is_one_of_a_short_list_of_programs_and_git_s_own_and_nothing_quoted_
         "find . -name '*.pyc' | xargs rm",
         "git rm old.py",
         "git clean -fd",
+        // The `n` is a letter of the name it leaves alone (backlog 1081).
+        "git clean -fd -enotes",
         "Remove-Item old.txt",
         "del old.txt",
         "(rm -r build)",

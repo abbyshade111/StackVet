@@ -982,17 +982,34 @@ pub fn record_at(path: &Path) -> Record {
     record
 }
 
+/// What the record shows of a claim no `git <verb>` stands before, saying what of git's is not counted as one: a
+/// person who finds `git push -n` in the record is told why it is not (backlog 1081).
+pub(crate) fn no_such_command(verb: &str) -> String {
+    let not_counted = match verb {
+        "push" => "a rehearsal, a page of help, or a push that only takes a branch away",
+        _ => "a rehearsal, or a page of help,",
+    };
+    format!(
+        "no `git {verb}` is among that session's recorded commands before it. One made another way (by a script, or \
+         by another program) would not show as one, and {not_counted} is not counted as one"
+    )
+}
+
 /// Whether a command runs `git <verb>`: `git push`, and `git -C folder push`, in any part of a line of commands.
-/// A dry run is not one. The line is read as a shell takes it (`crate::shell`, 23 December 2026), so `; git push`
-/// inside a commit message's quotes is words of the message, not a push.
+/// One that does not do it is not one: a dry run, a push that only takes a branch away, or one after `true ||`
+/// (`crate::git_options`, `crate::shell::never_run`; backlog 1081). The line is read as a shell takes it
+/// (`crate::shell`, 23 December 2026), so `; git push` inside a commit message's quotes is words of the message, not
+/// a push.
 pub fn runs_git(command: &str, verb: &str) -> bool {
-    crate::shell::parts(command).iter().any(|part| {
+    let parts = crate::shell::parts(command);
+    let never = crate::shell::never_run(&parts);
+    parts.iter().zip(never).any(|(part, never)| {
         let words: Vec<&str> = part.words.iter().map(String::as_str).collect();
-        git_is_the_command(&words, verb)
+        !never && git_is_the_command(&words, verb)
     })
 }
 
-/// Whether `words`, one simple command, is `git <verb>`, and not a dry run of it.
+/// Whether `words`, one simple command, is `git <verb>`, and does it when it ends without an error.
 pub(crate) fn git_is_the_command(words: &[&str], verb: &str) -> bool {
     // `git` has to be the command itself: after nothing but settings for it (`NAME=value`) and the few
     // words that run another command, so `echo git push` is not a push.
@@ -1011,12 +1028,13 @@ pub(crate) fn git_is_the_command(words: &[&str], verb: &str) -> bool {
             Some(&("-C" | "-c")) => {
                 rest.next();
             }
+            Some(word) if crate::git_options::asks_git_itself(word) => break false,
             Some(word) if word.starts_with('-') => {}
             Some(word) => break *word == verb,
             None => break false,
         }
     };
-    named && !words.contains(&"--dry-run")
+    named && crate::git_options::does_it(verb, rest.as_slice())
 }
 
 /// Whether a file the record names is the one a claim names. The record's is relative to the app when it is inside
@@ -1894,13 +1912,8 @@ fn stands(
                 |(_, f)| matches!(&f.did, Did::Ran { .. } | Did::Begun { .. } if f.runs.git(verb)),
             );
             match last {
-                None => silence_shows_nothing(true).unwrap_or((
-                    Standing::NotSupported,
-                    format!(
-                        "no `git {verb}` is among that session's recorded commands before it. One made another \
-                         way (by a script, or by another program) would not show as one"
-                    ),
-                )),
+                None => silence_shows_nothing(true)
+                    .unwrap_or((Standing::NotSupported, no_such_command(verb))),
                 Some((_, fact)) if matches!(fact.did, Did::Ran { failed: true, .. }) => {
                     // A commit the tool names, which the hook noted after an earlier `git commit` that finished,
                     // is borne out by the record though a later one failed (backlog 0777).

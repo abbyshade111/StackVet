@@ -1283,8 +1283,10 @@ impl TestRun {
     /// Read from `command` as a shell takes it.
     pub fn of_command(command: &str) -> TestRun {
         let mut all = TestRun::No;
-        for part in crate::shell::parts(command) {
-            match TestRun::of_words(&words_of(&part)) {
+        let parts = crate::shell::parts(command);
+        let never = crate::shell::never_run(&parts);
+        for (part, _) in parts.iter().zip(never).filter(|(_, never)| !never) {
+            match TestRun::of_words(&words_of(part)) {
                 TestRun::Yes => return TestRun::Yes,
                 TestRun::CannotTell => all = TestRun::CannotTell,
                 TestRun::No => {}
@@ -1349,6 +1351,10 @@ pub enum Hides {
     Substituted,
     /// It was told to end without an error when it finds no test.
     PassWithNoTests,
+    /// It was told to end without an error when the project has no such script (`npm test --if-present`).
+    IfPresent,
+    /// It was told to end without an error when tests fail (`make -i test`).
+    IgnoresFailures,
 }
 
 /// The name of the field the hook writes on the line of a test command whose ending hides how its tests went: one
@@ -1362,13 +1368,15 @@ pub const HIDES_PUSH: &str = "hides_push";
 pub const HIDES_COMMIT: &str = "hides_commit";
 
 impl Hides {
-    const ALL: [Hides; 6] = [
+    const ALL: [Hides; 8] = [
         Hides::Piped,
         Hides::OrElse,
         Hides::Followed,
         Hides::Background,
         Hides::Substituted,
         Hides::PassWithNoTests,
+        Hides::IfPresent,
+        Hides::IgnoresFailures,
     ];
 
     /// The word the hook writes for it.
@@ -1380,6 +1388,8 @@ impl Hides {
             Hides::Background => "background",
             Hides::Substituted => "substituted",
             Hides::PassWithNoTests => "pass-with-no-tests",
+            Hides::IfPresent => "if-present",
+            Hides::IgnoresFailures => "ignores-failures",
         }
     }
 
@@ -1435,6 +1445,12 @@ impl Hides {
             }
             Hides::PassWithNoTests => {
                 "`--passWithNoTests` ends without an error when no test is found"
+            }
+            Hides::IfPresent => {
+                "`--if-present` ends without an error when the project has no such script"
+            }
+            Hides::IgnoresFailures => {
+                "an option on it says to end without an error when tests fail"
             }
         }
     }
@@ -1496,6 +1512,7 @@ fn hides_result_of(
     runs_tests: bool,
 ) -> Vec<(Vec<String>, Option<Hides>)> {
     let parts = crate::shell::parts(command);
+    let never = crate::shell::never_run(&parts);
     let mut runs = Vec::new();
     let (mut errexit, mut pipefail) = (false, false);
     for (at, part) in parts.iter().enumerate() {
@@ -1509,22 +1526,17 @@ fn hides_result_of(
             errexit |= letter('e') || words.contains(&"errexit");
             pipefail |= words.contains(&"pipefail");
         }
-        if !is_one(&words) {
+        if never[at] || !is_one(&words) {
             continue;
         }
         // A run inside `$( )` or backticks, and whether its ending is the ending of a line of assignments.
         let through = part
             .substituted
             .then(|| stands_in_an_assignment(&parts, at));
+        let by_an_option = runs_tests.then(|| hidden_by_an_option(&words)).flatten();
         let hidden = match through {
             Some(None) => Some(Hides::Substituted),
-            _ if runs_tests
-                && words
-                    .iter()
-                    .any(|w| w.eq_ignore_ascii_case("--passWithNoTests")) =>
-            {
-                Some(Hides::PassWithNoTests)
-            }
+            _ if by_an_option.is_some() => by_an_option,
             Some(Some((last, stands_in))) => {
                 // First inside the substitution, to its end. A `set -e` written outside it does not hold there:
                 // the shell turns it off inside a substitution. `pipefail` does hold.
@@ -1651,17 +1663,33 @@ fn hidden_by_what_follows(
     None
 }
 
-/// Whether `words`, one simple command, runs a test runner.
-fn runner_is_the_command(words: &[&str]) -> bool {
+/// The program one simple command starts, by its name alone, and the words after it.
+fn program_and_rest<'w, 'a>(words: &'w [&'a str]) -> Option<(&'a str, &'w [&'a str])> {
     let at = command_starts_at(words);
-    let Some(first) = words.get(at) else {
+    let first = words.get(at)?;
+    let program = first.rsplit('/').next().unwrap_or(first);
+    Some((program, &words[at + 1..]))
+}
+
+/// Whether an option of the test run `words` says to end without an error when tests fail, or when there is none.
+fn hidden_by_an_option(words: &[&str]) -> Option<Hides> {
+    let (program, rest) = program_and_rest(words)?;
+    crate::runner_options::hides_its_result(program, rest)
+}
+
+/// Whether `words`, one simple command, runs a test runner, and has it run tests: `pytest --collect-only` and
+/// `rspec --dry-run` run none.
+fn runner_is_the_command(words: &[&str]) -> bool {
+    is_a_runner(words)
+        && program_and_rest(words)
+            .is_some_and(|(program, rest)| !crate::runner_options::runs_none(program, rest))
+}
+
+/// Whether `words`, one simple command, is a test runner's, whatever its options have it do.
+fn is_a_runner(words: &[&str]) -> bool {
+    let Some((program, rest)) = program_and_rest(words) else {
         return false;
     };
-    let rest = &words[at + 1..];
-    if rest.iter().any(|w| ASKS_THE_RUNNER.contains(w)) {
-        return false;
-    }
-    let program = first.rsplit('/').next().unwrap_or(first);
     let sub = rest.first().copied();
     // The first word after the program that is not an option: a goal, a task, a script's name.
     let named = || rest.iter().copied().filter(|w| !w.starts_with('-'));
@@ -1687,15 +1715,12 @@ fn runner_is_the_command(words: &[&str]) -> bool {
         "rake" => matches!(sub, Some("test" | "spec")),
         // Node's own runner.
         "node" => rest.contains(&"--test"),
-        // A target, a recipe, or a task that is plainly the tests', and not one only printed (`make -n test`).
-        "make" | "gmake" | "just" | "task" => {
-            !rest.iter().any(|w| {
-                matches!(
-                    *w,
-                    "-n" | "--dry-run" | "--just-print" | "--recon" | "-q" | "--question"
-                )
-            }) && named().any(names_the_tests)
-        }
+        // A target, a recipe, or a task that is plainly the tests'. The folder of `make -C tests` is none.
+        "make" | "gmake" => crate::runner_options::Make::read(rest)
+            .targets
+            .into_iter()
+            .any(names_the_tests),
+        "just" | "task" => named().any(names_the_tests),
         // Maven and Gradle, by a goal or a task that runs the tests, unless the command says to skip them.
         "mvn" | "mvnw" => {
             !rest
@@ -1773,20 +1798,6 @@ fn command_starts_at(words: &[&str]) -> usize {
         }
     }
 }
-
-/// Words that ask a runner about itself, or to list or build its tests, and run none.
-const ASKS_THE_RUNNER: [&str; 9] = [
-    "--version",
-    "-V",
-    "--help",
-    "-h",
-    "--collect-only",
-    "--co",
-    "--listTests",
-    "--list",
-    // Builds the tests and runs none of them (`cargo test --no-run`).
-    "--no-run",
-];
 
 /// Whether a target, a recipe, a task, or a script by this name is plainly the tests': the whole name, from a short
 /// list. A name that only has "test" in it (`test-data`, `pretest`, `test:watch`) is not: what it runs cannot be
@@ -2093,20 +2104,18 @@ fn runs_no_test(words: &[&str]) -> bool {
     let program = first.rsplit('/').next().unwrap_or(first);
     let sub = rest.iter().copied().find(|w| !w.starts_with('-'));
     // A runner asked about itself, or told to run nothing.
-    if runner_is_the_command(
+    if is_a_runner(
         &words
             .iter()
             .copied()
-            .filter(|w| !ASKS_THE_RUNNER.contains(w))
+            .filter(|w| *w != "-V" && !crate::runner_options::ASKS_THE_RUNNER.contains(w))
             .collect::<Vec<_>>(),
     ) {
         return true;
     }
     match program {
         // Told to print what it would run and run none of it, or to skip the tests.
-        "make" | "gmake" => rest
-            .iter()
-            .any(|w| matches!(*w, "-n" | "--dry-run" | "--just-print" | "--recon")),
+        "make" | "gmake" => crate::runner_options::Make::read(rest).runs_none,
         "mvn" | "mvnw" => rest
             .iter()
             .any(|w| w.starts_with("-DskipTests") || w.starts_with("-Dmaven.test.skip")),

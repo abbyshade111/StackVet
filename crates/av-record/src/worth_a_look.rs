@@ -470,7 +470,10 @@ pub fn of(command: &str) -> Option<&'static str> {
     if git("clean").any(|rest| {
         any(rest, &|a| a == "--force" || short_option(a, 'f'))
             // A dry run lists what would go and deletes nothing.
-            && !any(rest, &|a| a == "--dry-run" || short_option(a, 'n'))
+            && !crate::git_options::is_a_dry_run(
+                "clean",
+                &rest.iter().map(String::as_str).collect::<Vec<_>>(),
+            )
     }) {
         return Some("a git clean, which deletes files git does not track");
     }
