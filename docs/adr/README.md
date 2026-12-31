@@ -240,6 +240,7 @@ source files, and in two tests:
 | [ADR-189](ADR-189.md) | Java, Kotlin, .NET, Dart, and Swift packages are compared with known vulnerabilities, and a clean result counts for Java and .NET only (accepted, 30 December 2026) |
 | [ADR-190](ADR-190.md) | One protection is taken out of a copy of the person's app, to see whether their own tests notice (30 December 2026) |
 | [ADR-191](ADR-191.md) | The rule data is changed one entry at a time, on a copy, to see whether a test notices (accepted, 30 December 2026) |
+| [ADR-192](ADR-192.md) | `sv weaken` tries a page about one record at the address of a real record, which the person's own setup names (proposed, 31 December 2026) |
 
 ## Names in the records
 
