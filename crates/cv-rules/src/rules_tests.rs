@@ -285,6 +285,29 @@ fn django_cookies_left_out_are_findings_and_set_true_is_credit_in_part() {
 }
 
 #[test]
+fn djangos_csrf_cookie_left_out_is_a_finding_as_the_session_cookie_is() {
+    let checked = run(
+        "django-csrf",
+        &[
+            ("requirements.txt", "Django==5.2.1\n"),
+            (
+                "mysite/settings.py",
+                "DEBUG = False\nSESSION_COOKIE_SECURE = True\n",
+            ),
+        ],
+    );
+    let csrf = of(&checked, CSRF_COOKIE_SECURE.id);
+    assert_eq!(csrf.len(), 1);
+    assert_eq!(csrf[0].outcome.name(), "missing, default unsafe");
+    let session = of(&checked, SESSION_COOKIE_SECURE.id);
+    assert_eq!(session[0].outcome.name(), "set, safe");
+    let finding = |rule: &str| checked.evidence.findings.iter().find(|f| f.rule_id == rule);
+    let csrf = finding(CSRF_COOKIE_SECURE.id).expect("a finding");
+    assert_eq!(csrf.requirement_ids, ["V3.3.1"]);
+    assert!(finding(SESSION_COOKIE_SECURE.id).is_none());
+}
+
+#[test]
 fn django_set_false_or_from_an_expression() {
     let checked = run(
         "django-set",

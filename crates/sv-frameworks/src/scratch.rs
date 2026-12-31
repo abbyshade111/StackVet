@@ -19,17 +19,18 @@ pub const PREFIXES: [&str; 3] = ["sv-", "av-", "cv-"];
 
 /// A folder under the system's temporary folder that is removed when this value is dropped, unless the thread is
 /// panicking (see the module's comment). It reads as a [`Path`] wherever one is wanted (`dir.join(..)`, `&dir`), and
-/// [`Scratch::path`] gives it by name. A folder of the same name left by an earlier run is removed when it is made.
+/// [`Scratch::path`] gives it by name. No two guards hold one place, in one process or in two (backlog 1071).
 #[derive(Debug, PartialEq, Eq)]
 pub struct Scratch {
     path: PathBuf,
 }
 
 impl Scratch {
-    /// A folder under the system's temporary folder named `name` and a number, made and empty. The number is counted
-    /// up on every call in this process, so no two guards ever hold one place: a helper several tests call with one
-    /// name used to share its folder between them, harmlessly while nothing removed it, and a guard dropped by one
-    /// test would have taken the folder from under the others.
+    /// A folder under the system's temporary folder named `name`, this process's number, and a count, made and empty.
+    /// The count goes up on every call in this process, so no two guards ever hold one place: a helper several tests
+    /// call with one name used to share its folder between them, harmlessly while nothing removed it, and a guard
+    /// dropped by one test would have taken the folder from under the others. The process's number does the same
+    /// between two test runs at once, each of which counts from 0 (backlog 1071).
     pub fn new(name: impl AsRef<Path>) -> Scratch {
         let scratch = Scratch::unmade(name);
         std::fs::create_dir_all(&scratch.path).expect("a scratch folder can be made");
@@ -46,15 +47,16 @@ impl Scratch {
         scratch
     }
 
-    /// The place `name` and a number (as [`Scratch::new`] names it) under the system's temporary folder, with
+    /// The place `name` and its numbers (as [`Scratch::new`] names it) under the system's temporary folder, with
     /// nothing made: for a test that makes the folder itself, or that wants a place that is not there yet. Anything an
-    /// earlier run left at the place is removed first. Whatever is there when this value is dropped, a folder or a file,
+    /// earlier process of the same number left at the place is removed first. Whatever is there when this value is dropped, a folder or a file,
     /// is removed then.
     pub fn unmade(name: impl AsRef<Path>) -> Scratch {
         use std::sync::atomic::{AtomicUsize, Ordering};
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let mut numbered = name.as_ref().as_os_str().to_owned();
-        numbered.push(format!("-{}", NEXT.fetch_add(1, Ordering::Relaxed)));
+        let count = NEXT.fetch_add(1, Ordering::Relaxed);
+        numbered.push(format!("-{}-{count}", std::process::id()));
         let path = std::env::temp_dir().join(numbered);
         remove(&path);
         Scratch { path }

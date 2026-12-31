@@ -244,3 +244,19 @@ fn every_default_names_its_source() {
         assert!(ids.contains(&asked), "the rules ask for {asked}");
     }
 }
+
+/// The rules on `NODE_ENV` and on the user a container runs as call these four defaults unsafe without asking the table.
+/// Were the table to call one safe, it would say one thing and the rule another (backlog 1073).
+#[test]
+fn a_default_its_rule_takes_as_unsafe_is_called_unsafe_in_the_table() {
+    let table = Table::load().unwrap();
+    for (id, version) in [
+        ("express.env", Version::Major(5)),
+        ("docker-node.node-env", Version::Major(24)),
+        ("docker-node.user", Version::Major(24)),
+        ("docker.user", Version::Any),
+    ] {
+        let default = table.holding(id, version).expect(id);
+        assert!(!default.safe, "{id}: its rule reports it as unsafe");
+    }
+}

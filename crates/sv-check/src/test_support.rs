@@ -47,26 +47,22 @@ pub fn executable(path: &Path, text: &str) {
 }
 
 /// A scratch folder for one test, empty and made: the system's temporary folder, then `sv-`, the calling file's name,
-/// `name`, this run's process id, and a number counted up on every call, so two tests, two runs, and two calls never
-/// share one (backlog 0020, which made the names unique per run; backlog 0462, which wrote it once instead of in each
-/// test file). A folder of that name left by an earlier run is removed first. The folder is removed when the value
-/// returned is dropped, and kept, its place printed, when the test is failing (backlog 0813, `sv_frameworks::scratch`):
-/// keep the value for as long as the test uses the folder.
+/// and `name` (backlog 0462, which wrote it once instead of in each test file). [`Scratch`] adds the numbers that keep
+/// two tests, two runs, and two calls from sharing one (backlog 0020 and 1071), removes the folder when the value
+/// returned is dropped, and keeps it, its place printed, when the test is failing (backlog 0813): keep the value for as
+/// long as the test uses the folder.
 #[track_caller]
 pub fn scratch(name: &str) -> Scratch {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
     let file = Path::new(std::panic::Location::caller().file())
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let n = NEXT.fetch_add(1, Ordering::Relaxed);
     let label = if name.is_empty() {
         file
     } else {
         format!("{file}-{name}")
     };
-    Scratch::new(format!("sv-{label}-{}-{n}", std::process::id()))
+    Scratch::new(format!("sv-{label}"))
 }
 
 /// Call this where a test has found no git and is about to return without testing what it is for. Where git must
