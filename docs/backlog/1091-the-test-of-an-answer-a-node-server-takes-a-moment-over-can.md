@@ -1,6 +1,6 @@
 # The test of an answer a Node server takes a moment over can lose it on a busy machine
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-31
 
 **Found,** on 31 December 2026, running `sv-run`'s own tests with Docker on a cloud session's four processors, for backlog 1086.
 
