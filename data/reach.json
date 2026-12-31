@@ -1083,6 +1083,12 @@
     "finding_only": true
    },
    {
+    "id": "ast.shell-command-as-list",
+    "run": "Reads the code",
+    "looks_for": "A shell is given a command built from a value",
+    "finding_only": true
+   },
+   {
     "id": "probe.command-injection",
     "run": "Signed in",
     "looks_for": "The app puts part of a web address into a command line, and the server ran what was added to it. Anybody can run programs of their own there: read every file the app can, or take the server over.",

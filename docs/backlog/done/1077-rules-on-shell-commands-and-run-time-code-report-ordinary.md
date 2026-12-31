@@ -1,6 +1,6 @@
 # Rules on shell commands and run-time code report ordinary calls, and miss one that is not
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-31
+**Status:** done, 2026-12-31
 
 **Found** on 31 December 2026, building backlog 1073, by giving each rule everyday code in the languages that had no sample. Each line here was run and seen.
 
@@ -18,3 +18,7 @@ found, V1.2.5 is credited in part for the app that holds it. Take it first.
 
 **What to do.** Ask what the call is made on, as the JavaScript and Go halves of the shell rule do (`modulePatterns`), and read a list as arguments and not a command (ADR-135). For
 C#, read the second argument where the first is a shell. Each line above then becomes a sample in `WITNESSES` (`crates/sv-check/src/ast/tests.rs`).
+
+**How it ended,** 31 December 2026 (ADR-135, Later of that day). The miss was wider than C#: ten languages did not see a shell given its command in a list, so that is a rule of its own,
+`ast.shell-command-as-list`. The false alarms above are gone, save two. `escapeshellarg` is still reported on purpose, and backlog 1078 says why. And `$twig->eval($x)` was wrongly on this list:
+an object's `eval` nearly always runs code, as Redis's does, so it is still reported.
