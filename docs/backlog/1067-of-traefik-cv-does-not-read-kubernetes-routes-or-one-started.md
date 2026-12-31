@@ -1,6 +1,6 @@
 # Of Traefik, cv does not read Kubernetes routes, or one started by systemd, ECS, or a Dockerfile
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-31
 
 Found while building 1051 and 1060 (30 December 2026).
 
