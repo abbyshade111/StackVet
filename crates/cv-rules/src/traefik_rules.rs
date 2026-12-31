@@ -242,7 +242,7 @@ pub(crate) fn off_since_two(
 
 /// Where Traefik has the setting: how it reaches the servers behind it, and what else it connects to itself. A plugin's
 /// settings are its own.
-fn of_a_connection(source: &Source, setting: &Setting) -> bool {
+pub(crate) fn of_a_connection(source: &Source, setting: &Setting) -> bool {
     let ends = setting
         .path
         .last()

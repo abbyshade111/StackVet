@@ -50,6 +50,7 @@ pub mod platforms;
 pub mod pods;
 pub mod proxies;
 pub mod rules;
+mod skipped;
 mod started;
 pub mod systemd;
 pub mod systemd_env;
@@ -96,10 +97,17 @@ pub struct InPart {
     pub why: String,
 }
 
-/// Settings a file sets that `cv` read past and has no rule for, so they were not assessed (backlog 0820): a compose
-/// service's settings other than those `compose::READ` names, each of its mounts that is not the Docker socket, as
-/// `volumes: SOURCE:TARGET` (backlog 0920), nor one of the host's own folders or a place where keys are kept that a rule speaks of (backlog 0928 and 0929), each of its devices that is no disk and no memory of the host, as
-/// `devices: SOURCE:TARGET` or `device_cgroup_rules: RULE` (backlog 0921), or a Dockerfile's instructions other than `FROM`, `ENV`, and `USER`. What starts an Express app is read, and so not named (backlog 1061). Said with what was not examined, never counted as safe.
+/// Settings a file sets that `cv` read past and has no rule for, so they were not assessed (backlog 0820). Said with what
+/// was not examined, never counted as safe. Each is named without its value, but for a mount, a device, or a file
+/// included, which says nothing without it:
+///
+/// - a compose service's settings other than those `compose::READ` names; each mount no rule speaks of, as
+///   `volumes: SOURCE:TARGET` (backlogs 0920, 0928, and 0929), and each device, as `devices: SOURCE:TARGET` or
+///   `device_cgroup_rules: RULE` (backlog 0921); and what `build:` holds beside which Dockerfile (backlog 1082);
+/// - a Dockerfile's instructions other than `FROM`, `ENV`, and `USER`, and those that start an app (backlog 1061);
+/// - a Kubernetes container's settings, its pod's, and the kinds of object that run nothing (backlogs 0849 and 1082);
+/// - of Terraform and CloudFormation, the kinds of resource, and of systemd, a service's settings; and
+/// - what nginx, Caddy, Traefik, and a hosting platform's file set ([`skipped`], backlog 1082).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ReadPast {
     pub file: String,
@@ -221,7 +229,10 @@ fn named_as(relative: &str) -> Option<&'static str> {
         ("Dockerfile", may_be_dockerfile(name)),
         ("compose", compose::is_compose(name)),
         ("package.json", name.eq_ignore_ascii_case("package.json")),
-        ("nginx", nginx::named_nginx(relative)),
+        (
+            "nginx",
+            nginx::named_nginx(relative) || nginx::is_site(relative),
+        ),
         ("Caddyfile", caddy::is_caddyfile(name)),
         ("platform", platforms::Kind::of(name).is_some()),
         ("Kustomize", built::is_kustomization(name)),
@@ -237,6 +248,9 @@ fn named_as(relative: &str) -> Option<&'static str> {
 /// Whether a link leads to a file of the folder's own that is read there as what the link's name says it is: then
 /// nothing was left unread.
 fn read_under_its_own_name(listing: &Listing, link: &str) -> bool {
+    if leads_to_a_site_here(listing, link) {
+        return true;
+    }
     let Ok(root) = sv_frameworks::paths::canonical(&listing.root) else {
         return false;
     };
@@ -251,6 +265,29 @@ fn read_under_its_own_name(listing: &Listing, link: &str) -> bool {
             && !listing.is_test_code(&entry.relative)
             && named_as(&entry.relative) == named_as(link)
     })
+}
+
+/// Whether a link in `sites-enabled/` leads to a site this folder holds beside it. Such a link is often written as the
+/// server has it, `/etc/nginx/sites-available/shop`, which leads nowhere in a copy of those folders.
+fn leads_to_a_site_here(listing: &Listing, link: &str) -> bool {
+    let Ok(to) = std::fs::read_link(listing.root.join(link)) else {
+        return false;
+    };
+    let mut to = to.iter().rev().filter_map(|part| part.to_str());
+    let (Some(name), Some("sites-available")) = (to.next(), to.next()) else {
+        return false;
+    };
+    let Some(before) = link
+        .rsplit_once('/')
+        .and_then(|(folder, _)| folder.strip_suffix("sites-enabled"))
+    else {
+        return false;
+    };
+    let site = format!("{before}sites-available/{name}");
+    nginx::is_site(&site)
+        && listing
+            .app_files()
+            .any(|entry| entry.relative == site && !listing.is_test_code(&site))
 }
 
 /// The deployment files `Folder::of` left out for being where test code is kept. Read by the same reader, since a
@@ -367,6 +404,7 @@ impl Folder {
             let here = traefik::read_here(&folder.traefik, &past.file, &past.part);
             past.settings.retain(|s| !here.contains(&s.as_str()));
         }
+        skipped::name(&mut folder);
         folder.read_past.retain(|past| !past.settings.is_empty());
         folder
     }
@@ -405,6 +443,7 @@ impl Folder {
             || is_python_deps(name)
             || is_django_settings(relative)
             || nginx::is_nginx(relative)
+            || nginx::is_site(relative)
             || caddy::is_caddyfile(name)
             || platforms::Kind::of(name).is_some()
             || cloudformation::may_be_template(name)
@@ -483,15 +522,7 @@ impl Folder {
                 Err(why) => self.unread(relative, why),
             }
         } else if nginx::is_nginx(relative) {
-            match nginx::parse(&text) {
-                Ok(directives) => {
-                    self.read.push((unit::Layer::Nginx, relative.to_owned()));
-                    self.nginx.push((relative.to_owned(), directives));
-                }
-                // A `.conf` file in `conf.d/` may be another program's: only a file named as nginx's is said unread.
-                Err(why) if nginx::named_nginx(relative) => self.unread(relative, why),
-                Err(_) => {}
-            }
+            self.of_nginx(relative, &text);
         } else if caddy::is_caddyfile(name) {
             match caddy::parse(&text) {
                 Ok(directives) => {
@@ -582,8 +613,25 @@ impl Folder {
             self.django_settings.push((relative.to_owned(), text));
         } else if let Some(kind) = no_reader::kind(relative) {
             self.no_reader(relative, kind);
+        } else if nginx::is_site(relative) {
+            self.of_nginx(relative, &text);
         } else if traefik::is_one(relative, &text) {
             traefik::read(self, relative, &text);
+        }
+    }
+
+    /// Reads a file that its place or its name says may be nginx's. A `.conf` file in `conf.d/`, and any file where Debian
+    /// keeps its sites, may be another program's, and is passed over when nothing in it is nginx's.
+    fn of_nginx(&mut self, relative: &str, text: &str) {
+        match nginx::parse(text) {
+            Ok(directives) if nginx::is_nginx(relative) || nginx::holds_settings(&directives) => {
+                self.read.push((unit::Layer::Nginx, relative.to_owned()));
+                self.nginx.push((relative.to_owned(), directives));
+            }
+            Err(why) if nginx::named_nginx(relative) || nginx::opens_a_server(text) => {
+                self.unread(relative, why);
+            }
+            _ => {}
         }
     }
 
@@ -594,20 +642,20 @@ impl Folder {
             _ => documents,
         };
         let built = &self.built;
-        self.read_past
-            .extend(
-                kubernetes::read_past(&documents)
-                    .into_iter()
-                    .map(|(part, line, settings)| ReadPast {
-                        file: relative.to_owned(),
-                        part: built.restore(relative, &part),
-                        line,
-                        settings: settings
-                            .iter()
-                            .map(|s| built.restore(relative, s))
-                            .collect(),
-                    }),
-            );
+        self.read_past.extend(
+            kubernetes::read_past(&documents)
+                .into_iter()
+                .chain(skipped::objects(&documents))
+                .map(|(part, line, settings)| ReadPast {
+                    file: relative.to_owned(),
+                    part: built.restore(relative, &part),
+                    line,
+                    settings: settings
+                        .iter()
+                        .map(|s| built.restore(relative, s))
+                        .collect(),
+                }),
+        );
         self.in_part.extend(
             kubernetes::kinds_filled_in(&documents).map(|(kind, line)| InPart {
                 file: relative.to_owned(),
@@ -751,6 +799,14 @@ mod traefik_kubernetes_tests;
 #[cfg(test)]
 #[path = "traefik_started_tests.rs"]
 mod traefik_started_tests;
+
+#[cfg(test)]
+#[path = "nginx_sites_tests.rs"]
+mod nginx_sites_tests;
+
+#[cfg(test)]
+#[path = "skipped_tests.rs"]
+mod skipped_tests;
 
 #[cfg(test)]
 #[path = "traefik_tests.rs"]

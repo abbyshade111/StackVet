@@ -7,6 +7,7 @@
 //! The user a container runs as is its own `securityContext`'s, or else the pod's, as Kubernetes applies them. The rest
 //! of a pod's security settings are read in [`crate::pods`].
 
+use crate::hardening::bare;
 use crate::unit::{EnvVar, Layer, Unit};
 use sv_yaml::{Value, parse_documents};
 
@@ -236,7 +237,7 @@ pub fn units(relative: &str, documents: &[Value]) -> Vec<Unit> {
             unit.escalated.extend(
                 added
                     .iter()
-                    .filter(|(name, _)| !only_binds_ports(name))
+                    .filter(|(name, _)| !baseline_allows(name))
                     .map(|(name, line)| (format!("capabilities.add: {name}"), *line)),
             );
             unit.unclear.extend(unclear);
@@ -301,6 +302,15 @@ pub(crate) fn only_binds_ports(name: &str) -> bool {
         .eq_ignore_ascii_case("NET_BIND_SERVICE")
 }
 
+/// Whether the baseline level of the Pod Security Standards allows a container to add this capability: those Docker gives
+/// every container, but for `NET_RAW` (its "Capabilities" control, and the code that checks it, as they stood on 31
+/// December 2026). Which of them a node's own container engine gives anyway is not in the manifest: containerd gives all
+/// 14, and CRI-O nine. The standard takes each only in capitals and with no `CAP_`; written otherwise, an engine reads it
+/// as the same capability or as none.
+pub(crate) fn baseline_allows(name: &str) -> bool {
+    crate::hardening::given_anyway(name) && bare(name) != "NET_RAW"
+}
+
 /// A setting that is on or off, as Kubernetes reads it. Its reader takes every spelling YAML 1.1 has for the two:
 /// `True`, `yes`, and `on` are on as `true` is. Until 23 December 2026 only `true` was read as on, so
 /// `privileged: True` was reported as "sets none of `privileged`…", and the container was credited as not running as
@@ -359,17 +369,26 @@ const READ_SECURITY: &[&str] = &[
     "cgroupOptions",
 ];
 
-/// Each container read, and each pod whose `securityContext` sets something more, with its line and the settings it
+/// Each container read, and each pod that sets something more, with its line and the settings it
 /// sets that `cv` reads past and so does not assess, in the file's order (backlog 0849; compose's and the
 /// Dockerfile's are backlog 0820). A container's own `securityContext` settings are named `securityContext.<name>`.
 pub fn read_past(documents: &[Value]) -> Vec<(String, usize, Vec<String>)> {
     let mut out = Vec::new();
     for workload in workloads(documents) {
-        if let Some(context @ Value::Map(settings)) = workload.pod.get("securityContext") {
-            let past = unread_security(settings);
+        let context = workload.pod.get("securityContext");
+        let mut line = context.and_then(Value::line);
+        let mut past = Vec::new();
+        if let Value::Map(settings) = workload.pod {
+            past = unread_of_the_pod(settings);
             if !past.is_empty() {
-                out.push((workload.describe(), context.line().unwrap_or(1), past));
+                line = workload.pod.line();
             }
+        }
+        if let Some(Value::Map(settings)) = context {
+            past.extend(unread_security(settings));
+        }
+        if !past.is_empty() {
+            out.push((workload.describe(), line.unwrap_or(1), past));
         }
         for written in workload.containers() {
             let Value::Map(settings) = written.value else {
@@ -398,6 +417,17 @@ pub fn read_past(documents: &[Value]) -> Vec<(String, usize, Vec<String>)> {
         }
     }
     out
+}
+
+/// The pod's own settings beside its containers (backlog 1082). `volumes` is read for what each container mounts, and a
+/// name such as `$patch` is Kustomize's.
+fn unread_of_the_pod(settings: &[(String, Value)]) -> Vec<String> {
+    settings
+        .iter()
+        .map(|(key, _)| key)
+        .filter(|key| !is_of_a_pod(key) && *key != "volumes" && !key.starts_with('$'))
+        .cloned()
+        .collect()
 }
 
 fn unread_security(settings: &[(String, Value)]) -> Vec<String> {

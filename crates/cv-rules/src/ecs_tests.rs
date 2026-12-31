@@ -337,3 +337,51 @@ fn what_a_plan_holds_that_no_rule_speaks_of_is_named() {
         ]
     );
 }
+
+/// AWS adds to what Docker gives every container, so adding one of those hands over nothing (backlog 1083).
+#[test]
+fn adding_what_docker_gives_every_container_is_no_finding_and_anything_beyond_is() {
+    let container = |names: &[&str]| json!({"linuxParameters": {"capabilities": {"add": names}}});
+    let given = [
+        "AUDIT_WRITE",
+        "CHOWN",
+        "DAC_OVERRIDE",
+        "FOWNER",
+        "FSETID",
+        "KILL",
+        "MKNOD",
+        "NET_BIND_SERVICE",
+        "NET_RAW",
+        "SETFCAP",
+        "SETGID",
+        "SETPCAP",
+        "SETUID",
+        "SYS_CHROOT",
+    ];
+    for read in both(&json!({}), &json!([]), &container(&given)) {
+        assert!(
+            read.evidence.findings.is_empty() && read.evidence.verified.is_empty(),
+            "{:?}",
+            read.evidence
+        );
+        assert!(matches!(privileged(&read), Some(Outcome::Unknown { .. })));
+    }
+    for beyond in [
+        "SYS_ADMIN",
+        "CHOWNS",
+        "CHOWN,SYS_ADMIN",
+        "SETUID SYS_PTRACE",
+        "ALL",
+    ] {
+        for read in both(
+            &json!({}),
+            &json!([]),
+            &container(&["CHOWN", beyond, "SETGID"]),
+        ) {
+            assert_eq!(
+                found(privileged(&read)),
+                format!("linuxParameters.capabilities.add: {beyond}")
+            );
+        }
+    }
+}

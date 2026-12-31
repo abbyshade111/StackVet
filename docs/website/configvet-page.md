@@ -75,7 +75,8 @@ reads:
 
 ConfigVet has 29 rules of its own for apps and containers: Express running in development mode, Django's
 session and CSRF cookies without the `Secure` flag, a container that runs as root, a Kubernetes container, a
-compose service, or an Amazon ECS container that is privileged, shares the host's namespaces, or adds capabilities, an
+compose service, or an Amazon ECS container that is privileged, shares the host's namespaces, or adds capabilities
+beyond the ordinary ones, an
 ECS container that mounts a part of its host that is as good as the whole of it, and a compose service that
 mounts the Docker socket, can change one of the host's own folders (`/etc`, say) or read the private files in one,
 is handed a folder where keys are kept (`~/.ssh`, say) or the socket of an SSH agent, turns off one of the kernel's
@@ -348,8 +349,8 @@ field's own terms.
   only on the computer it runs on is in no file ConfigVet sees.
 - **It doesn't fill in a Helm chart or apply a Kustomize patch.** What those programs write is a file it reads, as
   above.
-- **It reads a short list of a compose file's settings.** Others, such as a read-only file system, dropped
-  capabilities, or a memory limit, are named in the report as read past, not assessed.
+- **It reads a short list of each file's settings.** Others, such as a memory limit in a compose file, an nginx
+  setting it has no rule for, or a Kubernetes `Secret`, are named in the report as read past, not assessed.
 - **What your AI coding tool hears from it is the short version.** `cv mcp` gives ConfigVet's own findings, never
   the outside tools' or a live account's, and nothing sets it up for you yet.
 
