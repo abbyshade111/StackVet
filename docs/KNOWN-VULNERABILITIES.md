@@ -40,7 +40,8 @@ StackVet compares these too, in the repository and in no release yet. What it ca
 - **With no lockfile, a version written in a Java or .NET build file is still compared.** An old one is a finding. A clean result is not counted,
   because the packages those packages bring in are not in the list.
 - **For Dart and Swift, finding nothing is never counted.** The public list holds very few records about them: 14 for Dart and 68 for Swift on
-  30 December 2026, where Java had 7,485. The report says how many yours held.
+  30 December 2026, where Java had 7,485. The report says how many yours held. In a pipeline, `sv audit` ends with status 2, not 0, for such an app,
+  even when nothing was found.
 - **What the app runs on is not looked at:** the Java runtime, .NET and ASP.NET Core themselves, the Dart and Flutter kits, and what comes with a
   phone. Keep those up to date by their own notices.
 
