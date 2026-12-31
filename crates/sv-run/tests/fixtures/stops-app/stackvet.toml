@@ -10,7 +10,8 @@ languages = []
 
 [stack.run]
 # busybox, as the other fixtures. `/cgi-bin/stop.sh` stops the server the way an unhandled error
-# stops an app, so the run can see it is gone afterwards; nothing else here does anything.
+# stops an app, so the run can see it is gone afterwards; `limit.sh` and `hang.sh` leave it up, and
+# turn the next requests away or leave them unanswered.
 # The `; exit 3` keeps the shell as the container's first process: given `cd /app && httpd …` alone,
 # busybox's shell becomes httpd, and a first process ignores the signal `killall` sends it, so the
 # server would never stop.

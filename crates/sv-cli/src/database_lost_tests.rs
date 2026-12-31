@@ -30,6 +30,7 @@ fn stayed_up(status: &str, database_lost: Option<DatabaseLost>) -> (usize, usize
         exit_code: 1,
         out_of_memory: false,
         answered: status == "running",
+        turned_away: None,
     }];
     outcome.database_lost = database_lost;
     let (findings, verified, not_assessed) = running_app_evidence(&outcome, &plan, &[], &[], &[]);
@@ -60,6 +61,31 @@ fn an_app_that_stopped_with_its_database_is_not_blamed_and_one_that_did_not_is_n
             "{why}"
         );
     }
+}
+
+/// An app that turned `sv` away as its database went is given the one reason, not both (backlog 1090).
+#[test]
+fn an_app_that_turned_requests_away_as_its_database_went_is_given_one_reason() {
+    let reading = Liveness {
+        after: "the questions".to_owned(),
+        status: "running".to_owned(),
+        restarts: 0,
+        exit_code: 0,
+        out_of_memory: false,
+        answered: false,
+        turned_away: Some(429),
+    };
+    let mut out = sv_check::running::evaluate(&[], &[], &[], &[reading]);
+    assert!(
+        out.not_assessed[0].1.contains("rate limiter"),
+        "the setup: {:?}",
+        out.not_assessed
+    );
+    sv_check::running::without_its_database(&lost(true), &mut out);
+    let [(_, why)] = &out.not_assessed[..] else {
+        panic!("{:?}", out.not_assessed)
+    };
+    assert!(why.contains("MySQL had stopped"), "{why}");
 }
 
 /// Lost once the questions were done, it takes nothing from what they showed.

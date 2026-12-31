@@ -14,6 +14,7 @@ fn each_container_reading_reaches_the_file_with_its_id() {
             exit_code: 0,
             out_of_memory: false,
             answered: true,
+            answered_with: None,
         }],
         ..Seen::default()
     };
@@ -34,6 +35,7 @@ fn the_about_text_names_every_section_the_file_holds() {
             exit_code: 0,
             out_of_memory: false,
             answered: true,
+            answered_with: None,
         }],
         stand_ins: StandIns {
             names: Some(vec![NameAsked {

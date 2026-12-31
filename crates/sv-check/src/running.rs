@@ -12,7 +12,8 @@
 //!   source code, databases, backups) handed back when asked for by name. Judged by the file's own
 //!   contents, so a page that answers every address is not mistaken for one.
 //! - V16.5.4: the app stopped, restarted, or stopped answering during the questions, so something
-//!   it was sent took the whole process down and no last-resort error handler caught it.
+//!   it was sent took the whole process down and no last-resort error handler caught it. An app that
+//!   still answers, with an error, has not been taken down: that is no finding, and no credit either.
 
 use crate::finding::{Confidence, Finding, Location, Severity};
 use crate::probes::{ProbeRequest, ProbeResponse};
@@ -75,8 +76,48 @@ pub struct Liveness {
     pub exit_code: i32,
     /// Stopped by the computer for using too much memory, which says nothing about error handling.
     pub out_of_memory: bool,
-    /// Whether the health path answered.
+    /// Whether the health path answered with a page, as it did when the run began.
     pub answered: bool,
+    /// The status of the last answer, when the last time it was asked it answered and not with a page (backlog 1090):
+    /// a rate limiter's 429, say. `None` when it did answer with a page, or gave no answer at all.
+    pub turned_away: Option<u16>,
+}
+
+impl Liveness {
+    /// Whether the app was taken down: stopped, restarted, or silent. An answer of any kind comes from something that is
+    /// up, which is the app itself, except for 502 and 504: those say that whatever answered stands in front of the app,
+    /// and got nothing from it.
+    fn taken_down(&self) -> bool {
+        self.status != "running"
+            || self.restarts > 0
+            || (!self.answered && matches!(self.turned_away, None | Some(502 | 504)))
+    }
+
+    /// Why an app that was up and gave no page is neither blamed nor credited.
+    fn turned_away_why(&self, status: u16) -> String {
+        let what = match status {
+            429 => {
+                "answered its health path with 429, too many requests: its rate limiter was turning `sv` away. A rate \
+                 limiter at work is not an app that went down, so this is no finding; but whether everything behind it still \
+                 worked was not seen."
+            }
+            500.. => {
+                "answered its health path with an error, where it had answered with a page when the run began. Something \
+                 it was sent may have left it failing, it may have been turning requests away for a while, or a server \
+                 in front of it may have found it gone; the app's own output says which."
+            }
+            _ => {
+                "answered its health path, and not with the page it gave when the run began. So it was up; whether it \
+                 still worked was not seen."
+            }
+        };
+        let said = if status == 429 {
+            String::new()
+        } else {
+            format!(" The answer was {status}.")
+        };
+        format!("After {}, the app was running and {what}{said}", self.after)
+    }
 }
 
 /// What kind of private file a path is, or `None` for a file that may be meant to be served.
@@ -557,7 +598,8 @@ pub fn without_its_database(lost: &crate::script::DatabaseLost, out: &mut Eviden
     let about = &APP_STOPPED_DURING_QUESTIONS_ABOUT;
     out.findings.retain(|f| f.rule_id != about.rule_id);
     out.verified.retain(|v| v.check_id != STAYED_UP);
-    out.not_assessed.retain(|(check, _)| check != STAYED_UP);
+    out.not_assessed
+        .retain(|(id, _)| id != about.requirement && id != STAYED_UP);
     out.not_assessed.push((
         about.requirement.to_owned(),
         format!(
@@ -581,11 +623,18 @@ fn stayed_up(liveness: &[Liveness], out: &mut Evidence) {
         ));
         return;
     }
-    let Some((index, stopped)) = liveness
-        .iter()
-        .enumerate()
-        .find(|(_, l)| l.status != "running" || l.restarts > 0 || !l.answered)
-    else {
+    let Some((index, stopped)) = liveness.iter().enumerate().find(|(_, l)| l.taken_down()) else {
+        // Up at every reading. Only one that gave its page each time is credited.
+        if let Some((reading, status)) = liveness
+            .iter()
+            .find_map(|l| l.turned_away.map(|status| (l, status)))
+        {
+            out.not_assessed.push((
+                APP_STOPPED_DURING_QUESTIONS_ABOUT.requirement.to_owned(),
+                reading.turned_away_why(status),
+            ));
+            return;
+        }
         out.verified.push(
             Verified::new(
                 STAYED_UP,
@@ -618,6 +667,11 @@ fn stayed_up(liveness: &[Liveness], out: &mut Evidence) {
         )
     } else if stopped.restarts > 0 || stopped.status == "restarting" {
         format!("had restarted {} time(s)", stopped.restarts.max(1))
+    } else if let Some(status) = stopped.turned_away {
+        format!(
+            "was running and its health path answered {status}, which a server in front of an app sends when the app \
+             behind it gives no answer"
+        )
     } else {
         "was running and no longer answered its health path".to_owned()
     };
@@ -926,6 +980,7 @@ mod tests {
             exit_code: 0,
             out_of_memory: false,
             answered: true,
+            turned_away: None,
         }
     }
 
@@ -993,3 +1048,6 @@ mod tests {
 #[cfg(test)]
 #[path = "running_dockerfile_names_tests.rs"]
 mod dockerfile_names_tests;
+#[cfg(test)]
+#[path = "running_turned_away_tests.rs"]
+mod turned_away_tests;
