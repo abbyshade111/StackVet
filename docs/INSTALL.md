@@ -225,7 +225,7 @@ securityContext:
 
 A Helm chart's templates and the manifests a Kustomize overlay patches are finished by another program before they are
 deployed, and `cv` does not run it. In those it reports only an unsafe setting that is written out, and everything else is
-not assessed. To have what is deployed judged whole, give `cv` what the program writes, in a folder of its own:
+not assessed. A Kustomize patch is read the same way, in a file of its own or inside the `kustomization.yaml`, a JSON patch too. To have what is deployed judged whole, give `cv` what the program writes, in a folder of its own:
 
 ```bash
 mkdir -p /tmp/built && helm template ./chart --values prod.yaml > /tmp/built/web.yaml && cv check /tmp/built

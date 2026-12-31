@@ -51,6 +51,11 @@ pub struct Reading {
     pub exact: usize,
     pub floating: Vec<VersionAt>,
     pub unsettled: Vec<VersionAt>,
+    /// The packages asked for at one version this file, or one it reads from, writes out: `group:artifact` and the version.
+    /// What the app asks for, and not known to be what is installed (backlog 0892).
+    pub asked_for: Vec<(String, String)>,
+    /// The packages asked for whose version is given somewhere else: a parent, a platform, or a BOM.
+    pub given_elsewhere: Vec<String>,
 }
 
 enum Kind {
@@ -128,6 +133,7 @@ fn judge(
         Ok(v) if v != written => format!("{written} = {v}"),
         _ => written.to_owned(),
     };
+    let name = dependency.clone();
     let push = |why: String| VersionAt {
         manifest: manifest.to_owned(),
         line,
@@ -138,7 +144,11 @@ fn judge(
     match resolved {
         Err(why) => reading.unsettled.push(push(why)),
         Ok(v) => match classify(&v, gradle) {
-            Kind::Exact => reading.exact += 1,
+            Kind::Exact => {
+                reading.exact += 1;
+                let version = v.trim().trim_end_matches("!!").trim_matches(['[', ']']);
+                reading.asked_for.push((name, version.to_owned()));
+            }
             Kind::Floating(why) => reading.floating.push(push(why.to_owned())),
         },
     }
@@ -283,6 +293,8 @@ pub fn read_pom(app_dir: &Path, manifest: &str) -> Option<Reading> {
                 let line = crate::text::line_of(&text, p.start() + at);
                 if let Some(resolved) = resolve_pom(v, &props) {
                     judge(&mut reading, (manifest, line), name, resolved, v, false);
+                    // Settings to build with, and no code the app ships.
+                    reading.asked_for.clear();
                 } else {
                     reading.exact += 1;
                 }
@@ -308,6 +320,13 @@ pub fn read_pom(app_dir: &Path, manifest: &str) -> Option<Reading> {
         }
     }
 
+    // A version under dependency management is one a package would have if asked for, and asks for none.
+    let management: Vec<(usize, usize)> = MANAGEMENT
+        .find_iter(&body)
+        .map(|m| (m.start(), m.end()))
+        .collect();
+    let (mut offered, mut no_version) = (BTreeMap::new(), Vec::new());
+
     let opened = body.matches("<dependency>").count();
     let mut read = 0;
     for d in DEPENDENCY.captures_iter(&body) {
@@ -319,6 +338,11 @@ pub fn read_pom(app_dir: &Path, manifest: &str) -> Option<Reading> {
             tag(block, "groupId").map_or("", |t| t.0),
             tag(block, "artifactId").map_or("", |t| t.0)
         );
+        let before = reading.asked_for.len();
+        let offers = (management.iter()).any(|(from, to)| (*from..*to).contains(&whole.start()));
+        if !offers && tag(block, "version").is_none() {
+            no_version.push(name.clone());
+        }
         match tag(block, "version") {
             Some((v, at)) => {
                 let line = crate::text::line_of(&body, whole.start() + at);
@@ -339,6 +363,15 @@ pub fn read_pom(app_dir: &Path, manifest: &str) -> Option<Reading> {
                 version: String::new(),
                 why: "no version, and nothing in this file or a parent says which".to_owned(),
             }),
+        }
+        if offers {
+            offered.extend(reading.asked_for.drain(before..));
+        }
+    }
+    for name in no_version {
+        match offered.get(&name) {
+            Some(version) => reading.asked_for.push((name, version.clone())),
+            None => reading.given_elsewhere.push(name),
         }
     }
     if read != opened {
@@ -700,7 +733,10 @@ pub fn read_gradle(app_dir: &Path, manifest: &str) -> Option<Reading> {
                     );
                     match version {
                         Some(v) => judge(&mut reading, at, coordinate, v, &written, true),
-                        None if managed => reading.exact += 1,
+                        None if managed => {
+                            reading.exact += 1;
+                            reading.given_elsewhere.push(coordinate);
+                        }
                         None => versionless(&mut reading, at, coordinate),
                     }
                 }
@@ -713,7 +749,11 @@ pub fn read_gradle(app_dir: &Path, manifest: &str) -> Option<Reading> {
                     .collect();
                 match q.as_slice() {
                     // `kotlin("stdlib")` takes the Kotlin plugin's own version.
-                    [_] => reading.exact += 1,
+                    [name] => {
+                        reading.exact += 1;
+                        (reading.given_elsewhere)
+                            .push(format!("org.jetbrains.kotlin:kotlin-{name}"));
+                    }
                     [name, v, ..] => judge(
                         &mut reading,
                         at,
@@ -762,15 +802,22 @@ pub fn read_gradle(app_dir: &Path, manifest: &str) -> Option<Reading> {
                     });
                     continue;
                 };
+            let before = reading.asked_for.len();
             match version {
-                Some(v) => judge(
-                    &mut reading,
-                    at,
-                    coordinate,
-                    resolve_gradle(&v, &vars),
-                    &v,
-                    true,
-                ),
+                Some(v) => {
+                    judge(
+                        &mut reading,
+                        at,
+                        coordinate,
+                        resolve_gradle(&v, &vars),
+                        &v,
+                        true,
+                    );
+                    // A platform is a list of versions, and no code the app ships.
+                    if arg.contains("latform(") {
+                        reading.asked_for.truncate(before);
+                    }
+                }
                 None => {
                     // `implementation("g:a") { version { strictly("1.2") } }` gives it below.
                     let rich = line
@@ -786,11 +833,12 @@ pub fn read_gradle(app_dir: &Path, manifest: &str) -> Option<Reading> {
                             &r[2],
                             true,
                         ),
-                        None if managed => reading.exact += 1,
-                        None if kotlin_plugin
-                            && coordinate.starts_with("org.jetbrains.kotlin:") =>
+                        None if managed
+                            || (kotlin_plugin
+                                && coordinate.starts_with("org.jetbrains.kotlin:")) =>
                         {
-                            reading.exact += 1
+                            reading.exact += 1;
+                            reading.given_elsewhere.push(coordinate);
                         }
                         None => versionless(&mut reading, at, coordinate),
                     }

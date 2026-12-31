@@ -3,12 +3,7 @@
 read -r method path rest
 while read -r line && [ "$line" != "$(printf '\r')" ]; do :; done
 case "$path" in
-# Redis hangs up a moment before its container has ended, and `sv` looks at the container as soon as this has answered:
-# so, only where there was a Redis to stop, the answer waits until it is over.
-/stop | /mcp) redis-cli -h "$REDIS_HOST" ping >/dev/null 2>&1 && {
-    redis-cli -h "$REDIS_HOST" shutdown nosave >/dev/null 2>&1
-    sleep 2
-} ;;
+/stop | /mcp) redis-cli -h "$REDIS_HOST" shutdown nosave >/dev/null 2>&1 ;;
 esac
 hits=$(timeout 3 redis-cli -h "$REDIS_HOST" incr hits 2>/dev/null)
 case "$hits" in

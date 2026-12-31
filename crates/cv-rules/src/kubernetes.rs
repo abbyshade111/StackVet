@@ -92,7 +92,7 @@ pub(crate) struct Workload<'a> {
 }
 
 /// The lists of containers a pod has, with what a report calls one of each. Only the first list's serve the app.
-const CONTAINERS: [(&str, &str); 3] = [
+pub(crate) const CONTAINERS: [(&str, &str); 3] = [
     ("containers", "container"),
     ("initContainers", "init container"),
     ("ephemeralContainers", "ephemeral container"),
@@ -153,23 +153,27 @@ pub(crate) fn workloads(documents: &[Value]) -> Vec<Workload<'_>> {
         .collect()
 }
 
-/// What holds the metadata and the spec of the pod a workload of `kind` runs, if it is one `cv` reads.
-fn holder_of<'a>(document: &'a Value, kind: &str) -> Option<&'a Value> {
+/// The way in an object of `kind` to what holds the metadata and the spec of the pod it runs, if it is a workload `cv`
+/// reads.
+pub(crate) fn way_to_pod(kind: &str) -> Option<&'static [&'static str]> {
     match kind {
-        "Pod" => Some(document),
+        "Pod" => Some(&[]),
         "Deployment"
         | "StatefulSet"
         | "DaemonSet"
         | "ReplicaSet"
         | "ReplicationController"
-        | "Job" => document.get("spec")?.get("template"),
-        "CronJob" => document
-            .get("spec")?
-            .get("jobTemplate")?
-            .get("spec")?
-            .get("template"),
+        | "Job"
+        | crate::patches::WORKLOAD => Some(&["spec", "template"]),
+        "CronJob" => Some(&["spec", "jobTemplate", "spec", "template"]),
         _ => None,
     }
+}
+
+fn holder_of<'a>(document: &'a Value, kind: &str) -> Option<&'a Value> {
+    way_to_pod(kind)?
+        .iter()
+        .try_fold(document, |at, step| at.get(step))
 }
 
 /// The containers of the file's workloads.
@@ -313,8 +317,15 @@ pub(crate) fn boolean(value: &str) -> Option<bool> {
     }
 }
 
+/// Whether a setting of an object's `spec` is a pod's, among those `cv` reads.
+pub(crate) fn is_of_a_pod(key: &str) -> bool {
+    key == "securityContext"
+        || HOST_NAMESPACES.contains(&key)
+        || CONTAINERS.iter().any(|(list, _)| *list == key)
+}
+
 /// The pod settings that share one of the host's namespaces with every container in the pod.
-const HOST_NAMESPACES: [&str; 3] = ["hostNetwork", "hostPID", "hostIPC"];
+pub(crate) const HOST_NAMESPACES: [&str; 3] = ["hostNetwork", "hostPID", "hostIPC"];
 
 /// A container's settings `cv` reads; the rest are read past.
 const READ: &[&str] = &[

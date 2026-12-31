@@ -52,7 +52,8 @@ reads:
 - **Kubernetes manifests:** each workload's containers, their environment, who they run as, and the settings
   Kubernetes' own Pod Security Standards speak of.
 - **Helm charts and Kustomize overlays, in part.** Both are finished by another program before they are deployed, so
-  ConfigVet reports only an unsafe setting that is written out, and says the rest was not assessed. Give it what
+  ConfigVet reports only an unsafe setting that is written out, in a template, a manifest, or a patch, and says the
+  rest was not assessed. Give it what
   `helm template` or `kubectl kustomize` writes, and it judges all of it.
 - **Terraform, as a plan or as the `.tf` files.** ConfigVet reads the containers an Amazon ECS task runs, and names
   every other kind of resource as not assessed. In a `.tf` file it judges what is written out there, in a
