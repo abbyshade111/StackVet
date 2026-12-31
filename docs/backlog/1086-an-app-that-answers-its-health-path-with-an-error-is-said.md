@@ -1,6 +1,6 @@
 # An app that answers its health path with an error is said never to have answered
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-31
 
 **Found,** on 31 December 2026, starting a public Django app for backlog 1074. The app was up within seconds and answered every request with 400, because its `ALLOWED_HOSTS` did not have the name `sv` asks it by.
 
