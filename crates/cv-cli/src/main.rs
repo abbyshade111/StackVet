@@ -68,7 +68,7 @@ Usage:
 cv check reads the folder's Dockerfiles, compose files, Kubernetes manifests (a Helm chart's templates and what a
 Kustomize overlay patches only in part: give it what helm template or kubectl kustomize writes), AWS CloudFormation templates (their Amazon ECS containers), systemd services (.service files and their drop-ins), Terraform plans (as JSON) and Terraform's own .tf files (what is
 written out in them; a plan also holds what variables and modules come to), nginx
-configuration, Caddyfiles, Traefik's settings (its files, a container's flags, labels), and vercel.json, netlify.toml, fly.toml, and render.yaml, with the app's package.json and Django settings, and says for each setting whether it is set safely, set unsafely, missing with
+configuration, Caddyfiles, Traefik's settings (its files, a container's flags, labels), and vercel.json, netlify.toml, fly.toml, and render.yaml, with the app's package.json and its Django, Flask, Rails, Laravel, and Next.js settings, and says for each setting whether it is set safely, set unsafely, missing with
 a safe or an unsafe default, or not assessed. It then runs hadolint, Checkov, Trivy, and kube-linter over the same files, where
 they are installed, unless --no-tools is given; a tool that is not installed is said so, never counted as a pass. It
 writes report.json, report.sarif (the findings, for editors, CI, and GitHub's Security tab), and four pages to read
@@ -468,7 +468,13 @@ struct Examined {
 }
 
 fn examined(checked: &Checked, tools: Option<&tools::Tools>) -> Vec<Examined> {
-    let own = if checked.read.is_empty() {
+    let own = if checked.read.is_empty() && !checked.assessed.is_empty() {
+        Examined {
+            rules: "cv.".to_owned(),
+            state: "partly",
+            why: Some("only the app's own settings were read, and no deployment file".to_owned()),
+        }
+    } else if checked.read.is_empty() {
         Examined {
             rules: "cv.".to_owned(),
             state: "nothing-to-examine",
@@ -672,6 +678,9 @@ fn listing(folder: &Path, checked: &Checked, reviewed: &set_aside::Reviewed) -> 
             "No deployment setting was assessed: no Dockerfile, compose file, Kubernetes manifest, Terraform file, CloudFormation template, or systemd service was \
              read. What is here and was not read is named below.\n"
         });
+        if !checked.assessed.is_empty() {
+            out.push_str("What is said below is of the app's own settings.\n");
+        }
     } else {
         line(
             &mut out,

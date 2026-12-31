@@ -786,6 +786,149 @@ ROOT_URLCONF = "shop.urls"
         ],
     },
     Sample {
+        name: "flask",
+        files: &[
+            ("requirements.txt", "Flask==3.1.2\ngunicorn==23.0.0\n"),
+            (
+                "shop/app.py",
+                r#"import os
+from flask import Flask, session
+
+def create_app():
+    app = Flask(__name__)
+    app.config.update(
+        SECRET_KEY=os.environ["SECRET_KEY"],
+        SESSION_COOKIE_SECURE=True,
+    )
+    return app
+"#,
+            ),
+        ],
+        rows: &[row(
+            "shop/app.py",
+            Found("cv.flask-session-cookie-secure"),
+            &[
+                ("SESSION_COOKIE_SECURE=True", "SESSION_COOKIE_SECURE=False"),
+                ("        SESSION_COOKIE_SECURE=True,\n", ""),
+                ("SESSION_COOKIE_SECURE=True", "# SESSION_COOKIE_SECURE=True"),
+            ],
+        )],
+    },
+    Sample {
+        name: "rails",
+        files: &[
+            (
+                "Gemfile.lock",
+                "GEM\n  specs:\n    rails (8.0.1)\n      railties (= 8.0.1)\n",
+            ),
+            (
+                "config/application.rb",
+                r#"require_relative "boot"
+require "rails/all"
+module Shop
+  class Application < Rails::Application
+    config.load_defaults 8.0
+  end
+end
+"#,
+            ),
+            (
+                "config/environments/production.rb",
+                r#"Rails.application.configure do
+  config.eager_load = true
+  config.assume_ssl = true
+  config.force_ssl = true
+end
+"#,
+            ),
+        ],
+        rows: &[row(
+            "config/environments/production.rb",
+            Found("cv.rails-force-ssl"),
+            &[
+                ("config.force_ssl = true", "config.force_ssl = false"),
+                ("  config.force_ssl = true\n", ""),
+                ("config.force_ssl = true", "# config.force_ssl = true"),
+            ],
+        )],
+    },
+    Sample {
+        name: "laravel",
+        files: &[
+            (
+                "composer.json",
+                r#"{"require": {"php": "^8.2", "laravel/framework": "^12.0"}}"#,
+            ),
+            (
+                "config/app.php",
+                r#"<?php
+
+return [
+    'name' => env('APP_NAME', 'Laravel'),
+    'debug' => (bool) env('APP_DEBUG', false),
+];
+"#,
+            ),
+            (
+                "compose.yaml",
+                r#"services:
+  web:
+    image: shop/web:1@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    user: "1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    environment:
+      APP_DEBUG: "false"
+"#,
+            ),
+        ],
+        rows: &[
+            row(
+                "compose.yaml",
+                Found("cv.laravel-app-debug"),
+                &[(r#"APP_DEBUG: "false""#, r#"APP_DEBUG: "true""#)],
+            ),
+            row(
+                "compose.yaml",
+                NotAssessed("cv.laravel-app-debug"),
+                &[(r#"APP_DEBUG: "false""#, "APP_NAME: shop")],
+            ),
+            row(
+                "config/app.php",
+                Found("cv.laravel-app-debug"),
+                &[("(bool) env('APP_DEBUG', false)", "true")],
+            ),
+        ],
+    },
+    Sample {
+        name: "next",
+        files: &[
+            (
+                "package.json",
+                r#"{"dependencies": {"next": "16.0.1", "react": "19.2.0"}}"#,
+            ),
+            (
+                "next.config.mjs",
+                r#"/** @type {import('next').NextConfig} */
+const nextConfig = {
+  reactStrictMode: true,
+  images: {
+    remotePatterns: [{ protocol: 'https', hostname: 'images.shop.example' }],
+  },
+};
+
+export default nextConfig;
+"#,
+            ),
+        ],
+        rows: &[row(
+            "next.config.mjs",
+            Found("cv.next-image-hosts"),
+            &[("'images.shop.example'", "'**'")],
+        )],
+    },
+    Sample {
         name: "express",
         files: &[
             (

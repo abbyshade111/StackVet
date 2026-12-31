@@ -423,8 +423,13 @@ fn said(
     } else if checked.read.is_empty() {
         out.push_str(
             "It found no Dockerfile, compose file, Kubernetes manifest, Terraform file, CloudFormation template, or systemd service there, so no deployment \
-             setting was assessed. That is not a pass: nothing was looked at.\n",
+             setting was assessed. That is not a pass: ",
         );
+        out.push_str(if checked.assessed.is_empty() {
+            "nothing was looked at.\n"
+        } else {
+            "only the app's own settings were looked at.\n"
+        });
     } else {
         out.push_str(&format!(
             "It read {} deployment file(s):\n",

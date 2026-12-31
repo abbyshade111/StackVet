@@ -85,6 +85,58 @@ pub const CSRF_COOKIE_SECURE: Rule = Rule {
     scope: "The Secure attribute of Django's CSRF cookie, for",
 };
 
+/// Flask's session cookie sent over plain HTTP too (backlog 0899).
+pub const FLASK_SESSION_COOKIE_SECURE: Rule = Rule {
+    id: "cv.flask-session-cookie-secure",
+    setting: "SESSION_COOKIE_SECURE",
+    requirement_ids: &["V3.3.1"],
+    cwe: &["CWE-614"],
+    severity: Severity::Medium,
+    title: "The session cookie is not marked Secure",
+    impact: "A browser sends the session cookie over plain HTTP as well as HTTPS, so anyone who can read the network can take over the session.",
+    fix: "Set `SESSION_COOKIE_SECURE=True` on the app's `config` in production, and serve the app over HTTPS only.",
+    scope: "The setting as it is written. That the app is served over HTTPS, and that no other setting overrides this one when it starts, is not seen.",
+};
+
+/// A Rails app that answers over plain HTTP (backlog 0899).
+pub const RAILS_FORCE_SSL: Rule = Rule {
+    id: "cv.rails-force-ssl",
+    setting: "config.force_ssl",
+    requirement_ids: &["V3.3.1", "V3.4.1", "V12.2.1"],
+    cwe: &["CWE-319", "CWE-614"],
+    severity: Severity::Medium,
+    title: "Rails does not insist on HTTPS",
+    impact: "Rails answers over plain HTTP, doesn't tell browsers to come back over HTTPS, and doesn't mark its cookies Secure, so anyone who can read the network can read a visitor's pages and take over their session. A proxy in front may do some of this instead.",
+    fix: "Set `config.force_ssl = true` in `config/environments/production.rb`. Behind a proxy that ends HTTPS, set `config.assume_ssl = true` too, or have the proxy send `X-Forwarded-Proto`.",
+    scope: "The setting as production's files write it. That the app is reached through HTTPS at all, and which of its requests are left out of the redirect, is not seen.",
+};
+
+/// A Laravel app that shows its errors to visitors (backlog 0899).
+pub const LARAVEL_APP_DEBUG: Rule = Rule {
+    id: "cv.laravel-app-debug",
+    setting: "APP_DEBUG",
+    requirement_ids: &["V13.4.2", "V16.5.1"],
+    cwe: &["CWE-489", "CWE-209"],
+    severity: Severity::High,
+    title: "Laravel's debug mode is on",
+    impact: "When something goes wrong, Laravel shows the visitor its debug page: the code that failed, the request, and the app's settings, which can include passwords and keys.",
+    fix: "Set `APP_DEBUG=false` for the container that runs the app, and in its `.env` file on the server.",
+    scope: "What the files give the app. A setting changed on the server is not seen.",
+};
+
+/// A Next.js server that fetches images from any host for anybody (backlog 0899).
+pub const NEXT_IMAGE_HOSTS: Rule = Rule {
+    id: "cv.next-image-hosts",
+    setting: "images.remotePatterns",
+    requirement_ids: &["V13.2.5"],
+    cwe: &["CWE-918"],
+    severity: Severity::Medium,
+    title: "Next.js fetches images from any host",
+    impact: "Anyone can have the server fetch an image from any address they choose, through `/_next/image`, which uses its bandwidth and its name. Before Next.js 16, that includes hosts that only the server can reach.",
+    fix: "In `images.remotePatterns`, name each host the app shows images from, instead of `**`.",
+    scope: "The hosts for images only. What else the app's own code fetches, and where a named host sends the request on to, is not seen.",
+};
+
 pub const CONTAINER_ROOT: Rule = Rule {
     id: "cv.container-root",
     setting: "the user the container runs as",
@@ -595,6 +647,16 @@ pub fn run(folder: &Folder, table: &Table) -> Vec<(&'static Rule, Vec<Assessed>)
             &CSRF_COOKIE_SECURE,
             django_setting(folder, table, &CSRF_COOKIE_SECURE),
         ),
+        (
+            &FLASK_SESSION_COOKIE_SECURE,
+            crate::flask::session_cookie(folder, table),
+        ),
+        (&RAILS_FORCE_SSL, crate::rails::force_ssl(folder, table)),
+        (&LARAVEL_APP_DEBUG, crate::laravel::app_debug(folder, table)),
+        (
+            &NEXT_IMAGE_HOSTS,
+            crate::next_js::image_hosts(folder, table),
+        ),
         (&CONTAINER_ROOT, container_root(folder, table)),
         (&KUBERNETES_PRIVILEGED, kubernetes_privileged(folder)),
         (&COMPOSE_PRIVILEGED, compose_privileged(folder)),
@@ -687,7 +749,7 @@ pub fn run(folder: &Folder, table: &Table) -> Vec<(&'static Rule, Vec<Assessed>)
 }
 
 /// What a rule is asked about: a Dockerfile on its own, or a unit another layer describes.
-enum Target<'a> {
+pub(crate) enum Target<'a> {
     Docker(&'a Dockerfile),
     Unit(&'a Unit),
 }
@@ -717,7 +779,7 @@ impl Target<'_> {
 }
 
 /// Every unit, and every Dockerfile that no compose service builds (a service built from one speaks for it).
-fn targets(folder: &Folder) -> Vec<Target<'_>> {
+pub(crate) fn targets(folder: &Folder) -> Vec<Target<'_>> {
     let built: Vec<&str> = folder
         .units
         .iter()
@@ -734,14 +796,14 @@ fn targets(folder: &Folder) -> Vec<Target<'_>> {
 }
 
 /// What a unit's container starts from.
-enum Start<'a> {
+pub(crate) enum Start<'a> {
     Built(&'a Dockerfile, Effective),
     BuildUnread(String),
     Image(Image),
     Nothing,
 }
 
-fn start<'a>(folder: &'a Folder, target: &Target<'a>) -> Start<'a> {
+pub(crate) fn start<'a>(folder: &'a Folder, target: &Target<'a>) -> Start<'a> {
     match target {
         Target::Docker(d) => Start::Built(d, dockerfile::effective(&d.stages)),
         Target::Unit(u) => match (&u.build, &u.image) {
@@ -755,11 +817,11 @@ fn start<'a>(folder: &'a Folder, target: &Target<'a>) -> Start<'a> {
     }
 }
 
-fn unknown(why: impl Into<String>) -> Outcome {
+pub(crate) fn unknown(why: impl Into<String>) -> Outcome {
     Outcome::Unknown { why: why.into() }
 }
 
-fn assessed(
+pub(crate) fn assessed(
     rule: &Rule,
     target: &Target,
     outcome: Outcome,
@@ -1147,12 +1209,12 @@ fn missing_node_env(table: &Table, base: &Image, express_major: Option<u32>) -> 
 
 // ---- Django -----------------------------------------------------------------------------------------------------
 
-/// Whether a Python dependency file names Django, and the releases it allows when every one that does agrees.
-fn django(folder: &Folder) -> Option<Option<Version>> {
+/// Whether a Python dependency file names `package`, and the releases it allows when every one that does agrees.
+pub(crate) fn python_package(folder: &Folder, package: &str) -> Option<Option<Version>> {
     let mut found = Vec::new();
     for (_, text) in &folder.python_deps {
         for line in text.lines() {
-            if let Some(spec) = django_spec(line) {
+            if let Some(spec) = python_spec(line, package) {
                 found.push(pip_releases(&spec));
             }
         }
@@ -1165,12 +1227,12 @@ fn django(folder: &Folder) -> Option<Option<Version>> {
     })
 }
 
-/// The version part of a line that asks for Django: `Django==5.2.1`, `django[argon2]>=4.2,<5.0`, a
+/// The version part of a line that asks for `package`: `Django==5.2.1`, `django[argon2]>=4.2,<5.0`, a
 /// `"Django>=5.1,<5.2"` in `pyproject.toml`, or `django = "==5.1"` in a Pipfile or Poetry table.
-pub fn django_spec(line: &str) -> Option<String> {
+pub fn python_spec(line: &str, package: &str) -> Option<String> {
     let line = line.split('#').next().unwrap_or_default();
     let lower = line.to_ascii_lowercase();
-    let at = lower.find("django")?;
+    let at = lower.find(package)?;
     let before = lower[..at].trim();
     if !(before.is_empty()
         || before.ends_with('"')
@@ -1179,7 +1241,7 @@ pub fn django_spec(line: &str) -> Option<String> {
     {
         return None;
     }
-    let after = &line[at + "django".len()..];
+    let after = &line[at + package.len()..];
     if after.starts_with(|c: char| c.is_alphanumeric() || c == '-' || c == '_') {
         return None; // `django-environ`, `djangorestframework`
     }
@@ -1264,7 +1326,7 @@ pub(crate) fn assignments<'a>(folder: &'a Folder, name: &str) -> Vec<(&'a str, u
 }
 
 fn django_setting(folder: &Folder, table: &Table, rule: &'static Rule) -> Vec<Assessed> {
-    let Some(version) = django(folder) else {
+    let Some(version) = python_package(folder, "django") else {
         return Vec::new();
     };
     let (unit, unit_at) = match folder.django_settings.as_slice() {

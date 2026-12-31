@@ -45,6 +45,20 @@ pub fn all(rule: &str, files: &[(&str, &str)]) -> Vec<String> {
         .collect()
 }
 
+/// Which kind of thing [`all`] or [`one`] said: a setting that is made (`credit` and `finding`), one left out (`default
+/// credit` and `default finding`), or `unknown`.
+pub fn kind(said: &str) -> &'static str {
+    let is = |what: &str| said.starts_with(what) || said.contains(&format!(": {what}"));
+    match () {
+        () if is("unknown: ") => "unknown",
+        () if is("credit by ") => "default credit",
+        () if is("finding by ") => "default finding",
+        () if is("credit ") => "credit",
+        () if is("finding ") => "finding",
+        () => panic!("not what a rule says: {said}"),
+    }
+}
+
 /// The one thing a rule says of these files, without what it is of.
 pub fn one(rule: &str, files: &[(&str, &str)]) -> String {
     let said = all(rule, files);

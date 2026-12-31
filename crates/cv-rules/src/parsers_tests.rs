@@ -1,7 +1,7 @@
 //! The four readers and the version readers, each on the forms its files are written in.
 
 use crate::defaults::{Table, Version};
-use crate::rules::{django_spec, npm_major, pip_releases};
+use crate::rules::{npm_major, pip_releases, python_spec};
 use crate::unit::{Image, join};
 use crate::{compose, dockerfile, kubernetes, terraform};
 
@@ -151,7 +151,7 @@ fn npm_and_pip_versions() {
         ("django-environ==0.11", None),
         ("djangorestframework==3.15", None),
     ] {
-        assert_eq!(django_spec(line).as_deref(), spec, "{line}");
+        assert_eq!(python_spec(line, "django").as_deref(), spec, "{line}");
     }
     assert_eq!(
         pip_releases("==5.2.1"),

@@ -394,6 +394,11 @@ fn layer_kind(layer: Layer) -> &'static str {
         // The same (`source_not_given`; backlog 1036).
         Layer::CloudFormation => "cloudformation",
         Layer::DjangoSettings => "django_settings",
+        // No tool `cv` runs reads any of the four (backlog 0899).
+        Layer::Flask => "flask",
+        Layer::Rails => "rails",
+        Layer::Laravel => "laravel",
+        Layer::NextJs => "next_js",
         // No tool `cv` runs reads either (backlog 0737).
         Layer::Nginx => "nginx",
         Layer::Caddyfile => "caddyfile",
