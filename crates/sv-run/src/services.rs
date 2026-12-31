@@ -138,6 +138,17 @@ impl Service {
             ],
         }
     }
+
+    /// The question, asked inside its own container, that shows its server is there and not on its way out. Lighter than
+    /// `ready_command`, since it is asked after every group of questions, and it signs in to nothing: an app may change a
+    /// password, or use every connection there is, and its database is there all the same.
+    pub fn there_command(self) -> &'static [&'static str] {
+        match self {
+            Service::Postgres | Service::Pgvector | Service::Redis => self.ready_command(),
+            Service::Mysql => &["bash", "-c", "</dev/tcp/127.0.0.1/3306"],
+            Service::Mongodb => &["bash", "-c", "</dev/tcp/127.0.0.1/27017"],
+        }
+    }
 }
 
 /// The names stackvet.toml may give, as a sentence lists them.
