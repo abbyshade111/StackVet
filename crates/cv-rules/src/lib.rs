@@ -50,6 +50,7 @@ pub mod platforms;
 pub mod pods;
 pub mod proxies;
 pub mod rules;
+mod skipped;
 mod started;
 pub mod systemd;
 pub mod systemd_env;
@@ -96,10 +97,17 @@ pub struct InPart {
     pub why: String,
 }
 
-/// Settings a file sets that `cv` read past and has no rule for, so they were not assessed (backlog 0820): a compose
-/// service's settings other than those `compose::READ` names, each of its mounts that is not the Docker socket, as
-/// `volumes: SOURCE:TARGET` (backlog 0920), nor one of the host's own folders or a place where keys are kept that a rule speaks of (backlog 0928 and 0929), each of its devices that is no disk and no memory of the host, as
-/// `devices: SOURCE:TARGET` or `device_cgroup_rules: RULE` (backlog 0921), or a Dockerfile's instructions other than `FROM`, `ENV`, and `USER`. What starts an Express app is read, and so not named (backlog 1061). Said with what was not examined, never counted as safe.
+/// Settings a file sets that `cv` read past and has no rule for, so they were not assessed (backlog 0820). Said with what
+/// was not examined, never counted as safe. Each is named without its value, but for a mount, a device, or a file
+/// included, which says nothing without it:
+///
+/// - a compose service's settings other than those `compose::READ` names; each mount no rule speaks of, as
+///   `volumes: SOURCE:TARGET` (backlogs 0920, 0928, and 0929), and each device, as `devices: SOURCE:TARGET` or
+///   `device_cgroup_rules: RULE` (backlog 0921); and what `build:` holds beside which Dockerfile (backlog 1082);
+/// - a Dockerfile's instructions other than `FROM`, `ENV`, and `USER`, and those that start an app (backlog 1061);
+/// - a Kubernetes container's settings, its pod's, and the kinds of object that run nothing (backlogs 0849 and 1082);
+/// - of Terraform and CloudFormation, the kinds of resource, and of systemd, a service's settings; and
+/// - what nginx, Caddy, Traefik, and a hosting platform's file set ([`skipped`], backlog 1082).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ReadPast {
     pub file: String,
@@ -367,6 +375,7 @@ impl Folder {
             let here = traefik::read_here(&folder.traefik, &past.file, &past.part);
             past.settings.retain(|s| !here.contains(&s.as_str()));
         }
+        skipped::name(&mut folder);
         folder.read_past.retain(|past| !past.settings.is_empty());
         folder
     }
@@ -594,20 +603,20 @@ impl Folder {
             _ => documents,
         };
         let built = &self.built;
-        self.read_past
-            .extend(
-                kubernetes::read_past(&documents)
-                    .into_iter()
-                    .map(|(part, line, settings)| ReadPast {
-                        file: relative.to_owned(),
-                        part: built.restore(relative, &part),
-                        line,
-                        settings: settings
-                            .iter()
-                            .map(|s| built.restore(relative, s))
-                            .collect(),
-                    }),
-            );
+        self.read_past.extend(
+            kubernetes::read_past(&documents)
+                .into_iter()
+                .chain(skipped::objects(&documents))
+                .map(|(part, line, settings)| ReadPast {
+                    file: relative.to_owned(),
+                    part: built.restore(relative, &part),
+                    line,
+                    settings: settings
+                        .iter()
+                        .map(|s| built.restore(relative, s))
+                        .collect(),
+                }),
+        );
         self.in_part.extend(
             kubernetes::kinds_filled_in(&documents).map(|(kind, line)| InPart {
                 file: relative.to_owned(),
@@ -751,6 +760,10 @@ mod traefik_kubernetes_tests;
 #[cfg(test)]
 #[path = "traefik_started_tests.rs"]
 mod traefik_started_tests;
+
+#[cfg(test)]
+#[path = "skipped_tests.rs"]
+mod skipped_tests;
 
 #[cfg(test)]
 #[path = "traefik_tests.rs"]

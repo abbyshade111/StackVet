@@ -1018,6 +1018,18 @@ pub fn read_past(text: &str) -> Vec<(String, usize, Vec<String>)> {
                     {
                         vec!["read_only: false".to_owned()]
                     }
+                    // Which Dockerfile it is built from is read, and nothing else of how (backlog 1082).
+                    "build" => match service.get("build") {
+                        Some(Value::Map(build)) => build
+                            .iter()
+                            .filter(|(key, _)| {
+                                !["context", "dockerfile", "dockerfile_inline"]
+                                    .contains(&key.as_str())
+                            })
+                            .map(|(key, _)| format!("build.{key}"))
+                            .collect(),
+                        _ => Vec::new(),
+                    },
                     key if READ.contains(&key) => Vec::new(),
                     key => vec![key.to_owned()],
                 })
