@@ -4,6 +4,7 @@
 //! `data/frameworks/asvs-5.0.0.json` first.
 
 use crate::cloudflare::{Reading, Standing};
+use crate::cloudflare_records::{self as records, Says};
 use cv_rules::outcome::{Evidence, NotAssessed, Rule};
 use serde_json::Value;
 use sv_core::{Confidence, Finding, Location, Severity, Verified};
@@ -177,6 +178,12 @@ pub const RULES: &[Rule] = &[
     HTTP_ALLOWED,
     HSTS,
     CACHE_RULES,
+    records::DMARC,
+    records::SPF_OPEN,
+    records::SPF,
+    records::DKIM,
+    records::CAA,
+    records::DNSSEC,
 ];
 
 fn place(reading: &Reading, area: &str) -> Location {
@@ -488,6 +495,24 @@ pub fn judge(reading: &Reading) -> Evidence {
             None => "the cache rules could not be read".to_owned(),
         },
     ));
+
+    // What the zone's DNS records say about mail sent in its name and certificates made for it (backlog 0901).
+    for rule in records::RULES {
+        match s.records.get(rule.setting) {
+            Some(Says::Safe(words)) => out.verified.push(credit(rule, said(rule, words))),
+            Some(Says::Unsafe(words)) => out.findings.push(found(
+                rule,
+                place(reading, "DNS"),
+                format!("{zone}: {words}."),
+            )),
+            Some(Says::NotKnown(why)) => out.not_assessed.push(unknown(rule, zone, why)),
+            None => out.not_assessed.push(unknown(
+                rule,
+                zone,
+                "the DNS records this is read from could not be read",
+            )),
+        }
+    }
     out
 }
 

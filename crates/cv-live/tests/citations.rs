@@ -19,7 +19,7 @@ fn every_citation_names_a_requirement_that_exists() {
     );
     assert!(judge::RULES.len() >= 9, "the setup: the rules were read");
     assert!(
-        cloudflare_judge::RULES.len() >= 7,
+        cloudflare_judge::RULES.len() >= 13,
         "the setup: Cloudflare's rules were read"
     );
     for rule in judge::RULES.iter().chain(cloudflare_judge::RULES) {

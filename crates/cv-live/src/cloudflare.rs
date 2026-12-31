@@ -10,6 +10,7 @@
 //!   too, and which the owner chose not to ask for (22 November 2026). So the report says, before any finding, that
 //!   ConfigVet could not confirm the token is read-only. Nothing here ever sends a write to find out.
 
+use crate::cloudflare_records::{self as records, Listed, Says};
 use crate::{Answer, Client, Got, Sent, Transport};
 use serde::Serialize;
 use serde_json::Value;
@@ -141,6 +142,9 @@ pub struct Settings {
     pub cache_rules: Option<Vec<CacheRule>>,
     /// What the zone's proxied DNS records send requests on to, counted; `None` when they could not be read.
     pub origins: Option<Origins>,
+    /// What the zone's records say about mail and certificates, by each rule's `setting`, in cv's own words (backlog
+    /// 0901). One not here could not be read.
+    pub records: std::collections::BTreeMap<&'static str, Says>,
 }
 
 /// The zone's proxied DNS records, counted by what they point at (backlog 0739). Only how many: a record's name and
@@ -424,6 +428,93 @@ fn read_into(client: &mut Client, zone: &Zone, reading: &mut Reading) {
             &answer,
         )),
         Err(why) => reading.unread.push(format!("The DNS records: {why}")),
+    }
+
+    mail_and_certificates(client, zone, &zone_id, reading);
+}
+
+/// Last, the records that speak of mail sent in the zone's name and certificates made for it (backlog 0901): those on the
+/// zone's own name, at `_dmarc`, at its wildcard, and under `_domainkey`, each asked for by name, so no other record is
+/// read; and DNSSEC's status. Only what they say is kept.
+fn mail_and_certificates(client: &mut Client, zone: &Zone, zone_id: &str, reading: &mut Reading) {
+    let zone = zone.0.as_str();
+    let mut list =
+        |client: &mut Client, what: &str, filter: &str, wanted: &dyn Fn(&str) -> bool| {
+            let path = format!("/zones/{zone_id}/dns_records?{filter}&per_page=5000");
+            match client.get(&path) {
+                Ok(Got::Json(value, _)) if value["result"].is_array() => {
+                    return Some(Listed::from(&value, wanted));
+                }
+                Ok(Got::Json(..)) => reading
+                    .unread
+                    .push(format!("{what}: Cloudflare's answer held no list")),
+                Ok(Got::Status(status, answer)) => reading.unread.push(unanswered(
+                    &format!("{what} (they need Zone > DNS > Read)"),
+                    status,
+                    &answer,
+                )),
+                Err(why) => reading.unread.push(format!("{what}: {why}")),
+            }
+            None
+        };
+    let own = list(
+        client,
+        "The records on the zone's own name",
+        &format!("name.exact={zone}"),
+        &|name| name == zone,
+    );
+    let at_dmarc = format!("_dmarc.{zone}");
+    let dmarc = list(
+        client,
+        "The DMARC records",
+        &format!("name.exact={at_dmarc}"),
+        &|name| name == at_dmarc,
+    );
+    let any = format!("*.{zone}");
+    let wildcard = list(
+        client,
+        "The wildcard records",
+        &format!("name.exact={any}"),
+        &|name| name == any,
+    );
+    let under_keys = format!("._domainkey.{zone}");
+    let keys = list(
+        client,
+        "The DKIM records",
+        &format!("name.endswith={under_keys}"),
+        &|name| name.ends_with(&under_keys),
+    );
+    let status = match client.get(&format!("/zones/{zone_id}/dnssec")) {
+        Ok(Got::Json(value, _)) => Some(records::dnssec(value["result"]["status"].as_str())),
+        Ok(Got::Status(status, answer)) => {
+            reading.unread.push(unanswered(
+                "DNSSEC's status (it needs Zone > DNS > Read)",
+                status,
+                &answer,
+            ));
+            None
+        }
+        Err(why) => {
+            reading.unread.push(format!("DNSSEC's status: {why}"));
+            None
+        }
+    };
+    let said = &mut reading.settings.records;
+    if let Some(own) = &own {
+        let (open, settled) = records::spf(own);
+        said.insert(records::SPF_OPEN.setting, open);
+        said.insert(records::SPF.setting, settled);
+        said.insert(records::CAA.setting, records::caa(zone, own));
+    }
+    if let Some(dmarc) = &dmarc {
+        let says = records::dmarc(zone, dmarc, wildcard.as_ref());
+        said.insert(records::DMARC.setting, says);
+    }
+    if let Some(keys) = &keys {
+        said.insert(records::DKIM.setting, records::dkim(keys));
+    }
+    if let Some(status) = status {
+        said.insert(records::DNSSEC.setting, status);
     }
 }
 
