@@ -234,6 +234,7 @@ fn run() -> Result<i32> {
         "prompts" => finished(cmd_prompts(rest)),
         "probe" => cmd_probe(rest),
         "run" => cmd_run(rest),
+        "weaken" => cmd_weaken(rest),
         "check" => cmd_check(rest),
         "sbom" => finished(cmd_sbom(rest)),
         "audit" => cmd_audit(rest),
@@ -1123,6 +1124,26 @@ fn cmd_questions(path: Option<PathBuf>) -> Result<()> {
     );
     print!("{}", sv_report::interview::text(&report));
     Ok(())
+}
+
+fn cmd_weaken(args: &[String]) -> Result<i32> {
+    let mut app_dir = PathBuf::from(".");
+    let mut most = sv_cli::weaken::USUAL;
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--most" => {
+                most = args
+                    .next()
+                    .and_then(|n| n.parse().ok())
+                    .filter(|n| *n > 0)
+                    .context("--most needs a number of pages, 1 or more")?;
+            }
+            other if other.starts_with('-') => bail!("unknown option: {other}"),
+            other => app_dir = sv_check::adapters::clean_folder(Path::new(other)),
+        }
+    }
+    sv_cli::weaken::run(&app_dir, most)
 }
 
 fn cmd_run(args: &[String]) -> Result<i32> {

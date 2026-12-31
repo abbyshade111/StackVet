@@ -126,6 +126,7 @@ pub mod unasked_routes;
 pub mod verified;
 pub mod weak_key_exchange;
 pub mod weak_keys;
+pub mod weaken;
 pub mod workflows;
 pub(crate) use sv_yaml as yaml;
 

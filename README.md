@@ -63,7 +63,7 @@ rule that has not been taught a language in your app claims nothing, and the rep
 
 ### Exit codes
 
-`sv check`, `sv report`, `sv audit`, `sv run`, and `sv probe` end with a status a CI job can act on: 0 finished, 1
+`sv check`, `sv report`, `sv audit`, `sv run`, `sv weaken`, and `sv probe` end with a status a CI job can act on: 0 finished, 1
 something needs a person (`sv audit`'s known vulnerability, or a finding when you ask with `--fail-on`), 2 not
 assessed (part of what was asked could not be checked), and 3 `sv` itself failed. Findings alone never fail a run
 unless you ask; [the table in `docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#the-exit-codes) says exactly what each
@@ -140,6 +140,27 @@ exit code and one broken test costs the credit of every other test. There is no 
 `test_login` is about a particular authentication requirement would credit it on the strength of a name
 somebody chose for other reasons. A test that names nothing is not evidence about anything in particular,
 which is a perfectly fair thing for a test to be — most tests are.
+
+#### Would your tests notice?
+
+All your tests can pass while none of them would fail if a page's sign-in check were deleted, and the next change your AI coding tool makes could delete
+it. `sv weaken` finds out. It copies your app, takes one sign-in check out of the copy, starts the copy behind the same network fence as `sv run`, asks
+for the page without signing in, and runs your tests:
+
+```
+/account: a test failed.
+  With the sign-in check gone, anybody could open this page, and your test "test_account_needs_sign_in" failed.
+
+/reports: no test noticed.
+  With the sign-in check gone, anybody could open this page, and all 11 of your tests still passed. A later change could
+  remove the check without anybody knowing. Ask your AI coding tool: "Write a test that opens /reports without signing
+  in, and passes only when the visitor is refused or sent to sign in."
+```
+
+It tries 5 pages unless you ask for more (`--most 20`), and each takes one start of your app and one run of your tests. It needs Docker and a `test` command that
+passes. Your own folder is not changed, and the copy is removed afterward. It reads Flask and Django so far, and only checks written on a page, such as
+`@login_required`: not one inside a page's own code, or one on every page at once. The result is for you to act on. It counts toward no requirement, and "a
+test failed" does not mean a page is well tested.
 
 ### What a report holds
 

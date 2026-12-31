@@ -876,7 +876,8 @@ impl DockerBackend {
         // 1e. A headless browser, when stackvet.toml asks for checks made in one. On the same
         //     fenced network, so the pages it draws can reach nothing the app could not. If it
         //     cannot be started the checks that needed it say so.
-        let wants_browser = plan.users.as_ref().is_some_and(|u| u.browser.is_some());
+        let wants_browser =
+            !plan.only_given_questions && plan.users.as_ref().is_some_and(|u| u.browser.is_some());
         let browser = (wants_browser && self.start_browser(&network, &browser_name))
             .then_some(browser_name.as_str());
 
@@ -1090,7 +1091,9 @@ impl DockerBackend {
         //    sign-in through the test provider, the app as an MCP server, the fetch, the AI feature
         //    with its kill switch, and whether the app is still up; in that order, written against
         //    what only this harness can do (`DockerRun`). Since 8 October 2026; before, it was here.
-        let accounts = plan.users.as_ref().map(crate::accounts_for);
+        let every = !plan.only_given_questions;
+        let users = plan.users.as_ref().filter(|_| every);
+        let accounts = users.map(crate::accounts_for);
         let harness = DockerRun {
             backend: self,
             via: &via,
@@ -1122,13 +1125,13 @@ impl DockerBackend {
         } = sv_check::script::run(
             &harness,
             &sv_check::script::Plan {
-                users: plan.users.as_ref(),
+                users,
                 policy: &plan.policy,
-                oidc: plan.oidc.as_ref(),
-                oauth_client: plan.oauth_client.as_ref(),
-                ai: plan.ai.as_ref(),
-                mcp_server: plan.mcp_server.as_ref(),
-                fetch: plan.fetch.as_ref(),
+                oidc: plan.oidc.as_ref().filter(|_| every),
+                oauth_client: plan.oauth_client.as_ref().filter(|_| every),
+                ai: plan.ai.as_ref().filter(|_| every),
+                mcp_server: plan.mcp_server.as_ref().filter(|_| every),
+                fetch: plan.fetch.as_ref().filter(|_| every),
                 health_path: &plan.health_path,
                 slow: plan.slow,
                 accounts: accounts.as_ref(),

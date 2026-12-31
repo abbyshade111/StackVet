@@ -690,6 +690,10 @@ pub struct RunPlan {
     /// The public keys written in the app's own files (`sv_check::public_key_files`, ADR-178); empty until the caller
     /// reads them.
     pub public_keys: Vec<String>,
+    /// Ask only the questions given to `Backend::run`, and none of the suites that sign in, talk to an AI feature, or
+    /// the rest: `sv weaken` starts an app once for each check it takes out (ADR-190). What the app is told as it starts
+    /// is the same either way, so an app that needs one of those settings still starts.
+    pub only_given_questions: bool,
 }
 
 /// The port the app is told to listen on. Fixed rather than chosen: nothing is published to the
@@ -780,6 +784,7 @@ impl RunPlan {
             level: manifest.target_level(),
             routes: Vec::new(),
             public_keys: Vec::new(),
+            only_given_questions: false,
         })
     }
 }

@@ -17,6 +17,7 @@ const COMMANDS: &[&str] = &[
     "prompts",
     "probe",
     "run",
+    "weaken",
     "check",
     "sbom",
     "audit",

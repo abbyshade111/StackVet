@@ -24,6 +24,8 @@ pub struct TestCase {
     pub classname: String,
     /// A skipped test did not run, so it is not passed. It is not evidence about anything.
     pub passed: bool,
+    /// Whether the report says it did not run, which is neither passing nor failing.
+    pub skipped: bool,
 }
 
 /// Why a report could not be used. Always reported to the owner: a report that cannot be read and a
@@ -150,6 +152,7 @@ pub fn parse(xml: &str) -> Result<Vec<TestCase>, Unreadable> {
                     classname,
                     // Passed until something inside it says otherwise.
                     passed: true,
+                    skipped: false,
                 };
                 if self_closing {
                     out.push(case);
@@ -165,6 +168,7 @@ pub fn parse(xml: &str) -> Result<Vec<TestCase>, Unreadable> {
                     .as_mut()
                     .ok_or_else(|| refuse(format!("a <{name}> appears outside any <testcase>")))?;
                 case.passed = false;
+                case.skipped |= name == "skipped";
                 if !self_closing {
                     i = skip_element(&chars, i, &name)?;
                     continue;

@@ -421,6 +421,7 @@ fn is_app_or_router(name: &str) -> bool {
 
 mod more;
 mod pages;
+pub mod removable;
 mod wider;
 
 pub use wider::EVERY_ROUTE;
