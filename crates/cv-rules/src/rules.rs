@@ -4,13 +4,13 @@
 //! - [`SESSION_COOKIE_SECURE`] and [`CSRF_COOKIE_SECURE`]: a Django app's settings leave its cookies without `Secure`.
 //! - [`CONTAINER_ROOT`]: a container runs as root.
 //! - [`KUBERNETES_PRIVILEGED`]: a Kubernetes container is privileged, shares the host's namespaces, or adds a
-//!   capability (backlog 0849).
+//!   capability beyond those the standard's baseline level allows (backlog 0849 and 1083).
 //! - [`KUBERNETES_HOST_PATH`] to [`KUBERNETES_NOT_RESTRICTED`]: the rest of Kubernetes' Pod Security Standards, read and
 //!   judged in [`crate::pods`] (backlog 0904). They are written here because `tools/website.py` counts the rules by
 //!   the ids in this file.
 //! - [`COMPOSE_PRIVILEGED`]: a compose service is privileged, shares the host's namespaces, or adds a capability
 //!   (backlog 0919).
-//! - [`ECS_PRIVILEGED`] and [`ECS_HOST_PATH`]: an Amazon ECS container is privileged or adds a capability, its task
+//! - [`ECS_PRIVILEGED`] and [`ECS_HOST_PATH`]: an Amazon ECS container is privileged or adds a capability Docker does not give, its task
 //!   shares the host's namespaces, or it mounts a part of the host that gives it the host. They are judged in
 //!   [`crate::ecs`] (backlog 1045).
 //! - [`COMPOSE_DOCKER_SOCKET`]: a compose service mounts the Docker socket (backlog 0920).
@@ -556,7 +556,10 @@ pub const KUBERNETES_CAPABILITIES_KEPT: Rule = Rule {
              file, or to make network packets by hand, say. An app that answers requests needs none of \
              them, and whoever takes over its process has each one it kept.",
     fix: "Set `capabilities` to `drop: [ALL]` in the container's `securityContext`, and add back \
-          `NET_BIND_SERVICE` only if the app listens on a port below 1024.",
+          `NET_BIND_SERVICE` only if the app listens on a port below 1024. An image that starts as root and then \
+          changes to another user may not start without a few more, such as `CHOWN`, `SETGID`, and `SETUID`. With \
+          those the container is still short of the restricted level of Kubernetes' own standard: use an image that \
+          runs as an ordinary user from the start, or set this finding aside with that reason.",
     scope: "The capabilities of",
 };
 
@@ -1334,7 +1337,7 @@ fn kubernetes_privileged(folder: &Folder) -> Vec<Assessed> {
         Layer::Kubernetes,
         "the manifest",
         "the manifest sets none of `privileged`, `hostNetwork`, `hostPID`, `hostIPC`, `hostCgroupNamespace`, \
-         `hostProcess`, or an added capability; Kubernetes leaves them off unless asked, but cv's table of defaults \
+         `hostProcess`, or a capability beyond those the baseline level of the Pod Security Standards allows; Kubernetes leaves them off unless asked, but cv's table of defaults \
          holds no entry to credit that with",
     )
 }

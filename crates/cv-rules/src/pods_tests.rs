@@ -619,3 +619,111 @@ fn what_is_still_read_past_is_named_and_what_is_read_is_not() {
         ][..]]
     );
 }
+
+/// `GOOD`, which drops every capability, adding these back.
+fn adding(back: &str) -> String {
+    GOOD.replace("drop: [ALL]", &format!("drop: [ALL], add: [{back}]"))
+}
+
+/// Dropping every capability and adding back one that the baseline level allows was High, where dropping none was Low
+/// (backlog 1083). The restricted level allows only `NET_BIND_SERVICE` back, so it is still a finding.
+#[test]
+fn adding_back_what_the_baseline_level_allows_is_one_low_finding() {
+    for back in [
+        "AUDIT_WRITE",
+        "CHOWN",
+        "DAC_OVERRIDE",
+        "FOWNER",
+        "FSETID",
+        "KILL",
+        "MKNOD",
+        "SETFCAP",
+        "SETGID",
+        "SETPCAP",
+        "SETUID",
+        "SYS_CHROOT",
+        // An engine reads these as the first two are read, or refuses them.
+        "chown",
+        "CAP_CHOWN",
+        "NET_BIND_SERVICE, SETUID, SETGID",
+    ] {
+        let checked = run("back", &deployment("", &adding(back), ""));
+        assert_eq!(
+            found_by(&checked),
+            [KUBERNETES_CAPABILITIES_KEPT.id],
+            "{back}"
+        );
+        let finding = &checked.evidence.findings[0];
+        assert_eq!(finding.severity, sv_core::Severity::Low);
+        let named = back.trim_start_matches("NET_BIND_SERVICE, ");
+        assert!(
+            finding
+                .description
+                .contains(&format!("`ALL, with {named} added back`")),
+            "{}",
+            finding.description
+        );
+        assert_eq!(
+            answer(&checked, &KUBERNETES_PRIVILEGED).0,
+            "not assessed",
+            "{back}"
+        );
+        // None of them undoes this one.
+        assert_eq!(
+            answer(&checked, &KUBERNETES_ESCALATION).0,
+            "set, safe",
+            "{back}"
+        );
+    }
+}
+
+/// Names beside, or made to look like, one the baseline level allows (ADR-169).
+#[test]
+fn a_capability_beyond_the_baseline_level_is_still_high_and_credits_nothing() {
+    for back in [
+        // Docker gives this one, and the baseline level does not allow it.
+        "NET_RAW",
+        "CHOWN, SYS_ADMIN",
+        "SYS_ADMIN, CHOWN",
+        "\"CHOWN,SYS_ADMIN\"",
+        "\"CHOWN SYS_ADMIN\"",
+        "CHOWNS",
+        "CAP_CAP_CHOWN",
+        "ALL",
+        "CAP_SYS_CHROOT_ADMIN",
+    ] {
+        let checked = run("beyond", &deployment("", &adding(back), ""));
+        assert_eq!(found_by(&checked), [KUBERNETES_PRIVILEGED.id], "{back}");
+        assert_eq!(
+            checked.evidence.findings[0].severity,
+            sv_core::Severity::High
+        );
+        for rule in [&KUBERNETES_CAPABILITIES_KEPT, &KUBERNETES_ESCALATION] {
+            assert_eq!(answer(&checked, rule).0, "not assessed", "{back}");
+        }
+    }
+    let checked = run("beside", &deployment("", &adding("CHOWN, SYS_ADMIN"), ""));
+    let said = answer(&checked, &KUBERNETES_PRIVILEGED).1;
+    assert!(
+        said.contains("add: SYS_ADMIN") && !said.contains("CHOWN"),
+        "{said}"
+    );
+    // One that cannot be read may be any of them.
+    let checked = run("unread", &deployment("", &adding("CHOWN, {a: b}"), ""));
+    assert!(found_by(&checked).is_empty(), "{:?}", found_by(&checked));
+    for rule in [&KUBERNETES_CAPABILITIES_KEPT, &KUBERNETES_ESCALATION] {
+        assert_eq!(answer(&checked, rule).0, "not assessed");
+    }
+}
+
+/// With nothing dropped, what is added is no worse than what is kept, and the finding is of what is kept.
+#[test]
+fn adding_one_with_nothing_dropped_is_the_finding_it_would_be_without() {
+    let added = GOOD.replace("drop: [ALL]", "add: [CHOWN]");
+    let checked = run("undropped", &deployment("", &added, ""));
+    assert_eq!(found_by(&checked), [KUBERNETES_CAPABILITIES_KEPT.id]);
+    assert_eq!(
+        answer(&checked, &KUBERNETES_CAPABILITIES_KEPT).0,
+        "missing, default unsafe"
+    );
+}

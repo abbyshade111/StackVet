@@ -1,6 +1,6 @@
 # cv calls a Kubernetes or ECS container that adds back a default capability High
 
-**Status:** claimed by user-and-rmf, 31 December 2026
+**Status:** done, 31 December 2026
 
 **Found,** building backlog 0820 on 31 December 2026.
 
@@ -14,3 +14,5 @@ something Low should still say so. ADR-157's entry of 29 December 2026 lists thi
 **The plan** (31 December 2026). In `cv.kubernetes-privileged`, a capability of the baseline level's list is no longer named; `NET_RAW`, which that level does not list, stays High. In its place `cv.kubernetes-capabilities-kept`, which
 now leaves what is added back to the other rule, says it itself: Low, for a container that drops them all and adds back anything of that list but `NET_BIND_SERVICE`. In `cv.ecs-privileged`, the 14 Docker gives are no longer named.
 What each engine does with a name in small letters, or with `CAP_` before it, is looked up before either list is used on it. The record is a dated entry of ADR-157.
+
+**Built** (31 December 2026) as planned, with one thing more: `allowPrivilegeEscalation: false` is credited in part beside a capability the baseline level allows, as compose's is. ADR-157, Later, 31 December 2026, has the reasons.

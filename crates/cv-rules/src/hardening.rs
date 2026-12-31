@@ -55,7 +55,7 @@ pub struct Hardening {
 }
 
 /// A capability's name as Docker compares it: in capitals, with no `CAP_`.
-fn bare(name: &str) -> String {
+pub(crate) fn bare(name: &str) -> String {
     let upper = name.to_ascii_uppercase();
     upper.strip_prefix("CAP_").unwrap_or(&upper).to_owned()
 }
