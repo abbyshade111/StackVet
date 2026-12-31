@@ -27,3 +27,5 @@ So nothing was published or signed for `920ff99`; `latest` was left to the next 
 - **What to decide:** whether one such refusal is worth anything beyond this note. If it comes back, the publish
   step could retry a `docker push` that fails with "unknown blob" once, which is a change to `.github/workflows/rust.yml`
   and its record (see the `publish` job's comment for the decisions it carries). This routine records; it fixes nothing.
+
+Seen again on 31 December 2026: Rust, publish (`stackvet/sv`), "Publish them, as one image for both platforms", "error from registry: blob unknown to registry", run https://github.com/abbyshade111/StackVet/actions/runs/52891153053, commit 17b77af (#3179). This is what this item waits on; the open backlog 1069 now gathers the registry's refusals.
