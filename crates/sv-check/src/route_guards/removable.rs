@@ -161,8 +161,9 @@ pub fn find(listing: &sv_scan::files::Listing) -> Found {
 /// `find`, in files given with their text.
 pub fn in_files(files: &[(String, String)]) -> Found {
     let views = views(files);
-    let mut found = flask(files, &views);
-    found.extend(django(files, &views));
+    let imports = blueprints::Imports::of(files);
+    let mut found = flask(files, &views, &imports);
+    found.extend(django(files, &views, &imports));
     found.sort_by(|a, b| (&a.route.file, a.route.line).cmp(&(&b.route.file, b.route.line)));
     let on_a_page: BTreeSet<(&str, usize)> = found
         .iter()
@@ -420,9 +421,12 @@ struct OnRoute {
 }
 
 /// Functions under a route decorator with a sign-in check on them, and views given their address by a call.
-fn flask(files: &[(String, String)], views: &BTreeMap<String, Vec<View>>) -> Vec<OnRoute> {
-    let imports = blueprints::Imports::of(files);
-    let prefixes = blueprints::prefixes(files, &imports);
+fn flask(
+    files: &[(String, String)],
+    views: &BTreeMap<String, Vec<View>>,
+    imports: &blueprints::Imports,
+) -> Vec<OnRoute> {
+    let prefixes = blueprints::prefixes(files, imports);
     let on_blueprint = |file: &str, line: usize, on: Node, source: &str, method, path: &str| {
         let made = imports.followed(file, text(on, source), on.start_byte());
         // Not a blueprint the app makes, or one with no prefix: the address as it is written.
@@ -651,7 +655,11 @@ fn answers(definition: Node, source: &str) -> Option<&'static str> {
 }
 
 /// Django's routes whose view has a sign-in check on it, or around it in `urls.py`.
-fn django(files: &[(String, String)], views: &BTreeMap<String, Vec<View>>) -> Vec<OnRoute> {
+fn django(
+    files: &[(String, String)],
+    views: &BTreeMap<String, Vec<View>>,
+    imports: &blueprints::Imports,
+) -> Vec<OnRoute> {
     let urls: Vec<&(String, String)> = files
         .iter()
         .filter(|(file, _)| file.rsplit('/').next() == Some("urls.py"))
@@ -659,8 +667,8 @@ fn django(files: &[(String, String)], views: &BTreeMap<String, Vec<View>>) -> Ve
     if urls.is_empty() {
         return Vec::new();
     }
-    let mut included: BTreeMap<&str, Vec<(&str, String)>> = BTreeMap::new();
-    let mut routes: Vec<(&str, usize, String, On)> = Vec::new();
+    let mut included = Included::new();
+    let mut routes: Vec<(List, usize, String, On)> = Vec::new();
     for (file, source) in &urls {
         let Some(tree) = super::wider::parse("python", source) else {
             continue;
@@ -682,17 +690,33 @@ fn django(files: &[(String, String)], views: &BTreeMap<String, Vec<View>>) -> Ve
             let Some(view) = arguments.named_child(1) else {
                 return;
             };
-            if let Some(module) = included_module(view, source) {
-                let ends = format!("{}.py", module.replace('.', "/"));
-                for (other, _) in &urls {
-                    if *other == ends || other.ends_with(&format!("/{ends}")) {
-                        included
-                            .entry(other)
-                            .or_default()
-                            .push((file, path.clone()));
+            let (list, before) = list_of(node, file, source);
+            let path = if before.is_empty() {
+                path
+            } else {
+                joined(&before, &path)
+            };
+            match included_in(view, source) {
+                Some(Include::Module(module)) => {
+                    let ends = format!("{}.py", module.replace('.', "/"));
+                    for (other, _) in &urls {
+                        if *other == ends || other.ends_with(&format!("/{ends}")) {
+                            included
+                                .entry((other.clone(), String::new()))
+                                .or_default()
+                                .push((list.clone(), path.clone()));
+                        }
                     }
+                    return;
                 }
-                return;
+                Some(Include::Named(name)) => {
+                    let named = imports.followed(file, name, view.start_byte());
+                    included.entry(named).or_default().push((list, path));
+                    return;
+                }
+                // The addresses inside one written out where it is included are read by themselves.
+                Some(Include::Otherwise) => return,
+                None => {}
             }
             let (guard, name) = around(view, file, source);
             let line = node.start_position().row + 1;
@@ -703,18 +727,18 @@ fn django(files: &[(String, String)], views: &BTreeMap<String, Vec<View>>) -> Ve
                 None => On::One(guard),
             };
             if !matches!(&guard, On::One(guard) if guard.edits.is_empty()) {
-                routes.push((file, line, path, guard));
+                routes.push((list, line, path, guard));
             }
         });
     }
     routes
         .into_iter()
-        .map(|(file, line, path, guard)| OnRoute {
+        .map(|(list, line, path, guard)| OnRoute {
             route: RouteLine {
-                file: file.to_owned(),
+                file: list.0.clone(),
                 line,
                 method: "ANY".to_owned(),
-                path: joined(&django_prefix(&included, file, 0), &path),
+                path: joined(&django_prefix(&included, &list, 0), &path),
                 guards: Vec::new(),
             },
             guard,
@@ -723,29 +747,91 @@ fn django(files: &[(String, String)], views: &BTreeMap<String, Vec<View>>) -> Ve
         .collect()
 }
 
-/// What the addresses of a `urls.py` begin with, by the files that include it.
-fn django_prefix(included: &BTreeMap<&str, Vec<(&str, String)>>, file: &str, deep: u8) -> String {
+/// A list of addresses: its file, and its name there, which is empty for the file as a whole.
+type List = (String, String);
+
+/// Each list of addresses that something includes, with the lists that include it and what they put before it.
+type Included = BTreeMap<List, Vec<(List, String)>>;
+
+/// What the addresses of a list begin with, by the lists that include it.
+fn django_prefix(included: &Included, list: &List, deep: u8) -> String {
     // Two files that include each other would go around for ever.
-    match included.get(file).and_then(|by| by.first()) {
-        Some((by, prefix)) if deep < 8 => {
-            let before = django_prefix(included, by, deep + 1);
-            joined(&before, prefix)
+    if deep >= 8 {
+        return String::new();
+    }
+    match included.get(list).and_then(|by| by.first()) {
+        Some((by, prefix)) => joined(&django_prefix(included, by, deep + 1), prefix),
+        // One with a name that nothing includes by it, `urlpatterns` among them, is its file's.
+        None if !list.1.is_empty() => {
+            django_prefix(included, &(list.0.clone(), String::new()), deep + 1)
         }
-        _ => String::new(),
+        None => String::new(),
     }
 }
 
-/// The module `include("notes.urls")` or `include(("notes.urls", "notes"))` names.
-fn included_module(view: Node, source: &str) -> Option<String> {
+/// The list a `path(...)` is written in, and what the `path(..., include([...]))` around it in that list put before it.
+fn list_of(call: Node, file: &str, source: &str) -> (List, String) {
+    let mut before = String::new();
+    let mut now = call;
+    while let Some(around) = now.parent() {
+        match around.kind() {
+            "call"
+                if around
+                    .child_by_field_name("function")
+                    .is_some_and(|f| matches!(text(f, source), "path" | "re_path" | "url")) =>
+            {
+                if let Some(path) = around
+                    .child_by_field_name("arguments")
+                    .and_then(|a| a.named_child(0))
+                    .and_then(|a| literal(a, source))
+                {
+                    before = if before.is_empty() {
+                        path
+                    } else {
+                        joined(&path, &before)
+                    };
+                }
+            }
+            "assignment" | "augmented_assignment" => {
+                let name = around
+                    .child_by_field_name("left")
+                    .filter(|left| left.kind() == "identifier")
+                    .map_or("", |left| text(left, source));
+                return ((file.to_owned(), name.to_owned()), before);
+            }
+            _ => {}
+        }
+        now = around;
+    }
+    ((file.to_owned(), String::new()), before)
+}
+
+/// What an `include(...)` is given.
+enum Include<'s> {
+    /// `include("notes.urls")`
+    Module(String),
+    /// `include(note_urls)`, a list with a name.
+    Named(&'s str),
+    Otherwise,
+}
+
+/// What `include(...)`, or `include((..., "notes"))`, names. `None` when it is a view and no `include`.
+fn included_in<'s>(view: Node, source: &'s str) -> Option<Include<'s>> {
     if view.kind() != "call" || text(view.child_by_field_name("function")?, source) != "include" {
         return None;
     }
-    let mut first = view.child_by_field_name("arguments")?.named_child(0)?;
-    if first.kind() == "tuple" {
-        first = first.named_child(0)?;
-    }
-    // One given some other way is an `include` all the same, and no view.
-    Some(literal(first, source).unwrap_or_default())
+    let first = view
+        .child_by_field_name("arguments")
+        .and_then(|a| a.named_child(0))
+        .and_then(|first| match first.kind() {
+            "tuple" => first.named_child(0),
+            _ => Some(first),
+        });
+    Some(match first {
+        Some(name) if name.kind() == "identifier" => Include::Named(text(name, source)),
+        Some(other) => literal(other, source).map_or(Include::Otherwise, Include::Module),
+        None => Include::Otherwise,
+    })
 }
 
 /// The sign-in checks wrapped around a view in `urls.py`, and the view's own name.

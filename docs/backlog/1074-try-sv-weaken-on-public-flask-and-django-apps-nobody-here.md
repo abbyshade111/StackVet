@@ -30,9 +30,10 @@ An app that meets these and then cannot be started, or whose tests do not pass t
 **Two apps not seen before, for a fair count of the changed command.** Flask: DockFlare v3.1.7. Before it, kamiFaka, Indico, Traefik Manager, and arxiv-sanity-lite have fewer than three page checks by a name `sv weaken` knows. Django:
 Healthchecks v5.1, the next after NetBox. 52 of 179 could be tried, 16 were listed at a wrong address, and none was missed without a word (ADR-190).
 
+**Done after that:** a list of addresses given to `include(...)` by name, which was all 16 wrong addresses in Healthchecks.
+
 **Left to do:**
 
-- A list of addresses given to `include(...)` by name (`include(check_urls)`): all 16 wrong addresses in Healthchecks, and seen in JumpServer too.
 - A Flask route written as an empty string (`@bp.route('')`), which is the blueprint's own address. It is named as on no page now.
 - Addresses kept in a file with another name than `urls.py`, as in JumpServer.
 - Start the apps that can be started, with the owner's word on their packages, and count how each page ends.
