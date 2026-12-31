@@ -1,6 +1,6 @@
 # Nothing adds one unsafe setting at a time to a clean file to see whether cv flags it, or changes a hook record to see whether av says contradicted
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-31
 
 **Asked for,** by the owner on 28 December 2026, as one of six ideas to file for a later session; the session that filed
 them was asked not to build them.
