@@ -116,6 +116,11 @@ fn what_only_looks_like_a_digest_is_never_credited() {
         (format!("FROM base\nFROM node@{whole} AS base\n"), true),
         (format!("FROM node@{}\n", &whole[..60]), false),
         (format!("FROM node@{whole}0\n"), false),
+        // One image that cannot be read, beside one with a digest.
+        (
+            format!("ARG BASE\nFROM node@{whole} AS build\nFROM ${{BASE}}\n"),
+            false,
+        ),
         ("FROM node@latest\n".to_owned(), false),
         (format!("ARG AT=@{whole}\nFROM node:24$AT\n"), false),
         ("FROM node:24@${DIGEST}\n".to_owned(), false),

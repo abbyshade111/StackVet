@@ -371,8 +371,8 @@ pub const IMAGE_NO_DIGEST: Rule = Rule {
     impact: "A tag such as `3.12-slim` is a name whoever publishes the image can move to another one. The next build or \
              pull can then hold other code, with nothing in your files to show it: a new version that breaks the app, \
              or one put there by someone who got into the publisher's account.",
-    fix: "Write the digest after the tag, as in `python:3.12-slim@sha256:...`. `docker buildx imagetools inspect \
-          python:3.12-slim` prints it. Have a tool such as Dependabot or Renovate propose each newer one: a digest that \
+    fix: "Write the digest after the tag, as in `python:3.12-slim@sha256:...`. `docker buildx imagetools inspect` \
+          followed by the image's name and tag prints it. Have a tool such as Dependabot or Renovate propose each newer one: a digest that \
           nobody changes also keeps the old image's known weaknesses.",
     scope: "Whether what is fetched under one name can change, for",
 };
