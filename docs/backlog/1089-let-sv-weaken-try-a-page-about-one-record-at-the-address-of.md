@@ -1,6 +1,6 @@
 # Let sv weaken try a page about one record, at the address of a real one
 
-**Status:** on hold: the owner's word on the six choices in ADR-192
+**Status:** claimed by oscal-lasting-ids session, 31 December 2026
 
 **Why.** `sv weaken` got an answer for 19 of the 20 pages it tried on two public apps, and could try only 20 of 129 sign-in checks. 57 of the rest are pages about one record, such as `/topic/5/edit` (ADR-190).
 
