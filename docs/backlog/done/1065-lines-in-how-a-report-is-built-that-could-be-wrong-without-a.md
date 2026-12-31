@@ -1,6 +1,6 @@
 # Lines in how a report is built that could be wrong without a test going red
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-31
+**Status:** done, 2026-12-31
 
 **Found,** by the trial for backlog 0972 on 30 December 2026: `cargo mutants` 27.1.0 on the Mac made each of the 590
 changes in `crates/sv-report/src/lib.rs`, with `sv-report`'s own tests, in 54 minutes. 427 were caught, 42 do not
@@ -156,3 +156,17 @@ so for those, and leave them.
 600`: without one the tool reckons the limit from `sv-report`'s quick tests and calls slow ones caught, as the trial for
 0971 showed). Then break each line by hand, and either write the test that goes red, in a sibling test file beside the
 function, or say why the change makes no difference.
+
+**Built,** 31 December 2026. Each of the 121 lines now has a test in `sv-report` that goes red when the line is changed;
+none turned out to make no difference, and none of the lines was wrong. Every test passed on the code as it was, so
+nothing about a report changes. The tests are in three new files beside the code (`set_aside_and_baseline_tests.rs`,
+`build_lines_tests.rs`, and `said_exactly_tests.rs`) and in the eight sibling files that already held the function's
+other tests.
+
+**How it was checked.** `cargo mutants` 27.1.0 made each of the 121 changes again, with `sv-report`'s own tests: all
+were caught. Then every other change it can make in `crates/sv-report/src/lib.rs`, 583 in all: 541 were caught, the
+other 42 do not compile, and none was missed.
+
+**Not done as asked, and why.** The list was not tried against `sv-cli`'s tests first. Each change would have built and
+run a suite of many minutes, most of a day for the list, to learn which lines another crate already held; with a test
+beside every one of them, the answer changes nothing, and the weekly run (ADR-170) asks `sv-report`'s own tests alone.

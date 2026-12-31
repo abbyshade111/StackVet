@@ -52,3 +52,16 @@ fn the_plain_line_stands_beside_the_standard_s_words_and_the_rows_without_one_ar
     );
     assert!(html.contains(&note) || html.contains("1 of these 2 requirements"));
 }
+
+/// With no plain line anywhere, or one on every row, there is nothing to say about which rows have one.
+#[test]
+fn the_plain_lines_are_counted_only_when_some_rows_have_one_and_some_do_not() {
+    let mut r = empty_report(Vec::new());
+    assert_eq!(plain_note(&r), None);
+    r.requirements = vec![row("V1.2.4"), row("V1.2.5")];
+    assert_eq!(plain_note(&r), None);
+    r.plain.insert("V1.2.4".into(), "In plain words.".into());
+    assert!(plain_note(&r).is_some(), "the control");
+    r.plain.insert("V1.2.5".into(), "In plain words.".into());
+    assert_eq!(plain_note(&r), None);
+}

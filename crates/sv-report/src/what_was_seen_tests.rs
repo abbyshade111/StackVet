@@ -78,3 +78,45 @@ fn a_reading_of_the_container_says_what_it_was_doing() {
         "The app's container, after the sign-in questions: it was running, restarted 1 time, and did not answer its health path"
     );
 }
+
+/// Only the readings a finding names are quoted for it, and one that never restarted is not said to have (backlog 1065).
+#[test]
+fn a_finding_quotes_the_reading_it_names_and_no_other() {
+    let reading = |id: &str, after: &str| seen::Reading {
+        id: id.into(),
+        after: after.into(),
+        status: "running".into(),
+        restarts: 0,
+        exit_code: 0,
+        out_of_memory: false,
+        answered: true,
+    };
+    let mut report = crate::next_step_tests::empty_report(Vec::new());
+    report.seen = Some(seen::Seen {
+        liveness: vec![
+            reading("liveness-1", "before the questions"),
+            reading("liveness-2", "after the questions"),
+        ],
+        ..Default::default()
+    });
+    let mut f = crate::said_exactly_tests::finding();
+    f.evidence = vec!["liveness-2".into()];
+    assert_eq!(
+        what_was_seen(&report, &f),
+        [
+            "The app's container, after the questions: it was running, and answered its health path",
+            "Each is in full in seen.json, beside this report.",
+        ]
+    );
+}
+
+#[test]
+fn a_reply_that_just_fits_is_quoted_whole() {
+    let words = "w".repeat(SAW_CHARS);
+    let line = |body: &str| exchange_line(&exchange("x", "GET", "/", 200, &[], body));
+    assert_eq!(line(&words), format!("GET / answered 200: \"{words}\""));
+    assert_eq!(
+        line(&format!("{words}w")),
+        format!("GET / answered 200: \"{words}…\"")
+    );
+}

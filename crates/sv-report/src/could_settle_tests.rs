@@ -139,3 +139,87 @@ fn a_row_a_test_could_settle_says_so_and_the_note_follows_the_status() {
     assert!(crate::html::page(&r).contains("a test of the app&#39;s could"));
     assert!(crate::markdown::compliance(&r).contains("a test of the app's could"));
 }
+
+/// An outside tool is offered for a row only when it reads one of the app's languages: named for a language the app is
+/// not in, it would send the person to a tool that cannot answer (backlog 1065).
+#[test]
+fn an_outside_tool_is_offered_only_when_it_reads_the_apps_language() {
+    let mut r = empty_report(Vec::new());
+    r.requirements = vec![row("V1.2.4", Status::NotVerified)];
+    let said = |languages: &[&str], app: &str| {
+        let mut reach = reach();
+        reach.tools_languages.insert(
+            "V1.2.4".into(),
+            languages.iter().map(|l| (*l).to_owned()).collect(),
+        );
+        could_settle(&r, &reach, false, &BTreeSet::from([app.to_owned()]))["V1.2.4"].clone()
+    };
+    let offered = "an outside tool could (they run with `sv report` at a terminal)";
+    assert_eq!(said(&["python", "ruby"], "python"), offered);
+    assert_eq!(said(&["*"], "python"), offered);
+    assert_eq!(
+        said(&["ruby"], "python"),
+        "sv's own reading of the code looked, and settled nothing"
+    );
+}
+
+#[test]
+fn a_row_a_check_supports_is_not_told_what_else_could_settle_it() {
+    let mut r = empty_report(Vec::new());
+    let mut supported = row("V1.2.4", Status::NotVerified);
+    supported.supported_by = vec![crate::CheckedBy {
+        check_id: "config.something".into(),
+        scope: String::new(),
+        in_part: false,
+        whose: None,
+        word: None,
+    }];
+    for id in ["V1.2.4", "V3.4.1", "V6.3.1"] {
+        r.could_settle.insert(id.into(), "something could".into());
+    }
+    assert_eq!(could_settle_note(&r, &supported), "");
+    assert_eq!(
+        could_settle_note(&r, &row("V3.4.1", Status::Checked)),
+        "",
+        "a checked row is settled"
+    );
+    assert_eq!(
+        could_settle_note(&r, &row("V6.3.1", Status::NotVerified)),
+        " \u{2014} something could",
+        "the control"
+    );
+}
+
+#[test]
+fn each_kind_of_run_is_named_with_how_to_run_it() {
+    let said = |kinds: &[&str]| {
+        crate::could_settle_kinds(&kinds.iter().map(|k| (*k).to_owned()).collect::<Vec<_>>())
+    };
+    let nothing =
+        "no check of sv's speaks to it: a test of the app's, or the person's own answer, can";
+    for (kind, phrase) in [
+        ("static", "sv's own reading of the code"),
+        ("running", "a check of the running app (`sv report --run`)"),
+        (
+            "signed-in",
+            "a check signed in as a test user (a `users` section in stackvet.toml, and `sv report --run`)",
+        ),
+        (
+            "tools",
+            "an outside tool (they run with `sv report` at a terminal)",
+        ),
+        (
+            "production",
+            "the live site (`sv probe` once it is on the internet)",
+        ),
+        ("advisories", "the advisory data, once it is downloaded"),
+        ("a kind added later", nothing),
+    ] {
+        assert_eq!(said(&[kind]), phrase);
+    }
+    assert_eq!(said(&[]), nothing);
+    assert_eq!(
+        said(&["static", "advisories"]),
+        "sv's own reading of the code; the advisory data, once it is downloaded"
+    );
+}

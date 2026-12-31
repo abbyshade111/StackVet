@@ -16,3 +16,17 @@ fn anything_else_is_left_as_it_was() {
         assert_eq!(utc_for_a_person(stamp), stamp);
     }
 }
+
+/// Each is as long as a time in UTC and wrong in one place, so each part of the shape is asked for (backlog 1065).
+#[test]
+fn a_stamp_wrong_in_one_place_is_left_as_it_was() {
+    for stamp in [
+        "2026-10-04 18:55:02Z",
+        "2026-10-04T18:55:02z",
+        "2026/10/04T18:55:02Z",
+        "2026-10-04T18.55.02Z",
+        "2026-10-04T18:55:02ZZ",
+    ] {
+        assert_eq!(utc_for_a_person(stamp), stamp);
+    }
+}
