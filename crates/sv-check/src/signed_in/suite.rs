@@ -636,7 +636,7 @@ pub(super) const CHECKS: &[Check] = &[
     // there is not.
     speaks(
         "change_password_checks",
-        &["V6.2.2", "V6.2.3", "V6.3.7", "V7.4.3"],
+        &["V6.2.1", "V6.2.2", "V6.2.3", "V6.2.4", "V6.3.7", "V7.4.3"],
         LeftOut,
         |http, run, out| change_password_checks(http, &run.users, run.accounts, run.confirm(), out),
     ),

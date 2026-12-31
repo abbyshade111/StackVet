@@ -84,6 +84,7 @@ mod oauth_client;
 mod once;
 mod owner_field;
 mod passwords;
+mod passwords_at_change;
 mod pixel_flood;
 mod proxy_header;
 /// The rule of the finding that an app said to keep no session keeps one (`run_shows`).
@@ -122,6 +123,7 @@ use input_limits::*;
 use once::*;
 use owner_field::*;
 use passwords::*;
+use passwords_at_change::password_rules_at_change;
 use redirects::*;
 use reset::*;
 use rules::*;
@@ -508,10 +510,11 @@ fn sign_in_again(
 
 /// How many times one run signs in, at most, before the password-guessing check's wrong passwords
 /// at the very end: the number the spec gives a builder, so an app's own limit on sign-in attempts
-/// can be set to allow it in the copy `sv` runs. The busiest of the scripted runs signs in 61 times
-/// (`a_run_signs_in_no_more_often_than_the_spec_says`). It was 60 until the setup sweep (backlog 0559,
-/// ADR-119): a check that makes an account of its own signs in as it once to show it was made.
-pub const SIGN_INS_IN_A_RUN: usize = 62;
+/// can be set to allow it in the copy `sv` runs. The busiest scripted run signs in 66 times
+/// (`a_run_signs_in_no_more_often_than_the_spec_says`). One whose change of password takes no weak password signs in at most
+/// 62 times, and one that takes a short one and then the last of the common ones, 70 (backlog 1055). It was 62 until then,
+/// and 60 until the setup sweep (backlog 0559, ADR-119): a check that makes an account of its own signs in as it once to show it was made.
+pub const SIGN_INS_IN_A_RUN: usize = 70;
 
 /// The requirements whose checks need the first test user signed in.
 const NEEDS_A_SESSION: &str =
@@ -799,7 +802,21 @@ const RESTS_ON_A_REFUSAL: &[(&str, &[&str])] = &[
     ),
     (
         SHORT_PASSWORD.rule_id,
-        &["signup-short", "login-short", "private-short"],
+        &[
+            "signup-short",
+            "login-short",
+            "private-short",
+            // Where a password is changed (backlog 1055). The change known to work is on the way there: when it crashed, a
+            // refusal at sign-up would otherwise stand for the change that was never tried.
+            "signup-change",
+            "login-change",
+            "private-change",
+            "login-right-current",
+            "change-password-right-current",
+            "login-changed",
+            "private-changed",
+            "change-password-to-short",
+        ],
     ),
     (
         COMMON_PASSWORD.rule_id,
@@ -814,6 +831,18 @@ const RESTS_ON_A_REFUSAL: &[(&str, &[&str])] = &[
             "signup-common-c",
             "login-common-c",
             "private-common-c",
+            // Where a password is changed (backlog 1055). The change known to work is on the way there: when it crashed, a
+            // refusal at sign-up would otherwise stand for the change that was never tried.
+            "signup-change",
+            "login-change",
+            "private-change",
+            "login-right-current",
+            "change-password-right-current",
+            "login-changed",
+            "private-changed",
+            "change-password-to-common",
+            "change-password-to-common-b",
+            "change-password-to-common-c",
         ],
     ),
     (
@@ -1295,6 +1324,8 @@ mod crash_tests;
 /// and every check that needs the signed-in control then read "not assessed".
 #[cfg(test)]
 mod page_shell_tests;
+#[cfg(test)]
+mod passwords_at_change_tests;
 
 #[cfg(test)]
 mod setup_sweep_tests;

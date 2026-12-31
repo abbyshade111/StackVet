@@ -34,6 +34,8 @@ pub(super) struct FakeApp {
     expired: std::collections::BTreeSet<String>,
     /// Accounts that asked for a role, for `role_request_held_on_200`.
     held: std::collections::BTreeSet<String>,
+    /// The accounts whose password was changed.
+    changed_once: std::collections::BTreeSet<String>,
     /// Sessions used as an admin's, which keep the role under `role_kept_in_session` (V8.3.2, ADR-163).
     admin_sessions: std::collections::BTreeSet<String>,
     /// What each user's sensitive actions recorded, as `/account/transfers` lists them (V7.5.3, ADR-163).
@@ -489,6 +491,12 @@ pub(super) struct Flaws {
     pub(super) email_password_only_if_given: bool,
     /// A password change adds the new password and leaves the old one working.
     pub(super) change_keeps_old: bool,
+    /// A password change takes a password shorter than 8 characters, which sign-up refuses (backlog 1055).
+    pub(super) change_takes_short: bool,
+    /// A password change takes a common password, which sign-up refuses.
+    pub(super) change_takes_common: bool,
+    /// An account's password can be changed once; every later change is refused.
+    pub(super) change_only_once: bool,
     /// A password change answers as if it worked and changes nothing.
     pub(super) change_does_nothing: bool,
     /// Sign-in and sign-out follow `next` wherever it points.
@@ -2226,6 +2234,15 @@ impl FakeApp {
                     }
                     _ => {}
                 }
+                let short = new.chars().count() < 8;
+                let refused = !self.password_allowed(&new)
+                    && !(short && self.flaws.change_takes_short)
+                    && !(!short && self.flaws.change_takes_common);
+                let again = self.flaws.change_only_once && self.changed_once.contains(&who);
+                if refused || again {
+                    return Some(Self::respond(422, vec![], "choose another password"));
+                }
+                self.changed_once.insert(who.clone());
                 if !self.flaws.change_does_nothing {
                     if self.flaws.change_keeps_old {
                         self.kept.insert(who.clone(), stored);

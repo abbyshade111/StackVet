@@ -101,8 +101,9 @@ fn a_line_is_found_in_a_file_the_size_of_reach_json_in_seconds() {
     );
     let took = started.elapsed();
     assert_eq!(found, vec![(at + 1, lines[at].trim().to_owned())]);
-    // 330 seconds before, in a debug build; under a tenth of a second after.
-    assert!(took.as_secs_f64() < 2.0, "finding the line took {took:?}");
+    // 330 seconds before, in a debug build; under a tenth of a second after. The limit is for the first, not a measure of
+    // the second: at 2 seconds, a Windows runner that stopped for a moment went past it (backlog 1031).
+    assert!(took.as_secs_f64() < 20.0, "finding the line took {took:?}");
 }
 
 /// The lines of a file that sets names in every way that matters: anew, by adding to them, more often than are kept, and

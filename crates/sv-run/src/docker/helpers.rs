@@ -9,26 +9,13 @@ impl DockerBackend {
     ///
     /// It has nothing to be allowed and one thing to write, so it is given a read-only file system
     /// with one small folder in memory for the request it is about to send (`PROBE_TMPFS`), no
-    /// capabilities, and no way to gain privileges. It runs `sleep` and nothing else until
+    /// capabilities, and no way to gain privileges. It runs `sidecar_first_program` and nothing else until
     /// a request is `exec`ed into it. `--rm` and the time limit mean a run that dies without its
     /// teardown still leaves nothing behind for long.
     pub(super) fn start_sidecar(&self, network: &str, name: &str, plan: &RunPlan) -> bool {
-        let limit = sidecar_seconds(plan).to_string();
+        let limit = sidecar_seconds(plan);
         matches!(
-            self.docker(&[
-                "run",
-                "-d",
-                "--rm",
-                "--name",
-                name,
-                "--network",
-                network,
-                "--tmpfs",
-                PROBE_TMPFS,
-                PROBE_IMAGE,
-                "sleep",
-                &limit,
-            ]),
+            self.docker(&sidecar_args(network, name, &sidecar_first_program(limit))),
             Ok((0, _))
         )
     }
