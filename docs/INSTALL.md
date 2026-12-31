@@ -291,6 +291,17 @@ With `minVersion` left out, what Traefik accepts depends on its version, so name
 `traefik:latest`. Where Traefik could be reading a settings file instead of its flags, they are not assessed, because it then
 ignores them. **Reading Traefik's settings is in the repository and in no release yet.**
 
+For an app made with one of these, `cv` also judges one setting of the app's own, and says so when it is left out and the framework's
+default is unsafe:
+- **Flask:** `SESSION_COOKIE_SECURE`, on the app's `config`, in a class it loads, or in a file it loads;
+- **Rails:** `config.force_ssl`, in `config/environments/production.rb` or `config/application.rb`;
+- **Laravel:** `APP_DEBUG`, as a container or a Dockerfile gives it, or `debug` in `config/app.php`. A `.env` file usually sets it, and
+  `cv` never opens one, so with nothing else to go by it is not assessed;
+- **Next.js:** whether `images.remotePatterns` in `next.config.js` lets the server fetch an image from any host (`**`).
+
+`cv` reads these files as text and never runs them, so a setting inside an `if`, or taken from a variable, is not assessed. **This is in the
+repository and in no release yet.**
+
 An Express app that reads a `.env` file as it starts (it has the `dotenv` package, say) can take `NODE_ENV` from there. `cv` never opens a
 `.env` file. Where one could be in the container, by a `COPY` or a mount, it says that `NODE_ENV` was not assessed. A `.dockerignore` with
 a line `.env` shows that none is in the image, which is also where keys should not be. **This is in the repository and in no release yet.**

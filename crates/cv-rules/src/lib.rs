@@ -32,12 +32,16 @@ pub mod defaults;
 pub mod dockerfile;
 pub mod ecs;
 mod env_file;
+mod flask;
 pub mod hardening;
 pub mod hcl;
 pub mod helm;
 pub mod images;
 pub mod joins;
 pub mod kubernetes;
+mod laravel;
+mod lexed;
+mod next_js;
 pub mod nginx;
 pub mod no_reader;
 pub mod outcome;
@@ -49,6 +53,7 @@ pub mod patches;
 pub mod platforms;
 pub mod pods;
 pub mod proxies;
+mod rails;
 pub mod rules;
 mod skipped;
 mod started;
@@ -176,6 +181,15 @@ pub struct Folder {
     pub python_deps: Vec<(String, String)>,
     /// Django settings modules (`settings.py`, or a `.py` file in a `settings` folder), with their text.
     pub django_settings: Vec<(String, String)>,
+    /// What the app's Python says of Flask's settings (backlog 0899).
+    pub python: flask::Python,
+    /// What is in a Rails app's `config/`, and its `Gemfile`s (backlog 0899).
+    pub rails: Vec<rails::RailsFile>,
+    /// `composer.json` files, with their text, and Laravel's `config/app.php` (backlog 0899).
+    pub composer_jsons: Vec<(String, String)>,
+    pub app_phps: Vec<(String, String)>,
+    /// `next.config.js`, by any of its names, with its text (backlog 0899).
+    pub next_configs: Vec<(String, String)>,
     /// nginx's configuration files, read (backlog 0737).
     pub nginx: Vec<(String, Vec<Directive>)>,
     /// Caddyfiles, read (backlog 0737).
@@ -229,6 +243,9 @@ fn named_as(relative: &str) -> Option<&'static str> {
         ("Dockerfile", may_be_dockerfile(name)),
         ("compose", compose::is_compose(name)),
         ("package.json", name.eq_ignore_ascii_case("package.json")),
+        ("Next.js configuration", next_js::is_one(name)),
+        ("Rails settings", rails::is_production(relative)),
+        ("Laravel settings", laravel::is_settings(relative)),
         (
             "nginx",
             nginx::named_nginx(relative) || nginx::is_site(relative),
@@ -441,7 +458,10 @@ impl Folder {
             || yaml
             || lower.ends_with(".json")
             || is_python_deps(name)
-            || is_django_settings(relative)
+            || name.ends_with(".py")
+            || rails::is_one(relative)
+            || laravel::is_settings(relative)
+            || next_js::is_one(name)
             || nginx::is_nginx(relative)
             || nginx::is_site(relative)
             || caddy::is_caddyfile(name)
@@ -476,6 +496,9 @@ impl Folder {
         let text = match entry.read_text() {
             Ok(text) => text,
             Err(why) => {
+                if name.ends_with(".py") {
+                    self.python.take(relative, Err(()));
+                }
                 if named_as(relative).is_some() {
                     self.unread.push(Unread {
                         file: relative.to_owned(),
@@ -498,6 +521,9 @@ impl Folder {
                 return;
             }
         };
+        if name.ends_with(".py") {
+            self.python.take(relative, Ok(&text));
+        }
         // First, since a drop-in kept in a folder named `nginx` has a name like one of nginx's own files.
         if systemd::is_service(name) || systemd::is_drop_in(relative) {
             systemd::read(self, relative, &text);
@@ -597,6 +623,8 @@ impl Folder {
             }
         } else if lower.ends_with(".dockerignore") {
             self.ignores.push((relative.to_owned(), text));
+        } else if name == "composer.json" {
+            self.composer_jsons.push((relative.to_owned(), text));
         } else if lower == "package.json" {
             self.package_jsons.push((relative.to_owned(), text));
         } else if lower.ends_with(".json") && terraform::looks_like(&text) {
@@ -611,6 +639,15 @@ impl Folder {
             self.python_deps.push((relative.to_owned(), text));
         } else if is_django_settings(relative) {
             self.django_settings.push((relative.to_owned(), text));
+        } else if rails::is_one(relative) {
+            self.rails.push(rails::RailsFile {
+                file: relative.to_owned(),
+                text,
+            });
+        } else if laravel::is_settings(relative) {
+            self.app_phps.push((relative.to_owned(), text));
+        } else if next_js::is_one(name) {
+            self.next_configs.push((relative.to_owned(), text));
         } else if let Some(kind) = no_reader::kind(relative) {
             self.no_reader(relative, kind);
         } else if nginx::is_site(relative) {
@@ -902,6 +939,14 @@ mod spellings_tests;
 #[cfg(test)]
 #[path = "sample_tests.rs"]
 mod sample_tests;
+
+#[cfg(test)]
+#[path = "flask_tests.rs"]
+mod flask_tests;
+
+#[cfg(test)]
+#[path = "rails_tests.rs"]
+mod rails_tests;
 
 #[cfg(test)]
 #[path = "compose_privileged_tests.rs"]

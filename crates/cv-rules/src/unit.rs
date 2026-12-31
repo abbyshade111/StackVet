@@ -24,6 +24,14 @@ pub enum Layer {
     /// An AWS CloudFormation template (backlog 1036).
     CloudFormation,
     DjangoSettings,
+    /// An app's own Python, where Flask's settings are made (backlog 0899).
+    Flask,
+    /// A file in a Rails app's `config/` (backlog 0899).
+    Rails,
+    /// A Laravel app's `config/app.php`, or its `composer.json` (backlog 0899).
+    Laravel,
+    /// `next.config.js`, by any of its names (backlog 0899).
+    NextJs,
     /// nginx's configuration (backlog 0737).
     Nginx,
     /// A Caddyfile (backlog 0737).
@@ -55,6 +63,10 @@ impl Layer {
             Layer::TerraformSource => "Terraform source",
             Layer::CloudFormation => "CloudFormation template",
             Layer::DjangoSettings => "Django settings",
+            Layer::Flask => "Flask app",
+            Layer::Rails => "Rails settings",
+            Layer::Laravel => "Laravel settings",
+            Layer::NextJs => "Next.js configuration",
             Layer::Nginx => "nginx configuration",
             Layer::Caddyfile => "Caddyfile",
             Layer::Platform => "hosting platform file",

@@ -114,6 +114,126 @@
       ]
     },
     {
+      "id": "flask.SESSION_COOKIE_SECURE",
+      "subject": "Flask",
+      "setting": "SESSION_COOKIE_SECURE",
+      "versions": {
+        "package": "flask",
+        "from": "2.0",
+        "to": "3.1"
+      },
+      "default": "False",
+      "safe": false,
+      "why": "Left out, the session cookie is sent without the Secure attribute, so a browser also sends it over plain HTTP.",
+      "sources": [
+        {
+          "url": "https://github.com/pallets/flask/blob/3.1.2/docs/config.rst",
+          "says": "SESSION_COOKIE_SECURE: Browsers will only send cookies with requests over HTTPS if the cookie is marked \"secure\". Default: False",
+          "read": "2026-12-31"
+        },
+        {
+          "url": "https://github.com/pallets/flask/blob/2.0.3/docs/config.rst",
+          "says": "the same default; tried on 2.0.3 and 3.1.3: the cookie has no Secure attribute",
+          "read": "2026-12-31"
+        }
+      ]
+    },
+    {
+      "id": "rails.force_ssl",
+      "subject": "Rails",
+      "setting": "config.force_ssl",
+      "versions": {
+        "package": "rails",
+        "from": "6.1",
+        "to": "8.1"
+      },
+      "default": "false",
+      "safe": false,
+      "why": "Left out, Rails answers over plain HTTP, sends no Strict-Transport-Security header, and doesn't mark its cookies Secure. A new app's production.rb has turned it on since Rails 7.1, and one made before that has not.",
+      "sources": [
+        {
+          "url": "https://github.com/rails/rails/blob/v8.1.0/railties/lib/rails/application/configuration.rb",
+          "says": "@force_ssl = false; tried on 8.1.0: a plain request is answered, with no Strict-Transport-Security header and no Secure attribute",
+          "read": "2026-12-31"
+        },
+        {
+          "url": "https://github.com/rails/rails/blob/v6.1.0/railties/lib/rails/application/configuration.rb",
+          "says": "the same default; tried on 7.0.8, with the same result",
+          "read": "2026-12-31"
+        },
+        {
+          "url": "https://github.com/rails/rails/blob/v8.1.0/guides/source/configuring.md",
+          "says": "config.force_ssl forces all requests to be served over HTTPS",
+          "read": "2026-12-31"
+        }
+      ]
+    },
+    {
+      "id": "laravel.app-debug",
+      "subject": "Laravel",
+      "setting": "APP_DEBUG",
+      "versions": {
+        "package": "laravel/framework",
+        "from_major": 11,
+        "to_major": 13
+      },
+      "default": "false",
+      "safe": true,
+      "why": "With APP_DEBUG not set, and no config/app.php in the app, Laravel uses its own settings, where debug mode is off. The .env.example of a new app turns it on, so a .env file on the server may too.",
+      "sources": [
+        {
+          "url": "https://github.com/laravel/framework/blob/12.x/config/app.php",
+          "says": "'debug' => (bool) env('APP_DEBUG', false); tried on 12: off with nothing set",
+          "read": "2026-12-31"
+        },
+        {
+          "url": "https://github.com/laravel/framework/blob/11.x/config/app.php",
+          "says": "the same default",
+          "read": "2026-12-31"
+        },
+        {
+          "url": "https://github.com/laravel/framework/blob/13.x/config/app.php",
+          "says": "the same default",
+          "read": "2026-12-31"
+        }
+      ]
+    },
+    {
+      "id": "next.image-hosts",
+      "subject": "Next.js",
+      "setting": "images.remotePatterns",
+      "versions": {
+        "package": "next",
+        "from_major": 13,
+        "to_major": 16
+      },
+      "default": "[]",
+      "safe": true,
+      "why": "With neither images.remotePatterns nor images.domains set, Next.js fetches images from no other host.",
+      "sources": [
+        {
+          "url": "https://github.com/vercel/next.js/blob/v16.0.0/packages/next/src/shared/lib/image-config.ts",
+          "says": "remotePatterns: [], // default: allow no remote images",
+          "read": "2026-12-31"
+        },
+        {
+          "url": "https://github.com/vercel/next.js/blob/v15.0.0/packages/next/src/shared/lib/image-config.ts",
+          "says": "the same default",
+          "read": "2026-12-31"
+        },
+        {
+          "url": "https://github.com/vercel/next.js/blob/v14.2.0/packages/next/src/shared/lib/image-config.ts",
+          "says": "the same default",
+          "read": "2026-12-31"
+        },
+        {
+          "url": "https://github.com/vercel/next.js/blob/v13.5.0/packages/next/src/shared/lib/image-config.ts",
+          "says": "the same default",
+          "read": "2026-12-31"
+        }
+      ]
+    },
+    {
       "id": "docker-node.user",
       "subject": "The official node container image",
       "setting": "USER",

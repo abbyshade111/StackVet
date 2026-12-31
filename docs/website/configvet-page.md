@@ -69,12 +69,15 @@ reads:
   servers behind it, which TLS versions it accepts, and whether it believes what anyone says of a visitor's address.
 - **Hosting platforms' own files:** `vercel.json`, `netlify.toml`, `fly.toml`, and `render.yaml`.
 - **The app itself:** `package.json`, for which version of Express the defaults are for and whether the app reads a `.env`
-  file, and whether the script that starts it sets `NODE_ENV`; and a Django app's settings.
+  file, and whether the script that starts it sets `NODE_ENV`; and the settings of a Django, Flask, Rails, Laravel, or
+  Next.js app. It reads them as text and never runs them, so a setting worked out in code is not assessed.
 - **`.dockerignore`:** whether a `.env` file, which can set an Express app's mode, could be in the image. ConfigVet never
   opens a `.env` file.
 
-ConfigVet has 29 rules of its own for apps and containers: Express running in development mode, Django's
-session and CSRF cookies without the `Secure` flag, a container that runs as root, a Kubernetes container, a
+ConfigVet has 33 rules of its own for apps and containers: Express running in development mode, Django's
+session and CSRF cookies and Flask's session cookie without the `Secure` flag, a Rails app that answers over plain
+HTTP, a Laravel app that shows visitors its errors, a Next.js server that fetches images from any host for anyone, a
+container that runs as root, a Kubernetes container, a
 compose service, or an Amazon ECS container that is privileged, shares the host's namespaces, or adds capabilities
 beyond the ordinary ones, an
 ECS container that mounts a part of its host that is as good as the whole of it, and a compose service that
@@ -127,14 +130,15 @@ sends requests to the app. That counts as part of the evidence for its requireme
 - The readers: ADR-157, "As built", part 2, and its Later entries of 10 December 2026 (nginx, Caddy, and the
   platforms' files). The list is the usage text's.
 - The three numbers are counted by `tools/website.py` when the site is built, each from the rule ids in its files
-  (backlog 0915, part 2), so a rule added to one changes the number here; its name is still added by hand. "29" is
+  (backlog 0915, part 2), so a rule added to one changes the number here; its name is still added by hand. "33" is
   `crates/cv-rules/src/rules.rs`: `cv.express-node-env`, `cv.django-session-cookie-secure`,
   `cv.django-csrf-cookie-secure`, `cv.container-root`, `cv.kubernetes-privileged`, `cv.compose-privileged`,
   `cv.compose-docker-socket`, `cv.compose-host-folder-writable`, `cv.compose-host-folder-readable`,
   `cv.compose-keys-mounted`, `cv.compose-ssh-agent`, `cv.compose-unconfined`, and `cv.compose-host-devices`
   (ADR-157, Later, 25 December 2026; backlog 0919, 0920, 0921, 0928, 0929, and 0930), `cv.compose-capabilities-kept`,
   `cv.compose-privilege-escalation`, `cv.compose-read-only`, and `cv.image-no-digest` (ADR-157, Later, 31 December
-  2026; backlog 0820), `cv.ecs-privileged` and
+  2026; backlog 0820), `cv.flask-session-cookie-secure`, `cv.rails-force-ssl`, `cv.laravel-app-debug`, and
+  `cv.next-image-hosts` (ADR-157, Later, 31 December 2026; backlog 0899), `cv.ecs-privileged` and
   `cv.ecs-host-path` (ADR-157, Later, 30 December 2026; backlog 1045), and the ten for Kubernetes' Pod
   Security Standards (ADR-157, Later, 29 December 2026; backlog 0904): `cv.kubernetes-host-path`,
   `cv.kubernetes-node-folder`, `cv.kubernetes-unconfined`, `cv.kubernetes-host-port`, `cv.kubernetes-sysctls`,
@@ -177,13 +181,13 @@ is unknown, and so is a version outside what the table was read for. A hardening
 on its own either: unless the default is unsafe, reporting it would pass a preference off as a weakness, and a report
 that cries wolf teaches its reader to ignore it.
 
-The table holds 25 defaults today, for Express, Django, the official `node` image, Docker, nginx, Caddy, Vercel,
+The table holds 29 defaults today, for Express, Django, Flask, Rails, Laravel, Next.js, the official `node` image, Docker, nginx, Caddy, Vercel,
 Render, Kubernetes, systemd, and Traefik.
 
 - ADR-157, decision 3, and "As built", part 2 (`outcome.rs`, `data/config-defaults.json`). "Cries wolf" is ADR-157's
   rejected alternative, "Treat a missing setting as a finding whenever a hardening guide recommends setting it". The
   count is read from `data/config-defaults.json` when the site is built; the names after it are that file's, as it
-  stood on 30 December 2026.
+  stood on 31 December 2026.
 - Kubernetes' default for `runAsUser` is not in the table, so a pod spec that sets neither field is not assessed.
 
 ## The outside tools
@@ -337,8 +341,8 @@ field's own terms.
 
 **What the preview doesn't do.**
 
-- **It knows the safe defaults of two frameworks,** Express and Django. Flask, Next.js, Rails, and Laravel settings
-  are not read.
+- **It knows a few settings of six frameworks:** Express, Django, Flask, Rails, Laravel, and Next.js. Their other
+  settings are not read, and neither is any other framework's.
 - **It reads two live accounts,** GitHub and Cloudflare, and none of the places apps are hosted, such as Vercel,
   Fly.io, Render, or a cloud provider.
 - **Of Terraform and CloudFormation, it judges only Amazon ECS containers.**
@@ -356,9 +360,8 @@ field's own terms.
 
 Until these change, ConfigVet stays a preview, and this page says what each part really does as it lands.
 
-- Each line is an open backlog item, filed from the review the owner asked for on 23 December 2026: 0899 (the
-  frameworks), 0902 (the hosts), 0905 (the file kinds), and 0820 (compose settings read past, partly done); 0904 (Kubernetes) and 0903
-  (setting a finding aside) were done on 29 December 2026, and 1032 (setting a live finding aside) on 30 December. The last line is what ADR-166 says `cv mcp` does not do; backlog 0898
+- Each line is an open backlog item, filed from the review the owner asked for on 23 December 2026: 0902 (the hosts), 0905 (the file kinds), and 0820 (compose settings read past, partly done); 0904 (Kubernetes) and 0903
+  (setting a finding aside) were done on 29 December 2026, 1032 (setting a live finding aside) on 30 December, and 0899 (four more frameworks) on 31 December. The last line is what ADR-166 says `cv mcp` does not do; backlog 0898
   (no MCP server) was done on 25 December 2026. When one is done, take its line out.
 
 ## Trying it
