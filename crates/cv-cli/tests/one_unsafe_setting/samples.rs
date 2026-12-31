@@ -7,7 +7,7 @@ pub const SAMPLES: &[Sample] = &[
         name: "dockerfile",
         files: &[(
             "Dockerfile",
-            r#"FROM python:3.13.1-slim
+            r#"FROM python:3.13.1-slim@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 WORKDIR /app
 COPY app.py .
 USER 1000
@@ -33,6 +33,17 @@ CMD ["python", "app.py"]
                     ("USER 1000", "ARG WHO=root\nUSER $WHO"),
                 ],
             ),
+            row(
+                "Dockerfile",
+                Found("cv.image-no-digest"),
+                &[
+                    (
+                        "@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                        "",
+                    ),
+                    ("COPY app.py .", "COPY --from=busybox:1.38 /bin/sh /sh"),
+                ],
+            ),
         ],
     },
     Sample {
@@ -41,9 +52,11 @@ CMD ["python", "app.py"]
             "compose.yaml",
             r#"services:
   web:
-    image: shop/web:1.4
+    image: shop/web:1.4@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
     user: "1000"
-    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    security_opt: ["no-new-privileges:true", "label:level:s0"]
     ports: ["127.0.0.1:8000:8000"]
     volumes: ["data:/data"]
     pids_limit: 100
@@ -75,8 +88,45 @@ volumes:
                     ("pids_limit: 100", "cgroup: host"),
                     ("pids_limit: 100", "cap_add: [ALL]"),
                     ("pids_limit: 100", "cap_add: [CAP_SYS_PTRACE]"),
-                    ("pids_limit: 100", "cap_add: [NET_RAW]"),
+                    ("pids_limit: 100", "cap_add: [NET_ADMIN]"),
                 ],
+            ),
+            row(
+                "compose.yaml",
+                Found("cv.compose-capabilities-kept"),
+                &[
+                    ("    cap_drop: [ALL]\n", ""),
+                    ("cap_drop: [ALL]", "cap_drop: [NET_RAW]"),
+                ],
+            ),
+            // Docker gives every container this one, so adding it back is no finding; it is no longer all dropped.
+            row(
+                "compose.yaml",
+                NotAssessed("cv.compose-capabilities-kept"),
+                &[("pids_limit: 100", "cap_add: [NET_RAW]")],
+            ),
+            row(
+                "compose.yaml",
+                Found("cv.compose-privilege-escalation"),
+                &[
+                    ("\"no-new-privileges:true\", ", ""),
+                    ("no-new-privileges:true", "no-new-privileges:false"),
+                    ("label:level:s0", "no-new-privileges=false"),
+                ],
+            ),
+            // Left out, or off, it is not a finding (ADR-157, Later, 31 December 2026).
+            row(
+                "compose.yaml",
+                NotAssessed("cv.compose-read-only"),
+                &[("read_only: true", "read_only: ${READ_ONLY}")],
+            ),
+            row(
+                "compose.yaml",
+                Found("cv.image-no-digest"),
+                &[(
+                    "@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                    "",
+                )],
             ),
             row(
                 "compose.yaml",
@@ -119,11 +169,11 @@ volumes:
                 "compose.yaml",
                 Found("cv.compose-unconfined"),
                 &[
-                    ("no-new-privileges:true", "seccomp:unconfined"),
-                    ("no-new-privileges:true", "seccomp=unconfined"),
-                    ("no-new-privileges:true", "apparmor:unconfined"),
-                    ("no-new-privileges:true", "label:disable"),
-                    ("no-new-privileges:true", "systempaths=unconfined"),
+                    ("label:level:s0", "seccomp:unconfined"),
+                    ("label:level:s0", "seccomp=unconfined"),
+                    ("label:level:s0", "apparmor:unconfined"),
+                    ("label:level:s0", "label:disable"),
+                    ("label:level:s0", "systempaths=unconfined"),
                 ],
             ),
             row(
@@ -665,7 +715,7 @@ databases:
             ),
             (
                 "Dockerfile",
-                r#"FROM python:3.13-slim
+                r#"FROM python:3.13-slim@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 USER 1000
 CMD ["gunicorn", "shop.wsgi"]
 "#,
@@ -675,6 +725,8 @@ CMD ["gunicorn", "shop.wsgi"]
                 r#"services:
   web:
     build: .
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     ports: ["127.0.0.1:8000:8000"]
 "#,
             ),
@@ -748,7 +800,7 @@ express().listen(3000);
             ),
             (
                 "Dockerfile",
-                r#"FROM node:22-alpine
+                r#"FROM node:22-alpine@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 USER node
 CMD ["node", "app.js"]
 "#,
@@ -758,6 +810,8 @@ CMD ["node", "app.js"]
                 r#"services:
   web:
     build: .
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     environment:
       NODE_ENV: production
 "#,
@@ -792,7 +846,7 @@ header = "X-User"
             ),
             (
                 "Dockerfile",
-                r#"FROM python:3.13-slim
+                r#"FROM python:3.13-slim@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 USER app
 CMD ["python", "app.py"]
 "#,
@@ -802,6 +856,8 @@ CMD ["python", "app.py"]
                 r#"services:
   web:
     build: .
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     ports: ["127.0.0.1:8770:8770"]
 "#,
             ),

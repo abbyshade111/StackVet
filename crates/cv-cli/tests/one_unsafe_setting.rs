@@ -167,6 +167,9 @@ fn each_unsafe_setting_put_into_a_clean_file_is_noticed() {
 /// Judged from the live account's settings and the app's files together, so no file alone sets it off.
 const NOT_FROM_FILES_ALONE: [&str; 1] = ["cv.cloudflare-flexible-under-django-hsts"];
 
+/// Never a finding, only a credit, so what is held is that the credit goes.
+const NEVER_A_FINDING: [&str; 1] = ["cv.compose-read-only"];
+
 #[test]
 fn every_rule_cv_check_has_is_tried_here() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../cv-rules/src");
@@ -194,7 +197,7 @@ fn every_rule_cv_check_has_is_tried_here() {
         .flat_map(|sample| sample.rows)
         .filter_map(|row| match row.then {
             Found(rule) => Some(rule.to_owned()),
-            NotAssessed(_) => None,
+            NotAssessed(rule) => NEVER_A_FINDING.contains(&rule).then(|| rule.to_owned()),
         })
         .chain(NOT_FROM_FILES_ALONE.map(str::to_owned))
         .collect();
