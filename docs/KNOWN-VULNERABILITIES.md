@@ -45,6 +45,15 @@ StackVet compares these too, in the repository and in no release yet. What it ca
 - **What the app runs on is not looked at:** the Java runtime, .NET and ASP.NET Core themselves, the Dart and Flutter kits, and what comes with a
   phone. Keep those up to date by their own notices.
 
+## Packages StackVet does not compare
+
+StackVet names the package files of these too, and compares nothing in them: Elixir, Deno, CocoaPods, Carthage, Scala, Clojure, Perl, R, Erlang, C and C++ (Conan and vcpkg), Crystal, Haskell, Julia, OCaml, Bower, Elm, Gleam, Zig, Nim, Bazel, Ruby gemspecs no lockfile covers, Ivy, and Paket.
+With one of them in your app, the list of packages is not whole. A clean result is not counted, `sv audit` ends with status 2, and the report says which file it was. Look those packages up another way.
+
+If the file is a sample's or a tool's and not your app's, name its folder in `stackvet.toml`, under `not-the-app`. The bill of materials then leaves it out and can be whole. `sv audit` still ends with status 2: naming a folder never hides what is in it.
+
+A package manager that is not in this list, or in the ones above, is not seen at all.
+
 ## A package that is malicious
 
 The same list records packages that somebody published to do harm, often under a name close to a well-known one, or one an AI coding

@@ -178,7 +178,7 @@ pub const UNREAD_ECOSYSTEMS: &[UnreadEcosystemDef] = &[
 /// One file declaring dependencies `sv` does not read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnreadDeclaration {
-    /// The ecosystem's name, as `UNREAD_ECOSYSTEMS` gives it.
+    /// The ecosystem's name, as `UNREAD_ECOSYSTEMS` or `named` gives it.
     pub name: &'static str,
     /// The file, as a path from the app folder.
     pub path: String,
@@ -240,12 +240,14 @@ pub fn unread_declarations_in(listing: &crate::files::Listing) -> Vec<UnreadDecl
             });
             continue;
         }
-        let Some(eco) = UNREAD_ECOSYSTEMS
-            .iter()
+        let Some(eco) = (UNREAD_ECOSYSTEMS.iter().chain(named::NAMED))
             .find(|e| e.manifests.iter().any(|m| name_matches(m, name)))
         else {
             continue;
         };
+        if !named::asks_for_packages(&listing.root, eco.name, &file.relative, &names) {
+            continue;
+        }
         let dir = file.relative.rsplit_once('/').map_or("", |(dir, _)| dir);
         // NuGet's name for the lockfile of one project among several in a folder.
         let of_its_own = (name.strip_suffix("proj"))
@@ -378,6 +380,9 @@ pub fn detect_in(listing: &crate::files::Listing) -> Vec<DetectedEcosystem> {
 
 #[path = "ecosystems/settings.rs"]
 mod settings;
+
+#[path = "ecosystems/named.rs"]
+mod named;
 
 /// Whether `eco` is a lockfile standing as its own manifest (`Pipfile.lock` alone) and another
 /// manifest of the same kind in `dir` already lists it as a lockfile, so that project reads it.
