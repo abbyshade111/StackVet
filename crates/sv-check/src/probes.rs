@@ -46,6 +46,12 @@ impl ProbeRequest {
 /// a page out of somebody's app. The running app's answers are cut to this in `sv-run`.
 pub const KEPT_CHARS: usize = 4000;
 
+/// How the id of a question begins whose answer is kept whole, up to `KEPT_WHOLE_CHARS`: only `sv weaken`'s about one
+/// record, which are compared with each other and then thrown away, and never printed or written down (ADR-192). The start of
+/// a page is often its menu, which reads the same for every record.
+pub const WHOLE_ID: &str = "whole:";
+pub const KEPT_WHOLE_CHARS: usize = 400_000;
+
 /// What came back.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProbeResponse {

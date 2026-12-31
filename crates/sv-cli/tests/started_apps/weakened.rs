@@ -1,5 +1,6 @@
 //! `sv weaken` on a real app in a real container (backlog 1056, ADR-190): a page its tests hold, one they do not, one that
-//! crashes without its check, and one that something else guards too. The app is Python's own server with a decorator
+//! crashes without its check, and one that something else guards too. And pages about one record (backlog 1089, ADR-192),
+//! among them three made to look open that are not. The app is Python's own server with a decorator
 //! written as Flask's is, so nothing is downloaded but the image.
 //!
 //! With no container backend, `sv weaken` must say nothing was assessed, and that is what is checked instead.
@@ -12,6 +13,8 @@ use std::path::{Path, PathBuf};
 const APP: &str = r#"import functools
 import http.server
 import os
+import re
+import secrets
 
 
 class App:
@@ -25,11 +28,14 @@ class App:
         return keep
 
     def answer(self, path, user):
-        view = self.pages.get(path)
-        try:
-            return view(user) if view else (404, "")
-        except Exception:
-            return 500, ""
+        for written, view in self.pages.items():
+            fits = re.fullmatch(re.sub("<[^>]*>", "([^/]+)", written), path)
+            if fits:
+                try:
+                    return view(user, *fits.groups())
+                except Exception:
+                    return 500, ""
+        return 404, ""
 
 
 app = App()
@@ -37,8 +43,8 @@ app = App()
 
 def login_required(view):
     @functools.wraps(view)
-    def wrapped(user):
-        return view(user) if user else (302, "")
+    def wrapped(user, *record):
+        return view(user, *record) if user else (302, "")
     return wrapped
 
 
@@ -69,6 +75,44 @@ def mine(user):
 @login_required
 def twice(user):
     return (200, "twice") if user else (403, "")
+
+
+def note(code):
+    """What the setup step wrote."""
+    try:
+        with open("/tmp/note-" + code) as kept:
+            return kept.read()
+    except OSError:
+        return None
+
+
+def not_loaded():
+    """All is well by its status, on a page that is never the same twice."""
+    return 200, "<input value=\"" + secrets.token_urlsafe(24) + "\"> The note could not be loaded"
+
+
+@app.route("/note/<uuid:code>/edit")
+@login_required
+def edit_note(user, code):
+    return (200, "edit " + note(code)) if note(code) else (404, "")
+
+
+@app.route("/draft/<int:id>/edit")
+@login_required
+def edit_draft(user, id):
+    return not_loaded()
+
+
+@app.route("/shared/<uuid:code>")
+@login_required
+def shared(user, code):
+    return (200, note(code)) if note(code) and user else not_loaded()
+
+
+@app.route("/gone/<int:id>")
+@login_required
+def gone(user, id):
+    return 404, ""
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -103,6 +147,15 @@ with open("/sv-reports/results.tap", "w") as out:
 sys.exit(not all(ok for _, ok in results))
 "#;
 
+/// A note under a code that is new at every start, kept inside the container.
+const SEED: &str = r#"import uuid
+
+code = str(uuid.uuid4())
+with open("/tmp/note-" + code, "w") as kept:
+    kept.write("it rained")
+print("NOTE=" + code)
+"#;
+
 /// In Cargo's scratch folder beside the build, which every Mac backend shares (see `killed_run.rs`), with a home of its
 /// own beside it for the copies.
 fn app() -> (PathBuf, PathBuf) {
@@ -113,12 +166,14 @@ fn app() -> (PathBuf, PathBuf) {
     std::fs::create_dir_all(&app).unwrap();
     std::fs::write(app.join("app.py"), APP).unwrap();
     std::fs::write(app.join("check_app.py"), TESTS).unwrap();
+    std::fs::write(app.join("seed.py"), SEED).unwrap();
     std::fs::write(
         app.join("stackvet.toml"),
         "manifest-version = 1\n[app]\nname = \"Weakened\"\n[stack]\nlanguages = [\"python\"]\n[stack.run]\n\
          image = \"python:3.12-slim\"\nstart = \"python app.py\"\nhealth = \"/health\"\n\
          test = \"python check_app.py\"\ntest-report = \"results.tap\"\n\
-         env = { PYTHONDONTWRITEBYTECODE = \"1\" }\n",
+         env = { PYTHONDONTWRITEBYTECODE = \"1\" }\nseed = \"python seed.py\"\n\
+         records = [\"/note/{seed:NOTE}\", \"/shared/{seed:NOTE}\", \"/draft/1\", \"/gone/1\"]\n",
     )
     .unwrap();
     sv_run::test_support::assert_reaches_containers(&app);
@@ -140,6 +195,7 @@ fn each_page_of_a_real_app_gets_the_answer_its_tests_give() {
     let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
         .arg("weaken")
         .arg(&app)
+        .args(["--most", "20"])
         .env("XDG_STATE_HOME", dir.join("state"))
         .output()
         .expect("sv runs");
@@ -186,6 +242,25 @@ fn each_page_of_a_real_app_gets_the_answer_its_tests_give() {
     assert!(
         twice.starts_with("/twice: could not tell.")
             && twice.contains("Something else may guard this one too"),
+        "{all}"
+    );
+    let note = after("/note/<uuid:code>/edit");
+    assert!(
+        note.contains("no test noticed.") && note.contains("anybody could open this page"),
+        "{all}"
+    );
+    // A record that is not there, on a page that says all is well; and one that is there, which something else guards.
+    for page in ["/draft/1/edit", "/shared/<uuid:code>"] {
+        let nothing = after(page);
+        assert!(
+            nothing.contains("could not tell.")
+                && nothing.contains("it read the same for a record that sv made up"),
+            "{page}: {all}"
+        );
+    }
+    let gone = after("/gone/1");
+    assert!(
+        gone.contains("could not tell.") && gone.contains("the app said there is no such page"),
         "{all}"
     );
     let left: Vec<_> = std::fs::read_dir(dir.join("state/stackvet/weaken"))

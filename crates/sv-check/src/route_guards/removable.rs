@@ -25,6 +25,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use tree_sitter::Node;
 
 mod blueprints;
+pub mod records;
 
 /// What a sign-in check is called, in lower case and without underscores.
 const SIGN_IN: &[&str] = &[
@@ -62,8 +63,12 @@ pub struct Written {
 /// A page's sign-in check, and how to take it out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignInCheck {
-    /// What to ask for with a plain `GET`.
+    /// What to ask for with a plain `GET`. One about a record may cite a value the setup step prints (`records`).
     pub address: String,
+    /// The page's path as the code writes it.
+    pub path: String,
+    /// The same address at a record that is not there, for a page about one.
+    pub made_up: Option<String>,
     /// Where the page's route is written.
     pub file: String,
     pub line: usize,
@@ -100,6 +105,10 @@ pub struct Found {
     pub passed_over: Vec<PassedOver>,
     /// The sign-in checks written on something no page found here leads to.
     pub on_no_page: Vec<Written>,
+    /// How the pages about one kind of record begin, for each kind `records` names none of, in the order found.
+    pub kinds_unnamed: Vec<String>,
+    /// The lines of `records` that no page begins like.
+    pub records_unused: Vec<String>,
     /// The Python files that could not be read, so whatever checks they hold were not looked for.
     pub unread: Vec<String>,
 }
@@ -140,7 +149,8 @@ impl SignInCheck {
 }
 
 /// The sign-in checks in the app's own Python, not counting test code.
-pub fn find(listing: &sv_scan::files::Listing) -> Found {
+/// A page about one record is one to try when `records` names a record it begins like.
+pub fn find(listing: &sv_scan::files::Listing, records: &[records::Record]) -> Found {
     let mut files = Vec::new();
     let mut unread = Vec::new();
     for entry in listing.app_files() {
@@ -154,12 +164,12 @@ pub fn find(listing: &sv_scan::files::Listing) -> Found {
     }
     Found {
         unread,
-        ..in_files(&files)
+        ..in_files(&files, records)
     }
 }
 
 /// `find`, in files given with their text.
-pub fn in_files(files: &[(String, String)]) -> Found {
+pub fn in_files(files: &[(String, String)], records: &[records::Record]) -> Found {
     let views = views(files);
     let imports = blueprints::Imports::of(files);
     let mut found = flask(files, &views, &imports);
@@ -181,6 +191,8 @@ pub fn in_files(files: &[(String, String)]) -> Found {
         ..Found::default()
     };
     let mut not_cleanly: Vec<PassedOver> = Vec::new();
+    // The pages with a part to fill in that no record fills, with what would take each one's check out.
+    let mut to_fill_in: Vec<(PassedOver, Option<String>, &[Edit])> = Vec::new();
     for page in &found {
         let route = &page.route;
         let over = |why| PassedOver {
@@ -194,25 +206,38 @@ pub fn in_files(files: &[(String, String)]) -> Found {
             continue;
         };
         let methods: Vec<&str> = route.method.split(", ").collect();
-        let Some(address) = crate::unasked_routes::plain_address(route, &methods) else {
-            let reads = methods.iter().any(|m| matches!(*m, "GET" | "ANY"));
-            out.passed_over.push(over(if reads {
-                Why::PartToFillIn
-            } else {
-                Why::OnlyChanges
-            }));
-            continue;
-        };
-        if !page.address_known {
-            out.passed_over.push(over(Why::AddressNotKnown));
+        let plain = crate::unasked_routes::plain_address(route, &methods);
+        if plain.is_none() && !methods.iter().any(|m| matches!(*m, "GET" | "ANY")) {
+            out.passed_over.push(over(Why::OnlyChanges));
             continue;
         }
+        let at = plain
+            .is_none()
+            .then(|| records::at_a_record(&route.path, records));
+        let (address, made_up) = match (plain, at.flatten()) {
+            _ if !page.address_known => {
+                out.passed_over.push(over(Why::AddressNotKnown));
+                continue;
+            }
+            (Some(address), _) => (address, None),
+            (None, Some(at)) => (at.address, Some(at.made_up)),
+            (None, None) => {
+                to_fill_in.push((
+                    over(Why::PartToFillIn),
+                    records::kind(&route.path),
+                    &guard.edits,
+                ));
+                continue;
+            }
+        };
         // A view served at two addresses has one check, tried at the first.
         if out.checks.iter().any(|c| c.edits == guard.edits) {
             continue;
         }
         let check = SignInCheck {
             address,
+            path: super::shown_path(&route.path),
+            made_up,
             file: route.file.clone(),
             line: route.line,
             written: guard.written.clone(),
@@ -230,7 +255,33 @@ pub fn in_files(files: &[(String, String)]) -> Found {
             not_cleanly.push(over(Why::NotCleanly));
         }
     }
+    let mut asked_for: Vec<&[Edit]> = Vec::new();
+    for (over, kind, edits) in to_fill_in {
+        // The same check is tried at another of its addresses.
+        if out.checks.iter().any(|c| c.edits == edits) {
+            continue;
+        }
+        // One line is enough for a check at two addresses, so the second is not asked for.
+        if let Some(kind) = kind.filter(|_| !asked_for.contains(&edits)) {
+            asked_for.push(edits);
+            if !out.kinds_unnamed.contains(&kind) {
+                out.kinds_unnamed.push(kind);
+            }
+        }
+        out.passed_over.push(over);
+    }
+    out.passed_over
+        .sort_by(|a, b| (&a.file, a.line).cmp(&(&b.file, b.line)));
     out.passed_over.extend(not_cleanly);
+    out.records_unused = records
+        .iter()
+        .filter(|record| {
+            !found.iter().any(|page| {
+                records::at_a_record(&page.route.path, std::slice::from_ref(record)).is_some()
+            })
+        })
+        .map(|record| record.written.clone())
+        .collect();
     out
 }
 
@@ -988,3 +1039,7 @@ mod tests;
 #[cfg(test)]
 #[path = "removable_real_ways_tests.rs"]
 mod real_ways_tests;
+
+#[cfg(test)]
+#[path = "removable_records_tests.rs"]
+mod records_found_tests;

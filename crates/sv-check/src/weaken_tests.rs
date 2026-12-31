@@ -24,6 +24,7 @@ fn seen(pages: &[(&str, Page)], exit_code: i32, cases: Option<&[(&str, u8)]>) ->
             .iter()
             .map(|(address, page)| ((*address).to_owned(), page.clone()))
             .collect(),
+        no_record_shown: Default::default(),
         tests: Tests::new(exit_code, cases.as_deref()),
     }
 }
@@ -74,7 +75,8 @@ fn a_test_that_fails_once_the_page_opens_has_noticed() {
 fn a_page_still_refused_or_answered_otherwise_tells_nothing_whatever_the_tests_did() {
     for (page, why) in [
         (Page::Refused, Unclear::StillRefused),
-        (Page::Other(404), Unclear::AnsweredOtherwise),
+        (Page::Other(404), Unclear::NoSuchPage),
+        (Page::Other(405), Unclear::AnsweredOtherwise),
         (Page::Silent, Unclear::AnsweredOtherwise),
     ] {
         for (exit, cases) in [(0, ALL), (1, &[("a", FAIL), ("b", PASS), ("c", PASS)][..])] {

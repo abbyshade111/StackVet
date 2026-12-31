@@ -360,7 +360,13 @@ pub(super) fn parse_response(id: &str, raw: &str) -> Option<sv_check::probes::Pr
         id: id.to_owned(),
         status,
         headers,
-        body: kept_answer(status, body),
+        body: if id.starts_with(sv_check::probes::WHOLE_ID) {
+            body.chars()
+                .take(sv_check::probes::KEPT_WHOLE_CHARS)
+                .collect()
+        } else {
+            kept_answer(status, body)
+        },
     })
 }
 
@@ -714,3 +720,7 @@ pub(super) fn several(requests: &[sv_check::probes::ProbeRequest], how: &str) ->
         [first, rest @ ..] => format!("{} and {} more, sent {how}", first.id, rest.len()),
     }
 }
+
+#[cfg(test)]
+#[path = "whole_answer_tests.rs"]
+mod whole_answer_tests;

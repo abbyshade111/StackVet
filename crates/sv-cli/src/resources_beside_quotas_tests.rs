@@ -49,6 +49,7 @@ fn outcome(resources: Option<sv_run::resources::Taken>) -> sv_run::RunOutcome {
         request_timings: Vec::new(),
         reached: Vec::new(),
         answered_last: Vec::new(),
+        setup_values: Default::default(),
     }
 }
 

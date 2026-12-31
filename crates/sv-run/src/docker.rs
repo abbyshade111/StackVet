@@ -1101,6 +1101,37 @@ impl DockerBackend {
         //    with its kill switch, and whether the app is still up; in that order, written against
         //    what only this harness can do (`DockerRun`). Since 8 October 2026; before, it was here.
         let every = !plan.only_given_questions;
+        // For `sv weaken`, the setup step first, and the questions with what it printed (ADR-192). In `sv run` the
+        // suite of the test users runs it, after the questions asked as a stranger.
+        let mut setup_values = Default::default();
+        let mut with_values = Vec::new();
+        if let Some(setup) = plan.setup.as_ref().filter(|_| !every) {
+            let accounts = plan
+                .users
+                .as_ref()
+                .map_or_else(|| crate::new_accounts(false, false), crate::accounts_for);
+            let filled = self.seed(&app, setup, &accounts).and_then(|values| {
+                let probes = sv_check::route_guards::removable::records::filled_in(probes, &values)
+                    .map_err(|why| format!("{why}."))?;
+                Ok((values, probes))
+            });
+            match filled {
+                Ok((values, probes)) => {
+                    setup_values = values;
+                    with_values = probes;
+                }
+                Err(why) => {
+                    drop(guard);
+                    let why = why.replace(NOBODY_TO_SIGN_IN_AS, "");
+                    return Err(CannotRun::SetupFailed { why });
+                }
+            }
+        }
+        let probes = if with_values.is_empty() {
+            probes
+        } else {
+            &with_values
+        };
         let users = plan.users.as_ref().filter(|_| every);
         let accounts = users.map(crate::accounts_for);
         let harness = DockerRun {
@@ -1386,6 +1417,7 @@ impl DockerBackend {
             request_timings: self.take_request_times(),
             reached,
             answered_last,
+            setup_values,
         })
     }
 }
@@ -2341,6 +2373,9 @@ pub(crate) fn seed_values(out: &str) -> std::collections::BTreeMap<String, Strin
     values
 }
 
+/// What a failed seed means to the suites that sign in, and to nothing else.
+const NOBODY_TO_SIGN_IN_AS: &str = " With no accounts there is nobody to sign in as.";
+
 fn seed_failed(code: i32, out: &str, accounts: &sv_check::signed_in::Accounts) -> String {
     let mut line = first_line(out);
     let mut secrets = test_secrets(accounts);
@@ -2362,10 +2397,7 @@ fn seed_failed(code: i32, out: &str, accounts: &sv_check::signed_in::Accounts) -
         Err(_) => format!("what it printed is {}", sv_check::secrets::RULES_UNREAD),
     };
     let line = line.replace(BLANK, "[a test secret, left out]");
-    format!(
-        "The seed command in stackvet.toml failed (exit {code}): {line}. With no accounts there \
-         is nobody to sign in as."
-    )
+    format!("The seed command in stackvet.toml failed (exit {code}): {line}.{NOBODY_TO_SIGN_IN_AS}")
 }
 
 /// The lines of `docker logs --timestamps`, each `2026-10-06T05:12:04.123456789Z text`, in the

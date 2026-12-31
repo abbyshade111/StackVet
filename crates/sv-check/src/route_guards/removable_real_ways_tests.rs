@@ -8,7 +8,7 @@ fn found(given: &[(&str, &str)]) -> Found {
         .iter()
         .map(|(file, source)| ((*file).to_owned(), (*source).to_owned()))
         .collect();
-    in_files(&files)
+    in_files(&files, &[])
 }
 
 fn addresses(found: &Found) -> Vec<&str> {

@@ -16,7 +16,7 @@ fn addresses(found: &Found) -> Vec<&str> {
 /// The one file `address`'s check is in, without it.
 fn without(given: &[(&str, &str)], address: &str) -> String {
     let given = files(given);
-    let found = in_files(&given);
+    let found = in_files(&given, &[]);
     let check = found
         .checks
         .iter()
@@ -40,7 +40,10 @@ fn a_flask_decorator_comes_out_as_its_line_and_nothing_else_changes() {
         without(&[("app.py", app)], "/notes"),
         app.replace("@auth.login_required  # signed in\n", "")
     );
-    assert_eq!(addresses(&in_files(&files(&[("app.py", app)]))), ["/notes"]);
+    assert_eq!(
+        addresses(&in_files(&files(&[("app.py", app)]), &[])),
+        ["/notes"]
+    );
 }
 
 #[test]
@@ -56,10 +59,10 @@ fn windows_line_endings_and_words_that_are_not_ascii_are_kept() {
 fn a_blueprints_prefix_is_part_of_the_address_and_what_registers_it_wins() {
     let notes = "bp = Blueprint('notes', __name__, url_prefix='/old')\n\n\n@bp.route('/list')\n@login_required\ndef list_():\n    return ''\n";
     let own = files(&[("app/notes.py", notes)]);
-    assert_eq!(addresses(&in_files(&own)), ["/old/list"]);
+    assert_eq!(addresses(&in_files(&own, &[])), ["/old/list"]);
     let app = "app.register_blueprint(notes.bp, url_prefix='/new')\napp.register_blueprint(other.bp, url_prefix='/other')\n";
     let both = files(&[("app/__init__.py", app), ("app/notes.py", notes)]);
-    assert_eq!(addresses(&in_files(&both)), ["/new/list"]);
+    assert_eq!(addresses(&in_files(&both, &[])), ["/new/list"]);
 }
 
 #[test]
@@ -73,14 +76,14 @@ fn a_django_view_is_found_through_the_files_that_include_its_urls() {
         ("notes/views.py", views),
     ];
     assert_eq!(
-        addresses(&in_files(&files(&given))),
+        addresses(&in_files(&files(&given), &[])),
         ["/team/all/", "/team/mine/"]
     );
     assert_eq!(
         without(&given, "/team/all/"),
         views.replacen("@login_required\n", "", 1)
     );
-    let found = in_files(&files(&given));
+    let found = in_files(&files(&given), &[]);
     let at = &found.checks[1].written[0];
     assert_eq!(
         (at.what.as_str(), at.file.as_str(), at.line),
@@ -101,7 +104,7 @@ fn urls_that_include_each_other_do_not_go_around_for_ever() {
             "u = [path('b/', include('a.urls')), path('x/', login_required(v.x))]\n",
         ),
     ]);
-    assert_eq!(in_files(&given).checks.len(), 1);
+    assert_eq!(in_files(&given, &[]).checks.len(), 1);
 }
 
 #[test]
@@ -148,7 +151,7 @@ fn a_check_wrapped_around_a_view_in_urls_leaves_the_view() {
 #[test]
 fn a_page_a_plain_get_cannot_ask_for_is_passed_over_with_the_reason() {
     let app = "@app.route('/notes/<int:n>')\n@login_required\ndef a(n):\n    pass\n\n\n@app.post('/add')\n@login_required\ndef b():\n    pass\n";
-    let found = in_files(&files(&[("app.py", app)]));
+    let found = in_files(&files(&[("app.py", app)]), &[]);
     assert!(found.checks.is_empty(), "{found:?}");
     let why: Vec<Why> = found.passed_over.iter().map(|p| p.why).collect();
     assert_eq!(why, [Why::PartToFillIn, Why::OnlyChanges]);
@@ -158,17 +161,23 @@ fn a_page_a_plain_get_cannot_ask_for_is_passed_over_with_the_reason() {
 fn of_two_views_with_one_name_the_one_beside_the_urls_is_meant_and_otherwise_neither() {
     let view = "@login_required\ndef index(request):\n    pass\n";
     let urls = "u = [path('x/', views.index)]\n";
-    let near = in_files(&files(&[
-        ("a/urls.py", urls),
-        ("a/views.py", view),
-        ("b/views.py", view),
-    ]));
+    let near = in_files(
+        &files(&[
+            ("a/urls.py", urls),
+            ("a/views.py", view),
+            ("b/views.py", view),
+        ]),
+        &[],
+    );
     assert_eq!(near.checks[0].edits[0].file, "a/views.py");
-    let far = in_files(&files(&[
-        ("site/urls.py", urls),
-        ("a/views.py", view),
-        ("b/views.py", view),
-    ]));
+    let far = in_files(
+        &files(&[
+            ("site/urls.py", urls),
+            ("a/views.py", view),
+            ("b/views.py", view),
+        ]),
+        &[],
+    );
     assert!(far.checks.is_empty());
     assert_eq!(far.passed_over[0].why, Why::NotCleanly);
 }
@@ -176,7 +185,7 @@ fn of_two_views_with_one_name_the_one_beside_the_urls_is_meant_and_otherwise_nei
 #[test]
 fn what_only_looks_like_a_sign_in_check_is_left_alone() {
     let app = "# @login_required\n@app.route('/a')\n@login_not_required\ndef a():\n    '''\n    @login_required\n    '''\n\n\n@app.route('/b')\n@admin_required\ndef b():\n    login_required\n\n\n@login_required\ndef helper():\n    pass\n";
-    let found = in_files(&files(&[("app.py", app)]));
+    let found = in_files(&files(&[("app.py", app)]), &[]);
     assert!(found.checks.is_empty() && found.passed_over.is_empty());
     // The one real check is on something that is no page, and is said to be. None of the look-alikes is.
     let lines: Vec<usize> = found.on_no_page.iter().map(|w| w.line).collect();
@@ -186,7 +195,7 @@ fn what_only_looks_like_a_sign_in_check_is_left_alone() {
 #[test]
 fn a_view_with_two_addresses_is_tried_once() {
     let app = "@app.route('/')\n@app.route('/home')\n@login_required\ndef home():\n    pass\n";
-    assert_eq!(addresses(&in_files(&files(&[("app.py", app)]))), ["/"]);
+    assert_eq!(addresses(&in_files(&files(&[("app.py", app)]), &[])), ["/"]);
 }
 
 #[test]
@@ -195,7 +204,7 @@ fn a_file_that_has_changed_since_is_left_as_it_is() {
         "app.py",
         "@app.route('/a')\n@login_required\ndef a():\n    pass\n",
     )]);
-    let found = in_files(&given);
+    let found = in_files(&given, &[]);
     assert!(
         found.checks[0]
             .taken_out(&|_| Some(given[0].1.clone()))
