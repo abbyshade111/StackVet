@@ -1,6 +1,6 @@
 # Try sv weaken on public Flask and Django apps nobody here wrote
 
-**Status:** open
+**Status:** claimed by oscal-lasting-ids session, 31 December 2026
 
 **Why.** `sv weaken` (backlog 1056, ADR-190) was tried on two small apps written by the session that built it, and all 24 pages did what had been predicted. That shows the method works, and nothing of how often a real app's
 sign-in check comes out cleanly, how often its address is put together rightly from `include(...)` and `url_prefix=`, or whether its tests run in the container at all.
@@ -9,3 +9,12 @@ sign-in check comes out cleanly, how often its address is put together rightly f
 and why, and how each ends. If most real pages are passed over or end in "could not tell", say so in ADR-190 and to the owner before Express is built.
 
 **One thing seen already:** packages an app keeps in its own tree (`vendor/django/...`) were read as the app's own code, and one of Django's pages was listed as "not tried".
+
+**How the apps are chosen,** written down on 31 December 2026 before any was looked at:
+
+- Two Flask apps and two Django apps, from GitHub's own search by topic and language, taken in order of stars. The first two of each kind that meet the rest are the ones; every one passed over before them is listed here with the reason.
+- An app a person would run, not a library, a template, a tutorial, or an app made to be insecure, with a license that allows its use.
+- Tests of its own in Python, and at least three pages with a sign-in check written on them by a name `sv weaken` knows. Whether those checks come out cleanly is not asked: that is what is being tried.
+- Able to run in one container with a database `sv` can start, or none.
+
+An app that meets these and then cannot be started, or whose tests do not pass there, stays in the results as that. None is swapped for one that does better.
