@@ -200,6 +200,8 @@ pub struct Make<'a> {
     pub ignores_failures: bool,
     /// The words that are neither an option nor the value of one: the targets, and settings (`NAME=value`).
     pub targets: Vec<&'a str>,
+    /// The folders `-C` names, each from the one before it.
+    pub folders: Vec<&'a str>,
 }
 
 impl<'a> Make<'a> {
@@ -225,6 +227,9 @@ impl<'a> Make<'a> {
                 .into_iter()
                 .any(is);
                 make.ignores_failures |= is("ignore-errors");
+                if let Some(folder) = name.strip_prefix("directory=") {
+                    make.folders.push(folder);
+                }
                 if [
                     "directory",
                     "file",
@@ -239,7 +244,8 @@ impl<'a> Make<'a> {
                 ]
                 .contains(&name)
                 {
-                    words.next();
+                    let value = words.next();
+                    make.folders.extend(value.filter(|_| name == "directory"));
                 }
             } else if let Some(letters) = word.strip_prefix('-').filter(|l| !l.is_empty()) {
                 for (at, letter) in letters.char_indices() {
@@ -247,9 +253,13 @@ impl<'a> Make<'a> {
                     make.ignores_failures |= letter == 'i';
                     // The value is the rest of the word, or the next word.
                     if "CfIoWE".contains(letter) {
-                        if letters[at + letter.len_utf8()..].is_empty() {
-                            words.next();
-                        }
+                        let joined = &letters[at + letter.len_utf8()..];
+                        let value = if joined.is_empty() {
+                            words.next()
+                        } else {
+                            Some(joined)
+                        };
+                        make.folders.extend(value.filter(|_| letter == 'C'));
                         break;
                     }
                     // The value is the rest of the word, when there is one.

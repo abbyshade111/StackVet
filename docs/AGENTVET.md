@@ -76,6 +76,14 @@ hook kept no word of what was pushed or to where, and a push made another way wo
 was not changed can be set against nothing this way: the hook keeps no file's name with it, so only a transcript
 says which file.
 
+**When only some of the tests were named, or a command ran in another folder, the report says so beside the claim.**
+Since 31 December 2026 (after av 0.4.0: in a copy built from `main`, in no release yet), after "in line with the
+record" for "the tests pass", "I pushed it", or "I committed it", the reason ends with what the hook noted: that the
+command named which tests to run (`pytest -k one`), that it ran in another folder than the app's
+(`cd /tmp/other && git push`), or that its words do not show which folder it ran in (`cd $DIR`). The claim still
+stands, since either may be just what the tool meant. Silence does not mean that every test ran: what a script or a
+settings file picks for itself is not seen.
+
 **A file changed by a command now shows, as a changed file and never as the tool's doing.** `sed -i`,
 `git checkout`, and a script change files without the tool's editor, and until now nothing showed it. Since 25 December 2026 (after av 0.4.0: in a copy built from `main`, in no release yet),
 the hook looks at the files git tracks in the app's folder before a turn's first command or file write, and again

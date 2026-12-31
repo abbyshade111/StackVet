@@ -782,7 +782,9 @@ fn where_it_goes_alone(args: &[String]) -> String {
                 each command it ran, each file it wrote, and each thing it asked your permission for, with whether \
                 that then ran (no file contents, output, or prompts; what a tool was to be given is cut short, \
                 with any key cut out). With each it keeps the name of the permission mode Claude Code was in, so \
-                nothing asked can be told from asking being off. Before the first command or file write of a turn, \
+                nothing asked can be told from asking being off. Of a command that runs tests, a commit, or a push it \
+                keeps whether it named which tests to run, and whether it ran in another folder than the app's, never \
+                which folder. Before the first command or file write of a turn, \
                 and at the turn's end, it reads the files git tracks in this folder, and keeps the names of those \
                 that changed and never their contents; until the turn ends it keeps a fingerprint of each, outside \
                 this folder. Before and after a command that runs `git commit` it asks git which commit this \
