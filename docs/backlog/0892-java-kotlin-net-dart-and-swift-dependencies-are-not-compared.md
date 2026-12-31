@@ -1,6 +1,6 @@
 # Java, Kotlin, .NET, Dart, and Swift dependencies are not compared with known vulnerabilities
 
-**Status:** open
+**Status:** claimed by user-and-rmf, 30 December 2026
 
 **Found,** by reading, in the deep review the owner asked for on 23 December 2026 (pass 3, StackVet 6). The owner's
 word was to fix what the review found in its order; this one is filed, not built, because each ecosystem wants its
