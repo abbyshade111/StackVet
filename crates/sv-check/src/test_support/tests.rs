@@ -32,13 +32,8 @@ fn a_script_written_while_other_threads_start_programs_always_runs() {
     assert_eq!(busy.into_inner(), 0, "a script was busy when run");
 }
 
-#[test]
-fn no_test_here_writes_a_program_in_its_own_process() {
-    // Every test of the workspace that writes a program to run goes through `executable`: this
-    // crate's own since 9 October 2026, and `sv-run`'s, `sv-cli`'s, and this crate's `tests/` since
-    // backlog 0501, when `sv-run`'s stand-in `docker` met the race in CI.
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let mut files = Vec::new();
+/// Every Rust file under `src/` and `tests/` of every crate of the workspace.
+pub(super) fn workspace_files() -> Vec<std::path::PathBuf> {
     fn walk(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
         for entry in std::fs::read_dir(dir).unwrap().flatten() {
             let path = entry.path();
@@ -49,6 +44,8 @@ fn no_test_here_writes_a_program_in_its_own_process() {
             }
         }
     }
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut files = Vec::new();
     for krate in std::fs::read_dir(&crates).unwrap().flatten() {
         for part in ["src", "tests"] {
             let dir = krate.path().join(part);
@@ -69,6 +66,16 @@ fn no_test_here_writes_a_program_in_its_own_process() {
             files.len()
         );
     }
+    files
+}
+
+#[test]
+fn no_test_here_writes_a_program_in_its_own_process() {
+    // Every test of the workspace that writes a program to run goes through `executable`: this
+    // crate's own since 9 October 2026, and `sv-run`'s, `sv-cli`'s, and this crate's `tests/` since
+    // backlog 0501, when `sv-run`'s stand-in `docker` met the race in CI. This looks for a program
+    // made runnable; `rewritten_tests.rs` looks for one already there that is written over.
+    let files = workspace_files();
     let own = Path::new("test_support");
     // A folder's permissions put back after a test made it unreadable: no program is written.
     let folder_only = Path::new("sv-scan/src/files.rs");
