@@ -76,11 +76,17 @@ fn a_vulnerable_package_of_each_kind_is_found_and_the_fixed_one_is_not() {
 
 #[test]
 fn a_clean_result_counts_for_java_and_dotnet_and_never_for_dart_or_swift() {
-    for kind in [GRADLE, NET] {
+    for (kind, runs_on) in [
+        (GRADLE, "what the app runs on: the Java runtime"),
+        (
+            NET,
+            "what the app runs on: .NET and ASP.NET Core themselves",
+        ),
+    ] {
         let clean = audit(&of(vec![package(kind, "a:b", "1.0")]), &database());
         assert_eq!(clean.verified.len(), 1, "{kind}");
         assert!(
-            clean.verified[0].scope.contains("the Java runtime"),
+            clean.verified[0].scope.contains(runs_on),
             "{}",
             clean.verified[0].scope
         );
@@ -102,6 +108,22 @@ fn a_clean_result_counts_for_java_and_dotnet_and_never_for_dart_or_swift() {
         let said = clean.few_records_said().unwrap();
         assert!(
             said.contains(&format!("only 1 record about {kind}")),
+            "{said}"
+        );
+        // One shared with another kind is counted, and one taken back is not.
+        let osv = osv_ecosystem(kind).unwrap();
+        for (id, withdrawn) in [("Q", None), ("W", Some("2026-12-02T00:00:00Z".to_owned()))] {
+            let mut shared = record(id, "npm", "q", "0", "2.0.0");
+            shared
+                .affected
+                .extend(record(id, osv, "q", "0", "2.0.0").affected);
+            shared.withdrawn = withdrawn;
+            all.push(shared);
+        }
+        let read = audit(&of(vec![package(kind, "a", "1.0.0")]), &all);
+        let said = read.few_records_said().unwrap();
+        assert!(
+            said.contains(&format!("only 2 records about {kind}")),
             "{said}"
         );
     }
@@ -159,4 +181,51 @@ fn a_short_list_is_not_called_old() {
         ),
         (1, 0, 0)
     );
+}
+
+/// Maven has no lockfile to reinstall from, so nobody is told to.
+#[test]
+fn what_is_only_asked_for_is_not_to_be_reinstalled_from_a_lockfile() {
+    let mut sbom = of(vec![package("Java (Maven)", LOG4J, "2.14.1")]);
+    let locked = audit(&sbom, &database()).findings[0].fix.clone();
+    sbom.components[0].source = VersionSource::Declared;
+    let asked_for = audit(&sbom, &database()).findings[0].fix.clone();
+    assert!(locked.contains("from the lockfile"), "{locked}");
+    assert!(
+        !asked_for.contains("lockfile") && asked_for.contains("2.15.0"),
+        "{asked_for}"
+    );
+}
+
+/// Each kind is held to its own order: versions the order of the others reads wrongly, or not at all.
+#[test]
+fn each_kind_is_compared_in_its_own_order() {
+    for (kind, osv, introduced, fixed, bad, good) in [
+        (
+            GRADLE,
+            "Maven",
+            "0",
+            "7.6.13.v20130916",
+            "7.6.12.v20130726",
+            "7.6.13.v20130916",
+        ),
+        (
+            "Java (Maven)",
+            "Maven",
+            "0",
+            "1.0.0",
+            "1.0.0.CR5",
+            "1.0.0.Final",
+        ),
+        (NET, "NuGet", "0", "4.6.0-RC1", "4.6.0-beta2", "4.6.0-rc1"),
+        (DART, "Pub", "0", "0.5.14+2", "0.5.14+1", "0.5.14+2"),
+    ] {
+        let database = [record("V", osv, "a:b", introduced, fixed)];
+        let read = |version: &str| {
+            let read = audit(&of(vec![package(kind, "a:b", version)]), &database);
+            (read.findings.len(), read.uncomparable.len())
+        };
+        assert_eq!(read(bad), (1, 0), "{kind} {bad} is before {fixed}");
+        assert_eq!(read(good), (0, 0), "{kind} {good} is not");
+    }
 }

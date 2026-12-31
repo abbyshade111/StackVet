@@ -757,7 +757,10 @@ pub fn audit_against(
         else {
             continue;
         };
-        let held = |a: &&Advisory| the_one_ecosystem(a) == Some(osv) && a.withdrawn.is_none();
+        // One shared with other kinds is about this one too.
+        let held = |a: &&Advisory| {
+            a.withdrawn.is_none() && a.affected.iter().any(|x| x.package.ecosystem == osv)
+        };
         (result.few_records.entry(component.ecosystem.clone()))
             .or_insert_with(|| database.iter().filter(held).count());
     }
@@ -879,13 +882,28 @@ pub fn audit_against(
 /// ecosystem, the lockfiles they were read from, that a lockfile's list holds the packages the
 /// others need and its development packages, and what no lockfile lists.
 fn clean_scope(sbom: &Sbom, advisories: usize) -> String {
+    let mut runs_on = Vec::new();
+    for (osv, what) in [
+        ("Maven", "the Java runtime"),
+        ("NuGet", ".NET and ASP.NET Core themselves"),
+    ] {
+        if (sbom.components.iter()).any(|c| osv_ecosystem(&c.ecosystem) == Some(osv)) {
+            runs_on.push(what.to_owned());
+        }
+    }
+    let runs_on = match runs_on.is_empty() {
+        true => String::new(),
+        false => format!(
+            "; and what the app runs on: {}",
+            crate::ast::and_list(&runs_on)
+        ),
+    };
     format!(
         "all {} in the bill of materials ({}), compared against {} advisor{}. That is everything each \
          lockfile lists: the packages the app asks for, the packages those need in turn, and the \
          development packages a lockfile keeps beside them. Not in it: anything installed another \
          way, such as the system's own packages, a container image's, or a script loaded from \
-         another site; and what the app runs on, such as the Java runtime, or .NET and ASP.NET Core \
-         themselves",
+         another site{runs_on}",
         crate::sbom::count(sbom.components.len(), "package", "packages"),
         sbom.what_was_read(),
         advisories,

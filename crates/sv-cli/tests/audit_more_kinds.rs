@@ -9,7 +9,7 @@ const PINS: &str = r#"{"pins":[{"identity":"swift-nio","kind":"remoteSourceContr
 
 /// An app with these files, beside a record for one package of each kind.
 fn setup(name: &str, files: &[(&str, &str)]) -> Scratch {
-    let root = Scratch::new(format!("audit-more-kinds-{name}"));
+    let root = Scratch::new(format!("sv-audit-more-kinds-{name}-{}", std::process::id()));
     let write = |path: &str, text: &str| {
         let path = root.path().join(path);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();

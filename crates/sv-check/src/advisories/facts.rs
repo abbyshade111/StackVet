@@ -124,7 +124,11 @@ fn clear_of(ecosystem: &str, version: &str, affected: &Affected) -> bool {
 /// What to do about it, in words, from the same facts.
 pub(super) fn advice(facts: &KnownVulnerability) -> String {
     let package = &facts.package;
-    let reinstall = "then reinstall from the lockfile so the fix is what actually ships.";
+    let reinstall = if facts.installed {
+        "then reinstall from the lockfile so the fix is what actually ships."
+    } else {
+        "then build and release it again so the fix is what actually ships."
+    };
     match facts.fixed_in.as_slice() {
         [] => format!(
             "The advisory names no fixed version StackVet can use, which does not mean there is none: look in \

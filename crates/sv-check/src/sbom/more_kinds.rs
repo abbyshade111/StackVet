@@ -364,7 +364,7 @@ pub(super) fn asked_for_only(file: &str, listed: usize, rest: &[String], how: &s
         String::new()
     } else {
         format!(
-            " It also asks for {} at a range, or at a version `sv` cannot settle ({}), not listed.",
+            " It also asks for {} at a range, or at a version set somewhere else ({}), not listed.",
             count(rest.len(), "package", "packages"),
             rest.join(", ")
         )
