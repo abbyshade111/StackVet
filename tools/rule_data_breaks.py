@@ -164,7 +164,7 @@ def try_all(name, data, write, run, steps, wanted, say):
 
 
 def by_a_list_only(rows):
-    """The changes noticed by nothing but a test in `LISTS`: the entry was missed from a list, and what it does by nobody."""
+    """The changes noticed by nothing but a test in `LISTS`: missed from a list, with no test of what the entry does."""
     return [r for r in rows if r["failed"] and not r["refused"]
             and all(t.rsplit("::", 1)[-1] in LISTS for t in r["failed"])]
 
@@ -240,8 +240,8 @@ def main():
 
         for n, d in todo.items():
             started = time.time()
-            rows += try_all(n, d, lambda text, at=tree / FILES[n]["path"]: write_text(at, text), run, FILES[n]["steps"], wanted,
-                            lambda line: print(line, flush=True))
+            rows += try_all(n, d, lambda text, at=tree / FILES[n]["path"]: write_text(at, text), run,
+                            FILES[n]["steps"], wanted, lambda line: print(line, flush=True))
             print(f"{n}: {time.time() - started:.0f} seconds\n", flush=True)
     if a.out:
         write_text(a.out, json.dumps(rows, indent=1) + "\n")
