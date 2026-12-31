@@ -35,6 +35,9 @@ import tempfile
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _shared import write_text  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 
 # What to run for each file: the quick tests first, and the later ones only for what those did not notice.
@@ -207,7 +210,8 @@ def main():
     def wanted(kind, what):
         return a.kind in (None, kind) and (not a.only or any(o in what for o in a.only))
 
-    todo = {n: json.loads((ROOT / f["path"]).read_text()) for n, f in FILES.items() if a.file in (None, n)}
+    todo = {n: json.loads((ROOT / f["path"]).read_text(encoding="utf-8"))
+            for n, f in FILES.items() if a.file in (None, n)}
     todo = {n: d for n, d in todo.items() if any(wanted(k, w) for k, w, _ in changes(n, d))}
     if not todo:
         raise Stop("no entry has that name or kind")
@@ -227,19 +231,20 @@ def main():
 
         def run(step, limit=1800):
             try:
-                done = subprocess.run(["cargo", "test", "--locked", *step], cwd=tree, env=env, text=True,
-                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=limit)
+                done = subprocess.run(["cargo", "test", "--locked", *step], cwd=tree, env=env, encoding="utf-8",
+                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, errors="replace",
+                                      timeout=limit)
             except subprocess.TimeoutExpired:
                 raise Stop(f"cargo test {' '.join(step)} was still going after {limit} seconds") from None
             return read_run(done.returncode, done.stdout)
 
         for n, d in todo.items():
             started = time.time()
-            rows += try_all(n, d, (tree / FILES[n]["path"]).write_text, run, FILES[n]["steps"], wanted,
+            rows += try_all(n, d, lambda text, at=tree / FILES[n]["path"]: write_text(at, text), run, FILES[n]["steps"], wanted,
                             lambda line: print(line, flush=True))
             print(f"{n}: {time.time() - started:.0f} seconds\n", flush=True)
     if a.out:
-        a.out.write_text(json.dumps(rows, indent=1) + "\n")
+        write_text(a.out, json.dumps(rows, indent=1) + "\n")
     print(summary(rows))
     return 0
 
@@ -261,8 +266,10 @@ def self_test():
     rules = {"rules": [{"id": "one", "queries": {"python": "q", "ruby": "q"}}, {"id": "two", "queries": {"go": "q"}}]}
     assert [(k, w) for k, w, _ in changes("ast-rules", rules)] == [
         ("rule", "one"), ("rule", "two"), ("language", "one for python"), ("language", "one for ruby")]
-    rule = {"id": "r", "queries": {"go": "q", "c": "q"}, "functionPatterns": {"go": ["f"]}, "other": {"go": 1, "x": 2}}
-    assert without_language(rule, "go") == {"id": "r", "queries": {"c": "q"}, "functionPatterns": {}, "other": {"go": 1, "x": 2}}
+    other = {"go": 1, "x": 2}  # Not by language: it has a key that is none.
+    rule = {"id": "r", "queries": {"go": "q", "c": "q"}, "functionPatterns": {"go": ["f"]}, "other": other}
+    assert without_language(rule, "go") == {
+        "id": "r", "queries": {"c": "q"}, "functionPatterns": {}, "other": other}
     rule = {"queries": {"typescript": "q", "c": "q"}, "jsxQuery": "j", "alsoCites": [{"patterns": {"typescript": "p"}}]}
     assert without_language(rule, "typescript") == {"queries": {"c": "q"}, "alsoCites": [{"patterns": {}}]}
     assert without_language(rule, "c")["jsxQuery"] == "j"
@@ -310,7 +317,7 @@ def self_test():
             for i, f in enumerate([["a::" + one], ["a::" + one, "own"], [], [one]])]
     assert [r["change"] for r in by_a_list_only(some)] == ["0"]
     # A test in `LISTS` that was given another name would count as showing what an entry does.
-    code = "".join(f.read_text() for f in (ROOT / "crates").rglob("*.rs"))
+    code = "".join(f.read_text(encoding="utf-8") for f in (ROOT / "crates").rglob("*.rs"))
     assert not [t for t in LISTS if f"fn {t}()" not in code], "a test named in LISTS is gone"
     print("rule_data_breaks: self-test passed")
     return 0
