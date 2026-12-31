@@ -11,16 +11,18 @@
 //! | A setting that waits for a value | Not assessed |
 //!
 //! What the program writes (`helm template`, `kubectl kustomize`) is a manifest like any other and is judged whole, and
-//! the report says so beside each chart and each overlay. A `kustomization.yaml` that only names, labels, or gathers
+//! the report says so beside each chart and each overlay. A patch is read the same way, in a file or written inside the
+//! `kustomization.yaml`, and so is one that is a list of changes ([`crate::patches`]; backlog 1037). A `kustomization.yaml` that only names, labels, or gathers
 //! manifests changes nothing a rule reads, so what it gathers is judged as it stands.
 
 use crate::helm::{self, Filled};
 use crate::outcome::{Assessed, Evidence, Outcome};
+use crate::patches::{self, Target};
 use crate::unit::Layer;
 use crate::{InPart, Unread, rules};
 use std::collections::{BTreeMap, BTreeSet};
 use sv_core::Confidence;
-use sv_scan::files::Listing;
+use sv_scan::files::{Entry, Listing};
 use sv_yaml::Value;
 
 /// The names Kustomize reads its file under.
@@ -47,8 +49,10 @@ pub fn is_kustomization(file_name: &str) -> bool {
 pub enum Finished {
     /// Helm fills it in.
     ByHelm(Filled),
-    /// The `kustomization.yaml` named changes it with patches, or it is such a patch itself.
+    /// The `kustomization.yaml` named changes it with patches.
     ByPatches(String),
+    /// It is, or it holds, a patch that the `kustomization.yaml` named lays over a manifest.
+    IsPatch(String),
 }
 
 /// What the folder's charts and overlays say of its manifests.
@@ -67,6 +71,11 @@ pub struct Built {
     pub in_part: Vec<InPart>,
     /// The files that are patches: pieces of a manifest, and none by themselves.
     patches: BTreeSet<String>,
+    /// What the patches write that are no manifest in a file: those inside a `kustomization.yaml`, and the lists of
+    /// changes. Each with the file it is written in.
+    pub pieces: Vec<(String, Vec<Value>)>,
+    /// The files that are lists of changes, which nothing else reads, each with what it was read as laid over.
+    pub lists: BTreeMap<String, BTreeSet<Option<Target>>>,
     pub unread: Vec<Unread>,
 }
 
@@ -117,7 +126,10 @@ struct Overlay {
     /// What it builds on: files and folders, with the line each is named on.
     gathers: Vec<(String, usize)>,
     components: Vec<String>,
-    patches: Vec<String>,
+    /// The files named as patches, each with what it is laid over.
+    patches: Vec<(String, Option<Target>)>,
+    /// The patches written here: what each writes, or why it could not be read, and its line.
+    inline: Vec<(Result<Vec<Value>, String>, usize)>,
     changes: Vec<(&'static str, usize)>,
     makes: Vec<(&'static str, usize)>,
     images: bool,
@@ -156,16 +168,32 @@ impl Overlay {
             overlay.makes.extend(there(&MAKES));
             overlay.images |= !there(&["images", "imageTags"]).is_empty();
             for item in items(document.get("patchesStrategicMerge")) {
-                overlay.patches.extend(item.text().map(str::to_owned));
+                // The name of a file, or the patch itself.
+                match item {
+                    Value::Scalar(text, _) if !text.contains(':') => {
+                        overlay.patches.push((text.clone(), None));
+                    }
+                    item => overlay.write_out(item, None),
+                }
             }
             for list in ["patches", "patchesJson6902"] {
                 for item in items(document.get(list)) {
                     let path = item.get("path").and_then(Value::text);
-                    overlay.patches.extend(path.map(str::to_owned));
+                    overlay
+                        .patches
+                        .extend(path.map(|path| (path.to_owned(), Target::of(item))));
+                    if let Some(patch) = item.get("patch") {
+                        overlay.write_out(patch, Target::of(item).as_ref());
+                    }
                 }
             }
         }
         Ok(overlay)
+    }
+
+    fn write_out(&mut self, patch: &Value, target: Option<&Target>) {
+        let line = patch.line().unwrap_or(1);
+        self.inline.push((patches::inline(patch, target), line));
     }
 }
 
@@ -229,7 +257,11 @@ impl Built {
         let mut overlays = Overlays {
             by_folder: BTreeMap::new(),
         };
-        let files: BTreeSet<&str> = listing.app_files().map(|e| e.relative.as_str()).collect();
+        let entries: BTreeMap<&str, &Entry> = listing
+            .app_files()
+            .map(|e| (e.relative.as_str(), e))
+            .collect();
+        let files: BTreeSet<&str> = entries.keys().copied().collect();
         for entry in listing.app_files() {
             let file = entry.relative.as_str();
             if listing.is_test_code(file) {
@@ -260,6 +292,9 @@ impl Built {
             }
         }
         built.overlay(&overlays, &files);
+        for (folder, (file, overlay)) in overlays.by_folder {
+            built.written_out(&folder, &file, overlay, &entries);
+        }
         built
     }
 
@@ -321,15 +356,18 @@ impl Built {
                 said(
                     format!("what {} would change", names.join(" and ")),
                     *line,
-                    "cv applies no patch, so the manifests it changes were judged only where an unsafe setting is \
-                     written out. To have what is deployed judged whole, build it with `kubectl kustomize`, save what \
+                    "cv applies no patch, so the manifests it changes, and the patches themselves, were judged only \
+                     where an unsafe setting is written out. To have what is deployed judged whole, build it with `kubectl kustomize`, save what \
                      that prints as a .yaml file in a folder of its own, and run `cv check` on that folder",
                 );
             }
-            for patch in overlay.patches.iter().filter_map(|p| within(folder, p)) {
+            for patch in overlay
+                .patches
+                .iter()
+                .filter_map(|(p, _)| within(folder, p))
+            {
                 self.patches.insert(patch.clone());
-                self.finished
-                    .insert(patch, Finished::ByPatches(file.clone()));
+                self.finished.insert(patch, Finished::IsPatch(file.clone()));
             }
             let (reached, _) = overlays.reaches(folder);
             if overlays.changes(folder) {
@@ -341,6 +379,52 @@ impl Built {
             }
             if overlay.images {
                 self.images.extend(reached);
+            }
+        }
+    }
+
+    /// Reads the patches `file` holds itself, and the lists of changes among the files it names.
+    fn written_out(
+        &mut self,
+        folder: &str,
+        file: &str,
+        overlay: Overlay,
+        entries: &BTreeMap<&str, &Entry>,
+    ) {
+        for (patch, line) in overlay.inline {
+            match patch {
+                Ok(pieces) => {
+                    self.finished
+                        .insert(file.to_owned(), Finished::IsPatch(file.to_owned()));
+                    self.pieces.push((file.to_owned(), pieces));
+                }
+                Err(why) => self.in_part.push(InPart {
+                    file: file.to_owned(),
+                    part: "a patch written in it".to_owned(),
+                    line,
+                    why,
+                }),
+            }
+        }
+        let named: BTreeSet<(String, Option<Target>)> = overlay
+            .patches
+            .into_iter()
+            .filter_map(|(path, target)| Some((within(folder, &path)?, target)))
+            .collect();
+        for (path, target) in named {
+            // One that is not there, or cannot be read, is said by whoever reads the manifests.
+            let Some(text) = entries.get(path.as_str()).and_then(|e| e.read_text().ok()) else {
+                continue;
+            };
+            match patches::in_a_file(&text, target.as_ref()) {
+                Some(Ok(pieces)) => {
+                    // Two overlays can lay one over the same thing, and it says what it says once.
+                    if self.lists.entry(path.clone()).or_default().insert(target) {
+                        self.pieces.push((path, pieces));
+                    }
+                }
+                Some(Err(why)) => self.unread.push(Unread { file: path, why }),
+                None => {}
             }
         }
     }
@@ -404,6 +488,11 @@ impl Built {
         }
     }
 
+    /// Whether `file` was read as a patch that is a list of changes, or was said to be one that could not be.
+    pub fn is_list(&self, file: &str) -> bool {
+        self.lists.contains_key(file) || self.unread.iter().any(|u| u.file == file)
+    }
+
     /// Whether a `kustomization.yaml` gives the images `file` names another version.
     pub fn other_images(&self, file: &str) -> bool {
         self.images.contains(file)
@@ -441,6 +530,9 @@ impl Built {
             }
             Finished::ByPatches(by) => format!(
                 "{by} changes this manifest with patches, which cv does not apply, and one can add or change the setting"
+            ),
+            Finished::IsPatch(by) => format!(
+                "this is a patch that {by} lays over a manifest, which can hold the setting itself, and cv applies no patch"
             ),
         };
         one.outcome = match one.outcome {
@@ -488,12 +580,19 @@ impl Built {
     /// The findings from `first` on, each about a manifest that a patch changes said with less confidence.
     pub fn temper(&self, evidence: &mut Evidence, first: usize) {
         for finding in &mut evidence.findings[first..] {
-            if let Some(Finished::ByPatches(by)) = self.finished.get(&finding.location.file) {
-                finding.confidence = Confidence::Medium;
-                finding.description.push_str(&format!(
-                    " {by} changes this manifest with patches, which cv does not apply, so what is deployed may differ."
-                ));
-            }
+            let how = match self.finished.get(&finding.location.file) {
+                Some(Finished::ByPatches(by)) => {
+                    format!("{by} changes this manifest with patches")
+                }
+                Some(Finished::IsPatch(by)) => {
+                    format!("This is written in a patch that {by} lays over a manifest")
+                }
+                _ => continue,
+            };
+            finding.confidence = Confidence::Medium;
+            finding.description.push_str(&format!(
+                " {how}. cv applies no patch, so what is deployed may differ."
+            ));
         }
     }
 }

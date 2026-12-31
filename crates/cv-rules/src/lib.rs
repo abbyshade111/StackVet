@@ -43,6 +43,7 @@ pub mod passed_on;
 pub mod passed_on_caddy;
 pub mod passed_on_nginx;
 pub mod passed_on_traefik;
+pub mod patches;
 pub mod platforms;
 pub mod pods;
 pub mod proxies;
@@ -315,6 +316,12 @@ impl Folder {
             }
             folder.take(entry);
         }
+        for list in std::mem::take(&mut folder.built.lists).into_keys() {
+            folder.read.push((unit::Layer::KustomizePatch, list));
+        }
+        for (file, pieces) in std::mem::take(&mut folder.built.pieces) {
+            folder.manifest(&file, unit::Layer::KustomizePatch, pieces);
+        }
         folder.unread.append(&mut folder.built.unread);
         folder.in_part.append(&mut folder.built.in_part);
         folder.in_part.extend(folder.built.charts_read());
@@ -407,7 +414,7 @@ impl Folder {
             }
             return;
         }
-        if !wanted || relative.starts_with(".github/") {
+        if !wanted || relative.starts_with(".github/") || self.built.is_list(relative) {
             return;
         }
         // What `terraform init` downloads. Each module it is for is named among what was read past.
@@ -540,44 +547,8 @@ impl Folder {
             let layer = self.built.layer(relative);
             match kubernetes::documents(&text) {
                 Ok(documents) => {
-                    let built = &self.built;
-                    self.read_past
-                        .extend(kubernetes::read_past(&documents).into_iter().map(
-                            |(part, line, settings)| {
-                                ReadPast {
-                                    file: relative.to_owned(),
-                                    part: built.restore(relative, &part),
-                                    line,
-                                    settings: settings
-                                        .iter()
-                                        .map(|s| built.restore(relative, s))
-                                        .collect(),
-                                }
-                            },
-                        ));
-                    self.in_part
-                        .extend(kubernetes::kinds_filled_in(&documents).map(|(kind, line)| {
-                            InPart {
-                                file: relative.to_owned(),
-                                part: format!(
-                                    "the object of kind `{}`",
-                                    built.restore(relative, kind)
-                                ),
-                                line,
-                                why: "Helm decides what kind of object it is".to_owned(),
-                            }
-                        }));
-                    self.pods.extend(pods::read(relative, &documents));
-                    self.traefik
-                        .extend(traefik::of_manifest(relative, layer, &documents));
-                    let mut units = kubernetes::units(relative, &documents);
-                    if built.other_images(relative) {
-                        for unit in &mut units {
-                            unit.image =
-                                unit.image.take().map(|i| unit::Image::parse(&i).repository);
-                        }
-                    }
-                    self.layer(layer, relative, Ok(units));
+                    self.read.push((layer, relative.to_owned()));
+                    self.manifest(relative, layer, documents);
                 }
                 Err(why) if layer == unit::Layer::HelmTemplate => self.unread(
                     relative,
@@ -606,6 +577,47 @@ impl Folder {
         } else if traefik::is_one(relative, &text) {
             traefik::read(self, relative, &text);
         }
+    }
+
+    /// Reads the objects of a manifest, or what a patch writes of some.
+    fn manifest(&mut self, relative: &str, layer: unit::Layer, documents: Vec<sv_yaml::Value>) {
+        let documents = match layer {
+            unit::Layer::KustomizePatch => patches::as_read(documents),
+            _ => documents,
+        };
+        let built = &self.built;
+        self.read_past
+            .extend(
+                kubernetes::read_past(&documents)
+                    .into_iter()
+                    .map(|(part, line, settings)| ReadPast {
+                        file: relative.to_owned(),
+                        part: built.restore(relative, &part),
+                        line,
+                        settings: settings
+                            .iter()
+                            .map(|s| built.restore(relative, s))
+                            .collect(),
+                    }),
+            );
+        self.in_part.extend(
+            kubernetes::kinds_filled_in(&documents).map(|(kind, line)| InPart {
+                file: relative.to_owned(),
+                part: format!("the object of kind `{}`", built.restore(relative, kind)),
+                line,
+                why: "Helm decides what kind of object it is".to_owned(),
+            }),
+        );
+        self.pods.extend(pods::read(relative, &documents));
+        self.traefik
+            .extend(traefik::of_manifest(relative, layer, &documents));
+        let mut units = kubernetes::units(relative, &documents);
+        if built.other_images(relative) {
+            for unit in &mut units {
+                unit.image = unit.image.take().map(|i| unit::Image::parse(&i).repository);
+            }
+        }
+        self.units.extend(units);
     }
 
     fn layer(&mut self, layer: unit::Layer, relative: &str, units: Result<Vec<Unit>, String>) {
@@ -778,6 +790,9 @@ mod passed_on_caddy_tests;
 #[cfg(test)]
 #[path = "passed_on_traefik_tests.rs"]
 mod passed_on_traefik_tests;
+
+#[cfg(test)]
+mod patches_tests;
 
 #[cfg(test)]
 #[path = "traefik_trust_tests.rs"]

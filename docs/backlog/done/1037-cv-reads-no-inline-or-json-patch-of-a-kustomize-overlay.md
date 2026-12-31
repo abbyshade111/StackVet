@@ -1,6 +1,6 @@
 # cv reads no inline or JSON patch of a Kustomize overlay
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-31
+**Status:** done, 2026-12-31
 
 **Found,** building backlog 0905 on 30 December 2026.
 
