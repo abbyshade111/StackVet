@@ -48,6 +48,7 @@
 )]
 
 use anyhow::Result;
+pub use health_answer::HealthAnswer;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -58,6 +59,7 @@ use sv_manifest::Manifest;
 pub mod cleanup;
 pub mod docker;
 mod exec_session;
+mod health_answer;
 pub mod image_reference;
 pub mod install;
 pub mod name_server;
@@ -118,6 +120,9 @@ pub enum CannotRun {
         /// whether it was killed for using more memory than it was given (backlog 226, part 2,
         /// item 18). `waited_seconds` is then how long after it started that was.
         exited: Option<Exited>,
+        /// What its health path answered with, when it did answer and never with a page (backlog 1086): then the app was
+        /// reached, and where it listens is not the cause.
+        answered: Option<HealthAnswer>,
         /// The first database on `sv`'s list that its output speaks of and `services` does not name: the likeliest cause,
         /// when there is one (ADR-177).
         wants: Option<services::Service>,
@@ -154,6 +159,9 @@ impl CannotRun {
             CannotRun::ServiceNotReady { .. } => "a database it needs did not answer",
             CannotRun::ServiceStopped { .. } => "a database it needs stopped while it ran",
             CannotRun::BackendFailed { .. } => "the container backend refused",
+            CannotRun::NeverReady {
+                answered: Some(_), ..
+            } => "it started, and never answered its health path with a page",
             CannotRun::NeverReady { .. } => "it started and never answered",
             CannotRun::AppFolderUnseen { .. } => "its folder arrived empty in the container",
             CannotRun::InstallRefused { .. } => "the install was refused",
@@ -234,32 +242,18 @@ impl CannotRun {
                 loopback,
                 crashed,
                 exited,
+                answered,
                 wants,
             } => format!(
                 "{} {detail} {} This is reported as not assessed rather than as a failure: an app \
-                 that will not start under `sv` has not been shown to be insecure.",
-                match exited {
-                    Some(Exited {
-                        code,
-                        out_of_memory: true,
-                    }) => format!(
-                        "The app stopped {waited_seconds}s after it started, killed for using more \
-                         memory than the container was given (exit code {code}), and never \
-                         answered on its health path."
-                    ),
-                    Some(Exited { code, .. }) => format!(
-                        "The app stopped {waited_seconds}s after it started, with exit code \
-                         {code}, and never answered on its health path."
-                    ),
-                    None => format!(
-                        "The app started but never answered on its health path within \
-                         {waited_seconds}s."
-                    ),
-                },
+                 that {} has not been shown to be insecure.",
+                never_ready_opening(*waited_seconds, *exited, *answered),
                 if detail.contains("Read-only file system") {
                     "The app tried to write outside the places it may: while `sv` runs it, its \
                      file system is read-only apart from /tmp, so keep its data under /tmp."
                         .to_owned()
+                } else if let Some(answer) = answered.filter(|a| !a.failed_inside()) {
+                    answer.advice().to_owned()
                 } else if let Some(wants) = wants {
                     format!(
                         "Its output speaks of {}, which stackvet.toml does not ask for. If the app needs it to start, \
@@ -275,6 +269,8 @@ impl CannotRun {
                     )
                 } else if *crashed {
                     "That error is why: fix it, and run this again.".to_owned()
+                } else if let Some(answer) = answered {
+                    answer.advice().to_owned()
                 } else {
                     match loopback {
                         Some(name) => format!(
@@ -289,7 +285,12 @@ impl CannotRun {
                                  0.0.0.0 (every address) at the port in $PORT."
                             .to_owned(),
                     }
-                }
+                },
+                if answered.is_some() && exited.is_none() {
+                    "started and gave `sv` no page"
+                } else {
+                    "will not start under `sv`"
+                },
             ),
             CannotRun::AppFolderUnseen { folder } => format!(
                 "The app's folder, {folder}, has files on this computer, and inside the container \
@@ -313,6 +314,43 @@ impl CannotRun {
                  not started, so everything that needs it running is reported as not assessed."
             ),
         }
+    }
+}
+
+/// The first sentence of `CannotRun::NeverReady`: how the wait ended, and what the health path answered with, if it did.
+fn never_ready_opening(
+    waited_seconds: u64,
+    exited: Option<Exited>,
+    answered: Option<HealthAnswer>,
+) -> String {
+    let Some(Exited {
+        code,
+        out_of_memory,
+    }) = exited
+    else {
+        return match answered {
+            Some(answer) => format!(
+                "The app started, and its health path {}, in {waited_seconds}s.",
+                answer.said()
+            ),
+            None => format!(
+                "The app started but never answered on its health path within {waited_seconds}s."
+            ),
+        };
+    };
+    let how = if out_of_memory {
+        format!("killed for using more memory than the container was given (exit code {code})")
+    } else {
+        format!("with exit code {code}")
+    };
+    match answered {
+        Some(answer) => format!(
+            "The app stopped {waited_seconds}s after it started, {how}. Before that, its health path {}.",
+            answer.said()
+        ),
+        None => format!(
+            "The app stopped {waited_seconds}s after it started, {how}, and never answered on its health path."
+        ),
     }
 }
 
@@ -1515,6 +1553,7 @@ mod tests {
             loopback: None,
             crashed: false,
             exited: None,
+            answered: None,
             wants: None,
         }
         .explain();
@@ -1526,6 +1565,7 @@ mod tests {
             loopback: None,
             crashed: false,
             exited: None,
+            answered: None,
             wants: None,
         }
         .explain();
@@ -1541,6 +1581,7 @@ mod tests {
             loopback: None,
             crashed: false,
             exited: None,
+            answered: None,
             wants: None,
         }
         .explain();
@@ -1554,6 +1595,7 @@ mod tests {
             loopback: Some("127.0.0.1"),
             crashed: false,
             exited: None,
+            answered: None,
             wants: None,
         }
         .explain();
@@ -1570,6 +1612,7 @@ mod tests {
             loopback: None,
             crashed: false,
             exited: None,
+            answered: None,
             wants: None,
         }
         .explain();
@@ -1582,6 +1625,7 @@ mod tests {
             loopback: Some("127.0.0.1"),
             crashed: true,
             exited: None,
+            answered: None,
             wants: None,
         }
         .explain();
@@ -2148,6 +2192,7 @@ mod tests {
                 loopback: None,
                 crashed: false,
                 exited: None,
+                answered: None,
                 wants: None,
             },
             CannotRun::NeverReady {
@@ -2156,6 +2201,7 @@ mod tests {
                 loopback: Some("localhost"),
                 crashed: false,
                 exited: None,
+                answered: None,
                 wants: None,
             },
         ] {

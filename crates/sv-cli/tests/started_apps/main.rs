@@ -11,6 +11,7 @@
 
 mod database_stops;
 mod email_change_example;
+mod health_answered;
 mod host_cookie;
 mod loopback_start;
 mod routes_left;

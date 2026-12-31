@@ -269,7 +269,7 @@ fn a_crash_at_start_is_quoted_by_its_error_line() {
             "sqlite3.OperationalError: unable to open database file",
         ),
     ] {
-        let (detail, crashed) = never_ready_detail(logs, None);
+        let (detail, crashed) = never_ready_detail(logs, None, false);
         assert!(crashed, "{logs}");
         assert_eq!(detail, format!("It stopped with an error: {line}"));
     }
@@ -278,7 +278,7 @@ fn a_crash_at_start_is_quoted_by_its_error_line() {
         "listening on 8080\nserver.onExit: handler registered\n",
         "listening on 8080\nwaiting for a signal (onExit)\n",
     ] {
-        let (detail, crashed) = never_ready_detail(logs, None);
+        let (detail, crashed) = never_ready_detail(logs, None, false);
         assert!(!crashed, "{detail}");
     }
     // The control: an app still running, or waiting, is quoted by its last line, and is not
@@ -286,6 +286,7 @@ fn a_crash_at_start_is_quoted_by_its_error_line() {
     let (detail, crashed) = never_ready_detail(
         " * Serving Flask app 'app'\n * Debug mode: off\nWARNING: This is a development server.\n * Running on http://127.0.0.1:5000\n",
         None,
+        false,
     );
     assert!(!crashed);
     assert_eq!(
@@ -297,7 +298,7 @@ fn a_crash_at_start_is_quoted_by_its_error_line() {
 #[test]
 fn an_app_with_a_build_step_is_told_why_the_step_cannot_install_here() {
     let pip = "Defaulting to user installation because normal site-packages is not writeable";
-    let (with, _) = never_ready_detail(pip, Some("pip install -r requirements.txt"));
+    let (with, _) = never_ready_detail(pip, Some("pip install -r requirements.txt"), false);
     assert!(
         with.starts_with(&format!("Its last output was: {pip}")),
         "{with}"
@@ -309,7 +310,7 @@ fn an_app_with_a_build_step_is_told_why_the_step_cannot_install_here() {
         "{with}"
     );
     // No build step, no sentence about one.
-    let (without, _) = never_ready_detail("Listening on 8080", None);
+    let (without, _) = never_ready_detail("Listening on 8080", None, false);
     assert_eq!(without, "Its last output was: Listening on 8080");
 }
 
