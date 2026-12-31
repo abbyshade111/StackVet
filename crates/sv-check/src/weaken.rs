@@ -10,7 +10,7 @@
 //!
 //! - **The tests passed twice on the unchanged copy, the same ones both times.** Without that nothing is said at all.
 //! - **The stranger was refused before, and was not refused after:** the page opened, or it crashed. Refused all the same,
-//!   and something else guards it too, so the tests cannot be blamed for noticing nothing.
+//!   and something else may guard it too, or the page sends everybody on: the tests cannot be blamed for noticing nothing.
 //! - **Everything else answered as before:** the health page, and every other page asked for. A removal that broke the app
 //!   would turn the tests red too, and that is not noticing.
 //! - **A test noticed** only when one that passed both times failed, by name when the report gives names, and never when
@@ -373,8 +373,9 @@ impl Unclear {
             Unclear::NotRefusedBefore => {
                 "A stranger was not turned away from this page to begin with.".to_owned()
             }
-            Unclear::StillRefused => "With the sign-in check gone, the page was still refused, so something else guards \
-                                      it too."
+            Unclear::StillRefused => "With the sign-in check gone, a stranger was still refused, or sent to another \
+                                      page. Something else may guard this one too, or it may send everybody on, as a \
+                                      page for signing out does."
                 .to_owned(),
             Unclear::AnsweredOtherwise => {
                 "With the sign-in check gone, the page neither opened nor refused, so what the tests did says nothing \

@@ -184,7 +184,8 @@ fn each_page_of_a_real_app_gets_the_answer_its_tests_give() {
     );
     let twice = after("/twice");
     assert!(
-        twice.starts_with("/twice: could not tell.") && twice.contains("still refused"),
+        twice.starts_with("/twice: could not tell.")
+            && twice.contains("Something else may guard this one too"),
         "{all}"
     );
     let left: Vec<_> = std::fs::read_dir(dir.join("state/stackvet/weaken"))
