@@ -151,3 +151,41 @@ fn a_setting_read_past_counts_for_fail_on_not_assessed() {
     assert_eq!(plain, 0, "{said}");
     assert_eq!(strict, 2, "{strict_said}");
 }
+
+#[test]
+fn a_proxy_s_settings_and_an_object_that_runs_nothing_are_in_the_report_without_their_values() {
+    // Backlog 1082: the page that says it lists what has no rule said nothing of these.
+    let root = sv_frameworks::scratch::Scratch::unmade(format!(
+        "cv-read-past-more-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("app")).unwrap();
+    for (file, text) in [
+        (
+            "nginx.conf",
+            "http {\n  server_tokens off;\n  server {\n    listen 80;\n    location / {\n      proxy_pass https://a;\n      \
+             proxy_ssl_verify off;\n      add_header X-Note never-said;\n    }\n  }\n}\n",
+        ),
+        (
+            "all.yaml",
+            "apiVersion: v1\nkind: Secret\nmetadata: {name: a}\nstringData: {key: never-said}\n",
+        ),
+    ] {
+        std::fs::write(root.join("app").join(file), text).unwrap();
+    }
+    let (code, stdout, report, not_examined) = cv(&root);
+    let stdout = stdout.split_whitespace().collect::<Vec<_>>().join(" ");
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(code, 0, "{stdout}");
+    for said in [
+        "the nginx configuration (line 7) sets `proxy_ssl_verify`, `add_header`, which cv read past",
+        "the Kubernetes file (line 1) sets `Secret`, which cv read past",
+    ] {
+        assert!(stdout.contains(said), "{stdout}");
+        assert!(not_examined.contains(said), "{not_examined}");
+    }
+    for page in [&stdout, &not_examined, &report.to_string()] {
+        assert!(!page.contains("never-said"), "{page}");
+    }
+}
