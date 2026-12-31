@@ -121,8 +121,9 @@ pub const ECOSYSTEMS: &[EcosystemDef] = &[
     },
 ];
 
-/// An ecosystem whose dependency files `sv` does not read (gap analysis, item 2): found, so that its
-/// packages are named as unread rather than absent.
+/// An ecosystem whose declaring files the scan does not read (gap analysis, item 2): found, so that its
+/// packages are named as unread rather than absent. The lockfiles of some are read into the bill of materials
+/// (`UnreadDeclaration::is_read`).
 pub struct UnreadEcosystemDef {
     /// What a person calls it.
     pub name: &'static str,
@@ -133,11 +134,16 @@ pub struct UnreadEcosystemDef {
     pub lockfiles: &'static [&'static str],
 }
 
+/// The kinds here whose lockfiles are read all the same, by the names the reports use.
+pub const NUGET: &str = ".NET (NuGet)";
+pub const PUB: &str = "Dart (pub)";
+pub const SWIFT: &str = "Swift (Swift Package Manager)";
+
 /// Before these were found, a .NET app was told "No package manifest was found", and a mixed app had
 /// V15.2.1 credited on its npm half while an old Newtonsoft.Json sat pinned in its `.csproj`.
 pub const UNREAD_ECOSYSTEMS: &[UnreadEcosystemDef] = &[
     UnreadEcosystemDef {
-        name: ".NET (NuGet)",
+        name: NUGET,
         manifests: &[
             "*.csproj",
             "*.fsproj",
@@ -148,12 +154,12 @@ pub const UNREAD_ECOSYSTEMS: &[UnreadEcosystemDef] = &[
         lockfiles: &["packages.lock.json"],
     },
     UnreadEcosystemDef {
-        name: "Dart (pub)",
+        name: PUB,
         manifests: &["pubspec.yaml"],
         lockfiles: &["pubspec.lock"],
     },
     UnreadEcosystemDef {
-        name: "Swift (Swift Package Manager)",
+        name: SWIFT,
         manifests: &["Package.swift"],
         lockfiles: &["Package.resolved"],
     },
@@ -180,6 +186,14 @@ pub struct UnreadDeclaration {
     pub lockfile: Option<String>,
 }
 
+impl UnreadDeclaration {
+    /// Whether the bill of materials reads this kind's lockfile, so that the packages in it are listed after all
+    /// (backlog 0892; ADR-189). The declaring file itself is read only for .NET, and only for versions it writes out.
+    pub fn is_read(&self) -> bool {
+        [NUGET, PUB, SWIFT].contains(&self.name)
+    }
+}
+
 /// Whether a file name matches a pattern with at most one `*`, which stands for at least one
 /// character.
 fn name_matches(pattern: &str, name: &str) -> bool {
@@ -195,9 +209,37 @@ fn name_matches(pattern: &str, name: &str) -> bool {
 /// order.
 pub fn unread_declarations_in(listing: &crate::files::Listing) -> Vec<UnreadDeclaration> {
     let names: BTreeSet<&str> = listing.app_files().map(|f| f.relative.as_str()).collect();
+    let in_xcode = |path: &str| {
+        path.split('/')
+            .any(|dir| dir.ends_with(".xcodeproj") || dir.ends_with(".xcworkspace"))
+    };
+    let xcode_has_a_list =
+        (names.iter()).any(|path| in_xcode(path) && path.ends_with("/Package.resolved"));
     let mut out = Vec::new();
     for file in listing.app_files() {
         let name = file.file_name();
+        // And one with no such list still says, inside the project, that it asks for packages.
+        if name == "project.pbxproj" && !xcode_has_a_list {
+            let asks = sv_frameworks::plain::read_to_string(&file.path)
+                .is_ok_and(|text| text.contains("XCRemoteSwiftPackageReference"));
+            if asks {
+                out.push(UnreadDeclaration {
+                    name: SWIFT,
+                    path: file.relative.clone(),
+                    lockfile: None,
+                });
+            }
+            continue;
+        }
+        // An app made in Xcode has no Package.swift: its list is kept inside the project, and stands for itself.
+        if name == "Package.resolved" && in_xcode(&file.relative) {
+            out.push(UnreadDeclaration {
+                name: SWIFT,
+                path: file.relative.clone(),
+                lockfile: Some(file.relative.clone()),
+            });
+            continue;
+        }
         let Some(eco) = UNREAD_ECOSYSTEMS
             .iter()
             .find(|e| e.manifests.iter().any(|m| name_matches(m, name)))
@@ -205,9 +247,13 @@ pub fn unread_declarations_in(listing: &crate::files::Listing) -> Vec<UnreadDecl
             continue;
         };
         let dir = file.relative.rsplit_once('/').map_or("", |(dir, _)| dir);
-        let lockfile = eco
-            .lockfiles
-            .iter()
+        // NuGet's name for the lockfile of one project among several in a folder.
+        let of_its_own = (name.strip_suffix("proj"))
+            .filter(|_| eco.name == NUGET)
+            .and_then(|rest| rest.rsplit_once('.'))
+            .map(|(project, _)| format!("packages.{}.lock.json", project.replace(' ', "_")));
+        let lockfile = (of_its_own.iter().map(String::as_str))
+            .chain(eco.lockfiles.iter().copied())
             .map(|l| join(dir, l))
             .find(|l| names.contains(l.as_str()));
         out.push(UnreadDeclaration {

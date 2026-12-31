@@ -877,6 +877,20 @@ pub fn advisory_part(
                         result.uncomparable.len()
                     ));
                 }
+                if let Some(few) = result.few_records_said() {
+                    advisory_gaps.push(sv_report::Gap {
+                        what: format!(
+                            "known vulnerabilities in this app's {} packages, beyond the few on record",
+                            result.few_records.keys().cloned().collect::<Vec<_>>().join(", ")
+                        ),
+                        why: format!("They were compared, and {few}. Look at each package's own release notes."),
+                        reason: sv_report::GapReason::Partial,
+                        requirements: Vec::new(),
+                        kind: None,
+                        paths: Vec::new(),
+                    });
+                    short.push(few);
+                }
                 // Named once and perhaps not looked at since: what it finds stands, and it credits nothing (ADR-179).
                 let old = if folder.by_default {
                     advisories::grown_old(bill_of_materials, &database, advisories::Day::today())
