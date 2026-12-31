@@ -169,11 +169,11 @@ pub struct Unit {
     pub privileged: Option<usize>,
     /// Each setting that hands the container more of the host than a container has by default, as the file writes
     /// it, with its line. Kubernetes (backlog 0849): `privileged: true`, the pod's `hostNetwork`, `hostPID`, or
-    /// `hostIPC` set to true, and each capability added beyond `NET_BIND_SERVICE`; and `hostCgroupNamespace` and
+    /// `hostIPC` set to true, and each capability added beyond the baseline level's (backlog 1083); and `hostCgroupNamespace` and
     /// `windowsOptions.hostProcess` set to true (backlog 0904). Compose (backlog 0919):
     /// `privileged: true`, `pid: host`, `ipc: host`, `network_mode: host`, and each capability `cap_add` adds beyond
     /// those Docker gives anyway (backlog 0820); and `userns_mode: host`, `cgroup: host`, and `uts: host` (backlog 0921). An ECS container
-    /// (backlog 1045): `privileged` and each added capability; its task's are kept in `ecs::Task`.
+    /// (backlog 1045): `privileged` and each capability added beyond those Docker gives anyway; its task's are kept in `ecs::Task`.
     pub escalated: Vec<(String, usize)>,
     /// Each of those settings written as something that reads neither as on nor as off, as the file writes it, with
     /// its line: a template's placeholder in a manifest, a variable in a compose file. A container with one is never

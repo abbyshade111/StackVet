@@ -331,6 +331,7 @@ spec:
                 &[
                     ("{drop: [ALL]}", "{}"),
                     ("{drop: [ALL]}", "{drop: [NET_RAW]}"),
+                    ("{drop: [ALL]}", "{drop: [ALL], add: [CHOWN, SETUID]}"),
                 ],
             ),
             row(

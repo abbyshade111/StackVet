@@ -7,6 +7,7 @@
 //! The user a container runs as is its own `securityContext`'s, or else the pod's, as Kubernetes applies them. The rest
 //! of a pod's security settings are read in [`crate::pods`].
 
+use crate::hardening::bare;
 use crate::unit::{EnvVar, Layer, Unit};
 use sv_yaml::{Value, parse_documents};
 
@@ -236,7 +237,7 @@ pub fn units(relative: &str, documents: &[Value]) -> Vec<Unit> {
             unit.escalated.extend(
                 added
                     .iter()
-                    .filter(|(name, _)| !only_binds_ports(name))
+                    .filter(|(name, _)| !baseline_allows(name))
                     .map(|(name, line)| (format!("capabilities.add: {name}"), *line)),
             );
             unit.unclear.extend(unclear);
@@ -299,6 +300,15 @@ pub(crate) fn capabilities(own: Option<&Value>, list: &str) -> (Lines, Lines) {
 pub(crate) fn only_binds_ports(name: &str) -> bool {
     name.trim_start_matches("CAP_")
         .eq_ignore_ascii_case("NET_BIND_SERVICE")
+}
+
+/// Whether the baseline level of the Pod Security Standards allows a container to add this capability: those Docker gives
+/// every container, but for `NET_RAW` (its "Capabilities" control, and the code that checks it, as they stood on 31
+/// December 2026). Which of them a node's own container engine gives anyway is not in the manifest: containerd gives all
+/// 14, and CRI-O nine. The standard takes each only in capitals and with no `CAP_`; written otherwise, an engine reads it
+/// as the same capability or as none.
+pub(crate) fn baseline_allows(name: &str) -> bool {
+    crate::hardening::given_anyway(name) && bare(name) != "NET_RAW"
 }
 
 /// A setting that is on or off, as Kubernetes reads it. Its reader takes every spelling YAML 1.1 has for the two:

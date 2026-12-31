@@ -75,7 +75,8 @@ reads:
 
 ConfigVet has 29 rules of its own for apps and containers: Express running in development mode, Django's
 session and CSRF cookies without the `Secure` flag, a container that runs as root, a Kubernetes container, a
-compose service, or an Amazon ECS container that is privileged, shares the host's namespaces, or adds capabilities, an
+compose service, or an Amazon ECS container that is privileged, shares the host's namespaces, or adds capabilities
+beyond the ordinary ones, an
 ECS container that mounts a part of its host that is as good as the whole of it, and a compose service that
 mounts the Docker socket, can change one of the host's own folders (`/etc`, say) or read the private files in one,
 is handed a folder where keys are kept (`~/.ssh`, say) or the socket of an SSH agent, turns off one of the kernel's

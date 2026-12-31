@@ -263,10 +263,9 @@ fn linux_parameters(unit: &mut Unit, past: &mut Vec<String>, around: &Around, me
             unclear(unit, ADD, &one.value, one.line);
             continue;
         };
-        let upper = name.to_ascii_uppercase();
-        match upper.strip_prefix("CAP_").unwrap_or(&upper) {
-            // Docker's containers hold it already.
-            "NET_BIND_SERVICE" => {}
+        match crate::hardening::bare(name).as_str() {
+            // Docker's containers hold it already, and AWS adds to what Docker gives.
+            given if crate::hardening::given_anyway(given) => {}
             _ if name.contains('$') => unclear(unit, ADD, &one.value, one.line),
             // The one AWS lets a task on Fargate add, where there is no host of the owner's to reach.
             "SYS_PTRACE" if around.fargate => past.push(format!("{ADD}: {name}")),
@@ -500,8 +499,8 @@ pub fn privileged(folder: &Folder) -> Vec<Assessed> {
         }
     });
     let containers = folder.units.iter().filter(|u| is_ecs(u)).map(|u| {
-        let none = "the container sets neither `privileged` nor an added capability; AWS leaves them off unless asked, \
-                    but cv's table of defaults holds no entry to credit that with";
+        let none = "the container sets neither `privileged` nor a capability beyond those Docker gives every container; AWS leaves \
+                    them off unless asked, but cv's table of defaults holds no entry to credit that with";
         let outcome = settle(&u.escalated, &u.unclear, &u.file, u.layer, none);
         of_a_container(rule, u, outcome)
     });

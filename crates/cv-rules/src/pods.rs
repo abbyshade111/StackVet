@@ -5,7 +5,7 @@
 //!
 //! | The standard's control | `cv`'s rule |
 //! |---|---|
-//! | Host namespaces, privileged containers, HostProcess, capabilities added | [`rules::KUBERNETES_PRIVILEGED`] |
+//! | Host namespaces, privileged containers, HostProcess, capabilities added (baseline) | [`rules::KUBERNETES_PRIVILEGED`] |
 //! | HostPath volumes | [`rules::KUBERNETES_HOST_PATH`], [`rules::KUBERNETES_NODE_FOLDER`] |
 //! | Host ports | [`rules::KUBERNETES_HOST_PORT`] |
 //! | Host in probes and lifecycle hooks | [`rules::KUBERNETES_PROBE_HOST`] |
@@ -13,7 +13,7 @@
 //! | Sysctls | [`rules::KUBERNETES_SYSCTLS`] |
 //! | Privilege escalation (restricted) | [`rules::KUBERNETES_ESCALATION`] |
 //! | Seccomp left out (restricted) | [`rules::KUBERNETES_NO_SECCOMP`] |
-//! | Capabilities not dropped (restricted) | [`rules::KUBERNETES_CAPABILITIES_KEPT`] |
+//! | Capabilities not dropped, or added back (restricted) | [`rules::KUBERNETES_CAPABILITIES_KEPT`] |
 //! | Volume types, cgroup options (restricted) | [`rules::KUBERNETES_NOT_RESTRICTED`] |
 //! | Running as root (restricted) | [`rules::CONTAINER_ROOT`] |
 //!
@@ -24,7 +24,7 @@
 use crate::compose::{Mount, node_mount};
 use crate::defaults::{Table, Version};
 use crate::kubernetes::{
-    Lines, Workload, boolean, capabilities, field, only_binds_ports, workloads,
+    Lines, Workload, baseline_allows, boolean, capabilities, field, only_binds_ports, workloads,
 };
 use crate::outcome::{Assessed, Outcome, Place, Rule};
 use crate::unit::Layer;
@@ -73,8 +73,10 @@ pub struct Container {
     pub escalation: Set,
     pub seccomp: Set,
     pub dropped: Asked,
-    /// Each capability added beyond the one for low ports, and what is added in a form `cv` cannot read.
+    /// Each capability added beyond those the baseline level allows, and what is added in a form `cv` cannot read.
     pub added: Lines,
+    /// Each one added that the baseline level allows and the restricted level does not (backlog 1083).
+    pub added_back: Lines,
     /// Why nothing about how it is confined can be credited: it is privileged, or `cv` cannot tell.
     pub privileged: Option<String>,
     /// The pod says it runs on Windows, where the restricted level's Linux settings do not apply.
@@ -228,6 +230,10 @@ fn container(workload: &Workload, written: &Value, name: String) -> Container {
     let own = written.get("securityContext");
     let (takes_node, node_folders) = node_mounts(spec, written);
     let (added, added_unclear) = capabilities(own, "add");
+    let (added_back, added): (Lines, Lines) = added
+        .into_iter()
+        .filter(|(name, _)| !only_binds_ports(name))
+        .partition(|(name, _)| baseline_allows(name));
     let (dropped, dropped_unclear) = capabilities(own, "drop");
     let privileged = match field(own, "privileged") {
         Some((value, line)) => match boolean(&value) {
@@ -256,11 +262,8 @@ fn container(workload: &Workload, written: &Value, name: String) -> Container {
             found: dropped,
             unclear: dropped_unclear,
         },
-        added: added
-            .into_iter()
-            .filter(|(name, _)| !only_binds_ports(name))
-            .chain(added_unclear)
-            .collect(),
+        added: added.into_iter().chain(added_unclear).collect(),
+        added_back,
         privileged,
         windows: field(spec.get("os"), "name").is_some_and(|(os, _)| os == "windows"),
         name,
@@ -618,7 +621,8 @@ fn escalation(c: &Container, file: &str, table: &Table) -> Outcome {
                 at: at(file, *line),
             },
             // Kubernetes says that one with SYS_ADMIN can always gain privileges, and that the two cannot be set
-            // together; a capability cv cannot read may be that one.
+            // together; a capability cv cannot read may be that one. One the baseline level allows, such as CHOWN, lets a
+            // process gain nothing it did not start with.
             Some(false) if !c.added.is_empty() => unknown(format!(
                 "`allowPrivilegeEscalation` is `{value}` ({file} line {line}), and the container adds capabilities ({}), \
                  some of which let a process gain privileges whatever it says",
@@ -684,12 +688,18 @@ fn kept(c: &Container, file: &str, table: &Table) -> Outcome {
     };
     if let Some((_, line)) = c.dropped.found.iter().find(|(name, _)| name == "ALL") {
         // Dropping them all and adding some back is not having dropped them all.
-        return match c.added.first() {
-            None => Outcome::SetSafe {
+        let back: Vec<&str> = c.added_back.iter().map(|(name, _)| name.as_str()).collect();
+        return match (c.added.first(), c.added_back.first()) {
+            (None, None) => Outcome::SetSafe {
                 value: "ALL".to_owned(),
                 at: at(file, *line),
             },
-            Some((said, back)) => unknown(format!(
+            // The restricted level lets a container add back only the one for low ports.
+            (None, Some((_, first))) => Outcome::SetUnsafe {
+                value: format!("ALL, with {} added back", back.join(", ")),
+                at: at(file, *first),
+            },
+            (Some((said, back)), _) => unknown(format!(
                 "the container drops every capability ({file} line {line}) and adds back `{said}` (line {back}), which \
                  is `{}`'s to say",
                 rules::KUBERNETES_PRIVILEGED.id
