@@ -48,7 +48,8 @@ fn latest_is_the_newest_published_image_and_the_signed_one() {
         "git rev-list --first-parent --max-count=50 FETCH_HEAD",
         r#"docker buildx imagetools inspect "$IMAGE:$c""#,
         r#"docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE:$newest""#,
-        r#"test "$(digest_of "$IMAGE:latest")" = "$(digest_of "$IMAGE:$newest")""#,
+        r#"signed=$(again digest_of "$IMAGE:$newest")"#,
+        r#"test "$(digest_of "$IMAGE:latest")" = "$signed""#,
     ] {
         assert!(step.contains(line), "the step does not {line:?}");
     }

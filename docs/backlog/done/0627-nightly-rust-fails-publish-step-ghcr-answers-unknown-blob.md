@@ -1,6 +1,6 @@
 # Nightly: Rust fails: publish step, GHCR answers unknown blob
 
-**Status:** on hold: the GHCR "unknown blob" answer coming back; one failure is not worth a change
+**Status:** done, 31 December 2026
 
 Recorded by the nightly CI routine on 21 October 2026. No test failed: the Rust workflow's push run on `main` for
 commit `920ff99` (pull request #2158, "Claim backlog 0618 and 0619, with ADR-129 proposed", a backlog claim with no
@@ -29,3 +29,5 @@ So nothing was published or signed for `920ff99`; `latest` was left to the next 
   and its record (see the `publish` job's comment for the decisions it carries). This routine records; it fixes nothing.
 
 Seen again on 31 December 2026: Rust, publish (`stackvet/sv`), "Publish them, as one image for both platforms", "error from registry: blob unknown to registry", run https://github.com/abbyshade111/StackVet/actions/runs/52891153053, commit 17b77af (#3179). This is what this item waits on; the open backlog 1069 now gathers the registry's refusals.
+
+**Done** on 31 December 2026, with backlog 1069: a push the registry refuses is asked again, up to five times.

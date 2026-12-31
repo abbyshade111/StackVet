@@ -756,6 +756,27 @@ jobs:
             docker tag "$LOCAL" "$IMAGE:${{ github.sha }}-$arch"
           done
 
+      - name: Write down how a refused request is tried again
+        # GitHub's registry now and then refuses what it has just taken: "not found" for a tag pushed two seconds
+        # before, or "blob unknown" at the end of a push (backlog 1069; ADR-080, Later, 31 December 2026). The steps
+        # below read this file, so every request to the registry is asked up to five times over about two minutes, and
+        # the run is red when all five are refused. What it says goes to the error stream: a digest is read from the
+        # other one. The `jq`s below say `-e`, which makes an empty answer an error; without it, a refused request on
+        # the left of `| jq` counted as an answer that named nothing.
+        run: |
+          cat > "$RUNNER_TEMP/again.sh" <<'END'
+          again() {
+            for wait in 5 15 30 60 none; do
+              if "$@"; then return 0; fi
+              [ "$wait" = none ] && break
+              echo "::warning::refused, so asked again in $wait seconds: $*" >&2
+              sleep "$wait"
+            done
+            echo "::error::refused five times: $*" >&2
+            return 1
+          }
+          END
+
       - name: Publish them, as one image for both platforms
         id: publish
         # Each platform's image is pushed under its own tag, then one manifest naming both is pushed as the
@@ -766,38 +787,46 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_USER: ${{ github.actor }}
         run: |
+          . "$RUNNER_TEMP/again.sh"
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
           sha="${{ github.sha }}"
-          docker push "$IMAGE:$sha-amd64"
-          docker push "$IMAGE:$sha-arm64"
-          docker buildx imagetools create -t "$IMAGE:${{ github.sha }}" "$IMAGE:$sha-amd64" "$IMAGE:$sha-arm64"
+          again docker push "$IMAGE:$sha-amd64"
+          again docker push "$IMAGE:$sha-arm64"
+          again docker buildx imagetools create -t "$IMAGE:${{ github.sha }}" "$IMAGE:$sha-amd64" "$IMAGE:$sha-arm64"
           digest_of() {
-            docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | jq -r .digest
+            docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | jq -er .digest
           }
-          echo "digest=$(digest_of "$IMAGE:$sha")" >> "$GITHUB_OUTPUT"
+          # Read into a name first, here and below: inside `echo "...$(...)"` a refusal would not stop the step.
+          digest=$(again digest_of "$IMAGE:$sha")
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
           # Each platform's image as the one image names it, which is what `docker pull` fetches on that machine.
           # Not the digest of its tag: the amd64 tag is an index of its own, around the image and a build record, so
           # signing the tag's digest left the amd64 image itself with no attestation (backlog 0748). The tag's own
           # digest is signed too, below, for anyone who pinned it.
           platform_of() {
             docker buildx imagetools inspect "$IMAGE:$sha" --raw \
-              | jq -r --arg arch "$1" '.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest'
+              | jq -er --arg arch "$1" '.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest'
           }
           for arch in amd64 arm64; do
-            image=$(platform_of "$arch")
-            test -n "$image" || { echo "the published image names no $arch image"; exit 1; }
+            image=$(again platform_of "$arch") || { echo "the published image names no $arch image"; exit 1; }
             echo "$arch=$image" >> "$GITHUB_OUTPUT"
           done
-          echo "amd64_tag=$(digest_of "$IMAGE:$sha-amd64")" >> "$GITHUB_OUTPUT"
+          amd64_tag=$(again digest_of "$IMAGE:$sha-amd64")
+          echo "amd64_tag=$amd64_tag" >> "$GITHUB_OUTPUT"
           # The one image names both platforms, and nothing else.
-          platforms=$(docker buildx imagetools inspect "$IMAGE:$sha" --format '{{json .Manifest}}' \
-            | jq -r '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort | join(",")')
+          platforms_named() {
+            docker buildx imagetools inspect "$IMAGE:$sha" --format '{{json .Manifest}}' \
+              | jq -er '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort | join(",")'
+          }
+          platforms=$(again platforms_named)
           test "$platforms" = "amd64,arm64" || { echo "the published image names $platforms"; exit 1; }
 
       # Each signed (backlog 0539): the image both platforms share, which `gh attestation verify` checks for a tag,
       # and each platform's own as that image names it, which is what `docker pull` fetches on that machine (backlog
       # 0748: until 10 December 2026 the amd64 tag's digest was signed, which is an index around the image, not it).
       - name: Sign what it was built from, and push that beside it
+        id: sign_index
+        continue-on-error: true
         # Still logged in: the signed statement is pushed to the registry with the same login.
         # No storage record: GitHub keeps those only for a repository an organization owns.
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -808,6 +837,8 @@ jobs:
           create-storage-record: false
 
       - name: Sign the amd64 image
+        id: sign_amd64
+        continue-on-error: true
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE }}
@@ -816,6 +847,8 @@ jobs:
           create-storage-record: false
 
       - name: Sign the arm64 image
+        id: sign_arm64
+        continue-on-error: true
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE }}
@@ -824,8 +857,109 @@ jobs:
           create-storage-record: false
 
       - name: Sign the amd64 tag, an index around the amd64 image
+        id: sign_tag
+        continue-on-error: true
         # As it was signed before backlog 0748, so a digest someone pinned from the amd64 tag still checks.
         if: steps.publish.outputs.amd64_tag != steps.publish.outputs.amd64
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.publish.outputs.amd64_tag }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Wait before signing again
+        # The registry refuses a signature now and then too, with a 400 (backlog 1069). An action cannot be run
+        # by the script above, so its later tries are steps of their own: each signature refused is made again after
+        # half a minute, and a last time after a minute and a half more. Only that last refusal turns the run red.
+        if: >-
+          steps.sign_index.outcome == 'failure'
+          || steps.sign_amd64.outcome == 'failure'
+          || steps.sign_arm64.outcome == 'failure'
+          || steps.sign_tag.outcome == 'failure'
+        run: sleep 30
+
+      - name: Sign what it was built from again
+        if: steps.sign_index.outcome == 'failure'
+        id: sign_index_2
+        continue-on-error: true
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.publish.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Sign the amd64 image again
+        if: steps.sign_amd64.outcome == 'failure'
+        id: sign_amd64_2
+        continue-on-error: true
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.publish.outputs.amd64 }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Sign the arm64 image again
+        if: steps.sign_arm64.outcome == 'failure'
+        id: sign_arm64_2
+        continue-on-error: true
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.publish.outputs.arm64 }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Sign the amd64 tag again
+        if: steps.sign_tag.outcome == 'failure'
+        id: sign_tag_2
+        continue-on-error: true
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.publish.outputs.amd64_tag }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Wait before signing a last time
+        if: >-
+          steps.sign_index_2.outcome == 'failure'
+          || steps.sign_amd64_2.outcome == 'failure'
+          || steps.sign_arm64_2.outcome == 'failure'
+          || steps.sign_tag_2.outcome == 'failure'
+        run: sleep 90
+
+      - name: Sign what it was built from a last time
+        if: steps.sign_index_2.outcome == 'failure'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.publish.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Sign the amd64 image a last time
+        if: steps.sign_amd64_2.outcome == 'failure'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.publish.outputs.amd64 }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Sign the arm64 image a last time
+        if: steps.sign_arm64_2.outcome == 'failure'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.publish.outputs.arm64 }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Sign the amd64 tag a last time
+        if: steps.sign_tag_2.outcome == 'failure'
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE }}
@@ -841,9 +975,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          . "$RUNNER_TEMP/again.sh"
           sha="${{ github.sha }}"
-          digests="${{ steps.publish.outputs.digest }} $(docker buildx imagetools inspect "$IMAGE:$sha" --raw \
-            | jq -r '.manifests[] | select(.platform.os == "linux") | .digest')"
+          # Until backlog 1069 a "not found" here left the platforms' images out of the check, with no word said.
+          named() {
+            docker buildx imagetools inspect "$IMAGE:$sha" --raw \
+              | jq -er '.manifests[] | select(.platform.os == "linux") | .digest'
+          }
+          digests="${{ steps.publish.outputs.digest }} $(again named)"
           missing=""
           for digest in $digests; do
             signed=false
@@ -872,11 +1011,14 @@ jobs:
         # minutes that day), and a failed last run would have left it behind every green image before it until the
         # next merge. A copy of the image, not a new one: the digest `latest` names must be the signed one, or
         # `gh attestation verify` refuses it, so a copy that is not is an error.
+        # This run's own image is not asked for: it was pushed and signed above, so a "not found" for it is the
+        # registry being behind, and would leave `latest` on an older image (backlog 1069).
         run: |
+          . "$RUNNER_TEMP/again.sh"
           git fetch --quiet --depth=50 origin main
           newest=""
           for c in $(git rev-list --first-parent --max-count=50 FETCH_HEAD); do
-            if docker buildx imagetools inspect "$IMAGE:$c" > /dev/null 2>&1; then
+            if [ "$c" = "${{ github.sha }}" ] || docker buildx imagetools inspect "$IMAGE:$c" > /dev/null 2>&1; then
               newest=$c
               break
             fi
@@ -885,11 +1027,16 @@ jobs:
             echo "::error::no image is published for any of main's last 50 commits, so latest was not moved"
             exit 1
           fi
-          docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE:$newest"
+          again docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE:$newest"
           digest_of() {
-            docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | jq -r .digest
+            docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | jq -er .digest
           }
-          test "$(digest_of "$IMAGE:latest")" = "$(digest_of "$IMAGE:$newest")" \
+          signed=$(again digest_of "$IMAGE:$newest")
+          # Asked again too: for a moment the registry can still answer with the image `latest` named before.
+          latest_is_it() {
+            test "$(digest_of "$IMAGE:latest")" = "$signed"
+          }
+          again latest_is_it \
             || { echo "::error::latest is not the same image as $newest's, so its signature would not match"; exit 1; }
           echo "latest is the image of $newest$([ "$newest" = "${{ github.sha }}" ] && echo ", this run's" || echo ", the newest published")"
 
