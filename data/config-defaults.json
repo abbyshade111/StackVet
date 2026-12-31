@@ -379,6 +379,34 @@
       ]
     },
     {
+      "id": "traefik.forwarded_headers_insecure",
+      "subject": "Traefik",
+      "setting": "forwardedHeaders.insecure",
+      "versions": {
+        "from": "2.0",
+        "to": "3.8",
+        "majors": [
+          2,
+          3
+        ]
+      },
+      "default": "false",
+      "safe": true,
+      "why": "With forwardedHeaders left out, Traefik 2 and 3 take out a visitor's own X-Forwarded headers and X-Real-Ip and write their own.",
+      "sources": [
+        {
+          "url": "https://github.com/traefik/traefik/blob/v3.8.3/pkg/middlewares/forwardedheaders/forwarded_header.go",
+          "says": "Unless insecure is set, it first removes all the existing values for those headers if the remote address is not one of the trusted ones; tried on that release: a visitor's own X-Forwarded-For and X-Real-Ip did not reach the app",
+          "read": "2026-12-30"
+        },
+        {
+          "url": "https://github.com/traefik/traefik/blob/v2.0.0/pkg/middlewares/forwardedheaders/forwarded_header.go",
+          "says": "Unless insecure is set, it first removes all the existing values for those headers if the remote address is not one of the trusted ones",
+          "read": "2026-12-30"
+        }
+      ]
+    },
+    {
       "id": "traefik.api_insecure",
       "subject": "Traefik",
       "setting": "api.insecure",

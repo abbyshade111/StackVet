@@ -1,6 +1,6 @@
 # Of Traefik, cv does not judge whose headers it believes
 
-**Status:** claimed by cloud session funny-thompson, 2026-12-30
+**Status:** done, 2026-12-30
 
 **Found,** building backlog 1051 on 30 December 2026. `cv` reads Traefik's settings and judges three. Others in the same places say whose
 word Traefik takes for who a visitor is. From the source of Traefik 3.8.3:

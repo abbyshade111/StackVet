@@ -120,6 +120,55 @@ impl Source {
     pub fn has(&self, path: &[&str]) -> bool {
         self.under(path).next().is_some()
     }
+
+    /// The items of a list, however it is written: a file's items, words with commas between (a flag's or a label's), or
+    /// `name[0]`. `None` for one the file does not hold.
+    pub fn list(&self, path: &[&str]) -> Vec<(Option<String>, usize)> {
+        let (last, before) = path.split_last().expect("a path has a last part");
+        let mut out = Vec::new();
+        for setting in self.under(before) {
+            let after = &setting.path[before.len()..];
+            let named = after.first().is_some_and(|name| {
+                name.split('[')
+                    .next()
+                    .is_some_and(|name| name.eq_ignore_ascii_case(last))
+            });
+            if !named || after.len() > 2 || (after.len() == 2 && !after[1].starts_with('[')) {
+                continue;
+            }
+            match &setting.value {
+                None => out.push((None, setting.line)),
+                Some(value) => out.extend(
+                    value
+                        .split(',')
+                        .map(str::trim)
+                        .filter(|item| !item.is_empty())
+                        .map(|item| (Some(item.to_owned()), setting.line)),
+                ),
+            }
+        }
+        out
+    }
+
+    /// The names the person chose at the end of this path (`http`, `routers`), each once.
+    pub fn names<'a>(&'a self, path: &[&str]) -> Vec<&'a str> {
+        let mut out: Vec<&str> = Vec::new();
+        for setting in self.settings.iter().filter(|s| s.starts(path)) {
+            if let Some(name) = setting.path.get(path.len())
+                && !out.iter().any(|own| own.eq_ignore_ascii_case(name))
+            {
+                out.push(name);
+            }
+        }
+        out
+    }
+
+    /// The compose service that labels, or the settings of a container, are written on.
+    pub fn service(&self) -> Option<&str> {
+        (self.layer == Layer::Compose)
+            .then(|| self.name.split('`').nth(1))
+            .flatten()
+    }
 }
 
 // ---- Traefik's own files ----------------------------------------------------------------------------------------
@@ -160,7 +209,11 @@ pub fn is_one(relative: &str, text: &str) -> bool {
         })
     };
     let routes = ["http", "tcp", "udp"].iter().any(|kind| top(kind))
-        && (holds("routers") || holds("serverstransports") || lower.contains("forwardauth"));
+        && (["routers", "middlewares", "serverstransports"]
+            .iter()
+            .any(|key| holds(key))
+            || lower.contains("forwardauth")
+            || lower.contains("loadbalancer"));
     let named = name.to_ascii_lowercase().starts_with("traefik")
         || relative
             .split('/')
@@ -239,9 +292,30 @@ fn template(file: &str, text: &str, settings: &[Setting]) -> Option<Doubt> {
     })
 }
 
-/// A value, unless a variable or a template decides it.
+/// How a password's hash starts, each with more `$` after it.
+const HASHES: [&str; 7] = ["2a$", "2b$", "2y$", "apr1$", "1$", "5$", "6$"];
+
+/// A value, unless a variable or a template decides it. Traefik fills in no variable in its own files, so a `$` there is
+/// one only where another tool could: before a name, and not in a password's hash, at the end of a pattern, or before a
+/// number, which stands for a part of one.
 fn settled(value: &str) -> Option<String> {
-    (!filled_in(value) && !value.contains("{{")).then(|| value.to_owned())
+    let mut plain = String::with_capacity(value.len());
+    let mut rest = value;
+    while let Some((before, after)) = rest.split_once('$') {
+        plain.push_str(before);
+        if HASHES.iter().any(|hash| after.starts_with(hash)) {
+            let end = after.find([',', ' ', '\n']).unwrap_or(after.len());
+            rest = &after[end..];
+            continue;
+        }
+        let name = after.strip_prefix('{').unwrap_or(after);
+        if name.starts_with(|c: char| c == '_' || c.is_alphabetic()) {
+            return None;
+        }
+        rest = after;
+    }
+    plain.push_str(rest);
+    (!filled_in(&plain) && !value.contains("{{")).then(|| value.to_owned())
 }
 
 fn of_yaml(text: &str) -> Result<Vec<Setting>, String> {
@@ -574,8 +648,29 @@ pub fn of_compose(relative: &str, text: &str) -> Vec<Source> {
     let Some(Value::Map(services)) = document.get("services") else {
         return out;
     };
-    // One with an alias in it is named among what was read in part.
-    for (name, service) in services.iter().filter(|(_, s)| !s.has_unread()) {
+    for (name, service) in services {
+        let labelled = |settings: Vec<Setting>, more: Option<String>| Source {
+            from: From::Labels,
+            file: relative.to_owned(),
+            line: settings
+                .first()
+                .map_or(service.line().unwrap_or(1), |s| s.line),
+            layer: Layer::Compose,
+            name: format!("the labels of compose service `{name}` in {relative}"),
+            settings,
+            doubts: more.map(Doubt::Open).into_iter().collect(),
+            image: None,
+        };
+        // One with an alias in it is named among what was read in part.
+        if service.has_unread() {
+            out.push(labelled(
+                Vec::new(),
+                Some(format!(
+                    "compose service `{name}` in {relative} is written with an alias, which can stand for labels"
+                )),
+            ));
+            continue;
+        }
         let text = |key: &str| service.get(key).and_then(Value::text);
         let line = service.line().unwrap_or(1);
         let elsewhere = service
@@ -602,17 +697,14 @@ pub fn of_compose(relative: &str, text: &str) -> Vec<Source> {
             working: text("working_dir"),
         }));
         let settings = labels(service);
-        if !settings.is_empty() {
-            out.push(Source {
-                from: From::Labels,
-                file: relative.to_owned(),
-                line: settings[0].line,
-                layer: Layer::Compose,
-                name: format!("the labels of compose service `{name}` in {relative}"),
-                settings,
-                doubts: Vec::new(),
-                image: None,
+        let more = ["label_file", "extends"]
+            .iter()
+            .find(|key| service.get(key).is_some())
+            .map(|key| {
+                format!("`{key}` can give compose service `{name}` in {relative} more labels")
             });
+        if !settings.is_empty() || more.is_some() {
+            out.push(labelled(settings, more));
         }
     }
     out
@@ -642,10 +734,10 @@ fn pairs(value: Option<&Value>) -> Vec<(String, Option<String>, usize)> {
     }
 }
 
-/// What a service's labels tell Traefik: nothing, when they tell it to leave the service alone.
+/// What a service's labels tell Traefik: that alone, when they tell it to leave the service alone.
 fn labels(service: &Value) -> Vec<Setting> {
     let deployed = service.get("deploy").and_then(|d| d.get("labels"));
-    let settings: Vec<Setting> = [service.get("labels"), deployed]
+    let mut settings: Vec<Setting> = [service.get("labels"), deployed]
         .into_iter()
         .flat_map(pairs)
         .filter_map(|(name, value, line)| {
@@ -658,10 +750,11 @@ fn labels(service: &Value) -> Vec<Setting> {
             })
         })
         .collect();
-    let off = settings
-        .iter()
-        .any(|s| s.is(&["enable"]) && s.flag() == Some(false));
-    if off { Vec::new() } else { settings }
+    let off = |s: &Setting| s.is(&["enable"]) && s.flag() == Some(false);
+    if settings.iter().any(off) {
+        settings.retain(off);
+    }
+    settings
 }
 
 /// The settings of a compose service or a container that were read here, and so were not read past.
@@ -755,6 +848,24 @@ fn of_object(relative: &str, layer: Layer, document: &Value) -> Option<Source> {
         .unwrap_or("unnamed");
     let spec = document.get("spec");
     let within = |path: &[&str]| path.iter().try_fold(spec?, |at, key| at.get(key));
+    let line = document.line().unwrap_or(1);
+    // What a route names is not read: that there is one is.
+    if kind == "IngressRoute" {
+        return Some(Source {
+            from: From::Object,
+            file: relative.to_owned(),
+            line,
+            layer,
+            name: format!("{kind} `{name}` in {relative}"),
+            settings: vec![Setting {
+                path: ["http", "routers", name].map(str::to_owned).to_vec(),
+                value: Some(String::new()),
+                line,
+            }],
+            doubts: Vec::new(),
+            image: None,
+        });
+    }
     let (place, value): (&[&str], Option<&Value>) = match kind {
         "ServersTransport" => (
             &["http", "serversTransports", name, "insecureSkipVerify"],
@@ -787,7 +898,6 @@ fn of_object(relative: &str, layer: Layer, document: &Value) -> Option<Source> {
         ),
         _ => return None,
     };
-    let line = document.line().unwrap_or(1);
     let mut path: Vec<String> = place.iter().map(|p| (*p).to_owned()).collect();
     let setting = match value {
         Some(value) if !matches!(value, Value::Null) => Setting {

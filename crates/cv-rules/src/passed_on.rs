@@ -1,8 +1,9 @@
-//! Whether the nginx or Caddy file in the folder lets a visitor write the header an app takes sign-in from (backlog
-//! 0965). `stackvet.toml` names the header (ADR-171); a proxy passes a visitor's own headers on unless it is told not
+//! Whether the nginx, Caddy, or Traefik settings in the folder let a visitor write the header an app takes sign-in from
+//! (backlogs 0965 and 1060). `stackvet.toml` names the header (ADR-171); a proxy passes a visitor's own headers on unless it is told not
 //! to, so each place that sends requests to the app has to set it, or take it out.
 //!
-//! This file holds the rule and what is said of the places; `passed_on_nginx.rs` and `passed_on_caddy.rs` find them.
+//! This file holds the rule and what is said of the places; `passed_on_nginx.rs`, `passed_on_caddy.rs`, and
+//! `passed_on_traefik.rs` find them.
 //! A place is judged only when what it sends to is the app as far as the files say: another program behind the same
 //! proxy is not asked, and where the two cannot be told apart nothing is said for or against.
 
@@ -72,7 +73,7 @@ const SIGN_IN: [&str; 7] = [
     "keycloak",
 ];
 
-/// Headers whose names another company's proxy gives them. One in front of nginx or Caddy sets it, and passing it on is
+/// Headers whose names another company's proxy gives them. One in front of nginx, Caddy, or Traefik sets it, and passing it on is
 /// then right, so what is in the file settles nothing.
 const NAMED_BY_OTHERS: [(&str, &str); 7] = [
     ("tailscale-", "Tailscale Serve"),
@@ -329,6 +330,26 @@ pub fn identity_header_passed_on(folder: &Folder) -> Vec<Assessed> {
             at,
             &crate::passed_on_caddy::sent(folder, file, top, &declared.header),
         );
+    }
+    // Traefik's routes stand in several places, and are one answer between them.
+    let routes = |s: &&crate::traefik::Source| s.starts_traefik() || s.has(&["http", "routers"]);
+    if let Some(first) = folder.traefik.iter().find(routes) {
+        let at = Place {
+            file: first.file.clone(),
+            line: first.line,
+            layer: first.layer,
+        };
+        add(
+            "Traefik's routes".to_owned(),
+            at,
+            &crate::passed_on_traefik::sent(folder, &declared.header),
+        );
+        if let Some(Outcome::Joined { at, .. } | Outcome::SetSafe { at, .. }) =
+            out.last_mut().map(|a| &mut a.outcome)
+            && let Some(source) = folder.traefik.iter().find(|s| s.file == at.file)
+        {
+            at.layer = source.layer;
+        }
     }
     out
 }
