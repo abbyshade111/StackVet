@@ -1,6 +1,6 @@
 # Lines in how a report is built that could be wrong without a test going red
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2026-12-31
 
 **Found,** by the trial for backlog 0972 on 30 December 2026: `cargo mutants` 27.1.0 on the Mac made each of the 590
 changes in `crates/sv-report/src/lib.rs`, with `sv-report`'s own tests, in 54 minutes. 427 were caught, 42 do not
