@@ -71,7 +71,8 @@ pub const IDENTITY_HEADER_PASSED_ON: Rule = Rule {
     fix: "Set the header in every place that sends requests to the app. In nginx, write `proxy_set_header` for it \
           beside `proxy_pass`, since a block that sets any header drops those set above it. In Caddy, write \
           `header_up` for it inside `reverse_proxy`, or `request_header` with a `-` before its name ahead of whatever \
-          signs people in.",
+          signs people in. In Traefik, name it in `authResponseHeaders` of the `forwardAuth` middleware, and give that \
+          middleware to every route that leads to the app.",
     scope: "Whether the proxy sets the header that names who is signed in, for",
 };
 

@@ -73,6 +73,46 @@ fn flags(more: &str) -> String {
     compose(&format!("{FLAGS}{more}"))
 }
 
+/// Traefik fills in no variable in a file of its own: a password's hash and a part of a pattern hold a `$` all the same.
+#[test]
+fn a_dollar_sign_that_is_no_variable_leaves_a_file_settled() {
+    let file = |more: &str| {
+        format!(
+            "http:\n  middlewares:\n    who:\n      {more}\n  serversTransports:\n    shop:\n      \
+             insecureSkipVerify: false\n"
+        )
+    };
+    let says = |more: &str| one(CERTIFICATE, &[("routes.yml", &file(more))]);
+    for more in [
+        "basicAuth: {users: [\"ann:$2y$05$F1Y5uG6Q8pWz\", \"bob:$apr1$ruca84Hq$mbjd\"]}",
+        "redirectRegex: {regex: \"^https://(.*)$\", replacement: \"https://www.${1}/$2\"}",
+    ] {
+        assert!(
+            says(more).starts_with("credit false"),
+            "{more}: {}",
+            says(more)
+        );
+    }
+    for more in [
+        "basicAuth: {users: [\"ann:$2y$05$F1Y5, $BOB\"]}",
+        "basicAuth: {users: [\"${USERS}\"]}",
+        "basicAuth: {users: [\"$_USERS\"]}",
+    ] {
+        unknown(&says(more), "a part of routes.yml is decided");
+    }
+}
+
+/// Labels hold no TLS option, so labels that may be more than is written leave the versions of TLS as they are.
+#[test]
+fn labels_from_elsewhere_say_nothing_of_tls() {
+    let text = flags("--entrypoints.web.http.tls=true")
+        + "  shop:\n    image: a\n    label_file: ./more\n    labels: [\"traefik.enable=true\"]\n";
+    assert_eq!(
+        one(TLS, &[("compose.yml", &text)]),
+        "credit by traefik.tls_min_version"
+    );
+}
+
 // ---- Which files are Traefik's ----------------------------------------------------------------------------------
 
 #[test]
@@ -121,6 +161,16 @@ fn a_file_is_traefiks_by_what_it_holds_and_not_by_its_name_alone() {
             true,
         ),
         ("traefik/tls.yaml", "tls:\n  options: {}\n", true),
+        (
+            "parts/zip.yaml",
+            "http:\n  middlewares:\n    a:\n      compress: {}\n",
+            true,
+        ),
+        (
+            "parts/shop.yaml",
+            "http:\n  services:\n    a:\n      loadBalancer:\n",
+            true,
+        ),
         ("app.yaml", "http:\n  port: 80\n", false),
         ("app.yaml", "tls:\n  options: {}\n", false),
         ("traefik/notes.yaml", "about: the proxy\n", false),
