@@ -1,6 +1,6 @@
 # Nothing removes one entry at a time from the rule data to see whether a test notices
 
-**Status:** claimed by oscal-lasting-ids session, 30 December 2026
+**Status:** done, 31 December 2026
 
 **Asked for,** by the owner on 28 December 2026, as one of six ideas to file for a later session; the session that filed
 them was asked not to build them.
@@ -19,3 +19,6 @@ a data file, runs the tests that read it, puts the entry back, and lists the ent
 large crate, choose the tests to run as ADR-170's trial chose its scope, and say what was chosen. The script works on
 a copy, never on the checked-in file, so a run that is stopped halfway leaves `data/` as it was. Whether it becomes a
 weekly job is a decision for when its first list has been read.
+
+**Built,** 30 December 2026: `tools/rule_data_breaks.py` and ADR-191, which holds the first list's numbers. What it found is backlog 1073. One entry costs 9 to
+14 seconds and no build. The tests asked are `sv-check`'s that load the rules, and all of `cv-rules`; `sv-cli`'s are not.

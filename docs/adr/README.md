@@ -239,6 +239,7 @@ source files, and in two tests:
 | [ADR-188](ADR-188.md) | The credit for logging refused attempts is whole only when somebody signed in was refused too (accepted, 30 December 2026) |
 | [ADR-189](ADR-189.md) | Java, Kotlin, .NET, Dart, and Swift packages are compared with known vulnerabilities, and a clean result counts for Java and .NET only (accepted, 30 December 2026) |
 | [ADR-190](ADR-190.md) | One protection is taken out of a copy of the person's app, to see whether their own tests notice (proposed, 30 December 2026) |
+| [ADR-191](ADR-191.md) | The rule data is changed one entry at a time, on a copy, to see whether a test notices (accepted, 30 December 2026) |
 
 ## Names in the records
 
