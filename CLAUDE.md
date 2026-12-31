@@ -44,8 +44,10 @@ workflows, and code). It leaves out the five slowest of `sv-cli`'s test files, u
 - **Take turns** with tests that start containers; the tool names them.
 - **Run the full suite on the Mac** only when you changed the test tools (what the tests run through: `.cargo/`,
   `test_support`), how `sv` uses Docker, or something that behaves differently on a Mac (shell scripts, file links, the
-  terminal), or when the owner asks. The tool lists it all for the first two; the third is yours to notice. No workflow runs on a
-  Mac, so GitHub cannot find a fault only a Mac has.
+  terminal), or when the owner asks. The tool lists it all for the first two; the third is yours to notice.
+- **Once a night,** one scheduled run does the full suite on the Mac, because GitHub runs it only on Linux and Windows.
+  It files a backlog item for each new failure. It uses `~/.cache/sv-build/wt-home` and `target-wt-home`, which are one
+  of the two build folders the Mac may have: leave them clean, and with nothing running in them, at 2:00 in the morning.
 
 ## Rules that hold everywhere
 
