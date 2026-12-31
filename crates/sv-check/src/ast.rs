@@ -2802,3 +2802,6 @@ mod hand_rolled_tests;
 
 #[cfg(test)]
 mod also_cites_tests;
+
+#[cfg(test)]
+mod shell_as_list_tests;
