@@ -27,8 +27,12 @@ An app that meets these and then cannot be started, or whose tests do not pass t
 
 **Read, not run, the same day.** 12 of 116 sign-in checks could be tried, and after the changes that called for, 63. The numbers, and why the second is no measurement, are in ADR-190, "Later, 31 December 2026".
 
+**Two apps not seen before, for a fair count of the changed command.** Flask: DockFlare v3.1.7. Before it, kamiFaka, Indico, Traefik Manager, and arxiv-sanity-lite have fewer than three page checks by a name `sv weaken` knows. Django:
+Healthchecks v5.1, the next after NetBox. 52 of 179 could be tried, 16 were listed at a wrong address, and none was missed without a word (ADR-190).
+
 **Left to do:**
 
-- Two or so apps not yet looked at, by the same rules, for a fair count of the changed command.
+- A list of addresses given to `include(...)` by name (`include(check_urls)`): all 16 wrong addresses in Healthchecks, and seen in JumpServer too.
+- A Flask route written as an empty string (`@bp.route('')`), which is the blueprint's own address. It is named as on no page now.
+- Addresses kept in a file with another name than `urls.py`, as in JumpServer.
 - Start the apps that can be started, with the owner's word on their packages, and count how each page ends.
-- Seen in JumpServer and not changed: addresses kept in a file with another name than `urls.py`, and a list of addresses given to `include(...)` by name.
