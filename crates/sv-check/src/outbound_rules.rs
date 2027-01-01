@@ -27,6 +27,8 @@
 //! `access = "Deny"`) never does, whatever it names. Test code is left out.
 
 use crate::yaml::{Value, parse_documents};
+use sv_frameworks::said;
+use sv_frameworks::told::{Part, Said};
 
 /// The most rules a question shows; the rest are counted.
 pub const MOST_RULES: usize = 30;
@@ -44,7 +46,7 @@ pub struct OutboundRule {
     pub file: String,
     pub line: usize,
     /// What it is, in plain words.
-    pub what: String,
+    pub what: Said,
     /// Whether it lets the app reach everywhere.
     pub open_to_all: bool,
 }
@@ -125,7 +127,9 @@ fn network_policy(file: &str, doc: &Value) -> Option<OutboundRule> {
         .get("metadata")
         .and_then(|m| m.get("name"))
         .and_then(Value::text)
-        .unwrap_or("with no name");
+        .map_or(Part::Ours("with no name"), |name| {
+            Part::App(name.to_owned())
+        });
     let line = doc.get("kind").and_then(Value::line).unwrap_or(1);
     let rules: &[Value] = match egress {
         Some(Value::Seq(items)) => items,
@@ -143,15 +147,21 @@ fn network_policy(file: &str, doc: &Value) -> Option<OutboundRule> {
                 scalars.iter().any(|s| everywhere(s))
             }
     });
-    let what = if rules.is_empty() {
-        format!("a Kubernetes NetworkPolicy, {name}, that lets the pods it selects connect nowhere")
+    let mut what = said!["a Kubernetes NetworkPolicy, "];
+    what.push(name);
+    what.add(if rules.is_empty() {
+        said![", that lets the pods it selects connect nowhere"]
     } else {
-        format!(
-            "a Kubernetes NetworkPolicy, {name}, that lists where the pods it selects may connect ({} rule{})",
+        said![
+            ", that lists where the pods it selects may connect (",
             rules.len(),
-            if rules.len() == 1 { "" } else { "s" }
-        )
-    };
+            if rules.len() == 1 {
+                " rule)"
+            } else {
+                " rules)"
+            },
+        ]
+    });
     Some(OutboundRule {
         file: file.to_owned(),
         line,
@@ -178,23 +188,28 @@ fn compose_networks(file: &str, doc: &Value) -> Vec<OutboundRule> {
             let on: Vec<&str> = services
                 .iter()
                 .filter(|(_, service)| match service.get("networks") {
-                    Some(Value::Seq(items)) => items.iter().any(|n| n.text() == Some(name.as_str())),
+                    Some(Value::Seq(items)) => {
+                        items.iter().any(|n| n.text() == Some(name.as_str()))
+                    }
                     Some(Value::Map(pairs)) => pairs.iter().any(|(n, _)| n == name),
                     _ => false,
                 })
                 .map(|(service, _)| service.as_str())
                 .collect();
-            let who = match on.as_slice() {
-                [] => "no service is on it".to_owned(),
-                [one] => format!("{one} is on it"),
-                many => format!("{} are on it", many.join(", ")),
-            };
+            let mut what = said![
+                "a compose network, ",
+                name.clone(),
+                ", marked internal, so what is only on it cannot reach outside; ",
+            ];
+            what.add(match on.as_slice() {
+                [] => said!["no service is on it"],
+                [one] => said![(*one).to_owned(), " is on it"],
+                many => said![many.join(", "), " are on it"],
+            });
             Some(OutboundRule {
                 file: file.to_owned(),
                 line: internal.line().unwrap_or(1),
-                what: format!(
-                    "a compose network, {name}, marked internal, so what is only on it cannot reach outside; {who}"
-                ),
+                what,
                 open_to_all: false,
             })
         })
@@ -327,9 +342,10 @@ pub fn terraform(file: &str, text: &str) -> Vec<OutboundRule> {
                         out.push(OutboundRule {
                             file: file.to_owned(),
                             line: n + 1,
-                            what: format!(
-                                "an egress rule of the AWS security group {resource}.{name}"
-                            ),
+                            what: said![
+                                "an egress rule of the AWS security group ",
+                                format!("{resource}.{name}"),
+                            ],
                             open_to_all: open,
                         });
                         k = m + 1;
@@ -356,11 +372,15 @@ pub fn terraform(file: &str, text: &str) -> Vec<OutboundRule> {
                         && body
                             .iter()
                             .any(|(_, l)| l.split(['"', ',', '[', ']', ' ']).any(everywhere));
-                    let how = if refuses { "refusing" } else { "for" };
+                    let how = if refuses {
+                        ", refusing outgoing connections"
+                    } else {
+                        ", for outgoing connections"
+                    };
                     out.push(OutboundRule {
                         file: file.to_owned(),
                         line: start + 1,
-                        what: format!("{what}, {resource}.{name}, {how} outgoing connections"),
+                        what: said![what, ", ", format!("{resource}.{name}"), how],
                         open_to_all: open,
                     });
                 }

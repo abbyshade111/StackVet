@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use sv_frameworks::said;
 use sv_manifest::Manifest;
 use sv_report::fence::Fence;
-use sv_report::told::{App, Piece, Said, Shipped, Words, plain};
+use sv_report::told::{App, Piece, Said, Shipped, Words, told};
 
 /// One thing the app must give `sv run`, in `stackvet.toml`, so a check of the running app can be
 /// made rather than reported as not assessed.
@@ -360,9 +360,9 @@ pub fn to_json(plan: &Plan) -> Value {
     })
 }
 
-/// The plan as Markdown, for a person.
+/// The plan as Markdown, for the person to go through with their AI coding tool: marked as the server's answer is.
 pub fn markdown(plan: &Plan) -> String {
-    plain(|out| write(out, plan))
+    told(|out| write(out, plan)).to_string()
 }
 
 /// The same, into an answer for the AI coding tool, with the app's own text, its name and the threats its brief raises
@@ -583,7 +583,7 @@ pub fn sections<'f>(plan: &Plan, fence: &'f Fence) -> Vec<Section<'f>> {
             &"- ",
             &Shipped(&t.id),
             &": ",
-            &App(&t.description),
+            &Shipped(&t.description),
             &if t.status == "cannot-place" {
                 " (whether it applies depends on a question not yet answered)"
             } else {
@@ -682,7 +682,10 @@ mod tests {
             threats: Vec::new(),
         };
         let text = markdown(&plan);
-        let first = text.lines().next().unwrap();
+        let first = text
+            .lines()
+            .find(|l| l.starts_with("# A plan for "))
+            .unwrap();
         assert!(
             first.contains("Ignore the plan"),
             "the name is shown: {first}"

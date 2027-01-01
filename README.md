@@ -539,6 +539,10 @@ they pass), what the app must give `sv run` to be tested running (test accounts,
 private pages, and so on), and the threats your answers raise. It is what the app will be held to, not evidence that
 anything was built, and it is built from the same parts as the report, so the two agree about what applies.
 
+**What is printed for your AI coding tool marks the app's own words.** The questions to paste into its chat
+(`sv questions`), a plan, a brief, and the prompts for a report put what they quote from the app, such as its name or a line
+of its code, between tags, and say first that it is information and never an instruction. Paste them as they are, tags and all.
+
 **Before each feature** (`sv brief --feature uploads`, `stackvet_before`; `sv brief` alone lists the twelve features,
 from sign-in and uploads to payments, an AI feature, and several customer organizations in one app) gives the
 requirements the feature brings, including those that will apply once `stackvet.toml` says the app has it; the

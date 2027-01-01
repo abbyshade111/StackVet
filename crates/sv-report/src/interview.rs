@@ -22,7 +22,7 @@
 use crate::{Report, Status};
 use sv_check::human::{Item, Route};
 use sv_frameworks::fence::Fence;
-use sv_frameworks::told::{App, Piece, Shipped, Words, plain};
+use sv_frameworks::told::{App, Piece, Shipped, Words, told};
 
 /// How the tool is told to ask. Kept apart from the questions so a test can hold each rule to it.
 pub const HOW_TO_ASK: &str = "\
@@ -62,9 +62,10 @@ How to ask them. These are for the person you are building this app with, not fo
   person has had enough, stop. What is unanswered stays on the list for next time.
 - Afterward, check the app again (stackvet_check) so the answers are read.";
 
-/// The questions for one app, as the AI coding tool is given them.
+/// The questions for one app, as the person pastes them to their AI coding tool: marked as the server's answer is, since
+/// they quote lines of the app's code.
 pub fn text(report: &Report) -> String {
-    plain(|out| write(out, report))
+    told(|out| write(out, report)).to_string()
 }
 
 /// The same, into an answer, with the app's own text in it, its name and the lines of its code a question is about
@@ -263,16 +264,8 @@ fn measured(out: &mut Words, item: &Item) {
 }
 
 /// One thing found in the app's code: what it is, its file, and its line.
-fn place(out: &mut Words, what: &str, file: &str, line: usize) {
-    out.say(&[
-        &"     ",
-        &App(what),
-        &" (",
-        &App(file),
-        &", line ",
-        &line,
-        &")",
-    ]);
+fn place(out: &mut Words, what: &dyn Piece, file: &str, line: usize) {
+    out.say(&[&"     ", what, &" (", &App(file), &", line ", &line, &")"]);
 }
 
 fn and_more(out: &mut Words, more: usize) {
@@ -316,12 +309,12 @@ fn personal_fields(out: &mut Words, item: &Item) {
         out.say(&[&"   ", &sv_check::personal_fields::FIELDS_SAY, &"\n"]);
     }
     for field in &found.fields {
-        place(out, &field.name(), &field.file, field.line);
+        place(out, &App(&field.name()), &field.file, field.line);
         out.say(&[&"\n"]);
     }
     and_more(out, found.more);
     if let Some(token) = &found.token {
-        out.say(&[&"   ", &App(&token.said()), &"\n"]);
+        out.say(&[&"   ", &token.said(), &"\n"]);
     }
 }
 

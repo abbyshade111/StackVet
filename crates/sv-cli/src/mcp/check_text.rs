@@ -249,9 +249,9 @@ fn sections_since<'f>(
                 &"- found: ",
                 &Shipped(&t.id),
                 &" ",
-                &App(&t.element_name),
+                &Shipped(&t.element_name),
                 &": ",
-                &App(&t.description),
+                &Shipped(&t.description),
                 &" (",
                 &App(&t.found.join(", ")),
                 &")\n",
@@ -265,9 +265,9 @@ fn sections_since<'f>(
                 &"- not verified: ",
                 &Shipped(&t.id),
                 &" ",
-                &App(&t.element_name),
+                &Shipped(&t.element_name),
                 &": ",
-                &App(&t.description),
+                &Shipped(&t.description),
                 &"\n",
             ]);
             threats

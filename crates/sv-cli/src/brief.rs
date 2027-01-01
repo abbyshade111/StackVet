@@ -25,7 +25,7 @@ use std::collections::BTreeSet;
 use sv_frameworks::applicability::{ApplicabilityConfig, requirement_ids_gated_on};
 use sv_frameworks::said;
 use sv_frameworks::{Condition, Frameworks};
-use sv_report::told::{App, Said, Shipped, Words, plain};
+use sv_report::told::{App, Said, Shipped, Words, told};
 
 /// One table and key in `stackvet.toml`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -515,9 +515,9 @@ pub fn to_json(brief: &Brief) -> Value {
     })
 }
 
-/// The brief as Markdown, for a person.
+/// The brief as Markdown, for the person to hand to their AI coding tool: marked as the server's answer is.
 pub fn markdown(brief: &Brief) -> String {
-    plain(|out| write(out, brief))
+    told(|out| write(out, brief)).to_string()
 }
 
 /// The same, into an answer for the AI coding tool, with the app's own name fenced.

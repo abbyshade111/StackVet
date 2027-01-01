@@ -26,7 +26,7 @@ use sv_frameworks::Frameworks;
 use sv_frameworks::applicability::{ApplicabilityConfig, bucket};
 use sv_manifest::Manifest;
 use sv_report::fence::Fence;
-use sv_report::told::{App, Said, Shipped, Words};
+use sv_report::told::{App, Said, Shipped, Words, told};
 use sv_run::RunPlan;
 use sv_scan::{Evidence, Signatures};
 
@@ -1325,7 +1325,7 @@ pub mod seen;
 /// the builder starts did better than the same prompt fetched mid-build, every time. Read from
 /// `data/prompts.json`, so the list cannot drift from the library; empty if it cannot be read.
 pub fn prompts_at_start() -> String {
-    sv_report::told::plain(write_prompts_at_start)
+    told(write_prompts_at_start).to_string()
 }
 
 /// The same, into an answer for an AI coding tool.
@@ -1455,10 +1455,11 @@ pub fn prompts_for(
 ) -> Result<(sv_check::prompts::Prompts, Vec<String>, String)> {
     let (prompts, ids) = prompts_chosen(frameworks, requirement)?;
     let chosen = prompts.select(requirement);
-    let text = sv_report::told::plain(|out| match requirement {
+    let text = told(|out| match requirement {
         Some(id) => write_prompts_for(out, &prompts, id, &chosen),
         None => prompts.write(out, &chosen),
-    });
+    })
+    .to_string();
     Ok((prompts, ids, text))
 }
 
@@ -1761,7 +1762,7 @@ pub struct RulesForApp {
 
 impl RulesForApp {
     pub fn markdown(&self, topic: Option<&str>) -> String {
-        sv_report::told::plain(|out| self.write(out, topic))
+        told(|out| self.write(out, topic)).to_string()
     }
 
     /// The same, into an answer for an AI coding tool.
@@ -1797,7 +1798,7 @@ impl RulesForApp {
         format!(
             "{}\n{}",
             self.rules.agents_markdown(&given, self.withheld),
-            sv_report::told::plain(|out| self.write_stacks(out))
+            told(|out| self.write_stacks(out))
         )
     }
 }

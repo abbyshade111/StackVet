@@ -38,7 +38,7 @@ fn sv(args: &[&str]) -> (bool, String, String) {
         .expect("sv runs");
     (
         out.status.success(),
-        String::from_utf8_lossy(&out.stdout).into_owned(),
+        sv_cli::test_support::without_tags(&String::from_utf8_lossy(&out.stdout)),
         String::from_utf8_lossy(&out.stderr).into_owned(),
     )
 }

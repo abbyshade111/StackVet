@@ -15,6 +15,8 @@ use crate::finding::{Confidence, Finding, Location, Severity};
 use crate::route_guards::RouteLine;
 use regex::Regex;
 use std::sync::LazyLock;
+use sv_frameworks::said;
+use sv_frameworks::told::Said;
 
 /// The most ways in a question shows; the rest are counted.
 pub const MOST_PATHWAYS: usize = 20;
@@ -76,7 +78,7 @@ static PATH_COMPARED: LazyLock<Regex> = LazyLock::new(|| {
 pub struct Pathway {
     /// What it is, in plain words, with what the code calls it: "a route, POST /login", "a Passport strategy,
     /// GoogleStrategy", "an API key read from the `x-api-key` header".
-    pub what: String,
+    pub what: Said,
     /// What a list in `stackvet.toml` names it by: its path, the strategy's name, or the header's name.
     pub key: String,
     pub file: String,
@@ -128,11 +130,14 @@ pub fn from_route(route: &RouteLine) -> Option<Pathway> {
         return None;
     }
     SIGN_IN_PATH.is_match(&route.path).then(|| Pathway {
-        what: format!(
-            "a route, {} {}",
-            route.method,
-            crate::route_guards::shown_path(&route.path)
-        ),
+        what: said![
+            "a route, ",
+            format!(
+                "{} {}",
+                route.method,
+                crate::route_guards::shown_path(&route.path)
+            ),
+        ],
         key: route.path.clone(),
         file: route.file.clone(),
         line: route.line,
@@ -149,7 +154,7 @@ pub fn in_text(file: &str, source: &str) -> Vec<Pathway> {
         }
         for m in PASSPORT.captures_iter(line) {
             out.push(Pathway {
-                what: format!("a Passport strategy, {}", &m[1]),
+                what: said!["a Passport strategy, ", m[1].to_owned()],
                 key: m[1].to_owned(),
                 file: file.to_owned(),
                 line: n + 1,
@@ -159,7 +164,7 @@ pub fn in_text(file: &str, source: &str) -> Vec<Pathway> {
             // A compared path has no method written beside it, so only its words can say it takes away.
             if SIGN_IN_PATH.is_match(&m[1]) && !only_takes_away("", &m[1]) {
                 out.push(Pathway {
-                    what: format!("a path the code compares a request with, {}", &m[1]),
+                    what: said!["a path the code compares a request with, ", m[1].to_owned()],
                     key: m[1].to_owned(),
                     file: file.to_owned(),
                     line: n + 1,
@@ -168,7 +173,7 @@ pub fn in_text(file: &str, source: &str) -> Vec<Pathway> {
         }
         if let Some(m) = API_KEY_HEADER.captures(line) {
             out.push(Pathway {
-                what: format!("an API key read by the name `{}`", &m[1]),
+                what: said!["an API key read by the name `", m[1].to_owned(), "`"],
                 key: m[1].to_owned(),
                 file: file.to_owned(),
                 line: n + 1,

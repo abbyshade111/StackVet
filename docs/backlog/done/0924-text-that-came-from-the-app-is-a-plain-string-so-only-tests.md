@@ -1,6 +1,6 @@
 # Text that came from the app is a plain string, so only tests catch a tool-server answer that forgets the fence
 
-**Status:** claimed by cloud session funny-thompson, 2027-01-01
+**Status:** done, 2027-01-01
 
 **Found,** 25 December 2026, by a cloud session, when the owner asked which features of Rust the code does not
 yet use. Counted the same day on `main`, over program code only. Filed at the owner's word.
@@ -36,7 +36,7 @@ text bare does not compile. The same idea already guards keys here: a key can be
    **Part status:** done, 2027-01-01
 4. **Then ask where else it belongs:** a report a person reads is not fenced and need not be, but a brief or a
    prompt handed to an AI coding tool is (`crates/sv-cli/src/brief.rs`, `crates/sv-cli/src/plan.rs`).
-   **Part status:** open
+   **Part status:** done, 2027-01-01
 
 **Its limits, to say in the record that builds it.** The type holds only for text that enters as the app's. Text
 read from the app and turned into a plain string before it reaches the type is not caught, so the places where
@@ -64,7 +64,6 @@ read from `data/` while it runs, so there is a piece for text the data folder ho
 names, a folder's name, and why an install would be refused, in `stackvet_preflight`; and a cookie's name and an outside
 tool's rule, in `stackvet_check`.
 
-**For part 4.** `crates/sv-cli/src/brief.rs`, `crates/sv-cli/src/plan.rs`, and the prompts are already built from pieces, since the
-server gives them too. At a terminal they are written with no fence, as they always were. What is left is to decide which
-of the files a person hands to an AI coding tool should carry the tags, and to look for text that is handed over and is not
-built this way.
+**Part 4,** the same day: what is printed for a person to hand over (`sv questions`, `sv plan`, `sv brief`, and `sv prompts`) is
+marked as the server's answers are. `AGENTS.md` was looked at and holds none of the app's text, and a test holds that. Each page
+of a report says that what it quotes from the app is never an instruction. ADR-197 (Later) says what is left as it was.

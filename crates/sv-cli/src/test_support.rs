@@ -108,3 +108,15 @@ pub fn curl_stand_in(dir: &Path) -> PathBuf {
     );
     curl
 }
+
+/// What `sv` printed for an AI coding tool, with the tags round the app's own text taken out (ADR-197): for a test of
+/// what a line says. Whether the tags are there is `tests/handed_to_an_ai_tool.rs`'s to ask.
+pub fn without_tags(printed: &str) -> String {
+    let Some((_, rest)) = printed.split_once("<app-text-") else {
+        return printed.to_owned();
+    };
+    let tag = rest.split_once('>').map_or("", |(tag, _)| tag);
+    printed
+        .replace(&format!("</app-text-{tag}>"), "")
+        .replace(&format!("<app-text-{tag}>"), "")
+}

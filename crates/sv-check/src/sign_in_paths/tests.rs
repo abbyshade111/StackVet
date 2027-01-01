@@ -14,7 +14,7 @@ fn route(method: &str, path: &str) -> RouteLine {
 }
 
 fn whats(found: &[Pathway]) -> Vec<&str> {
-    found.iter().map(|p| p.what.as_str()).collect()
+    found.iter().map(|p| &*p.what).collect()
 }
 
 #[test]

@@ -244,7 +244,7 @@ fn a_key_written_beside_a_route_or_in_its_address_is_cut_short_wherever_it_is_sh
             "{:?}",
             crate::unasked_routes::compare(&routes, Some(Default::default()))
         ),
-        way.what,
+        way.what.to_string(),
     ];
     for text in shown {
         assert!(

@@ -130,8 +130,9 @@ pub fn markdown_line(report: &crate::Report, name: &str) -> String {
     let file = about(name);
     format!(
         "**This file:** {}. **For:** {}. The end of `report.html` lists every file in this folder and who each is \
-         for.\n\n",
+         for. {}\n\n",
         file.holds,
-        for_whom(report, file)
+        for_whom(report, file),
+        crate::fence::IN_A_FILE
     )
 }

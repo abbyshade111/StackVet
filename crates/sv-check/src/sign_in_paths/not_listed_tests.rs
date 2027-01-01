@@ -4,7 +4,7 @@ use super::{Pathway, named_by, not_listed};
 
 fn way(key: &str) -> Pathway {
     Pathway {
-        what: format!("something, {key}"),
+        what: format!("something, {key}").into(),
         key: key.to_owned(),
         file: "app.py".to_owned(),
         line: 1,

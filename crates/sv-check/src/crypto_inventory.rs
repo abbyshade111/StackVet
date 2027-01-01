@@ -19,6 +19,8 @@ use regex::Regex;
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
+use sv_frameworks::said;
+use sv_frameworks::told::Said;
 
 /// The most places of each kind a question shows; the rest are counted.
 pub const MOST_PLACES: usize = 25;
@@ -130,7 +132,7 @@ const LIBRARIES: &[&str] = &[
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Place {
     /// What it is: "hashing, `createHash`", "a key or certificate file", "the setting `JWT_SECRET`".
-    pub what: String,
+    pub what: Said,
     pub file: String,
     pub line: usize,
 }
@@ -296,7 +298,7 @@ pub fn in_text(file: &str, source: &str) -> (Vec<Place>, Vec<Place>) {
             })
         {
             uses.push(Place {
-                what: format!("{kind}, `{}`", m[1].trim_end_matches('(')),
+                what: said![*kind, ", `", m[1].trim_end_matches('(').to_owned(), "`"],
                 file: file.to_owned(),
                 line: n + 1,
             });
@@ -307,7 +309,7 @@ pub fn in_text(file: &str, source: &str) -> (Vec<Place>, Vec<Place>) {
             };
             if SECRET_NAME.is_match(name.as_str()) {
                 settings.push(Place {
-                    what: format!("the setting `{}`", name.as_str()),
+                    what: said!["the setting `", name.as_str().to_owned(), "`"],
                     file: file.to_owned(),
                     line: n + 1,
                 });

@@ -174,7 +174,7 @@ resource "aws_vpc_security_group_egress_rule" "api" {
     let rules = terraform("infra/main.tf", text);
     let said: Vec<(usize, &str, bool)> = rules
         .iter()
-        .map(|r| (r.line, r.what.as_str(), r.open_to_all))
+        .map(|r| (r.line, &*r.what, r.open_to_all))
         .collect();
     assert_eq!(rules.len(), 7, "{said:#?}");
     assert_eq!(

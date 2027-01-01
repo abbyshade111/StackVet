@@ -255,3 +255,14 @@ fn every_page_is_sealed_with_the_report() {
     }
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// A page is read by an AI coding tool as often as by a person, with no tags round what it quotes (ADR-197, Later).
+#[test]
+fn every_page_in_words_says_what_it_quotes_is_no_instruction() {
+    let root = scratch("quotes");
+    check(&root);
+    for name in PAGES.iter().filter(|name| name.ends_with(".md")) {
+        let top: String = page(&root, name).lines().take(8).collect();
+        assert!(top.contains(sv_report::fence::IN_A_FILE), "{name}: {top}");
+    }
+}
