@@ -29,3 +29,4 @@ JSON object to a line and is "Development" too; neither of the two frameworks re
 and on every page the agent's own program writes the telemetry, so it is the agent's own account. No reader is
 built.
 
+**The owner's choice, 1 January 2027.** Shown every item that waited on a decision, with a recommendation for each, the owner answered "I agree with all". Here: a telemetry reader waits for the conventions to settle and a real file from an agent the owner runs.

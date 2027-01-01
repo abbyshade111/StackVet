@@ -13,3 +13,5 @@ model's reading would change.
 
 **A first step.** None until the owner asks for it. It spends money on each session it is used for and changes "The
 fence", so it wants a decision of its own, with which model, what it is sent, and what a person sees of its answer.
+
+**The owner's choice, 1 January 2027.** Shown every item that waited on a decision, with a recommendation for each, the owner answered "I agree with all". Here: no model's reading for now: it costs money at each use.
