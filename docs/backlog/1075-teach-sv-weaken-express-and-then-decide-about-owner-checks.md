@@ -1,6 +1,6 @@
 # Teach sv weaken Express, and then decide about owner checks
 
-**Status:** partly done: trying it on public Express apps, with the owner's word on each download, and then the decision about owner checks
+**Status:** claimed by the sv weaken session on the Mac, 31 December 2026
 
 **Asked for,** by the owner's choices of 30 December 2026 (ADR-190): Flask and Django first, then Express, and then a decision about owner checks ("is this note yours?") with real results to look at.
 
@@ -20,3 +20,7 @@ order of stars; apps a person would run, with a license that allows it; tests of
 is expected before each run.
 
 **After that, put the decision about owner checks to the owner,** with what those runs showed.
+
+**Read, not run, 31 December 2026:** Tududi v2.2.1 and Nexus Terminal v0.9.27. 29 of 103 sign-in checks could be tried, 23 of them on a group of pages, none at a wrong address, and 26 were not said at all (ADR-190, Later).
+
+**Left because of it:** follow an address handed to a function (`registerApiRoutes('/api')`), try or name a check whose name only looks like one (`caldavAuth`), and name a group mounted at two addresses by the one that has a page to ask for. Then start both apps, which needs the owner's word on their packages.
