@@ -266,7 +266,10 @@ pub(crate) fn of_a_connection(source: &Source, setting: &Setting) -> bool {
                 ])
             }),
             // Routes and what they use are never given by flags or the environment.
-            From::Container => !setting.path[0].eq_ignore_ascii_case("http"),
+            From::Container => setting
+                .path
+                .first()
+                .is_none_or(|first| !first.eq_ignore_ascii_case("http")),
             From::File => true,
         }
 }
@@ -279,7 +282,8 @@ pub fn certificate_unchecked(folder: &Folder) -> Vec<Assessed> {
             if !of_a_connection(source, setting) {
                 continue;
             }
-            let holder = &setting.path[..setting.path.len() - 1];
+            let holder = setting.path.split_last();
+            let holder = holder.map(|(_, above)| above).unwrap_or_default();
             let spiffe: Vec<&str> = holder
                 .iter()
                 .map(String::as_str)
@@ -338,8 +342,10 @@ pub fn tls_versions(folder: &Folder, table: &Table) -> Vec<Assessed> {
         }
         let mut names: Vec<&str> = Vec::new();
         for setting in source.under(&OPTIONS) {
-            if !names.contains(&setting.path[2].as_str()) {
-                names.push(&setting.path[2]);
+            if let Some(name) = setting.path.get(2)
+                && !names.contains(&name.as_str())
+            {
+                names.push(name);
             }
         }
         for name in names {
@@ -491,7 +497,10 @@ pub(crate) fn given_elsewhere(folder: &Folder, settled: &[&str]) -> Option<Strin
     }
     for source in starts {
         for setting in source.under(&["providers", "*"]) {
-            let provider = setting.path[1].to_ascii_lowercase();
+            let Some(written) = setting.path.get(1) else {
+                continue;
+            };
+            let provider = written.to_ascii_lowercase();
             let line = format!("{} line {}", source.file, setting.line);
             match provider.as_str() {
                 "providersthrottleduration" | "precedence" => {}
@@ -507,8 +516,7 @@ pub(crate) fn given_elsewhere(folder: &Folder, settled: &[&str]) -> Option<Strin
                 }
                 _ => {
                     return Some(format!(
-                        "{line} has Traefik take settings from `{}`, which this folder does not hold",
-                        setting.path[1]
+                        "{line} has Traefik take settings from `{written}`, which this folder does not hold"
                     ));
                 }
             }

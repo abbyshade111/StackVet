@@ -158,7 +158,7 @@ fn short(text: &str) -> String {
     const MOST: usize = 60;
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     match text.char_indices().nth(MOST) {
-        Some((at, _)) => format!("{}...", &text[..at]),
+        Some((at, _)) => format!("{}...", text.get(..at).unwrap_or(&text)),
         None => text,
     }
 }
@@ -176,7 +176,7 @@ impl<'a> Reader<'a> {
     }
 
     fn rest(&self) -> &'a str {
-        &self.text[self.at..]
+        self.text.get(self.at..).unwrap_or_default()
     }
 
     fn peek(&self) -> Option<char> {
@@ -187,12 +187,23 @@ impl<'a> Reader<'a> {
         self.rest().starts_with(what)
     }
 
-    /// Goes past the next `bytes` bytes, counting the lines they end.
     fn pass(&mut self, bytes: usize) {
+        self.take(bytes);
+    }
+
+    /// Goes past the next `bytes` bytes, counting the lines they end, and gives them. Never goes past the end.
+    fn take(&mut self, bytes: usize) -> &'a str {
+        let past = self.rest().get(..bytes).unwrap_or(self.rest());
         if !self.one_line {
-            self.line += self.rest()[..bytes].matches('\n').count();
+            self.line += past.matches('\n').count();
         }
-        self.at += bytes;
+        self.at += past.len();
+        past
+    }
+
+    /// What was read from `at` up to here.
+    fn since(&self, at: usize) -> &'a str {
+        self.text.get(at..self.at).unwrap_or_default()
     }
 
     fn next(&mut self) -> Option<char> {
@@ -244,8 +255,7 @@ impl<'a> Reader<'a> {
         self.peek().filter(|c| starts_name(*c))?;
         let rest = self.rest();
         let end = rest.find(|c| !in_name(c)).unwrap_or(rest.len());
-        self.pass(end);
-        Some(&rest[..end])
+        Some(self.take(end))
     }
 
     fn body(&mut self, top: bool) -> Result<Body, String> {
@@ -329,7 +339,7 @@ impl<'a> Reader<'a> {
         // More follows, or it is nothing written out: kept as it is written.
         (self.at, self.line) = (at, line);
         self.skip(place)?;
-        Ok(Value::Unread(short(&self.text[at..self.at])))
+        Ok(Value::Unread(short(self.since(at))))
     }
 
     /// A value written out, or `None`.
@@ -367,8 +377,7 @@ impl<'a> Reader<'a> {
                 let end = rest
                     .find(|c: char| !c.is_ascii_digit())
                     .unwrap_or(rest.len());
-                self.pass(end);
-                Some(Value::Number(rest[..end].to_owned()))
+                Some(Value::Number(self.take(end).to_owned()))
             }
             c if starts_name(c) => {
                 let name = self.name().unwrap_or_default();
@@ -462,7 +471,9 @@ impl<'a> Reader<'a> {
                 Some('[' | '(') => {
                     self.pass(1);
                     self.skip(Place::Listed)?;
-                    self.pass(1);
+                    if self.next().is_none() {
+                        return self.wrong("a bracket is never closed");
+                    }
                 }
                 None | Some('\n' | ',' | '{' | '}' | ']' | ')') => {
                     return self.wrong("cv expected `=` or `:` after a name");
@@ -526,10 +537,9 @@ impl<'a> Reader<'a> {
         let start = self.at;
         let mut plain = String::new();
         let mut filled_in = false;
-        loop {
+        let end = loop {
             if self.sees("$${") || self.sees("%%{") {
-                plain.push_str(&self.rest()[1..3]);
-                self.pass(3);
+                plain.push_str(self.take(3).get(1..).unwrap_or_default());
                 continue;
             }
             if self.sees("${") || self.sees("%{") {
@@ -537,9 +547,10 @@ impl<'a> Reader<'a> {
                 self.deeper(Self::filled_in)?;
                 continue;
             }
+            let before = self.at;
             match self.next() {
                 None | Some('\n') => return self.wrong("a quoted text is never closed"),
-                Some('"') => break,
+                Some('"') => break before,
                 Some('\\') => match self.escaped() {
                     Some(c) => plain.push(c),
                     // Not an escape cv knows: what it stands for is not said.
@@ -547,9 +558,9 @@ impl<'a> Reader<'a> {
                 },
                 Some(c) => plain.push(c),
             }
-        }
+        };
         Ok(if filled_in {
-            Value::Template(self.text[start..self.at - 1].to_owned())
+            Value::Template(self.text.get(start..end).unwrap_or_default().to_owned())
         } else {
             Value::Text(plain)
         })
@@ -603,7 +614,7 @@ impl<'a> Reader<'a> {
         let after = self.rest().strip_prefix("<<")?;
         let word = after.strip_prefix('-').unwrap_or(after);
         let end = word.find(|c| !in_name(c)).unwrap_or(word.len());
-        let mark = &word[..end];
+        let mark = word.get(..end)?;
         mark.starts_with(starts_name)
             .then_some((mark, self.rest().len() - word.len() + end))
     }
@@ -616,7 +627,11 @@ impl<'a> Reader<'a> {
         let Some(first) = self.rest().find('\n') else {
             return self.wrong(&format!("`<<{mark}` is never closed"));
         };
-        if !self.rest()[..first].trim().is_empty() {
+        if self
+            .rest()
+            .get(..first)
+            .is_some_and(|l| !l.trim().is_empty())
+        {
             return self.wrong(&format!("more follows `<<{mark}` on its line"));
         }
         self.pass(first + 1);
@@ -624,10 +639,11 @@ impl<'a> Reader<'a> {
         let start = self.at;
         loop {
             let rest = self.rest();
-            let end = rest.find('\n').unwrap_or(rest.len());
-            if rest[..end].trim() == mark {
-                let text = self.text[start..self.at].to_owned();
-                self.pass(rest[..end].trim_end().len());
+            let own = rest.split('\n').next().unwrap_or(rest);
+            let end = own.len();
+            if own.trim() == mark {
+                let text = self.since(start).to_owned();
+                self.pass(own.trim_end().len());
                 return Ok(Value::Heredoc { text, line });
             }
             if end == rest.len() {

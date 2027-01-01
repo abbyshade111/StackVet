@@ -249,7 +249,7 @@ fn within<'a>(value: &'a mut Value, step: &str) -> &'a mut Value {
                 items.push(Value::Null);
                 items.len() - 1
             });
-            &mut items[at]
+            items.get_mut(at).expect("there, or just put there")
         }
         Value::Map(pairs) => {
             let known = pairs.iter().position(|(key, _)| key == step && step != "-");
@@ -261,7 +261,8 @@ fn within<'a>(value: &'a mut Value, step: &str) -> &'a mut Value {
                 pairs.push((key, Value::Null));
                 pairs.len() - 1
             });
-            &mut pairs[at].1
+            let (_, there) = pairs.get_mut(at).expect("there, or just put there");
+            there
         }
         other => other,
     }

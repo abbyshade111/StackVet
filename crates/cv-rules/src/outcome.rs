@@ -180,7 +180,7 @@ impl Evidence {
                     rule.setting,
                     defaults
                         .iter()
-                        .map(|d| format!("{} ({})", d.why, d.sources[0].url))
+                        .map(|d| format!("{} ({})", d.why, read_at(d)))
                         .collect::<Vec<_>>()
                         .join(" ")
                 ),
@@ -206,10 +206,15 @@ impl Evidence {
     }
 }
 
+/// The first page a default was read from. The table's own tests hold that each has one.
+fn read_at(default: &KnownDefault) -> &str {
+    default.sources.first().map_or("", |s| s.url.as_str())
+}
+
 fn cited(defaults: &[KnownDefault]) -> String {
     defaults
         .iter()
-        .map(|d| format!("{}: {}, {}", d.subject, d.default, d.sources[0].url))
+        .map(|d| format!("{}: {}, {}", d.subject, d.default, read_at(d)))
         .collect::<Vec<_>>()
         .join("; ")
 }

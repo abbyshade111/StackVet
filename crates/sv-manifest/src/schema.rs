@@ -279,7 +279,7 @@ fn section_already_a_value(
 /// The field serde's `deny_unknown_fields` names, from its message.
 fn unknown_field(message: &str) -> Option<&str> {
     let rest = message.strip_prefix("unknown field `")?;
-    Some(&rest[..rest.find('`')?])
+    rest.split_once('`').map(|(name, _)| name)
 }
 
 /// The section a real place is, as written in the file: `[stack.run.ai]`, `[design."V1.2.3"]`, or
@@ -575,7 +575,10 @@ impl<'de> MapAccess<'de> for EveryField<'_> {
         &mut self,
         seed: T,
     ) -> Result<T::Value, ProbeError> {
-        let field = self.fields[self.next];
+        let field = self
+            .fields
+            .get(self.next)
+            .ok_or_else(|| ProbeError("a value was asked for past the last field".into()))?;
         self.next += 1;
         seed.deserialize(self.probe.deeper(Step::Key(field))?)
     }

@@ -200,9 +200,9 @@ impl<'a> Reader<'a> {
                     .iter()
                     .take_while(|w| QUIET.contains(&w.as_str()))
                     .count();
-                rest = &after[options..];
+                rest = after.get(options..).unwrap_or_default();
             } else if SHELLS.contains(&program) && after.first().is_some_and(|w| w == "-c") {
-                let text = match &after[1..] {
+                let text = match after.get(1..).unwrap_or_default() {
                     [one] => unquote_whole(one),
                     several => several.join(" "),
                 };
@@ -235,8 +235,9 @@ impl<'a> Reader<'a> {
     }
 
     fn runner(&self, program: &str, words: &[String], at: &Place, says: Says, told: bool) -> Says {
-        let given: Vec<&str> = words[1..]
+        let given: Vec<&str> = words
             .iter()
+            .skip(1)
             .map(String::as_str)
             .take_while(|w| *w != "--")
             .collect();
@@ -279,7 +280,7 @@ impl<'a> Reader<'a> {
     fn script(&self, name: &str) -> Option<Says> {
         let mut found: Vec<Says> = Vec::new();
         for (file, text, json) in &self.packages {
-            if let Some(script) = json["scripts"][name].as_str() {
+            if let Some(script) = json.get("scripts").and_then(|s| s.get(name)?.as_str()) {
                 let at = Place {
                     file: (*file).to_owned(),
                     line: line_of(text, name),
@@ -307,7 +308,9 @@ impl<'a> Reader<'a> {
         let runner = later.iter().position(|w| RUNNERS.contains(&name_of(w)));
         let says_more = says != Says::Nothing
             || words.iter().any(|w| w.contains(NAME))
-            || runner.is_some_and(|i| self.command(&later[i..], at, true) != Says::Nothing)
+            || runner
+                .and_then(|i| later.get(i..))
+                .is_some_and(|there| self.command(there, at, true) != Says::Nothing)
             || later
                 .iter()
                 .filter(|w| w.contains(char::is_whitespace))
@@ -377,10 +380,11 @@ fn commands(text: &str) -> Vec<String> {
 /// The line a script stands on.
 fn line_of(text: &str, name: &str) -> usize {
     let from = text.find("\"scripts\"").unwrap_or(0);
-    let at = text[from..]
-        .find(&format!("\"{name}\""))
+    let at = text
+        .get(from..)
+        .and_then(|after| after.find(&format!("\"{name}\"")))
         .map_or(from, |i| from + i);
-    text[..at].matches('\n').count() + 1
+    text.bytes().take(at).filter(|b| *b == b'\n').count() + 1
 }
 
 #[cfg(test)]

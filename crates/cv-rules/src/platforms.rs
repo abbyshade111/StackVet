@@ -242,8 +242,10 @@ fn fly_http_ports(f: &PlatformFile) -> Vec<(String, &Value, usize)> {
             f.line_of("[http_service]", 1),
         ));
     }
-    for (i, service) in f.doc["services"]
-        .as_array()
+    for (i, service) in f
+        .doc
+        .get("services")
+        .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .enumerate()
@@ -306,8 +308,10 @@ fn fly_tls_options(f: &PlatformFile) -> Vec<(String, Option<&Value>, usize)> {
             f.line_of("[http_service]", 1),
         ));
     }
-    for (i, service) in f.doc["services"]
-        .as_array()
+    for (i, service) in f
+        .doc
+        .get("services")
+        .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .enumerate()
@@ -379,13 +383,17 @@ const EVERYWHERE: &[&str] = &["0.0.0.0/0", "::/0"];
 pub fn render_datastore_open(folder: &crate::Folder, table: &Table) -> Vec<Assessed> {
     let mut out = Vec::new();
     for f in folder.platforms.iter().filter(|f| f.kind == Kind::Render) {
-        let databases = f.doc["databases"]
-            .as_array()
+        let databases = f
+            .doc
+            .get("databases")
+            .and_then(Value::as_array)
             .into_iter()
             .flatten()
             .map(|d| (d, "database"));
-        let key_values = f.doc["services"]
-            .as_array()
+        let key_values = f
+            .doc
+            .get("services")
+            .and_then(Value::as_array)
             .into_iter()
             .flatten()
             .filter(|s| s["type"] == "keyvalue" || s["type"] == "redis")
@@ -445,8 +453,10 @@ pub fn vercel_svg_images(folder: &crate::Folder, table: &Table) -> Vec<Assessed>
     for f in folder.platforms.iter().filter(|f| f.kind == Kind::Vercel) {
         let unit = format!("Vercel project {}", f.file);
         let line = f.line_of("dangerouslyAllowSVG", 1);
-        let outcome = match f.doc["images"].get("dangerouslyAllowSVG").and_then(flag) {
-            Some(true) if f.doc["images"].get("contentSecurityPolicy").is_some() => Outcome::Unknown {
+        let images = f.doc.get("images");
+        let of_images = |name: &str| images.and_then(|i| i.get(name));
+        let outcome = match of_images("dangerouslyAllowSVG").and_then(flag) {
+            Some(true) if of_images("contentSecurityPolicy").is_some() => Outcome::Unknown {
                 why: "it is on, with a `contentSecurityPolicy` for images, which can keep an SVG's scripts from \
                       running; whether this one does is the browser's to decide"
                     .to_owned(),
@@ -476,9 +486,16 @@ pub fn vercel_svg_images(folder: &crate::Folder, table: &Table) -> Vec<Assessed>
 /// Every header a platform file writes: its name, its value, and the path it is for.
 pub(crate) fn headers(f: &PlatformFile) -> Vec<(String, String, String)> {
     let mut out = Vec::new();
+    let listed = |name: &str| {
+        f.doc
+            .get(name)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+    };
     match f.kind {
         Kind::Vercel => {
-            for rule in f.doc["headers"].as_array().into_iter().flatten() {
+            for rule in listed("headers") {
                 let path = rule["source"].as_str().unwrap_or("").to_owned();
                 for h in rule["headers"].as_array().into_iter().flatten() {
                     if let (Some(k), Some(v)) = (h["key"].as_str(), h["value"].as_str()) {
@@ -488,7 +505,7 @@ pub(crate) fn headers(f: &PlatformFile) -> Vec<(String, String, String)> {
             }
         }
         Kind::Netlify => {
-            for rule in f.doc["headers"].as_array().into_iter().flatten() {
+            for rule in listed("headers") {
                 let path = rule["for"].as_str().unwrap_or("").to_owned();
                 for (k, v) in rule["values"].as_object().into_iter().flatten() {
                     if let Some(v) = v.as_str() {
@@ -498,7 +515,7 @@ pub(crate) fn headers(f: &PlatformFile) -> Vec<(String, String, String)> {
             }
         }
         Kind::Render => {
-            for service in f.doc["services"].as_array().into_iter().flatten() {
+            for service in listed("services") {
                 for h in service["headers"].as_array().into_iter().flatten() {
                     if let (Some(k), Some(v)) = (h["name"].as_str(), h["value"].as_str()) {
                         out.push((
@@ -559,9 +576,12 @@ pub fn platform_hsts_weak(folder: &crate::Folder, table: &Table) -> Vec<Assessed
                     Some((v, _)) => Outcome::Unknown {
                         why: format!("its value `{v}` has no `max-age` cv can read"),
                     },
-                    None => Outcome::SetSafe {
-                        value: format!("{} (for `{}`)", hsts[0].0, hsts[0].1),
-                        at: line(&hsts[0].0),
+                    None => match hsts.first() {
+                        Some((v, path)) => Outcome::SetSafe {
+                            value: format!("{v} (for `{path}`)"),
+                            at: line(v),
+                        },
+                        None => continue,
                     },
                 },
             }

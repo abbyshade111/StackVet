@@ -224,8 +224,7 @@ fn block(
     }
     let mut out = Vec::new();
     let mut words: Vec<(String, usize)> = Vec::new();
-    while *at < tokens.len() {
-        let token = &tokens[*at];
+    while let Some(token) = tokens.get(*at) {
         *at += 1;
         match token {
             Token::Word(word, line) => words.push((word.clone(), *line)),
@@ -377,9 +376,8 @@ fn by_its_place<'a>(
         found
     };
     let there = within(&asked);
-    let one_place = there
-        .iter()
-        .all(|(other, _)| parent(other) == parent(&there[0].0));
+    let first = there.first().map(|(file, _)| parent(file));
+    let one_place = there.iter().all(|(other, _)| Some(parent(other)) == first);
     let mut out: Vec<Included> = there
         .iter()
         .map(|f| one(f, one_place && in_line(file, &f.0)))
@@ -409,8 +407,12 @@ fn by_its_place<'a>(
 fn glob(pattern: &[u8], name: &[u8]) -> bool {
     match pattern.split_first() {
         None => name.is_empty(),
-        Some((b'*', rest)) => (0..=name.len()).any(|i| glob(rest, &name[i..])),
-        Some((c, rest)) => name.first() == Some(c) && glob(rest, &name[1..]),
+        Some((b'*', rest)) => {
+            (0..=name.len()).any(|at| name.get(at..).is_some_and(|n| glob(rest, n)))
+        }
+        Some((c, rest)) => name
+            .split_first()
+            .is_some_and(|(first, after)| first == c && glob(rest, after)),
     }
 }
 

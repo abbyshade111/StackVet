@@ -13,12 +13,16 @@
 #![cfg_attr(
     not(test),
     deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
         clippy::unwrap_used,
         clippy::dbg_macro,
         clippy::todo,
         clippy::unimplemented
     )
 )]
+// Nor is anything taken by its position (`words[n]`, `text[a..b]`): a place past the end stops the whole run, on text
+// somebody else wrote (backlog 0883).
 // No `unsafe` in this crate, and none can be added without taking this line out (backlog 0925).
 #![forbid(unsafe_code)]
 
@@ -2345,7 +2349,7 @@ impl Manifest {
                 continue;
             }
             let module = |m: &str| m.replace('.', "/");
-            if i > 0 && words[i - 1] == "-m" {
+            if i.checked_sub(1).and_then(|b| words.get(b)) == Some(&"-m") {
                 out.push(module(word));
             } else if let Some((m, object)) = word.split_once(':')
                 && !m.is_empty()
