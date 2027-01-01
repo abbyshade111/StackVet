@@ -250,6 +250,13 @@ fn what_is_said_names_the_page_and_never_calls_it_well_tested() {
         rest.contains("Nothing was shown to a stranger") && rest.contains("opens /export without"),
         "{rest}"
     );
+    // With nobody knowing whether a test ran, nothing is said of the tests but that (backlog 1097).
+    let (_, rest) = Verdict::NoTestNoticed(WithoutIt::Crashed).said("/export", None, &clean);
+    assert!(
+        rest.contains("your test command still passed. sv cannot tell whether it ran any test. Nothing was shown to a stranger. If it did")
+            && !rest.contains("no test protects"),
+        "{rest}"
+    );
 }
 
 #[test]

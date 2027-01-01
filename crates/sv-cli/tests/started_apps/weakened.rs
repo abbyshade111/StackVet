@@ -192,13 +192,16 @@ fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 fn each_page_of_a_real_app_gets_the_answer_its_tests_give() {
     let (dir, app) = app();
     let before = files(&app);
-    let out = sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
-        .arg("weaken")
-        .arg(&app)
-        .args(["--most", "20"])
-        .env("XDG_STATE_HOME", dir.join("state"))
-        .output()
-        .expect("sv runs");
+    let weaken = || {
+        sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
+            .arg("weaken")
+            .arg(&app)
+            .args(["--most", "20"])
+            .env("XDG_STATE_HOME", dir.join("state"))
+            .output()
+            .expect("sv runs")
+    };
+    let out = weaken();
     let said = String::from_utf8_lossy(&out.stdout).into_owned();
     let all = format!("{said}\n{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(files(&app), before, "the app's own folder changed: {all}");
@@ -267,5 +270,24 @@ fn each_page_of_a_real_app_gets_the_answer_its_tests_give() {
         .expect("the copies' folder")
         .collect();
     assert!(left.is_empty(), "a copy was left: {left:?}");
+
+    // Made to fool it: a command that runs no test, prints that 42 passed, and leaves a report with nothing in it
+    // (backlog 1097).
+    let settings = app.join("stackvet.toml");
+    let named = std::fs::read_to_string(&settings).unwrap();
+    let empty = named.replace(
+        "test = \"python check_app.py\"",
+        "test = \"echo 42 passed; : > /sv-reports/results.tap\"",
+    );
+    assert_ne!(named, empty, "the setup: another test command");
+    std::fs::write(&settings, empty).unwrap();
+    let out = weaken();
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert_eq!(out.status.code(), Some(2), "{said}");
+    assert!(
+        said.contains("names no test that passed. Either no test ran")
+            && !said.contains("no test noticed"),
+        "{said}"
+    );
     std::fs::remove_dir_all(&dir).ok();
 }

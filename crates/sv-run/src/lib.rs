@@ -1170,6 +1170,9 @@ pub struct TestResult {
     pub report: Option<String>,
     /// What happened when the report was looked for, when it did not simply work.
     pub report_note: Option<String>,
+    /// The tests made their report's file and put nothing in it. So it names no test, which is more than is known when
+    /// there is no file (backlog 1097).
+    pub report_empty: bool,
     /// How long the tests ran before they were stopped for taking longer than `TEST_LIMIT`, or
     /// `None` when they finished. A suite cut short credits nothing, whatever it printed.
     pub stopped_after: Option<Duration>,

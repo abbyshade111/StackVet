@@ -1238,6 +1238,7 @@ impl DockerBackend {
                     output: String::new(),
                     report: None,
                     report_note: None,
+                    report_empty: false,
                     stopped_after: None,
                     database_lost: Some(format!("{}, so they were not run", lost.when())),
                 });
@@ -1268,11 +1269,13 @@ impl DockerBackend {
                     output: ran.text,
                     report: None,
                     report_note: None,
+                    report_empty: false,
                     stopped_after: Some(plan.test_limit),
                     database_lost: None,
                 });
             }
             let (exit_code, output) = (ran.code, ran.text);
+            let mut report_empty = false;
             let (report, report_note) = match (&report_path, removed_stale) {
                 (None, _) => (
                     None,
@@ -1289,10 +1292,13 @@ impl DockerBackend {
                 ),
                 (Some(path), _) => match self.docker(&["exec", &app, "cat", "--", path]) {
                     Ok((0, xml)) if !xml.trim().is_empty() => (Some(xml), None),
-                    Ok((0, _)) => (
-                        None,
-                        Some(format!("the test runner wrote nothing to {path}")),
-                    ),
+                    Ok((0, _)) => {
+                        report_empty = true;
+                        (
+                            None,
+                            Some(format!("the test runner wrote nothing to {path}")),
+                        )
+                    }
                     _ => (
                         None,
                         Some(format!(
@@ -1306,6 +1312,7 @@ impl DockerBackend {
                 output,
                 report,
                 report_note,
+                report_empty,
                 stopped_after: None,
                 database_lost: None,
             })

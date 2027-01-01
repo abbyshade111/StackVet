@@ -33,10 +33,24 @@ pub struct TestCase {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unreadable {
     pub why: String,
+    /// The report was read to its end, and names no test: as good as none for what it would credit, and all that is known
+    /// where the question is whether a test ran (backlog 1097).
+    pub names_none: bool,
+}
+
+/// What a report that names no test is refused with, in every form.
+pub(crate) fn names_none() -> Unreadable {
+    Unreadable {
+        why: "the report names no test cases at all".to_owned(),
+        names_none: true,
+    }
 }
 
 fn refuse(why: impl Into<String>) -> Unreadable {
-    Unreadable { why: why.into() }
+    Unreadable {
+        why: why.into(),
+        names_none: false,
+    }
 }
 
 /// Elements whose contents are of no interest and may hold anything at all.
@@ -193,7 +207,7 @@ pub fn parse(xml: &str) -> Result<Vec<TestCase>, Unreadable> {
         return Err(refuse("the report ends with elements still open"));
     }
     if out.is_empty() {
-        return Err(refuse("the report names no test cases at all"));
+        return Err(names_none());
     }
     Ok(out)
 }

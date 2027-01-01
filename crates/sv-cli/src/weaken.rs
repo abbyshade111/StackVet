@@ -34,6 +34,11 @@ const MOST_COPIED: u64 = 2 * 1024 * 1024 * 1024;
 /// How old a copy left behind by a run that was killed must be before the next one removes it: older than any run takes.
 const LEFT_BEHIND: std::time::Duration = std::time::Duration::from_secs(3 * 24 * 60 * 60);
 
+/// How to have the tests counted, for a person whose tests write no report `sv` can read.
+const COUNT_THE_TESTS: &str = "\nTo have your tests counted, ask your AI coding tool: \"Have the test command in \
+    stackvet.toml write a report in JUnit XML, TAP, or JSON to a file in /sv-reports, and name that file as `test-report` \
+    under `[stack.run]`. Then check that the report names every test.\"";
+
 /// Starts the copy, asks the questions, and runs the app's tests; or says in words why it could not.
 pub type Start<'a> = dyn Fn(&RunPlan, &[ProbeRequest]) -> Result<Seen, String> + 'a;
 
@@ -99,15 +104,28 @@ fn seen(outcome: &RunOutcome, asked: &[ProbeRequest]) -> Result<Seen, String> {
     }
     // ADR-124: nothing the setup step printed is said. As in `sv run`, a value under four characters would match ordinary
     // text.
-    let mut output = tests.output.clone();
-    for value in outcome
-        .setup_values
-        .values()
-        .filter(|v| v.chars().count() >= 4)
-    {
-        output = output.replace(value, sv_check::script::SEED_VALUE_SHOWN);
-    }
-    let cases = sv_check::suite::reported_cases(tests.report.as_deref()).and_then(Result::ok);
+    let hidden = |text: &str| {
+        let values = outcome.setup_values.values();
+        values
+            .filter(|v| v.chars().count() >= 4)
+            .fold(text.to_owned(), |text, value| {
+                text.replace(value, sv_check::script::SEED_VALUE_SHOWN)
+            })
+    };
+    let (cases, no_names) = match sv_check::suite::reported_cases(tests.report.as_deref()) {
+        Some(Ok(cases)) => (Some(cases), None),
+        // A report that names no test, or has nothing in it. What the tests printed is not asked: they can print anything.
+        Some(Err(refused)) if refused.names_none => (Some(Vec::new()), None),
+        None if tests.report_empty => (Some(Vec::new()), None),
+        Some(Err(refused)) => (
+            None,
+            Some(format!(
+                "the report it wrote could not be read: {}",
+                hidden(&refused.why)
+            )),
+        ),
+        None => (None, tests.report_note.clone()),
+    };
     Ok(Seen {
         pages: asked
             .iter()
@@ -118,7 +136,10 @@ fn seen(outcome: &RunOutcome, asked: &[ProbeRequest]) -> Result<Seen, String> {
             })
             .collect(),
         no_record_shown: no_record_shown(outcome, asked),
-        tests: Tests::new(tests.exit_code, cases.as_deref()).that_printed(&output),
+        tests: Tests {
+            no_names,
+            ..Tests::new(tests.exit_code, cases.as_deref()).that_printed(&hidden(&tests.output))
+        },
     })
 }
 
@@ -269,11 +290,19 @@ pub fn weaken(
     if trying.is_empty() {
         return not_assessed(say, "no page is left to try.".to_owned());
     }
+    let passed = match before.passed() {
+        Some(n) => format!("Your tests passed both times ({n} of them)."),
+        None => format!(
+            "Your test command passed both times, but sv cannot tell how many tests it ran, or whether it ran any: {}. \
+             So \"no test noticed\" may only mean that no test ran.",
+            match before.no_names() {
+                Some(why) if plan.test_report.is_some() => clean(why),
+                _ => "stackvet.toml names no report that it writes".to_owned(),
+            }
+        ),
+    };
     say(&format!(
-        "\nYour tests passed both times{}. Now {}, one at a time, about {} each:",
-        before
-            .passed()
-            .map_or(String::new(), |n| format!(" ({n} of them)")),
+        "\n{passed} Now {}, one at a time, about {} each:",
         if trying.len() == refused.len() {
             counted(trying.len(), one, many)
         } else {
@@ -337,6 +366,9 @@ pub fn weaken(
         unnoticed,
         trying.len() - told
     ));
+    if before.passed().is_none() {
+        say(COUNT_THE_TESTS);
+    }
     Ok(if told == 0 {
         exit::NOT_ASSESSED
     } else {
@@ -599,7 +631,8 @@ fn no_before(why: &NoBefore) -> String {
                 .to_owned()
         }
         NoBefore::NonePassed => {
-            "your tests' report names no test that passed, so there is nothing that could notice."
+            "your test command passed, and the report it wrote names no test that passed. Either no test ran, or every \
+             one was skipped, so there is nothing that could notice. See that the command finds your tests."
                 .to_owned()
         }
     }
@@ -725,6 +758,10 @@ mod tests;
 #[cfg(test)]
 #[path = "weaken_records_tests.rs"]
 mod records_tests;
+
+#[cfg(test)]
+#[path = "weaken_no_test_ran_tests.rs"]
+mod no_test_ran_tests;
 
 #[cfg(test)]
 #[path = "weaken_express_tests.rs"]

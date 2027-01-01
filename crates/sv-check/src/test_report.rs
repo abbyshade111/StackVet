@@ -12,10 +12,13 @@
 //! jest's or Vitest's, and JSON objects one to a line holding `Action` are Go's. A file that opens
 //! some other way is refused, and the refusal names the forms that are read.
 
-use crate::junit::{TestCase, Unreadable};
+use crate::junit::{TestCase, Unreadable, names_none};
 
 fn refuse(why: impl Into<String>) -> Unreadable {
-    Unreadable { why: why.into() }
+    Unreadable {
+        why: why.into(),
+        names_none: false,
+    }
 }
 
 /// Every case in a test report, whichever readable form it is in, or a refusal naming what stopped it.
@@ -171,7 +174,7 @@ fn tap(text: &str) -> Result<Vec<TestCase>, Unreadable> {
     }
     close_deeper(&mut levels, 0)?;
     match levels.first() {
-        None => return Err(refuse("the report names no test cases at all")),
+        None => return Err(names_none()),
         Some((_, None, _)) => {
             return Err(refuse(
                 "the report has no plan (`1..N`), so whether it is the whole run is not known",
@@ -185,7 +188,7 @@ fn tap(text: &str) -> Result<Vec<TestCase>, Unreadable> {
         _ => {}
     }
     if out.is_empty() {
-        return Err(refuse("the report names no test cases at all"));
+        return Err(names_none());
     }
     Ok(out)
 }
@@ -300,7 +303,7 @@ fn go_test_json(text: &str) -> Result<Vec<TestCase>, Unreadable> {
         }
     }
     if tests.is_empty() {
-        return Err(refuse("the report names no test cases at all"));
+        return Err(names_none());
     }
     Ok(tests
         .into_iter()
@@ -368,7 +371,7 @@ fn jest(whole: &serde_json::Value) -> Result<Vec<TestCase>, Unreadable> {
         }
     }
     if out.is_empty() {
-        return Err(refuse("the report names no test cases at all"));
+        return Err(names_none());
     }
     Ok(out)
 }

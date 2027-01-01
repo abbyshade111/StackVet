@@ -159,7 +159,7 @@ for the page without signing in, and runs your tests:
 ```
 
 It tries 5 pages unless you ask for more (`--most 20`), and each takes one start of your app and one run of your tests. It needs Docker and a `test` command that
-passes. A page about one record, such as `/topic/5/edit`, needs the address of a record that is really there: `sv` says which ones to add under `records` in `stackvet.toml`, in a sentence
+passes. If your tests write a report, name it under `test-report`; without one, `sv` cannot tell whether that command ran any test, and says so. A page about one record, such as `/topic/5/edit`, needs the address of a record that is really there: `sv` says which ones to add under `records` in `stackvet.toml`, in a sentence
 for your AI coding tool. Your own folder is not changed, and the copy is removed afterward. It reads Flask, Django, and Express so far, and checks written on a page, such as
 `@login_required` or `requireAuth`. In Express it also takes out a check on a whole group of pages, such as `router.use(requireAuth)`, and says which pages opened. It does not read a check inside a page's own code. The result is for you to act on. It counts toward no requirement, and "a
 test failed" does not mean a page is well tested.
