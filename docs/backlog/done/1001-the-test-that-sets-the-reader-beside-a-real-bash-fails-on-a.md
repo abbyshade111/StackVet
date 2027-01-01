@@ -1,6 +1,6 @@
 # The test that sets the reader beside a real bash fails on a Mac, whose bash is too old for one of its commands
 
-**Status:** claimed by user-and-rmf, 1 January 2027
+**Status:** done, 1 January 2027
 
 **Found,** on the owner's Mac on 28 December 2026, while timing `av-record`'s tests for backlog 0980. It fails there
 on `main`, with nothing changed. The checks on GitHub run on Linux, where it passes, so no pull request shows it.
@@ -33,3 +33,7 @@ Docker take. Do not point the test at another bash by a path of the owner's Mac.
 which other commands, if any, disagree.
 
 **Order,** it waits on no other item.
+
+**Fixed,** 1 January 2027, in the test alone. It asks `bash` which version it is, and with one older than 4 it leaves out the command written with `|&` and prints that it did. The old `bash` has to show that it refuses a command that is left out, by failing when every test run passes, and a newer one leaves out nothing.
+
+**What was not known,** now looked at: all 64 commands were run in the Mac's `bash` 3.2.57 and in 5.2.37, each with no test run failing, with `pytest` failing, and with `npm` failing. They end alike in all but that one. The reader stays as it is: it says the command hides a result, and in the old `bash` the command ends with an error, so no run of it looks as if the tests passed.

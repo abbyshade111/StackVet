@@ -78,6 +78,22 @@ const COMMANDS: &[&str] = &[
     "set -e; out=$(pytest -q; true); echo done",
 ];
 
+/// The ones written in a way that came with bash 4. A Mac has bash 3.2, which refuses them whatever the tests did, so
+/// there they say nothing of the reader (backlog 1001).
+const SINCE_BASH_4: &[&str] = &["pytest -q |& tee log.txt"];
+
+/// The first number of the version of the `bash` these tests run.
+fn bash_version() -> u32 {
+    let out = Command::new("bash")
+        .args(["-c", "echo \"${BASH_VERSINFO[0]}\""])
+        .output()
+        .expect("bash runs");
+    String::from_utf8_lossy(&out.stdout)
+        .trim()
+        .parse()
+        .expect("the setup: bash says which version it is")
+}
+
 /// How `bash` ends `command` in `dir` when the runner named `fails` fails: whether without an error.
 fn ends_without_an_error(dir: &Path, command: &str, fails: &str) -> bool {
     let path = format!(
@@ -127,9 +143,20 @@ fn a_real_shell_ends_each_command_as_the_reader_says() {
     assert!(!ends_without_an_error(&dir, "pytest -q", "pytest"));
     assert!(ends_without_an_error(&dir, "npm run build", "npm"));
 
-    let (mut hidden, mut shown) = (0, 0);
+    let version = bash_version();
+    let (mut hidden, mut shown, mut left_out) = (0, 0, 0);
     for command in COMMANDS {
         assert!(runs_tests(command), "the setup: {command} runs tests");
+        if version < 4 && SINCE_BASH_4.contains(command) {
+            // Left out only because this bash refuses it, which it shows by failing when every test run passes.
+            assert!(
+                !ends_without_an_error(&dir, command, "none"),
+                "{command}: this bash runs it, so it must not be left out"
+            );
+            println!("not compared, since bash {version} cannot read it: {command}");
+            left_out += 1;
+            continue;
+        }
         let hides_one = [("pytest", "pytest"), ("npm", "npm test")]
             .into_iter()
             .filter(|(_, named)| command.contains(named))
@@ -147,6 +174,7 @@ fn a_real_shell_ends_each_command_as_the_reader_says() {
         }
     }
     std::fs::remove_dir_all(&dir).ok();
-    // Both kinds were tried.
-    assert_eq!((shown, hidden), (27, 37));
+    // Both kinds were tried, and every command was either compared or said to be left out.
+    assert_eq!((shown, hidden + left_out), (27, 37));
+    assert_eq!(left_out, if version < 4 { SINCE_BASH_4.len() } else { 0 });
 }
