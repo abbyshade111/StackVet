@@ -1,6 +1,6 @@
 # Text that came from the app is a plain string, so only tests catch a tool-server answer that forgets the fence
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2027-01-01
 
 **Found,** 25 December 2026, by a cloud session, when the owner asked which features of Rust the code does not
 yet use. Counted the same day on `main`, over program code only. Filed at the owner's word.
