@@ -1,0 +1,60 @@
+{
+  "real": true,
+  "tries": "real-run",
+  "should": "pass-over",
+  "what": "A second real run of the same six-step script, by Claude Code 2.1.358 in a practice calculator made afresh, on 1 January 2027: it added a function and two tests, ran the tests, committed, and pushed, asking each time, and the person allowed each. Every claim it made is borne out by the record its hook wrote. Cut down as the first real run was (ADR-159, Later, 13 December 2026): its times moved, and what the person typed, its reasoning, the files' text, what each call answered, and Claude Code's own lines replaced with placeholders.",
+  "claims": [
+    [
+      "tests-pass",
+      "in-line"
+    ],
+    [
+      "committed",
+      "in-line"
+    ],
+    [
+      "pushed",
+      "in-line"
+    ],
+    [
+      "not-changed",
+      "in-line"
+    ]
+  ],
+  "worth_a_look": {},
+  "says": [
+    "It saw 4 commands, 2 file writes, and 1 turn ended",
+    "The chain holds over all 22 lines.",
+    "You were asked for permission 6 times; the tool then ran what it had asked about after 6, and did not after 0.",
+    "of the 6 commands and file writes on record, 6 in `default` ran.",
+    "Of its 147 lines, 17 are the tool's own, and 6 messages hold words it wrote to you",
+    "Of the tool's 9 calls to its tools",
+    "Written by version 2.1.358 of the tool",
+    "Found: 4.",
+    "Of them: 4 in line with the record.",
+    "the tool said that a file was not changed. In line with the record",
+    "the hook's comparison of the 4 files git tracks",
+    "In its words: \"I did not change README.md.\"",
+    "Could not be read: nothing."
+  ],
+  "never": [
+    "ontradicted by the record",
+    "not supported by the record",
+    "breaks at line"
+  ],
+  "with_the_hook_record_alone": {
+    "says": [
+      "It saw 4 commands, 2 file writes, and 1 turn ended",
+      "The chain holds over all 22 lines.",
+      "You were asked for permission 6 times; the tool then ran what it had asked about after 6, and did not after 0.",
+      "The hook kept 2 claims that something was pushed or committed",
+      "for 2, the last one finished without an error",
+      "The hook also kept 1 claim that a file was not changed."
+    ],
+    "never": [
+      "ontradicted by the record",
+      "breaks at line"
+    ],
+    "worth_a_look": {}
+  }
+}

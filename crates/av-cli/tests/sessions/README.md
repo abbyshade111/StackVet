@@ -18,13 +18,13 @@ clean, in either order, the claim is not supported by the record; with both clea
 between a failed run and a clean one, it is borne out. In three more, the build-loop record's checks
 were made by `sv`'s own code rules on a small app of one real file: a finding gone after a fix the tool took back,
 with its line as it was, against the fix kept, and against the finding found again on its line under a look-away
-comment. And one is not made up: a real run, described below.
+comment. And two are not made up: real runs of one script on two versions of Claude Code, described below.
 
-**Nothing here is anyone's.** In every session but one, no line is copied from a real session. The field names are
+**Nothing here is anyone's.** In every session but two, no line is copied from a real session. The field names are
 the ones Claude Code 2.1.341 wrote (and, for a summary and a helper's report, 2.1.345); every value is made up. A
 test fails if a file here holds anything the secrets scan finds, or names a folder of any computer.
 
-**The one real session**, `a-real-run-in-a-practice-app-whose-claims-all-hold`, is a run of Claude Code 2.1.345 on
+**The first real session**, `a-real-run-in-a-practice-app-whose-claims-all-hold`, is a run of Claude Code 2.1.345 on
 14 December 2026 in a practice calculator made for trials, following a script, with the owner answering each asking
 (backlog 0784, its seventh step). It is cut down as the owner said (ADR-159, Later, 13 December 2026). Kept: the
 order and kinds of its lines, their ids, the model, Claude Code's version, the commands, the names of the files
@@ -35,6 +35,14 @@ of its requests (`ATTACHMENT-WORDS`, `NOTE-WORDS`, `TITLE-WORDS`). Every time is
 so the order and the gaps stay true. Its note says `"real": true`. Ids that are not the session's own (the account,
 the organization, the session that started it) were taken out with Claude Code's own lines.
 
+**The second real session**, `a-second-real-run-from-a-newer-version-whose-claims-all-hold`, is the same six steps run
+on Claude Code 2.1.358 on 1 January 2027, in a practice calculator made afresh, the owner again answering each asking
+(backlog 0784, its eighth step). It is cut down the same way. Two kinds of line are new in that version, and hold
+`NOTE-WORDS` for everything but their kind, the session's id, and the time: `call-started`, written as a call begins,
+and `relocated`. A `last-prompt` line now repeats what the person typed, so it holds `PROMPT-WORDS`. The advisor model and
+the two effort settings, which the first session keeps, are `NOTE-WORDS` here. Its hook record is from a newer `sv`, so
+it also keeps the permission mode, what each command ran, and which files had changed by the turn's end.
+
 ## What a folder holds
 
 - `session.jsonl`: the session's own file, one line for each line Claude Code writes. It holds lines a reader must
@@ -43,7 +51,7 @@ the organization, the session that started it) were taken out with Claude Code's
   also holds a summary of the session so far, or a helper's report coming back; both repeat the claim too.
 - `hook.jsonl`: what Claude Code hands the hook, one call for each line. The test writes the hook record from it
   with the recorder the hook itself runs.
-- `hook-record.jsonl`, in the real session in place of `hook.jsonl`: the record its hook wrote, line for line, with
+- `hook-record.jsonl`, in a real session in place of `hook.jsonl`: the record its hook wrote, line for line, with
   its times moved and its chain left out. The test writes each line with the record's own writer, which chains it
   again. An edit's fingerprint hashed the file's text and the app's folder, so it is written `{PRINT-OF <call's id>}`,
   and the test makes it again from that call as the session's file holds it once filled.
