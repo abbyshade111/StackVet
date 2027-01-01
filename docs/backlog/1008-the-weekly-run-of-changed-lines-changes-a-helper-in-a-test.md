@@ -33,3 +33,5 @@ which one it is was not worked out.
    whichever way it goes. Parts 2 and 3 may change `.github/workflows/mutants.yml`, which is a code-owned file.
 
 **Order,** it waits on no other item.
+
+**The owner's choice, 1 January 2027.** Shown every item that waited on a decision, with a recommendation for each, the owner answered "I agree with all". Here, for part 3: the changes no test can notice stay on the weekly list, with the reason beside each, since leaving a line out would also hide a real change to it later. Recorded on ADR-170 the same day. Parts 1 and 2 are left.

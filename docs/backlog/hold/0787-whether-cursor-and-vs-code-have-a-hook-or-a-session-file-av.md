@@ -17,3 +17,5 @@ wrote, and for where it keeps a session's messages, from a session that can reac
 sandbox cuts downloads short). Write down what each page says with its address and date, as backlog 0768's first
 part did, before anything is built on it. A hook for another tool changes what `sv connect` prints (ADR-101,
 ADR-122).
+
+**The owner's choice, 1 January 2027.** Shown every item that waited on a decision, with a recommendation for each, the owner answered "I agree with all". Here: it waits until the owner uses one of the two regularly, and that one is tried first.

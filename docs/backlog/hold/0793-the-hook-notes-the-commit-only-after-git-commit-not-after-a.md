@@ -14,3 +14,5 @@ after a `git push` nothing is kept of where the folder's note of the remote stoo
 **A first step.** For each command, try in a throwaway repository what it leaves and whether one read-only
 question to git says it, as backlog 0777 did for `git commit`. A push is the harder one: whether it arrived is the
 remote's to say, and `sv` asks no remote anything.
+
+**The owner's choice, 1 January 2027.** Shown every item that waited on a decision, with a recommendation for each, the owner answered "I agree with all". Here: `git commit` alone stays noted.

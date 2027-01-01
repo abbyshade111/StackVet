@@ -28,3 +28,5 @@ is expected before each run.
 **Run, 1 January 2027:** Tududi. Two of its twelve checks gave a real answer, both on a group of pages: a test notices one, and none notices the other (ADR-190, Later).
 
 **Left:** the decision about owner checks, with these results in front of the owner; then Nexus Terminal, whose packages need the owner's word, and Express apps that were not looked at while building.
+
+**The decision about owner checks, 1 January 2027:** the owner agreed with all seven choices of ADR-196. Step 1 (ask, with nothing taken out) comes first, then a count of how many owner checks could be taken out cleanly, then step 2. Nexus Terminal comes after those. Tried by hand first on Healthchecks, FlaskBB, and Tududi: in Healthchecks no test would notice the owner check gone at 4 of 64 places.
