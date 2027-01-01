@@ -1,6 +1,6 @@
 # The test that sets the reader beside a real bash fails on a Mac, whose bash is too old for one of its commands
 
-**Status:** open
+**Status:** claimed by user-and-rmf, 1 January 2027
 
 **Found,** on the owner's Mac on 28 December 2026, while timing `av-record`'s tests for backlog 0980. It fails there
 on `main`, with nothing changed. The checks on GitHub run on Linux, where it passes, so no pull request shows it.
