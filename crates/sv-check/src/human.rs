@@ -115,11 +115,11 @@ pub struct Item {
 /// One requirement whose checks measure part of a hand check's requirement, with this report's verdict on it.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct MeasuredBy {
-    pub id: String,
+    pub id: &'static str,
     /// What the part is, in plain words.
-    pub what: String,
+    pub what: &'static str,
     /// This report's verdict, as the report says it ("needs attention", "not verified").
-    pub status: String,
+    pub status: &'static str,
 }
 
 /// What the parts are, and are not, shown above them.

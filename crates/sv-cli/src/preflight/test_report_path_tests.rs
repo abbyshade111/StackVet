@@ -3,7 +3,6 @@
 //! /sv-reports.
 
 use super::*;
-use sv_report::fence::Fence;
 
 fn said(test: &str) -> Option<(Answer, String)> {
     let toml = format!(
@@ -18,7 +17,7 @@ fn said(test: &str) -> Option<(Answer, String)> {
     );
     report_path_item(&manifest).map(|item| {
         assert_eq!(item.topic, "test-report-path");
-        (item.answer, item.text(&Fence::none()))
+        (item.answer, item.says.to_string())
     })
 }
 

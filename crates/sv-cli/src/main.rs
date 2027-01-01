@@ -290,8 +290,8 @@ fn check_args(command: &Command, args: &[String]) -> Result<Vec<String>> {
 }
 
 /// `sv --version`: the version, and the commit the build was made from, as a bundle records it.
-fn version_line() -> String {
-    sv_cli::doctor::version_line()
+fn version_line() -> &'static str {
+    sv_cli::doctor::VERSION_LINE
 }
 
 fn print_help() {
@@ -366,10 +366,7 @@ fn cmd_brief(args: &[String]) -> Result<()> {
     } else {
         brief_without_manifest(feature, &loaded)?
     };
-    print!(
-        "{}",
-        brief::markdown_with(&brief, &sv_report::fence::Fence::none())
-    );
+    print!("{}", brief::markdown(&brief));
     Ok(())
 }
 
@@ -1802,7 +1799,7 @@ fn cmd_doctor(args: &[String]) -> Result<()> {
     let version = version_line();
     let backend = || sv_run::detect().map(|_| ());
     let asked = sv_cli::doctor::Asked {
-        version: &version,
+        version,
         data: sv_frameworks::data::dir(),
         in_container: sv_cli::connect::in_a_container(),
         backend: &backend,

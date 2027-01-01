@@ -2,6 +2,8 @@
 //! guidance and prompts, the notes file and an answer, and the bundle.
 
 use super::*;
+use sv_frameworks::said;
+use sv_report::told::{App, Shipped, Words, told};
 
 impl Server {
     /// The report for the app, built as `sv report` builds it, within the time limit.
@@ -180,23 +182,19 @@ impl Server {
         };
         if let Some(seen) = seen.filter(|_| counted) {
             let delta = Delta::of(&report, &seen, &app_dir);
-            let text = sv_report::fence::fenced(|fence| {
-                summary_since(&report, fence, false, Some(&delta))
-            });
+            let text = told(|out| write_since(out, &report, false, Some(&delta)));
             let data = structured_since(&report, &delta);
             // Only when it is shorter: with a finding or two, the line saying what "unchanged"
             // means is longer than what it saves. With none left and some gone, all it adds is what
             // went, the confirmation the fix took, so it is sent though it is longer (backlog 0452).
-            let full = sv_report::fence::fenced(|fence| summary_with(&report, fence, false));
+            let full = told(|out| write_summary(out, &report, false));
             let only_gone = report.findings.is_empty() && !delta.gone.is_empty();
-            if (text.len() < full.len() || only_gone) && crate::parts::fits_whole(&text, &data) {
+            if (text.text().len() < full.text().len() || only_gone)
+                && crate::parts::fits_whole(&text, &data)
+            {
                 // The new ones come in full, and the unchanged were given in full before.
                 shown(&|_| true);
-                return Ok(json!({
-                    "content": [{ "type": "text", "text": text }],
-                    "structuredContent": data,
-                    "isError": false,
-                }));
+                return Ok(crate::parts::result(&text, data));
             }
         }
         let whole_structured = if counted {
@@ -215,7 +213,7 @@ impl Server {
                 // Named in the list of parts with their count, in full only when asked for.
                 only_asked: &["questions"],
                 always: check_always(&report),
-                whole_text: &|fence| summary_with(&report, fence, !counted),
+                whole_text: &|out| write_summary(out, &report, !counted),
                 whole_structured,
             },
             &ask,
@@ -248,11 +246,11 @@ impl Server {
             &crate::parts::Answer {
                 tool: "stackvet_plan",
                 what: "plan",
-                sections: &|fence| crate::plan::sections_with(&plan, fence),
+                sections: &|fence| crate::plan::sections(&plan, fence),
                 first: crate::plan::FIRST,
                 only_asked: &[],
                 always: crate::plan::always_json(&plan),
-                whole_text: &|fence| crate::plan::markdown_with(&plan, fence),
+                whole_text: &|out| crate::plan::write(out, &plan),
                 whole_structured: crate::plan::to_json(&plan),
             },
             &ask,
@@ -265,24 +263,19 @@ impl Server {
         // Asked here, so the remedy names the tool the AI coding tool has, not `sv init`.
         needs_manifest(&app_dir, "ask for the preflight again")?;
         let (items, ahead, left_out, unread) = crate::preflight::of(&app_dir)?;
-        Ok(json!({
-            "content": [{
-                "type": "text",
-                "text": sv_report::fence::fenced(|fence| crate::preflight::markdown_with(&items, &ahead, &left_out, &unread, fence)),
-            }],
-            "structuredContent": crate::preflight::to_json(&items, &ahead, &left_out, &unread),
-            "isError": false,
-        }))
+        Ok(crate::parts::result(
+            &told(|out| crate::preflight::write(out, &items, &ahead, &left_out, &unread)),
+            crate::preflight::to_json(&items, &ahead, &left_out, &unread),
+        ))
     }
 
     /// Is everything ready (`crate::doctor`, as `sv doctor` gives it). The folder's name and what
     /// stackvet.toml says are the app's own text, so they are fenced; the rest is `sv`'s.
     pub(super) fn status(&self, args: &Value) -> Result<Value> {
         let app_dir = self.app_dir(args)?;
-        let version = crate::doctor::version_line();
         let backend = || sv_run::detect().map(|_| ());
         let asked = crate::doctor::Asked {
-            version: &version,
+            version: crate::doctor::VERSION_LINE,
             data: sv_frameworks::data::dir(),
             in_container: std::env::var_os(super::IN_CONTAINER).is_some()
                 || crate::connect::in_a_container(),
@@ -307,20 +300,18 @@ impl Server {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let text = sv_report::fence::fenced(|fence| {
-            format!(
-                "{}\n\n{}",
-                serves(&root, app_name.as_deref(), &|t| fence.wrap(t)),
-                crate::doctor::text_quoting(shown, &lines, &|t| fence.wrap(t))
-            )
+        let text = told(|out| {
+            serves(out, &root, app_name.as_deref());
+            out.say(&[&"\n\n"]);
+            crate::doctor::write(out, shown, &lines);
         });
         let not_ready = lines
             .iter()
             .filter(|l| l.state == crate::doctor::State::NotReady)
             .count();
-        Ok(json!({
-            "content": [{ "type": "text", "text": text }],
-            "structuredContent": {
+        Ok(crate::parts::result(
+            &text,
+            json!({
                 "lines": lines.iter().map(|l| json!({
                     "topic": l.topic,
                     "state": match l.state {
@@ -335,9 +326,8 @@ impl Server {
                 "appName": app_name,
                 "folderName": folder_name,
                 "creditsNothing": true,
-            },
-            "isError": false,
-        }))
+            }),
+        ))
     }
 
     /// One feature's brief, before it is built: built from the same report as the plan, crediting
@@ -357,14 +347,10 @@ impl Server {
         } else {
             crate::brief_without_manifest(feature, &self.loaded)?
         };
-        Ok(json!({
-            "content": [{
-                "type": "text",
-                "text": sv_report::fence::fenced(|fence| crate::brief::markdown_with(&brief, fence)),
-            }],
-            "structuredContent": crate::brief::to_json(&brief),
-            "isError": false,
-        }))
+        Ok(crate::parts::result(
+            &told(|out| crate::brief::write(out, &brief)),
+            crate::brief::to_json(&brief),
+        ))
     }
 
     /// The questions only a person can answer, for the tool to ask them one at a time.
@@ -400,7 +386,6 @@ impl Server {
             .filter(|r| found.given.contains(&r.id) && topic.is_none_or(|t| r.topic == t))
             .map(|r| json!({ "id": r.id, "topic": r.topic, "rule": r.rule, "cites": r.cites.keys().collect::<Vec<_>>() }))
             .collect();
-        let mut text = found.markdown(topic);
         // With no topic, the whole app's prompts shown to work come with the rules: what to ask of
         // the code everywhere, as the brief for each feature gives that feature's (ADR-044).
         let prompts = if topic.is_none() {
@@ -408,34 +393,44 @@ impl Server {
         } else {
             Vec::new()
         };
-        if !prompts.is_empty() {
-            text.push_str(
-                "\n## Prompts shown to work, for the whole app\n\nEach of these was given to an AI \
-                 coding tool building an app, and `sv` found that the problem it is for went away. \
-                 Follow them in all of the code, as you follow the rules above:\n\n",
-            );
-            for p in &prompts {
-                text.push_str(&format!("### {} (`{}`)\n\n", p.title, p.id));
-                for line in p.prompt.lines() {
-                    text.push_str(&format!("> {line}\n"));
-                }
-                text.push('\n');
+        let text = told(|out| {
+            if topic.is_some() && given.is_empty() {
+                out.say(&[
+                    &"No rule on that topic applies to this app, according to stackvet.toml.\n\n",
+                ]);
+                found.rules.write_credit(out);
+                out.say(&[&"\n"]);
+                return;
             }
-        }
-        if topic.is_some() && given.is_empty() {
-            text = format!(
-                "No rule on that topic applies to this app, according to stackvet.toml.\n\n{}\n",
-                found.rules.credit()
-            );
-        }
+            found.write(out, topic);
+            if prompts.is_empty() {
+                return;
+            }
+            out.say(&[
+                &"\n## Prompts shown to work, for the whole app\n\nEach of these was given to an AI \
+                  coding tool building an app, and `sv` found that the problem it is for went away. \
+                  Follow them in all of the code, as you follow the rules above:\n\n",
+            ]);
+            for p in &prompts {
+                out.say(&[
+                    &"### ",
+                    &Shipped(&p.title),
+                    &" (`",
+                    &Shipped(&p.id),
+                    &"`)\n\n",
+                ]);
+                sv_check::prompts::quoted(out, &p.prompt);
+                out.say(&[&"\n"]);
+            }
+        });
         let a = &found.rules.attribution;
         // Each prompt's text is in both answers on purpose (backlog 0362): a client reads the text or the
         // structured result, not both, and a coding prompt cannot be fetched by its id (`prompts/get` serves
         // the design prompts alone), so a client reading the structured result would lose it. The cost is bytes
         // on the wire, not tokens. Held by `mcp/prompts_twice_tests.rs`.
-        Ok(json!({
-            "content": [{ "type": "text", "text": text }],
-            "structuredContent": {
+        Ok(crate::parts::result(
+            &text,
+            json!({
                 "rules": given,
                 "prompts": prompts.iter().map(|p| json!({ "id": p.id, "title": p.title, "text": p.prompt })).collect::<Vec<_>>(),
                 "leftOut": if topic.is_none() { found.withheld } else { 0 },
@@ -447,9 +442,8 @@ impl Server {
                     "title": a.title, "authors": a.authors, "url": a.url,
                     "license": a.license, "licenseUrl": a.license_url, "changes": a.changes,
                 },
-            },
-            "isError": false,
-        }))
+            }),
+        ))
     }
 
     /// The library's prompts for the AI coding tool, for one requirement or all of them, each saying
@@ -470,11 +464,18 @@ impl Server {
             );
             // The folder with the new name, or the old one while only it exists (ADR-062).
             let folder = sv_scan::ecosystems::default_report_dir_in(&self.app_dir(args)?);
-            let folder_name = folder
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| sv_scan::ecosystems::DEFAULT_REPORT_DIR.to_owned());
-            let report_name = format!("{folder_name}/report.json");
+            let (folder_name, report_name) =
+                if folder.ends_with(sv_frameworks::names::OLD_REPORT_DIR) {
+                    (
+                        sv_frameworks::names::OLD_REPORT_DIR,
+                        "securevibe-report/report.json",
+                    )
+                } else {
+                    (
+                        sv_scan::ecosystems::DEFAULT_REPORT_DIR,
+                        "stackvet-report/report.json",
+                    )
+                };
             let report = folder.join("report.json");
             // A link could point outside the root, as for every other file read here: the folder as well as
             // the file, since a linked folder is read through like any other (backlog 0311).
@@ -518,27 +519,25 @@ impl Server {
                     Some((prompts.prompts.iter().find(|p| &p.id == id)?, ids.clone()))
                 })
                 .collect();
-            let text = prompts.gaps_markdown(
-                &offered_refs,
-                &gaps,
-                &format!("the app's last report ({report_name})"),
-            );
-            return Ok(json!({
-                "content": [{ "type": "text", "text": text }],
-                "structuredContent": {
+            let text = told(|out| {
+                let report = said!["the app's last report (", report_name, ")"];
+                prompts.write_gaps(out, &offered_refs, &gaps, &report);
+            });
+            return Ok(crate::parts::result(
+                &text,
+                json!({
                     "prompts": chosen,
                     "credit": prompts.credit,
                     "report": report_name,
                     "unproven": gaps.len(),
-                },
-                "isError": false,
-            }));
+                }),
+            ));
         }
         anyhow::ensure!(
             requirement.is_none() || id.is_none(),
             "give either requirement or id, not both"
         );
-        let (prompts, ids, text) = crate::prompts_for(&self.loaded.frameworks, requirement)?;
+        let (prompts, ids) = crate::prompts_chosen(&self.loaded.frameworks, requirement)?;
         let whole = |p: &sv_check::prompts::Prompt| {
             json!({
                 "id": p.id, "title": p.title, "prompt": p.prompt,
@@ -554,46 +553,45 @@ impl Server {
                     "there is no prompt {id:?}; stackvet_prompts with no argument lists them, each with its id"
                 );
             };
-            return Ok(json!({
-                "content": [{ "type": "text", "text": prompts.markdown(&[p]) }],
-                "structuredContent": { "prompts": [whole(p)], "credit": prompts.credit },
-                "isError": false,
-            }));
+            return Ok(crate::parts::result(
+                &told(|out| prompts.write(out, &[p])),
+                json!({ "prompts": [whole(p)], "credit": prompts.credit }),
+            ));
         }
         // With no argument, a list: one line a prompt, its text asked for by id (backlog 0348). Every prompt
         // in full was about 28,000 characters, in the text and again in the structured result, for a tool
         // that wanted one of them.
-        if requirement.is_none() {
-            let listed: Vec<&sv_check::prompts::Prompt> = ids
-                .iter()
-                .filter_map(|id| prompts.prompts.iter().find(|p| &p.id == id))
-                .collect();
-            let mut text = String::from(
-                "## Prompts for the AI coding tool\n\nThe library's prompts, one a line: ask stackvet_prompts with \
-                 `id` for one in full, or with `requirement` for those that target it. A prompt is shown to work \
-                 only when an app built with it passed its check and the same app built without it failed. A \
-                 prompt is an instruction, not evidence: check the app afterwards, whichever you use.\n\n",
-            );
-            for p in &listed {
-                let targets: Vec<&str> = p
-                    .requirements
-                    .iter()
-                    .chain(&p.sbd_controls)
-                    .map(String::as_str)
-                    .collect();
-                let targets = if targets.is_empty() {
-                    String::new()
-                } else {
-                    format!(" For {}.", targets.join(", "))
-                };
-                text.push_str(&format!(
-                    "- `{}`: {}. {}{targets}\n",
-                    p.id,
-                    p.title,
-                    p.status_sentence()
-                ));
-            }
-            text.push_str(&format!("\n{}\n", prompts.credit));
+        let listed: Vec<&sv_check::prompts::Prompt> = ids
+            .iter()
+            .filter_map(|id| prompts.prompts.iter().find(|p| &p.id == id))
+            .collect();
+        let Some(requirement) = requirement else {
+            let text = told(|out| {
+                out.say(&[
+                    &"## Prompts for the AI coding tool\n\nThe library's prompts, one a line: ask stackvet_prompts with \
+                      `id` for one in full, or with `requirement` for those that target it. A prompt is shown to work \
+                      only when an app built with it passed its check and the same app built without it failed. A \
+                      prompt is an instruction, not evidence: check the app afterwards, whichever you use.\n\n",
+                ]);
+                for p in &listed {
+                    out.say(&[
+                        &"- `",
+                        &Shipped(&p.id),
+                        &"`: ",
+                        &Shipped(&p.title),
+                        &". ",
+                        &p.status_sentence(),
+                    ]);
+                    if !p.requirements.is_empty() || !p.sbd_controls.is_empty() {
+                        let targets = p.requirements.iter().chain(&p.sbd_controls);
+                        out.say(&[&" For "]);
+                        out.list(", ", targets.map(|t| Shipped(t)));
+                        out.say(&[&"."]);
+                    }
+                    out.say(&[&"\n"]);
+                }
+                prompts.write_credit(out);
+            });
             let listed: Vec<Value> = listed
                 .iter()
                 .map(|p| {
@@ -604,26 +602,22 @@ impl Server {
                     })
                 })
                 .collect();
-            return Ok(json!({
-                "content": [{ "type": "text", "text": text }],
-                "structuredContent": { "prompts": listed, "credit": prompts.credit },
-                "isError": false,
-            }));
-        }
-        let chosen: Vec<Value> = ids
-            .iter()
-            .filter_map(|id| prompts.prompts.iter().find(|p| &p.id == id))
-            .map(whole)
-            .collect();
-        Ok(json!({
-            "content": [{ "type": "text", "text": text }],
-            "structuredContent": { "prompts": chosen, "credit": prompts.credit },
-            "isError": false,
-        }))
+            return Ok(crate::parts::result(
+                &text,
+                json!({ "prompts": listed, "credit": prompts.credit }),
+            ));
+        };
+        let chosen: Vec<Value> = listed.iter().copied().map(whole).collect();
+        Ok(crate::parts::result(
+            &told(|out| crate::write_prompts_for(out, &prompts, requirement, &listed)),
+            json!({ "prompts": chosen, "credit": prompts.credit }),
+        ))
     }
 
     /// Makes or refreshes security-notes.md, so the tool can write the owner's decisions into it.
-    pub(super) fn notes_file(&self, args: &Value) -> Result<Value> {
+    ///
+    /// `by_old_name` when it was called by the name it had before it was folded into `stackvet_record_answer`.
+    pub(super) fn notes_file(&self, args: &Value, by_old_name: bool) -> Result<Value> {
         let app_dir = self.app_dir(args)?;
         needs_manifest(&app_dir, "try again")?;
         // The one file this writes is inside a folder already held to the root, but the file itself
@@ -638,36 +632,41 @@ impl Server {
             );
         }
         let written = crate::write_notes_file(&app_dir)?;
-        let text = sv_report::fence::fenced(|fence| {
-            format!(
-                "Wrote {}, keeping every answer already in it. {} question{} apply, {} already \
-                     answered. Record the person's decisions with stackvet_record_answer; \
-                     stackvet_check lists the questions, in its section \"questions\".{}",
-                fence.wrap(&written.path.display().to_string()),
-                written.asked,
-                if written.asked == 1 { "" } else { "s" },
-                written.already,
-                if written.kept {
-                    format!(
-                        " Some text in the file is not under any question; it is kept as it \
-                             was, near the top under \"{}\", and not read as an answer.",
-                        sv_check::notes::KEPT_HEADING.trim_start_matches("## ")
-                    )
+        let text = told(|out| {
+            out.say(&[
+                &"Wrote ",
+                &App(&written.path.display().to_string()),
+                &", keeping every answer already in it. ",
+                &written.asked,
+                &if written.asked == 1 {
+                    " question apply, "
                 } else {
-                    String::new()
-                }
-            )
+                    " questions apply, "
+                },
+                &written.already,
+                &" already answered. Record the person's decisions with stackvet_record_answer; \
+                  stackvet_check lists the questions, in its section \"questions\".",
+            ]);
+            if written.kept {
+                out.say(&[
+                    &" Some text in the file is not under any question; it is kept as it was, near the top under \"",
+                    &sv_check::notes::KEPT_HEADING.trim_start_matches("## "),
+                    &"\", and not read as an answer.",
+                ]);
+            }
+            if by_old_name {
+                folded(out, "stackvet_record_answer, with no id and no answer");
+            }
         });
-        Ok(json!({
-            "content": [{ "type": "text", "text": text }],
-            "structuredContent": {
+        Ok(crate::parts::result(
+            &text,
+            json!({
                 "file": written.path.display().to_string(),
                 "asked": written.asked,
                 "alreadyAnswered": written.already,
                 "keptOutsideQuestions": written.kept,
-            },
-            "isError": false,
-        }))
+            }),
+        ))
     }
 
     /// The AI coding tool's answer to one written-decision question, recorded under it in
@@ -682,7 +681,7 @@ impl Server {
     /// `stackvet_notes_file` did before it was folded in here (backlog 0187, part 10).
     pub(super) fn record_answer(&self, args: &Value) -> Result<Value> {
         if args.get("id").is_none() && args.get("answer").is_none() {
-            return self.notes_file(args);
+            return self.notes_file(args, false);
         }
         let app_dir = self.app_dir(args)?;
         let text = |key: &str| {
@@ -695,28 +694,27 @@ impl Server {
         let id = text("id")?;
         let answer = text("answer")?;
         let written = crate::record_tool_answer(&app_dir, id, answer)?;
-        let text = sv_report::fence::fenced(|fence| {
-            format!(
-                "Recorded under {} in {}, marked `Written by: AI coding tool`. The report counts \
-                     it as stated by the AI coding tool, which is less than the person's own word, and \
-                     asks again. Show the person what you wrote, and tell them to run `sv review` in \
-                     their own terminal: it asks whether it is their own decision, which they say by \
-                     typing `mine`, or your reading they checked and confirm, which the report shows \
-                     as your words a person confirmed. Do not change the line or run `sv review` for \
-                     them.",
-                fence.wrap(id),
-                fence.wrap(&written.path.display().to_string())
-            )
+        let text = told(|out| {
+            out.say(&[
+                &"Recorded under ",
+                &App(id),
+                &" in ",
+                &App(&written.path.display().to_string()),
+                &", marked `Written by: AI coding tool`. The report counts it as stated by the AI coding tool, which is \
+                  less than the person's own word, and asks again. Show the person what you wrote, and tell them to run \
+                  `sv review` in their own terminal: it asks whether it is their own decision, which they say by \
+                  typing `mine`, or your reading they checked and confirm, which the report shows as your words a \
+                  person confirmed. Do not change the line or run `sv review` for them.",
+            ]);
         });
-        Ok(json!({
-            "content": [{ "type": "text", "text": text }],
-            "structuredContent": {
+        Ok(crate::parts::result(
+            &text,
+            json!({
                 "file": written.path.display().to_string(),
                 "id": id,
                 "writtenBy": sv_check::notes::BY_AI_TOOL,
-            },
-            "isError": false,
-        }))
+            }),
+        ))
     }
 
     /// One zip beside the app: the app, its report and a SHA-256 for every file, with anything that could hold a
@@ -773,33 +771,28 @@ impl Server {
             &report,
             "sv bundle (asked for through the MCP server)",
         )?;
-        Ok(json!({
-            "content": [{
-                "type": "text",
-                "text": sv_report::fence::fenced(|fence| outcome.summary_with(fence)),
-            }],
-            "structuredContent": {
+        Ok(crate::parts::result(
+            &told(|out| outcome.write_summary(out)),
+            json!({
                 "zip": outcome.zip.display().to_string(),
                 "files": outcome.files,
                 "appFiles": outcome.included,
                 "leftOut": outcome.left_out.iter().map(|(path, reason)| json!({"path": path, "reason": reason})).collect::<Vec<_>>(),
-            },
-            "isError": false,
-        }))
+            }),
+        ))
     }
 }
 
 /// The questions only the person can answer, for the tool to ask them one at a time, as the old
 /// name gave them: the interview's text, and the questions as structured items.
 fn questions_answer(report: &sv_report::Report) -> Value {
-    json!({
-        "content": [{
-            "type": "text",
-            "text": sv_report::fence::fenced(|fence| sv_report::interview::text_with(report, fence)),
-        }],
-        "structuredContent": { "questions": report.questions_for_you },
-        "isError": false,
-    })
+    crate::parts::result(
+        &told(|out| {
+            sv_report::interview::write(out, report);
+            folded(out, "stackvet_check, with section \"questions\"");
+        }),
+        json!({ "questions": report.questions_for_you }),
+    )
 }
 
 /// What a panic said, when it said it in words.
@@ -812,20 +805,20 @@ fn panic_words(payload: &(dyn std::any::Any + Send)) -> String {
 }
 
 /// The line `stackvet_status` opens with: the folder this server was started for and the app named in its
-/// stackvet.toml, each quoted through `quote` as the app's own text, and what to do when they are not the app being
+/// stackvet.toml, each the app's own text, and what to do when they are not the app being
 /// built (backlog 0541).
-pub(super) fn serves(root: &str, app_name: Option<&str>, quote: &dyn Fn(&str) -> String) -> String {
-    let named = match app_name {
-        Some(name) => format!(", where stackvet.toml names the app {}", quote(name)),
-        None => ", which has no stackvet.toml yet, so the app has no name here until one is written there \
-                 (`folderName` is the folder's own name, not the app's)"
-            .to_owned(),
-    };
-    format!(
-        "This StackVet server serves {}{named}. If that is not the folder of the app you are building, this server \
-         was started for an earlier app and is still running: tell the person, and with their yes stop it (`docker \
-         ps` lists it, `docker stop` stops it) or have them restart this AI tool, so the server its settings now name \
-         starts.",
-        quote(root)
-    )
+pub(super) fn serves(out: &mut Words, root: &str, app_name: Option<&str>) {
+    out.say(&[&"This StackVet server serves ", &App(root)]);
+    match app_name {
+        Some(name) => out.say(&[&", where stackvet.toml names the app ", &App(name)]),
+        None => out.say(&[
+            &", which has no stackvet.toml yet, so the app has no name here until one is written there \
+              (`folderName` is the folder's own name, not the app's)",
+        ]),
+    }
+    out.say(&[
+        &". If that is not the folder of the app you are building, this server was started for an earlier app and is \
+          still running: tell the person, and with their yes stop it (`docker ps` lists it, `docker stop` stops it) or \
+          have them restart this AI tool, so the server its settings now name starts.",
+    ]);
 }

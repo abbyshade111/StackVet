@@ -19,12 +19,22 @@ fn kept(audience: Option<serde_json::Value>) -> crate::personal_fields::TokenFie
         .unwrap_or_else(|| panic!("no token kept: {:?}", o.steps))
 }
 
+/// What is said of the token, with the app's text in it between `<` and `>`.
+fn marked(token: &crate::personal_fields::TokenFields) -> String {
+    let fence = sv_frameworks::fence::Fence::for_draft("");
+    let tag = fence.tag().unwrap();
+    sv_frameworks::told::Words::of(&fence, &[&token.audience_said()])
+        .text()
+        .replace(&format!("</{tag}>"), ">")
+        .replace(&format!("<{tag}>"), "<")
+}
+
 #[test]
 fn a_token_with_no_aud_is_said_to_name_no_service() {
     let token = kept(None);
     assert!(!token.cookie, "the setup: the session is a JWT");
     assert!(token.audience.is_empty());
-    let said = token.audience_said(|n| format!("<{n}>"));
+    let said = marked(&token);
     assert!(said.contains("had no `aud` field"), "{said}");
 }
 
@@ -32,14 +42,10 @@ fn a_token_with_no_aud_is_said_to_name_no_service() {
 fn the_services_a_token_names_are_kept_one_or_several() {
     let one = kept(Some(serde_json::json!("notes-api")));
     assert_eq!(one.audience, ["notes-api"]);
-    let said = one.audience_said(|n| format!("<{n}>"));
+    let said = marked(&one);
     assert!(said.contains("it is for <notes-api>."), "{said}");
 
     let several = kept(Some(serde_json::json!(["notes-api", "billing"])));
     assert_eq!(several.audience, ["notes-api", "billing"]);
-    assert!(
-        several
-            .audience_said(|n| format!("<{n}>"))
-            .contains("<notes-api>, <billing>")
-    );
+    assert!(marked(&several).contains("<notes-api>, <billing>"));
 }

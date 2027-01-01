@@ -122,7 +122,7 @@ fn each_way_a_package_list_can_fail_is_named_and_a_good_one_is_not() {
     let named: Vec<(&str, &str)> = report
         .unread_manifests
         .iter()
-        .map(|u| (u.manifest.as_str(), u.why.as_str()))
+        .map(|u| (u.manifest.as_str(), &*u.why))
         .collect();
     let has =
         |manifest: &str, why: &str| named.iter().any(|(m, w)| *m == manifest && w.contains(why));
@@ -152,7 +152,7 @@ fn a_version_catalog_that_does_not_parse_is_named_among_the_unread() {
     let unread: Vec<(&str, &str)> = report
         .unread_manifests
         .iter()
-        .map(|u| (u.manifest.as_str(), u.why.as_str()))
+        .map(|u| (u.manifest.as_str(), &*u.why))
         .collect();
     assert_eq!(
         unread,

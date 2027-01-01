@@ -1,6 +1,7 @@
 //! The wire: newline-delimited JSON-RPC over stdio, read with a cap, and the reply shapes.
 
 use super::*;
+use sv_report::told::{Told, Words};
 
 /// The longest request line read. A tool call is a few hundred bytes; this leaves room for any
 /// request this server understands, and stops one line from taking all the memory there is.
@@ -151,46 +152,45 @@ pub(super) fn error_reply(id: Value, code: i64, message: &str) -> Value {
 
 /// Refuses an app folder with no stackvet.toml, naming the tool that writes one, and what to do
 /// after: `again`, such as "check again".
-pub(super) fn needs_manifest(app_dir: &Path, again: &str) -> Result<()> {
+pub(super) fn needs_manifest(app_dir: &Path, again: &'static str) -> Result<()> {
     if sv_manifest::locate(app_dir)?.is_some() {
         return Ok(());
     }
-    Err(crate::Remedy::error(
+    Err(crate::Remedy::error_in_pieces(
         format!("there is no stackvet.toml in {}.", app_dir.display()),
-        format!("Call stackvet_spec, write the file it describes into that folder, and {again}."),
+        vec![
+            "Call stackvet_spec, write the file it describes into that folder, and ",
+            again,
+            ".",
+        ],
     ))
 }
 
 /// What went wrong, the whole chain of it, and `sv`'s own next step when the error carries one
 /// (`crate::Remedy`). The remedy is the innermost error, so its words end the chain; they are taken
 /// off the end, and only when they are found there.
-pub(super) fn split_remedy(e: &anyhow::Error) -> (String, Option<String>) {
+pub(super) fn split_remedy(e: &anyhow::Error) -> (String, Option<Vec<&'static str>>) {
     let whole = format!("{e:#}");
-    match e.downcast_ref::<crate::Remedy>() {
-        Some(remedy) if !remedy.next.is_empty() && whole.ends_with(&remedy.next) => (
-            whole[..whole.len() - remedy.next.len()]
-                .trim_end()
-                .to_owned(),
-            Some(remedy.next.clone()),
-        ),
-        _ => (whole, None),
+    if let Some(remedy) = e.downcast_ref::<crate::Remedy>()
+        && let next = remedy.next.concat()
+        && !next.is_empty()
+        && let Some(problem) = whole.strip_suffix(&next)
+    {
+        return (problem.trim_end().to_owned(), Some(remedy.next.clone()));
     }
+    (whole, None)
 }
 
-pub(super) fn tool_error(message: &str) -> Value {
-    json!({ "content": [{ "type": "text", "text": message }], "isError": true })
+pub(super) fn tool_error(message: &Told) -> Value {
+    json!({ "content": [{ "type": "text", "text": message.text() }], "isError": true })
 }
 
-/// A result given by a tool's old name, once the tool was folded into another (backlog 0187, part
-/// 10): the same result, ending with `sv`'s own line, outside any fence, naming the tool to call
-/// instead.
-pub(super) fn folded(mut result: Value, instead: &str) -> Value {
-    if let Some(text) = result["content"][0]["text"].as_str() {
-        let text = format!(
-            "{text}\n\nThis tool's name is going away and it is no longer listed: call {instead}, \
-             which gives the same."
-        );
-        result["content"][0]["text"] = json!(text);
-    }
-    result
+/// What ends an answer given by a tool's old name, once the tool was folded into another (backlog 0187, part 10): the
+/// tool to call instead.
+pub(super) fn folded(out: &mut Words, instead: &'static str) {
+    out.say(&[
+        &"\n\nThis tool's name is going away and it is no longer listed: call ",
+        &instead,
+        &", which gives the same.",
+    ]);
 }

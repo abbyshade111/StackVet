@@ -100,7 +100,7 @@ fn a_remedy_reads_as_what_went_wrong_and_then_what_to_do() {
     assert_eq!(error.to_string(), "The file is gone. Run `sv check` again.");
     let remedy = error.downcast_ref::<Remedy>().unwrap();
     assert_eq!(remedy.problem, "The file is gone.");
-    assert_eq!(remedy.next, "Run `sv check` again.");
+    assert_eq!(remedy.next.concat(), "Run `sv check` again.");
 }
 
 /// A link is made the Unix way, so these run where there is one.

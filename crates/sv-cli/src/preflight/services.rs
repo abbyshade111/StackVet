@@ -2,7 +2,7 @@
 //! ADR-177): an app that needs a database to start stops without it, and everything about the running app is then not
 //! assessed. Read from the text, like the rest of the preflight; it decides nothing.
 
-use super::{Answer, Item, Listing, Manifest, sv};
+use super::{Answer, Item, Listing, Manifest, app, sv};
 use sv_run::services::{Service, asked_for, names_listed};
 
 /// Where the common tools write what an app is built on, by the file's name.
@@ -100,10 +100,14 @@ pub(super) fn items(manifest: &Manifest, listing: &Listing) -> Vec<Item> {
             return vec![Item::new(
                 "services",
                 Answer::Look,
-                vec![sv(format!(
-                    "`services` under `[stack.run]` names something `sv` cannot start, so `sv run` will stop there. It can start {}.",
-                    names_listed()
-                ))],
+                [
+                    vec![sv(
+                        "`services` under `[stack.run]` names something `sv` cannot start, so `sv run` will stop there. It can start ",
+                    )],
+                    names_listed().parts().to_vec(),
+                    vec![sv(".")],
+                ]
+                .concat(),
             )];
         }
     };
@@ -133,11 +137,18 @@ pub(super) fn items(manifest: &Manifest, listing: &Listing) -> Vec<Item> {
             Item::new(
                 "services",
                 Answer::Look,
-                vec![sv(format!(
-                    "`{file}` names `{library}`, so the app may need {} to start, and there is none where `sv` runs it. If it does, write `services = [\"{}\"]` under `[stack.run]`: `sv` starts an empty one beside the app and gives the app its address.{instead}",
-                    service.shown(),
-                    service.name(),
-                ))],
+                vec![
+                    sv("`"),
+                    app(*file),
+                    sv("` names `"),
+                    sv(library),
+                    sv("`, so the app may need "),
+                    sv(service.shown()),
+                    sv(" to start, and there is none where `sv` runs it. If it does, write `services = [\""),
+                    sv(service.name()),
+                    sv("\"]` under `[stack.run]`: `sv` starts an empty one beside the app and gives the app its address."),
+                    sv(instead),
+                ],
             )
         })
         .collect()

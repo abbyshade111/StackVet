@@ -33,7 +33,7 @@ fn one_private_page_listed_is_said_with_why() {
     let said = pages(&found);
     assert_eq!(said.len(), 1, "{found:#?}");
     assert_eq!(said[0].answer, Answer::Look);
-    let text = said[0].text(&Fence::none());
+    let text = said[0].says.to_string();
     assert!(text.contains("Only one private page is listed"), "{text}");
     assert!(text.contains("credit only in part"), "{text}");
     assert!(text.contains("/account"), "{text}");

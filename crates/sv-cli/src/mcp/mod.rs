@@ -36,6 +36,7 @@ use serde_json::{Value, json};
 use std::io::{BufRead, Write};
 use std::path::{Component, Path, PathBuf};
 use sv_frameworks::paths::Canonical;
+use sv_report::told::{App, told};
 
 #[cfg(test)]
 mod build_loop_fingerprint_tests;
@@ -88,9 +89,13 @@ mod old_names_tests;
 #[cfg(test)]
 mod one_source_tests;
 #[cfg(test)]
+mod one_way_out_tests;
+#[cfg(test)]
 mod outside_or_missing_tests;
 #[cfg(test)]
 mod planted_names_tests;
+#[cfg(test)]
+mod planted_preflight_tests;
 #[cfg(test)]
 mod prompts_twice_tests;
 mod protocol;
@@ -932,9 +937,13 @@ impl Server {
         // as a result the model reads and can correct, which is how the 2025-11-25 protocol asks for
         // arguments that are wrong to be answered (SEP-1303), rather than as a protocol error.
         if !args.is_object() {
-            return Ok(tool_error(&format!(
-                "the arguments for {name} have to be a JSON object, such as {{\"path\": \"app\"}}"
-            )));
+            return Ok(tool_error(&told(|out| {
+                out.say(&[
+                    &"the arguments for ",
+                    &App(name),
+                    &" have to be a JSON object, such as {\"path\": \"app\"}",
+                ]);
+            })));
         }
         // A tool asked for by its old name is the same tool (ADR-062): an AI coding tool that
         // learned `securevibe_check` keeps working until the window ends. The list names only
@@ -953,12 +962,8 @@ impl Server {
             // Folded into the two tools named on 9 October 2026, as the owner decided (backlog 0187,
             // part 10): still answered by these names, unlisted, so a flow that learned them keeps
             // working, and each answer names the tool to call instead.
-            "stackvet_questions" => self
-                .questions(&args, progress)
-                .map(|r| folded(r, "stackvet_check, with section \"questions\"")),
-            "stackvet_notes_file" => self
-                .notes_file(&args)
-                .map(|r| folded(r, "stackvet_record_answer, with no id and no answer")),
+            "stackvet_questions" => self.questions(&args, progress),
+            "stackvet_notes_file" => self.notes_file(&args, true),
             "stackvet_record_answer" => self.record_answer(&args),
             "stackvet_guidance" => self.guidance(&args),
             "stackvet_prompts" => self.prompts(&args),
@@ -989,13 +994,12 @@ impl Server {
         // fence: inside, the AI coding tool is told to read it as information, and did not act on it.
         Ok(result.unwrap_or_else(|e| {
             let (problem, next) = split_remedy(&e);
-            tool_error(&sv_report::fence::fenced(|fence| {
-                let mut text = format!("sv could not do this: {}", fence.wrap(&problem));
+            tool_error(&told(|out| {
+                out.say(&[&"sv could not do this: ", &App(&problem)]);
                 if let Some(next) = &next {
-                    text.push_str("\n\nWhat to do: ");
-                    text.push_str(next);
+                    out.say(&[&"\n\nWhat to do: "]);
+                    out.list("", next.iter().copied());
                 }
-                text
             }))
         }))
     }

@@ -48,7 +48,7 @@ fn a_program_that_is_there_is_ready() {
         answer.said
     );
     assert!(
-        answer.quotes_app,
+        answer.said.quotes_app(),
         "the program's path is the settings' own text"
     );
 }

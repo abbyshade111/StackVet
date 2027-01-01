@@ -3,6 +3,7 @@
 
 use super::*;
 use sv_frameworks::paths::Canonical;
+use sv_report::told::{App, told};
 
 impl Server {
     pub(super) fn write_report(&self, args: &Value, progress: &Progress) -> Result<Value> {
@@ -90,29 +91,31 @@ impl Server {
             .collect();
         // The notes are `sv`'s, but can quote the app: the lock file another run left in the
         // report folder names that run's command, and anything in the app can write that file.
-        let text = sv_report::fence::fenced(|fence| {
-            format!(
-                "{}Wrote {} files to {}: {}. report.html is the one for a person to open. {} To keep the app and its report together or hand them on, stackvet_bundle makes one zip; offer it only if the person wants it.\n\n{}",
-                notes
-                    .iter()
-                    .map(|n| format!("{}\n\n", fence.wrap(n)))
-                    .collect::<String>(),
-                files.len(),
-                fence.wrap(&out_dir.display().to_string()),
-                written.join(", "),
-                if sealed {
+        let text = told(|out| {
+            for note in &notes {
+                out.say(&[&App(note), &"\n\n"]);
+            }
+            out.say(&[
+                &"Wrote ",
+                &files.len(),
+                &" files to ",
+                &App(&out_dir.display().to_string()),
+                &": ",
+            ]);
+            out.list(", ", written.iter().copied());
+            out.say(&[
+                &". report.html is the one for a person to open. ",
+                &if sealed {
                     "It is sealed with this computer's report key, so this server offers it as a \
                      report sv wrote while nothing changes it."
                 } else {
                     "It could not be sealed, so this server will not offer it as a report sv wrote."
                 },
-                summary_with(&report, fence, false)
-            )
+                &" To keep the app and its report together or hand them on, stackvet_bundle makes one zip; offer it \
+                  only if the person wants it.\n\n",
+            ]);
+            write_summary(out, &report, false);
         });
-        Ok(json!({
-            "content": [{ "type": "text", "text": text }],
-            "structuredContent": { "files": files },
-            "isError": false,
-        }))
+        Ok(crate::parts::result(&text, json!({ "files": files })))
     }
 }

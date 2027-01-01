@@ -40,6 +40,8 @@
 //! Test code is left out: a test's requests are not the app's routes.
 
 use std::collections::BTreeSet;
+use sv_frameworks::said;
+use sv_frameworks::told::{Part, Said};
 use tree_sitter::{Node, Parser};
 
 /// The most routes a question shows; the rest are counted.
@@ -66,6 +68,20 @@ pub const NONE_FOUND: &str = "none found in this file";
 /// The HTTP methods a route can be declared for, as the frameworks spell the function.
 const METHODS: &[&str] = &["get", "post", "put", "patch", "delete", "head", "options"];
 
+/// What `RouteLine::method` can hold as `sv`'s own words: each of `METHODS` as HTTP writes it, and the words this file
+/// uses for any of them.
+const METHOD_WORDS: &[&str] = &[
+    "GET",
+    "POST",
+    "PUT",
+    "PATCH",
+    "DELETE",
+    "HEAD",
+    "OPTIONS",
+    "ANY",
+    EVERY_ROUTE,
+];
+
 /// One route, as declared.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RouteLine {
@@ -79,12 +95,21 @@ pub struct RouteLine {
 }
 
 impl RouteLine {
-    /// Whether `method` is made of HTTP methods, or of the words this file uses for any of them. Flask and FastAPI take
-    /// any text as one (`methods=["..."]`), so a method that is none of these is the app's own words, whatever they say.
-    pub fn method_is_one(&self) -> bool {
-        self.method.split(", ").all(|m| {
-            m == "ANY" || m == EVERY_ROUTE || METHODS.iter().any(|one| one.to_uppercase() == m)
-        })
+    /// `method`, as `sv`'s words when it is made of HTTP methods, or of the words this file uses for any of them. Flask
+    /// and FastAPI take any text as one (`methods=["..."]`), so a method that is none of these is the app's own words,
+    /// whatever they say.
+    pub fn method_said(&self) -> Said {
+        let mut said = Said::default();
+        for (n, method) in self.method.split(", ").enumerate() {
+            let Some(known) = METHOD_WORDS.iter().copied().find(|one| *one == method) else {
+                return said![self.method.clone()];
+            };
+            if n > 0 {
+                said.push(Part::Ours(", "));
+            }
+            said.push(Part::Ours(known));
+        }
+        said
     }
 }
 

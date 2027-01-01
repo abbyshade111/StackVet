@@ -20,7 +20,7 @@ fn listen(app: &str) -> (Answer, String) {
         .iter()
         .find(|i| i.topic == "listen")
         .expect("a listen item");
-    (item.answer, item.text(&Fence::none()))
+    (item.answer, item.says.to_string())
 }
 
 #[test]

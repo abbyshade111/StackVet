@@ -14,7 +14,7 @@ fn build_said(build: &str) -> Option<String> {
     let item = build_installs(&manifest)?;
     assert_eq!(item.topic, "build-install");
     assert_eq!(item.answer, Answer::Look);
-    Some(item.text(&Fence::none()))
+    Some(item.says.to_string())
 }
 
 #[test]

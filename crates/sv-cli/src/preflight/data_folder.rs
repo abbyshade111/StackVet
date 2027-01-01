@@ -3,7 +3,7 @@
 //! no way to set a variable for `sv`'s copy alone, apps made /tmp their own default: in 8 of 12 apps surveyed on 23
 //! October 2026 (backlog 0648). Read from the text, like the rest of the preflight; it decides nothing.
 
-use super::{Answer, Item, Manifest, Source, app, sv};
+use super::{Answer, Item, Manifest, Part, Source, app, sv};
 
 /// The first line of the app's own code, test code aside, that writes a path under /tmp, as `(file, line, text)`.
 fn first_tmp_path(source: &Source) -> Option<(String, usize, String)> {
@@ -26,7 +26,11 @@ pub(super) fn item(manifest: &Manifest, source: &Source) -> Option<Item> {
     let (file, line, text) = first_tmp_path(source)?;
     let shown: String = text.chars().take(120).collect();
     let mut says = vec![
-        sv(format!("`{file}` line {line} writes under /tmp: ")),
+        sv("`"),
+        app(file),
+        sv("` line "),
+        Part::Number(line),
+        sv(" writes under /tmp: "),
         app(format!("`{shown}`")),
         sv(
             ". If that is where the real app keeps its data, give it a default of its own instead: /tmp is shared with every user of the machine and emptied on restart. ",

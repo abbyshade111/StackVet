@@ -47,10 +47,10 @@ fn asked(dir: &Path) -> (State, String) {
     std::fs::remove_dir_all(dir).ok();
     assert_eq!(line.topic, TOPIC);
     assert!(
-        !line.quotes_app,
+        !line.said.quotes_app(),
         "the line is sv's own words, never the app's"
     );
-    (line.state, line.said)
+    (line.state, line.said.to_string())
 }
 
 #[test]
