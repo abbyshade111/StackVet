@@ -38,7 +38,8 @@ The script does the first four for you. The others need something from your pipe
    `stackvet.toml` it does not know.
 6. **Known vulnerabilities need data you download.** StackVet does not fetch it. Without it, that part is reported as not assessed. Have a step of your own download it ([where from](KNOWN-VULNERABILITIES.md)), and name the folder in
    `STACKVET_ADVISORIES`. Download it again each day or so, since a vulnerability can be published without your code changing.
-7. **All of the git history.** Most services fetch only the latest commits. StackVet then cannot say whether a key was ever committed, and says so.
+7. **All of the git history.** Most services fetch only the latest commits. StackVet then cannot say whether a key was ever committed, and says so. A pipeline finds a key only after it is committed; `sv staged --hook`
+   stops most of them before, on each person's own computer ([how](../README.md#a-key-stopped-before-it-is-committed)).
 8. **A finding that is gone was not always fixed.** The check that found it may not have run. If a program of yours closes its own tickets, have it look at `examined` in `report.json`, or `looked_for` in `what-changed.json`, and close one only when it says `ran`.
 
 ## Two examples

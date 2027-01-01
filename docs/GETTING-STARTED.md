@@ -64,6 +64,9 @@ git init
 The check for a password or key ever saved into your project's history only runs in a git folder.
 Without git, that check is reported as [*not assessed*](GLOSSARY.md#not-assessed).
 
+With `sv` installed on your computer, it can also stop a key before it is saved there. Run `sv staged --hook` in the app's
+folder, then the line it shows you ([more on this](../README.md#a-key-stopped-before-it-is-committed)).
+
 ## 3. Connect StackVet to your AI tool
 
 Your AI tool talks to StackVet over [MCP](GLOSSARY.md#mcp), a standard way for AI tools to use other programs. You add
