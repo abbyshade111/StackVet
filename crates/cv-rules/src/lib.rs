@@ -15,12 +15,16 @@
 #![cfg_attr(
     not(test),
     deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
         clippy::unwrap_used,
         clippy::dbg_macro,
         clippy::todo,
         clippy::unimplemented
     )
 )]
+// Nothing is taken by its position either (`words[n]`, `text[a..b]`): every line here reads text somebody else wrote, and
+// a place past its end stops the whole run (backlog 0883). `get` says what to do when it is not there.
 // No `unsafe` in this crate, and none can be added without taking this line out (backlog 0925).
 #![forbid(unsafe_code)]
 
@@ -28,6 +32,8 @@ pub mod built;
 pub mod caddy;
 pub mod cloudformation;
 pub mod compose;
+#[cfg(test)]
+mod cut_short_tests;
 pub mod defaults;
 pub mod dockerfile;
 pub mod ecs;
@@ -337,11 +343,19 @@ fn left_out(listing: &Listing) -> Vec<LeftOut> {
     out
 }
 
+/// The first of these files, to point at where no one of them is meant.
+pub(crate) fn first_file<T>(files: &[(String, T)]) -> String {
+    files
+        .first()
+        .map(|(file, _)| file.clone())
+        .unwrap_or_default()
+}
+
 /// Why `file` was taken for test code: the first folder on the way to it that is named like it, or its own name.
 fn where_test_code_is(file: &str) -> String {
     let folder = file
         .match_indices('/')
-        .map(|(at, _)| &file[..at])
+        .filter_map(|(at, _)| file.get(..at))
         .find(|folder| sv_scan::files::is_test_path(&format!("{folder}/x")));
     match folder {
         Some(folder) => {

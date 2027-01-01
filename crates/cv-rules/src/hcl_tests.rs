@@ -229,3 +229,16 @@ fn a_file_cut_short_anywhere_is_read_or_refused() {
     }
     assert!(refused > 40, "{refused}");
 }
+
+/// A name with a bracket after it that the file ends inside (backlog 0883): `cv` went one letter past the end, and ended.
+#[test]
+fn a_name_whose_bracket_the_file_ends_in_is_said_to_be_open() {
+    for text in ["a = { b(", "a = { b[", "a = { b.c[\"d\"", "a = { b(c, d"] {
+        let why = parse(text).unwrap_err();
+        assert!(!why.is_empty(), "{text}");
+    }
+    let why = parse("a = { b(").unwrap_err();
+    assert!(why.contains("a bracket is never closed"), "{why}");
+    // The setup: closed, the same name is gone past, and what follows is read.
+    assert!(parse("a = { b(c) = 1 }\n").is_ok());
+}

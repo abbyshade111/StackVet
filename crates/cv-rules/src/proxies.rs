@@ -299,9 +299,9 @@ pub(crate) fn nginx_files(folder: &Folder) -> Vec<(String, Vec<Node>)> {
     let mut starts = vec![false; expanded.len()];
     // First those nothing includes, then any that is still in none of them.
     for only_included in [false, true] {
-        for (at, (file, _, brought)) in expanded.iter().enumerate() {
+        for ((file, _, brought), start) in expanded.iter().zip(&mut starts) {
             if included.contains(file) == only_included && !held.contains(file) {
-                starts[at] = true;
+                *start = true;
                 held.insert(file);
                 held.extend(brought);
             }
@@ -333,7 +333,7 @@ fn walked(folder: &Folder) -> Walked {
 }
 
 pub(crate) fn nginx_unit(folder: &Folder) -> (String, Place) {
-    let first = &folder.nginx[0].0;
+    let first = crate::first_file(&folder.nginx);
     let unit = match folder.nginx.len() {
         1 => format!("the nginx configuration in {first}"),
         n => format!("the nginx configuration in {n} files"),
@@ -341,7 +341,7 @@ pub(crate) fn nginx_unit(folder: &Folder) -> (String, Place) {
     (
         unit,
         Place {
-            file: first.clone(),
+            file: first,
             line: 1,
             layer: Layer::Nginx,
         },
@@ -405,12 +405,13 @@ pub fn nginx_server_tokens(folder: &Folder, table: &Table) -> Vec<Assessed> {
                 None => unknown("the table of defaults does not hold nginx's default for it"),
             },
         }
-    } else {
-        let t = w.servers[0].tokens.clone().expect("every server has it");
+    } else if let Some(t) = w.servers.first().and_then(|s| s.tokens.clone()) {
         Outcome::SetSafe {
             value: t.value,
             at: t.at,
         }
+    } else {
+        return Vec::new();
     };
     settled(&NGINX_SERVER_TOKENS, folder, outcome)
 }
@@ -525,12 +526,13 @@ pub fn nginx_tls_protocols(folder: &Folder, table: &Table) -> Vec<Assessed> {
                 }
             },
         }
-    } else {
-        let p = tls[0].protocols.clone().expect("every TLS server has it");
+    } else if let Some(p) = tls.first().and_then(|s| s.protocols.clone()) {
         Outcome::SetSafe {
             value: p.value,
             at: p.at,
         }
+    } else {
+        return Vec::new();
     };
     settled(&NGINX_TLS_PROTOCOLS, folder, outcome)
 }
@@ -600,11 +602,9 @@ pub fn caddy_tls_protocols(folder: &Folder, table: &Table) -> Vec<Assessed> {
             .any(|d| d.name == "auto_https" && d.args.first().is_some_and(|a| a == "off"));
         let snippets: Vec<(&str, &[Directive])> = top
             .iter()
-            .filter(|d| d.name.starts_with('(') && d.name.ends_with(')'))
             .filter_map(|d| {
-                d.block
-                    .as_deref()
-                    .map(|b| (&d.name[1..d.name.len() - 1], b))
+                let name = d.name.strip_prefix('(')?.strip_suffix(')')?;
+                Some((name, d.block.as_deref()?))
             })
             .collect();
         let mut unsafe_at = None;

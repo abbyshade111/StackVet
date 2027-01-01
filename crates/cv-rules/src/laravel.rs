@@ -41,7 +41,7 @@ pub(crate) fn app_debug(folder: &Folder, table: &Table) -> Vec<Assessed> {
         .iter()
         .filter_map(|(file, text)| {
             let json: serde_json::Value = serde_json::from_str(text).ok()?;
-            let asked = json["require"]["laravel/framework"].as_str()?;
+            let asked = json.get("require")?.get("laravel/framework")?.as_str()?;
             let root = file.strip_suffix("composer.json")?;
             Some(App {
                 root,
@@ -273,7 +273,7 @@ fn written(words: &[Token]) -> Option<(Debug, usize)> {
             .get(at + 2)
             .is_some_and(|w| w.kind == Kind::Text && w.text == NAME);
     let end = lexed::close(words, at + 1).filter(|end| named && ends(end + 1))?;
-    let fallback = match &words[at + 3..end] {
+    let fallback = match words.get(at + 3..end)? {
         [] => Some(false),
         [comma, value] if comma.is(",") => on(value),
         [comma, value, last] if comma.is(",") && last.is(",") => on(value),

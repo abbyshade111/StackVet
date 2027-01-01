@@ -583,7 +583,7 @@ impl Built {
 
     /// The findings from `first` on, each about a manifest that a patch changes said with less confidence.
     pub fn temper(&self, evidence: &mut Evidence, first: usize) {
-        for finding in &mut evidence.findings[first..] {
+        for finding in evidence.findings.iter_mut().skip(first) {
             let how = match self.finished.get(&finding.location.file) {
                 Some(Finished::ByPatches(by)) => {
                     format!("{by} changes this manifest with patches")

@@ -476,8 +476,9 @@ fn comes_from(value: &Value) -> String {
 pub fn written_twice(members: &[Member]) -> Option<&str> {
     members.iter().enumerate().find_map(|(at, member)| {
         let key = member.key.as_deref()?;
-        members[..at]
+        members
             .iter()
+            .take(at)
             .any(|m| {
                 m.key
                     .as_deref()

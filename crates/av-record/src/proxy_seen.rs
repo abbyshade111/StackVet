@@ -20,6 +20,11 @@
 //!
 //! The record is a file the tool could rewrite. Every word of it shown is the tool's text.
 
+// Every line this file reads was written by something else, so nothing is taken by its position, where a place that is
+// not there stops the whole run (backlog 0883).
+#![cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::string_slice))]
+
+use crate::passthrough::text_of;
 use serde_json::Value;
 use std::io::Read as _;
 use std::path::Path;
@@ -205,8 +210,8 @@ pub fn read(path: &Path, may_call: Option<&[String]>) -> Seen {
                 _ => seen.broken_at = Some(lines),
             }
         }
-        let at = value["at"].as_str().unwrap_or_default().to_owned();
-        if value["event"].as_str() == Some(crate::passthrough::STARTED) {
+        let at = text_of(&value, "at").unwrap_or_default().to_owned();
+        if text_of(&value, "event") == Some(crate::passthrough::STARTED) {
             // A new run: a no in the run before is another session's.
             seen.runs.push(Run {
                 started: Some(at),
@@ -216,7 +221,7 @@ pub fn read(path: &Path, may_call: Option<&[String]>) -> Seen {
             run_number += 1;
             continue;
         }
-        if value["event"].as_str() == Some(crate::passthrough::UNREAD) {
+        if text_of(&value, "event") == Some(crate::passthrough::UNREAD) {
             seen.unread += 1;
             continue;
         }
@@ -227,14 +232,15 @@ pub fn read(path: &Path, may_call: Option<&[String]>) -> Seen {
         {
             continue;
         }
-        let (Some(tool), Some(answer)) = (value["tool"].as_str(), value["answer"].as_str()) else {
+        let (Some(tool), Some(answer)) = (text_of(&value, "tool"), text_of(&value, "answer"))
+        else {
             continue;
         };
         // The file may not be the pass-through's own any more: nothing in it is taken at more than the length the
         // pass-through writes.
         let tool = sv_check::text::cut_with_count(tool, crate::passthrough::NAME_CHARS);
         seen.calls += 1;
-        if value[crate::passthrough::VIA].as_str() == Some(crate::passthrough::HTTP) {
+        if text_of(&value, crate::passthrough::VIA) == Some(crate::passthrough::HTTP) {
             seen.via_http += 1;
         }
         if seen.first.is_none() {
@@ -245,7 +251,9 @@ pub fn read(path: &Path, may_call: Option<&[String]>) -> Seen {
             seen.runs.push(Run::default());
         }
         let number = seen.runs.len();
-        let run = &mut seen.runs[number - 1];
+        let Some(run) = seen.runs.last_mut() else {
+            continue;
+        };
         run.calls += 1;
         match answer {
             "ok" => {
@@ -259,7 +267,7 @@ pub fn read(path: &Path, may_call: Option<&[String]>) -> Seen {
             "refused" => {
                 seen.refused += 1;
                 run.turned_down += 1;
-                if value["status"].is_u64() {
+                if value.get("status").is_some_and(Value::is_u64) {
                     seen.refused_with_status += 1;
                 }
             }
@@ -292,27 +300,27 @@ pub fn read(path: &Path, may_call: Option<&[String]>) -> Seen {
             entry.turned_down += 1;
         }
         // The same call is the same tool given the same thing: the fingerprint is of the arguments whole.
-        let Some(print) = value["args_sha256"].as_str() else {
+        let Some(print) = text_of(&value, "args_sha256") else {
             continue;
         };
         let key = (tool.clone(), print.to_owned());
         // A call turned down in an earlier run and made in this one: counted apart, since this run's session may
         // know nothing of that no.
-        if let Some(&earlier) = first_no.get(&key)
-            && noes[earlier].run != number
+        if let Some(no) = first_no.get(&key).and_then(|at| noes.get_mut(*at))
+            && no.run != number
         {
-            noes[earlier].later += 1;
+            no.later += 1;
         }
-        match in_run.get(&key) {
-            Some(&no) => {
-                noes[no].times += 1;
-                noes[no].last_answer = answer.to_owned();
+        match in_run.get(&key).and_then(|at| noes.get_mut(*at)) {
+            Some(no) => {
+                no.times += 1;
+                no.last_answer = answer.to_owned();
             }
             None if turned_down(answer) => {
                 noes.push(Again {
                     tool,
                     summary: sv_check::text::cut_with_count(
-                        value["summary"].as_str().unwrap_or_default(),
+                        text_of(&value, "summary").unwrap_or_default(),
                         crate::passthrough::SUMMARY_CHARS,
                     ),
                     at,

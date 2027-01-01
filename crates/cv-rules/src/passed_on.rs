@@ -251,12 +251,12 @@ pub fn settle(sent: &[Sent], manifest: &str, header: &str, layer: Layer) -> Outc
         }
     }
     found.dedup();
-    if let Some((file, line, first)) = found.first() {
-        let more = match found.len() - 1 {
+    if let Some(((file, line, first), others)) = found.split_first() {
+        let more = match others.len() {
             0 => String::new(),
             n => format!(
                 ". So it is in {n} more: {}",
-                found[1..]
+                others
                     .iter()
                     .take(10)
                     .map(|(file, line, _)| format!("{file} line {line}"))

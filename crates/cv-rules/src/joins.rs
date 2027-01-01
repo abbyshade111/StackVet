@@ -362,7 +362,9 @@ pub fn proxy_header_open_port(folder: &Folder) -> Vec<Assessed> {
         Ok(Some(found)) => found,
         Ok(None) => return Vec::new(),
         Err(why) => {
-            let (file, _) = &folder.django_settings[0];
+            let Some((file, _)) = folder.django_settings.first() else {
+                return Vec::new();
+            };
             return vec![Assessed {
                 rule_id: rule.id,
                 setting: rule.setting,
@@ -591,10 +593,8 @@ pub fn fallback_read(value: &str) -> Option<String> {
 
 fn string_literal(text: &str) -> Option<(String, &str)> {
     let quote = text.chars().next().filter(|c| *c == '"' || *c == '\'')?;
-    let body = &text[1..];
-    let end = body.find(quote)?;
-    let inner = &body[..end];
-    (!inner.contains('\\')).then(|| (inner.to_owned(), &body[end + 1..]))
+    let (inner, after) = text.strip_prefix(quote)?.split_once(quote)?;
+    (!inner.contains('\\')).then(|| (inner.to_owned(), after))
 }
 
 /// Join 2. Nothing to join where `SECRET_KEY` has no fallback written in the settings: the app then refuses to start

@@ -874,7 +874,7 @@ pub fn npm_major(spec: &str) -> Option<u32> {
     }
     let bare = spec.trim_start_matches(['^', '~', '=', 'v']);
     let digits: String = bare.chars().take_while(char::is_ascii_digit).collect();
-    let rest = &bare[digits.len()..];
+    let rest = bare.trim_start_matches(|c: char| c.is_ascii_digit());
     if digits.is_empty() || !(rest.is_empty() || rest.starts_with('.')) {
         return None;
     }
@@ -905,7 +905,7 @@ fn node_env(folder: &Folder, table: &Table) -> Vec<Assessed> {
             setting: NODE_ENV.setting,
             unit: "the Express app".to_owned(),
             unit_at: Place {
-                file: folder.package_jsons[0].0.clone(),
+                file: crate::first_file(&folder.package_jsons),
                 line: 1,
                 layer: Layer::Dockerfile,
             },
@@ -1233,7 +1233,7 @@ pub fn python_spec(line: &str, package: &str) -> Option<String> {
     let line = line.split('#').next().unwrap_or_default();
     let lower = line.to_ascii_lowercase();
     let at = lower.find(package)?;
-    let before = lower[..at].trim();
+    let before = lower.get(..at)?.trim();
     if !(before.is_empty()
         || before.ends_with('"')
         || before.ends_with('\'')
@@ -1241,12 +1241,12 @@ pub fn python_spec(line: &str, package: &str) -> Option<String> {
     {
         return None;
     }
-    let after = &line[at + package.len()..];
+    let after = line.get(at + package.len()..)?;
     if after.starts_with(|c: char| c.is_alphanumeric() || c == '-' || c == '_') {
         return None; // `django-environ`, `djangorestframework`
     }
-    let after = match after.find(']') {
-        Some(end) if after.starts_with('[') => &after[end + 1..],
+    let after = match after.split_once(']') {
+        Some((_, past)) if after.starts_with('[') => past,
         _ => after,
     };
     let spec: String = after
@@ -1296,7 +1296,7 @@ pub fn pip_releases(spec: &str) -> Option<Version> {
                 high = Some((major + 1, 0));
             }
             ">=" | ">" => low = Some((major, minor)),
-            "<" if parts.len() >= 3 && parts[2] > 0 => high = Some((major, minor + 1)),
+            "<" if parts.get(2).is_some_and(|p| *p > 0) => high = Some((major, minor + 1)),
             "<" => high = Some((major, minor)),
             "<=" => high = Some((major, minor + 1)),
             _ => return None,
@@ -1330,7 +1330,10 @@ fn django_setting(folder: &Folder, table: &Table, rule: &'static Rule) -> Vec<As
         return Vec::new();
     };
     let (unit, unit_at) = match folder.django_settings.as_slice() {
-        [] => ("the Django app".to_owned(), folder.python_deps[0].0.clone()),
+        [] => (
+            "the Django app".to_owned(),
+            crate::first_file(&folder.python_deps),
+        ),
         [(one, _)] => (format!("the Django settings in {one}"), one.clone()),
         [(first, _), ..] => (
             format!(

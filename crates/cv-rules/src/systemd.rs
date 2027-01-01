@@ -143,10 +143,10 @@ fn drop_in_folder(relative: &str) -> Option<&str> {
 
 /// The folder a service's file is in, or, for a drop-in, the one its folder is in.
 fn beside(relative: &str) -> &str {
-    let up = |path: &'_ str| path.rfind('/').unwrap_or(0);
-    let folder = &relative[..up(relative)];
+    let up = |path| str::rsplit_once(path, '/').map_or("", |(folder, _)| folder);
+    let folder = up(relative);
     if is_drop_in(relative) {
-        &folder[..up(folder)]
+        up(folder)
     } else {
         folder
     }
@@ -262,7 +262,7 @@ impl Unit {
         names.extend(
             dashes
                 .into_iter()
-                .map(|at| &prefix[..=at])
+                .filter_map(|at| prefix.get(..=at))
                 .filter(|start| *start != prefix)
                 .map(|start| format!("{start}.service")),
         );
@@ -691,7 +691,9 @@ fn elevated(value: &str) -> Vec<(char, String)> {
         .into_iter()
         .filter_map(|command| command.into_iter().next())
     {
-        let marks: &str = &word[..word.len() - word.trim_start_matches(MARKS).len()];
+        let marks = word
+            .strip_suffix(word.trim_start_matches(MARKS))
+            .unwrap_or_default();
         // `!!` is for a computer whose kernel is too old to hand on a capability, and does nothing on another.
         if marks.contains('+') {
             out.push(('+', word));

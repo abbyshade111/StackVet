@@ -110,17 +110,17 @@ fn in_the_image(folder: &Folder, built: &Dockerfile, unit: Option<&Unit>) -> Hel
 fn of_stage(built: &Dockerfile, stage: &Stage, before: &[Held], contexts: &[Context]) -> Held {
     let named = |name: &str| {
         let name = name.to_ascii_lowercase();
-        built.stages[..before.len()]
+        let earlier = built.stages.get(..before.len())?;
+        earlier
             .iter()
             .rposition(|s| s.alias.as_deref() == Some(name.as_str()))
     };
-    let mut held = named(&stage.from).map_or_else(
-        || Held {
+    let mut held = named(&stage.from)
+        .and_then(|earlier| before.get(earlier).cloned())
+        .unwrap_or_else(|| Held {
             work: "/".to_owned(),
             ..Held::default()
-        },
-        |earlier| before[earlier].clone(),
-    );
+        });
     for step in &stage.steps {
         match step.word.as_str() {
             "WORKDIR" => held.work = join(&held.work, &crate::dockerfile::unquote(&step.rest)),
@@ -131,10 +131,9 @@ fn of_stage(built: &Dockerfile, stage: &Stage, before: &[Held], contexts: &[Cont
                 let paths = match &copy.from {
                     None => contexts.iter().flat_map(|c| copy.of_context(c)).collect(),
                     Some(from) => {
-                        let stage =
-                            named(from).or_else(|| from.parse().ok().filter(|n| *n < before.len()));
-                        match stage {
-                            Some(at) => copy.of_stage(&before[at]),
+                        let stage = named(from).or_else(|| from.parse().ok());
+                        match stage.and_then(|at| before.get(at)) {
+                            Some(stage) => copy.of_stage(stage),
                             None => copy.of_another_image(from, &held.work),
                         }
                     }
@@ -162,8 +161,8 @@ fn of_stage(built: &Dockerfile, stage: &Stage, before: &[Held], contexts: &[Cont
 /// `.env.example`.
 fn names_it(text: &str) -> bool {
     text.match_indices(NAME).any(|(at, _)| {
-        let before = text[..at].chars().next_back();
-        let after = text[at + NAME.len()..].chars().next();
+        let before = text.get(..at).and_then(|t| t.chars().next_back());
+        let after = text.get(at + NAME.len()..).and_then(|t| t.chars().next());
         let of_a_word = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | ')' | ']');
         !before.is_some_and(of_a_word) && !after.is_some_and(|c| of_a_word(c) || c == '.')
     })
@@ -375,8 +374,10 @@ fn apps(folder: &Folder) -> impl Iterator<Item = String> {
         .package_jsons
         .iter()
         .filter(|(_, text)| {
-            serde_json::from_str::<serde_json::Value>(text)
-                .is_ok_and(|json| json["dependencies"]["express"].is_string())
+            serde_json::from_str::<serde_json::Value>(text).is_ok_and(|json| {
+                json.pointer("/dependencies/express")
+                    .is_some_and(serde_json::Value::is_string)
+            })
         })
         .map(|(file, _)| parent(file))
 }
@@ -446,8 +447,8 @@ fn below(source: &str, path: &str) -> Option<String> {
     let same = |(one, part): (&String, &String)| {
         one.contains('[') || matches(one.as_bytes(), part.as_bytes())
     };
-    (source.len() <= path.len() && source.iter().zip(&path).all(same))
-        .then(|| path[source.len()..].join("/"))
+    let (over, left) = path.split_at_checked(source.len())?;
+    source.iter().zip(over).all(same).then(|| left.join("/"))
 }
 
 // ---- .dockerignore ----------------------------------------------------------------------------------------------
@@ -468,7 +469,8 @@ fn patterns(text: &str) -> Vec<Pattern> {
                 Some(rest) => (true, rest.trim()),
                 None => (false, line),
             };
-            let text = join("/", line)[1..].to_owned();
+            let text = join("/", line);
+            let text = text.strip_prefix('/').unwrap_or(&text).to_owned();
             (!text.is_empty()).then_some(Pattern { back, text })
         })
         .collect()
@@ -489,7 +491,8 @@ fn leaves_out(patterns: &[Pattern], path: &str) -> bool {
             pattern.back
         } else {
             ends.iter()
-                .any(|end| matches(pattern.text.as_bytes(), &path.as_bytes()[..*end]))
+                .filter_map(|end| path.as_bytes().get(..*end))
+                .any(|part| matches(pattern.text.as_bytes(), part))
         };
         if speaks {
             out = !pattern.back;
@@ -506,17 +509,27 @@ fn matches(pattern: &[u8], path: &[u8]) -> bool {
             let rest = rest.strip_prefix(b"/").unwrap_or(rest);
             rest.is_empty()
                 || matches(rest, path)
-                || (0..path.len()).any(|at| path[at] == b'/' && matches(rest, &path[at + 1..]))
+                || tails(path).any(|tail| {
+                    tail.strip_prefix(b"/")
+                        .is_some_and(|after| matches(rest, after))
+                })
         }
         [b'*', rest @ ..] => {
             let end = path.iter().position(|b| *b == b'/').unwrap_or(path.len());
-            (0..=end).any(|at| matches(rest, &path[at..]))
+            tails(path).take(end + 1).any(|tail| matches(rest, tail))
         }
-        [b'?', rest @ ..] => path.first().is_some_and(|b| *b != b'/') && matches(rest, &path[1..]),
-        [b'\\', letter, rest @ ..] | [letter, rest @ ..] => {
-            path.first() == Some(letter) && matches(rest, &path[1..])
-        }
+        [b'?', rest @ ..] => path
+            .split_first()
+            .is_some_and(|(first, after)| *first != b'/' && matches(rest, after)),
+        [b'\\', letter, rest @ ..] | [letter, rest @ ..] => path
+            .split_first()
+            .is_some_and(|(first, after)| first == letter && matches(rest, after)),
     }
+}
+
+/// What is left of `path` from each of its letters on: the whole first, and nothing last.
+fn tails(path: &[u8]) -> impl Iterator<Item = &[u8]> {
+    (0..=path.len()).filter_map(|at| path.get(at..))
 }
 
 #[cfg(test)]

@@ -10,6 +10,10 @@
 //! The record is kept where the hook record is, outside the app's folder, one file per app named by a hash of its
 //! path, readable only by the person, and chained the same way: a tool clearing the app's folder does not take it.
 
+// Every line this file reads was written by something else, so nothing is taken by its position, where a place that is
+// not there stops the whole run (backlog 0883).
+#![cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::string_slice))]
+
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
@@ -31,7 +35,8 @@ pub fn folder() -> Option<PathBuf> {
 /// The record of the app at `app` (a full path): one file per app, named by a hash of its path.
 pub fn record_of(app: &Path) -> Option<PathBuf> {
     let key = crate::plain::sha256(app.display().to_string().as_bytes());
-    folder().map(|f| f.join(format!("{}.jsonl", &key[..16])))
+    let name = key.get(..16)?;
+    folder().map(|f| f.join(format!("{name}.jsonl")))
 }
 
 /// One call to a tool, as it was asked.
@@ -195,22 +200,34 @@ pub fn line_of(at: &str, call: &Call, answer: Option<Answer>) -> Value {
         "summary": call.summary,
     });
     match answer {
-        Some(Answer::Refused { code }) => line["code"] = json!(code),
-        Some(Answer::RefusedHttp { status }) => line["status"] = json!(status),
+        Some(Answer::Refused { code }) => put(&mut line, "code", json!(code)),
+        Some(Answer::RefusedHttp { status }) => put(&mut line, "status", json!(status)),
         Some(Answer::RefusedWithStatus { code, status }) => {
-            line["code"] = json!(code);
-            line["status"] = json!(status);
+            put(&mut line, "code", json!(code));
+            put(&mut line, "status", json!(status));
         }
         _ => {}
     }
     line
 }
 
+/// Gives `line`, an object, the field `name`.
+fn put(line: &mut Value, name: &str, value: Value) {
+    if let Some(fields) = line.as_object_mut() {
+        fields.insert(name.to_owned(), value);
+    }
+}
+
+/// The text a record's line holds as `name`, if it holds one there.
+pub(crate) fn text_of<'a>(line: &'a Value, name: &str) -> Option<&'a str> {
+    line.get(name)?.as_str()
+}
+
 /// The record's line for a call `av proxy --to` passed on over HTTP (backlog 0781): as `line_of`'s, marked as kept
 /// that way, so a report can say so.
 pub fn http_line_of(at: &str, call: &Call, answer: Option<Answer>) -> Value {
     let mut line = line_of(at, call, answer);
-    line[VIA] = json!(HTTP);
+    put(&mut line, VIA, json!(HTTP));
     line
 }
 
@@ -248,7 +265,7 @@ pub fn asked_line(at: &str, number: u64, call: &Call) -> Value {
 
 /// `line`, a call's line with how it was answered, carrying the number its `asked_line` has.
 pub fn numbered(mut line: Value, number: u64) -> Value {
-    line[CALL] = json!(number);
+    put(&mut line, CALL, json!(number));
     line
 }
 
@@ -280,10 +297,10 @@ pub fn answered_in(text: &str) -> std::collections::HashSet<(usize, u64)> {
         let Ok(value) = serde_json::from_str::<Value>(raw) else {
             continue;
         };
-        if value["event"].as_str() == Some(STARTED) {
+        if text_of(&value, "event") == Some(STARTED) {
             run += 1;
-        } else if value["answer"].is_string()
-            && let Some(number) = value[CALL].as_u64()
+        } else if text_of(&value, "answer").is_some()
+            && let Some(number) = value.get(CALL).and_then(Value::as_u64)
         {
             answered.insert((run, number));
         }

@@ -152,7 +152,7 @@ pub(crate) fn session_cookie(folder: &Folder, table: &Table) -> Vec<Assessed> {
         setting: FLASK_SESSION_COOKIE_SECURE.setting,
         unit: "the Flask app".to_owned(),
         unit_at: unit_at.unwrap_or_else(|| Place {
-            file: folder.python_deps[0].0.clone(),
+            file: crate::first_file(&folder.python_deps),
             line: 1,
             layer: Layer::Flask,
         }),
@@ -190,8 +190,7 @@ fn of<'a>(
     }
     let apps = python.files.iter().flat_map(|read| {
         let words = &read.words;
-        (0..words.len())
-            .filter(|n| words[*n].is("Flask") && words.get(n + 1).is_some_and(|w| w.is("(")))
+        (0..words.len()).filter(|n| lexed::is(words, *n, "Flask") && lexed::is(words, n + 1, "("))
     });
     if first.value == Value::On && apps.count() > 1 {
         return Err(format!(
@@ -233,7 +232,7 @@ fn mentions(read: &Read) -> Vec<Mention<'_>> {
         });
         if !sets {
             // Read, and not set, but for the few that set it, or take it away, another way.
-            let statement = words[..n].iter().rfind(|w| w.first);
+            let statement = words.iter().take(n).rfind(|w| w.first);
             let by_name = statement.is_some_and(|w| w.is("del") && w.line == word.line)
                 || word.kind == Kind::Text
                     && lexed::opened(words, n)
@@ -241,7 +240,7 @@ fn mentions(read: &Read) -> Vec<Mention<'_>> {
                         .is_some_and(|f| {
                             ["setdefault", "setattr", "pop"]
                                 .iter()
-                                .any(|name| words[f].is(name))
+                                .any(|name| lexed::is(words, f, name))
                         });
             if by_name {
                 out.push(Mention {
@@ -254,7 +253,7 @@ fn mentions(read: &Read) -> Vec<Mention<'_>> {
             continue;
         }
         // `SETTING: bool = True`
-        let sign = if words[sign].is(":") && word.kind == Kind::Word {
+        let sign = if lexed::is(words, sign, ":") && word.kind == Kind::Word {
             sign + 2
         } else {
             sign
@@ -290,12 +289,12 @@ fn way(read: &Read, n: usize) -> Way {
     let open = lexed::opened(words, n);
     let on_config = |at: usize| lexed::after(words, at, &[".", "config"]);
     if let Some(open) = open {
-        let direct = (words[open].is("[") && on_config(open))
-            || (words[open].is("(") && given_to_config(words, open))
+        let direct = (lexed::is(words, open, "[") && on_config(open))
+            || (lexed::is(words, open, "(") && given_to_config(words, open))
             // `config.update({"...": True})`
-            || (words[open].is("{")
+            || (lexed::is(words, open, "{")
                 && open.checked_sub(1).is_some_and(|paren| {
-                    words[paren].is("(") && given_to_config(words, paren)
+                    lexed::is(words, paren, "(") && given_to_config(words, paren)
                 }));
         return if direct {
             Way::Direct(functions)
@@ -305,7 +304,7 @@ fn way(read: &Read, n: usize) -> Way {
     }
     match class {
         Some(name) if functions.is_empty() => Way::In(name),
-        None if words[n].indent == 0 => Way::In(
+        None if words.get(n).is_some_and(|w| w.indent == 0) => Way::In(
             read.file
                 .rsplit('/')
                 .next()
@@ -332,15 +331,18 @@ fn around(words: &[Token], n: usize) -> Option<(Option<String>, Vec<String>)> {
     while let Some(open) = lexed::opened(words, at) {
         at = open;
     }
-    let start = (0..=at).rev().find(|i| words[*i].first)?;
+    let (start, begins) = words
+        .iter()
+        .enumerate()
+        .take(at + 1)
+        .rfind(|(_, w)| w.first)?;
     let (mut class, mut functions) = (None, Vec::new());
-    let mut indent = words[start].indent;
-    if may_not_run(&words[start]) {
+    let mut indent = begins.indent;
+    if may_not_run(begins) {
         return None;
     }
     let mut below = false;
-    for i in (0..start).rev() {
-        let word = &words[i];
+    for (i, word) in words.iter().enumerate().take(start).rev() {
         if !word.first || lexed::opened(words, i).is_some() {
             continue;
         }
@@ -377,7 +379,10 @@ fn is_called(python: &Python, name: &str) -> bool {
     factory
         || python.files.iter().any(|read| {
             let words = &read.words;
-            (0..words.len()).any(|n| words[n].is(name) && !lexed::after(words, n, &["def"]))
+            words
+                .iter()
+                .enumerate()
+                .any(|(n, w)| w.is(name) && !lexed::after(words, n, &["def"]))
         })
 }
 
@@ -395,20 +400,22 @@ fn is_loaded(python: &Python, name: &str) -> bool {
     let mut names = vec![name.to_owned()];
     // Each class made from one of them, and from it in turn.
     let mut looked = 0;
-    while looked < names.len() && names.len() < 100 {
-        let from = names[looked].clone();
+    while let Some(from) = names.get(looked).filter(|_| names.len() < 100).cloned() {
         looked += 1;
         for read in &python.files {
             for (n, word) in read.words.iter().enumerate() {
-                if !word.is("class") || !read.words.get(n + 2).is_some_and(|w| w.is("(")) {
+                let (true, Some([made, open, ..])) = (word.is("class"), read.words.get(n + 1..))
+                else {
+                    continue;
+                };
+                if !open.is("(") {
                     continue;
                 }
-                let made = &read.words[n + 1].text;
+                let made = &made.text;
                 let bases = lexed::close(&read.words, n + 2).unwrap_or(n + 2);
-                let from_it = read.words[n + 2..bases]
-                    .iter()
-                    .enumerate()
-                    .any(|(i, w)| w.is(&from) && !read.words[n + 3 + i].is("."));
+                let from_it = (n + 2..bases).any(|i| {
+                    lexed::is(&read.words, i, &from) && !lexed::is(&read.words, i + 1, ".")
+                });
                 if from_it && !names.contains(made) {
                     names.push(made.clone());
                 }
@@ -425,7 +432,7 @@ fn is_loaded(python: &Python, name: &str) -> bool {
             let Some(end) = lexed::close(words, n + 1) else {
                 return false;
             };
-            let given = &words[n + 2..end];
+            let given = words.get(n + 2..end).unwrap_or_default();
             let last = match given {
                 [one] if one.kind == Kind::Text && file => one.text.strip_suffix(".py"),
                 [one] if one.kind == Kind::Text => one.text.rsplit('.').next(),
@@ -528,11 +535,12 @@ fn uses_session(read: &Read) -> Option<usize> {
                 let end = if bracket {
                     lexed::close(words, n + 3).unwrap_or(n + 3)
                 } else {
-                    (n + 3..words.len())
-                        .find(|i| words[*i].first)
-                        .unwrap_or(words.len())
+                    let next = words.iter().skip(n + 3).position(|w| w.first);
+                    next.map_or(words.len(), |past| n + 3 + past)
                 };
-                words[n + 3..end]
+                words
+                    .get(n + 3..end)
+                    .unwrap_or_default()
                     .iter()
                     .any(|w| w.is("session") || w.is("flash"))
             };

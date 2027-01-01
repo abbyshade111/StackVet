@@ -259,6 +259,38 @@ const ANYWHERE: &[Folder] = &[
             ),
         );
     }),
+    // Files being written when they were saved (backlog 0883): each stops where a reader expects at least one word more.
+    read("files that stop in the middle", |app, _| {
+        an_app(app);
+        for (name, text) in [
+            (
+                "composer.json",
+                "{\"require\": {\"laravel/framework\": \"^11.0\"}}",
+            ),
+            (
+                "config/app.php",
+                "<?php\nreturn [\n    'debug' => //env('APP_DEBUG'),\n];\n",
+            ),
+            (
+                "main.tf",
+                "resource \"a\" \"b\" {\n  x = jsonencode([{\n    y = { z(",
+            ),
+            ("next.config.js", "module.exports = { images: { domains:"),
+            ("nginx.conf", "http { server { proxy_set_header X $"),
+            ("Caddyfile", "(one"),
+            ("templates/a.yaml", "a: {{ \"b\\"),
+            ("main.py", "app.config[\"DEBUG\"] ="),
+            ("index.js", "const a = `${"),
+            (
+                ".github/workflows/a.yml",
+                "on: push\njobs:\n  a:\n    steps:\n      - run: |",
+            ),
+        ] {
+            let path = app.join(name);
+            std::fs::create_dir_all(path.parent().expect("it is in the app")).expect("a folder");
+            write(&path, text);
+        }
+    }),
     read("packages whose names hide something", |app, _| {
         write(&app.join("app.js"), "const a = 1;\n");
         write(

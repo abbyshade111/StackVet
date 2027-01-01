@@ -86,13 +86,15 @@ struct Reader<'a> {
 
 impl Reader<'_> {
     fn rest(&self) -> &str {
-        &self.text[self.at..]
+        self.text.get(self.at..).unwrap_or_default()
     }
 
-    /// Goes past `n` bytes, counting their lines.
+    /// Goes past `n` bytes, counting their lines, and never past the end.
     fn skip(&mut self, n: usize) {
-        self.line += self.text[self.at..self.at + n].matches('\n').count();
-        self.at += n;
+        let past = self.rest().get(..n).unwrap_or(self.rest());
+        let (lines, bytes) = (past.matches('\n').count(), past.len());
+        self.line += lines;
+        self.at += bytes;
     }
 
     fn push(&mut self, kind: Kind, text: String, line: usize) {
@@ -132,8 +134,9 @@ impl Reader<'_> {
                 let end = rest
                     .find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'))
                     .unwrap_or(rest.len());
-                let word = rest[..end].to_owned();
-                let quoted = rest[end..].starts_with(['"', '\'']);
+                let (word, after) = rest.split_at_checked(end).unwrap_or((rest, ""));
+                let word = word.to_owned();
+                let quoted = after.starts_with(['"', '\'']);
                 if self.lang == Lang::Python && quoted && is_prefix(&word) {
                     self.at += end;
                     self.string(&word)?;
@@ -184,8 +187,8 @@ impl Reader<'_> {
     fn comment(&self) -> Option<Option<usize>> {
         let rest = self.rest();
         let slashes = matches!(self.lang, Lang::JavaScript | Lang::Php);
-        if slashes && rest.starts_with("/*") {
-            return Some(rest[2..].find("*/").map(|end| end + 4));
+        if slashes && let Some(inside) = rest.strip_prefix("/*") {
+            return Some(inside.find("*/").map(|end| end + 4));
         }
         // `#[` opens an attribute in PHP 8.
         let hash = match self.lang {
@@ -245,16 +248,16 @@ impl Reader<'_> {
     /// The string that begins here, after `prefix` (`f` in Python's `f"..."`).
     fn string(&mut self, prefix: &str) -> Result<(), String> {
         let rest = self.rest();
-        let quote = &rest[..1];
+        let quote: String = rest.chars().take(1).collect();
         let triple = quote.repeat(3);
         let quote = if self.lang == Lang::Python && rest.starts_with(&triple) {
             triple
         } else {
-            quote.to_owned()
+            quote
         };
         let line = self.line;
-        let body = &rest[quote.len()..];
-        let ends = |at: usize| body[at..].starts_with(&quote);
+        let body = rest.strip_prefix(quote.as_str()).unwrap_or_default();
+        let ends = |at: usize| body.get(at..).is_some_and(|b| b.starts_with(&quote));
         let (mut end, mut clear) = (None, !prefix.to_ascii_lowercase().contains('f'));
         let mut chars = body.char_indices();
         while let Some((at, c)) = chars.next() {
@@ -278,7 +281,7 @@ impl Reader<'_> {
             // What is put in may hold the same quote: `"#{ENV["HOST"]}"`.
             if puts_in {
                 clear = false;
-                if let Some(inside) = body[at + 1..].strip_prefix('{') {
+                if let Some(inside) = body.get(at + 1..).and_then(|b| b.strip_prefix('{')) {
                     let close =
                         closing(inside).ok_or("a value put in a string in it does not end")?;
                     while chars
@@ -296,7 +299,7 @@ impl Reader<'_> {
         // A command in backticks is run, and what it answers is not in the file.
         let clear = clear && (quote != "`" || self.lang == Lang::JavaScript);
         let kind = if clear { Kind::Text } else { Kind::Unclear };
-        let text = body[..end].to_owned();
+        let text = body.get(..end).unwrap_or_default().to_owned();
         let whole = 2 * quote.len() + end;
         self.push(kind, text, line);
         self.skip(whole);
@@ -350,7 +353,7 @@ pub(crate) fn close(tokens: &[Token], open: usize) -> Option<usize> {
 /// The bracket that `at` is directly inside, if it is inside any.
 pub(crate) fn opened(tokens: &[Token], at: usize) -> Option<usize> {
     let mut depth = 0usize;
-    for (before, token) in tokens[..at].iter().enumerate().rev() {
+    for (before, token) in tokens.iter().enumerate().take(at).rev() {
         if token.kind != Kind::Mark {
             continue;
         }
@@ -364,13 +367,16 @@ pub(crate) fn opened(tokens: &[Token], at: usize) -> Option<usize> {
     None
 }
 
-/// Whether the tokens that end just before `at` are `words`, in order.
+/// Whether the tokens that end just before `at` are `words`, in order. They are not where the file ends before `at`.
 pub(crate) fn after(tokens: &[Token], at: usize, words: &[&str]) -> bool {
-    at >= words.len()
-        && tokens[at - words.len()..at]
-            .iter()
-            .zip(words)
-            .all(|(token, word)| token.is(word))
+    at.checked_sub(words.len())
+        .and_then(|from| tokens.get(from..at))
+        .is_some_and(|there| there.iter().zip(words).all(|(token, word)| token.is(word)))
+}
+
+/// Whether the token at `at` is `text`. It is not where the file ends before it.
+pub(crate) fn is(tokens: &[Token], at: usize, text: &str) -> bool {
+    tokens.get(at).is_some_and(|token| token.is(text))
 }
 
 #[cfg(test)]

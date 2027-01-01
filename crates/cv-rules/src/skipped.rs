@@ -334,7 +334,12 @@ fn of_platform(file: &PlatformFile, out: &mut Named) {
     let mut names = Vec::new();
     unnamed(&file.doc, "", opened, left_out, &mut names);
     let some = |list: &str, asked: &dyn Fn(&Json) -> bool| {
-        file.doc[list].as_array().into_iter().flatten().any(asked)
+        file.doc
+            .get(list)
+            .and_then(Json::as_array)
+            .into_iter()
+            .flatten()
+            .any(asked)
     };
     // A rule asks who may reach a data store, and none asks it of an app.
     let of_an_app = |s: &Json| {
@@ -373,8 +378,9 @@ fn written_at(text: &str, word: &str) -> usize {
         .position(|line| {
             !line.trim_start().starts_with('#')
                 && line.match_indices(word).any(|(at, _)| {
-                    !line[..at].ends_with(part_of_one)
-                        && !line[at + word.len()..].starts_with(part_of_one)
+                    let before = line.get(..at).unwrap_or_default();
+                    let after = line.get(at + word.len()..).unwrap_or_default();
+                    !before.ends_with(part_of_one) && !after.starts_with(part_of_one)
                 })
         })
         .map_or(1, |at| at + 1)
@@ -528,7 +534,7 @@ fn of_traefik(source: &Source, setting: &Setting) -> Option<String> {
     let only_there = TRAEFIK_LEFT_OUT
         .iter()
         .chain(TRAEFIK_CUT)
-        .any(|asked| asked.len() > path.len() && starts(&asked[..path.len()]));
+        .any(|asked| asked.len() > path.len() && asked.get(..path.len()).is_some_and(starts));
     if path.is_empty()
         || only_there
         || of_a_connection(source, setting)
@@ -539,7 +545,7 @@ fn of_traefik(source: &Source, setting: &Setting) -> Option<String> {
     let cut = TRAEFIK_CUT.iter().find(|cut| starts(cut));
     Some(match cut {
         // A log, a trace, or a count: what it is and one setting of it.
-        None => path[..path.len().min(2)].join("."),
+        None => path.iter().take(2).copied().collect::<Vec<_>>().join("."),
         Some(cut) => cut
             .iter()
             .zip(&path)

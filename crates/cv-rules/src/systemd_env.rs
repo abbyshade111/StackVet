@@ -229,7 +229,7 @@ impl<'a> Command<'a> {
             .split_first()
             .map_or(("", words), |(f, r)| (f.as_str(), r));
         let path = first.trim_start_matches(MARKS);
-        let marks = &first[..first.len() - path.len()];
+        let marks = first.strip_suffix(path).unwrap_or_default();
         // With `@`, the next word is the name the program is told it has.
         if marks.contains('@') {
             rest = rest.get(1..).unwrap_or_default();

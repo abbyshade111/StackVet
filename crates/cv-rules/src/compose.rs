@@ -665,7 +665,7 @@ fn key_store(path: &str) -> Option<&'static str> {
     let slashed = unbraced(path).replace('\\', "/");
     let parts = path_parts(&slashed);
     for (at, part) in parts.iter().enumerate() {
-        let under = &parts[at + 1..];
+        let under = parts.get(at + 1..).unwrap_or_default();
         let what = match (*part, under) {
             // The folder whole, or anything in it that is not a list of other computers, settings, or a public key.
             (".ssh", []) => Some("SSH keys"),
@@ -860,13 +860,13 @@ pub(crate) fn short_parts(text: &str) -> Vec<&str> {
             '{' => depth += 1,
             '}' => depth = depth.saturating_sub(1),
             ':' if depth == 0 => {
-                parts.push(&text[start..at]);
+                parts.extend(text.get(start..at));
                 start = at + 1;
             }
             _ => {}
         }
     }
-    parts.push(&text[start..]);
+    parts.extend(text.get(start..));
     parts
 }
 
@@ -879,8 +879,7 @@ fn source_is(source: &str) -> Mount {
     if last.contains('$') {
         return Mount::Unclear;
     }
-    let windows_pipe = parts.len() >= 2
-        && parts[parts.len() - 2].eq_ignore_ascii_case("pipe")
+    let windows_pipe = matches!(parts.as_slice(), [.., before, _] if before.eq_ignore_ascii_case("pipe"))
         && last.eq_ignore_ascii_case("docker_engine");
     if last == "docker.sock" || last == "podman.sock" || windows_pipe {
         return Mount::Socket;
