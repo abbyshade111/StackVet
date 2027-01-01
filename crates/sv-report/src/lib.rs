@@ -58,6 +58,7 @@ pub mod pdf;
 pub mod sarif;
 pub mod seen;
 pub mod threats;
+pub mod told;
 pub mod tool_behavior;
 pub mod unasked_routes;
 pub mod weaknesses;
@@ -2552,6 +2553,20 @@ pub fn split_low<'a>(
 /// is in test code, and which other tools reported the same thing. One wording for every report, so
 /// the owner and the AI coding tool read the same caution. None of it lowers or hides the finding.
 pub fn finding_notes(f: &sv_check::Finding) -> Vec<String> {
+    finding_notes_quoting(f, &str::to_owned)
+}
+
+/// The same, with each piece in them that is not `sv`'s own put through `app`, for an AI coding tool's answer, where it
+/// is the fence (`fence::Fence::wrap`; backlog 0924): the names the app's code logs, the library a comment in the app's
+/// file says it is a copy of, the title and the fix of another finding on the line, and an outside tool's rule.
+pub fn finding_notes_quoting(f: &sv_check::Finding, app: &dyn Fn(&str) -> String) -> Vec<String> {
+    let rule = |id: &str| {
+        if sv_check::finding::is_svs_own(id) {
+            id.to_owned()
+        } else {
+            app(id)
+        }
+    };
     let mut notes = vec![match f.certainty() {
         "confirmed" => "How sure: confirmed.".to_owned(),
         "likely" => {
@@ -2602,7 +2617,7 @@ pub fn finding_notes(f: &sv_check::Finding) -> Vec<String> {
              `sv` read the line: it logs only {}, which {} an id, and nothing named for a secret, so it is listed \
              apart and decides nothing in the tables. If one of those does hold a secret, it is a real finding: \
              take it out of the log.",
-            list_and(&names.iter().map(|n| format!("`{n}`")).collect::<Vec<_>>()),
+            list_and(&names.iter().map(|n| format!("`{}`", app(n))).collect::<Vec<_>>()),
             if names.len() == 1 { "is" } else { "are each" }
         )),
         None => {}
@@ -2625,9 +2640,10 @@ pub fn finding_notes(f: &sv_check::Finding) -> Vec<String> {
     }
     if let Some(library) = &f.bundled_library {
         notes.push(format!(
-            "In a copy of {library} kept in the app, not the app's own code. It still counts: an old \
+            "In a copy of {} kept in the app, not the app's own code. It still counts: an old \
              copy carries that library's own problems. The fix is a newer copy, or loading it from its \
-             package, never an edit to the copy."
+             package, never an edit to the copy.",
+            app(library)
         ));
     }
     if !f.fingerprint.is_empty() {
@@ -2652,11 +2668,11 @@ pub fn finding_notes(f: &sv_check::Finding) -> Vec<String> {
         notes.push(format!(
             "Also on this line, a problem of its own: `{}`, {} and {}{}{}.{} Fingerprint: `{}`, to set it \
              aside on its own.",
-            other.rule_id,
+            rule(&other.rule_id),
             other.severity.name(),
             other.certainty(),
             if own {
-                format!(": {}", other.title)
+                format!(": {}", app(&other.title))
             } else {
                 String::new()
             },
@@ -2666,7 +2682,7 @@ pub fn finding_notes(f: &sv_check::Finding) -> Vec<String> {
                 format!(", about {}", other.requirement_ids.join(", "))
             },
             if own && !other.fix.is_empty() {
-                format!(" Fix: {}", other.fix)
+                format!(" Fix: {}", app(&other.fix))
             } else {
                 String::new()
             },
@@ -2678,7 +2694,7 @@ pub fn finding_notes(f: &sv_check::Finding) -> Vec<String> {
             "Also reported by: {}. One problem, found more than once, so it is listed once.",
             f.also_reported_by
                 .iter()
-                .map(|r| format!("`{r}`"))
+                .map(|r| format!("`{}`", rule(r)))
                 .collect::<Vec<_>>()
                 .join(", ")
         ));

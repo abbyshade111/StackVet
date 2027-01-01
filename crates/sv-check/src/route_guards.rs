@@ -78,6 +78,16 @@ pub struct RouteLine {
     pub guards: Vec<String>,
 }
 
+impl RouteLine {
+    /// Whether `method` is made of HTTP methods, or of the words this file uses for any of them. Flask and FastAPI take
+    /// any text as one (`methods=["..."]`), so a method that is none of these is the app's own words, whatever they say.
+    pub fn method_is_one(&self) -> bool {
+        self.method.split(", ").all(|m| {
+            m == "ANY" || m == EVERY_ROUTE || METHODS.iter().any(|one| one.to_uppercase() == m)
+        })
+    }
+}
+
 /// Every route found in an app, in file and line order.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RouteTable {

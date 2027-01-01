@@ -361,7 +361,12 @@ fn routes(item: &Item, fence: &crate::fence::Fence) -> String {
         };
         out.push_str(&format!(
             "     {} {} ({}, line {}): {guards}\n",
-            r.method,
+            // Flask takes any text as a method, so one that is not a method is the app's own words (backlog 0924).
+            if r.method_is_one() {
+                r.method.clone()
+            } else {
+                fence.wrap(&r.method)
+            },
             fence.wrap(&r.path),
             fence.wrap(&r.file),
             r.line

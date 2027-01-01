@@ -90,6 +90,8 @@ mod one_source_tests;
 #[cfg(test)]
 mod outside_or_missing_tests;
 #[cfg(test)]
+mod planted_names_tests;
+#[cfg(test)]
 mod prompts_twice_tests;
 mod protocol;
 #[cfg(test)]

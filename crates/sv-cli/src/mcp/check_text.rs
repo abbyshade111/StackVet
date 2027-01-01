@@ -371,10 +371,11 @@ fn sections_since(
             if let Some(accepted) = sv_report::accepted_note(report, f) {
                 text.push_str(&format!("  {}\n", one_line(&accepted)));
             }
-            for note in sv_report::finding_notes(f).into_iter().filter(|n| {
+            // `sv`'s own words about the finding, and the names in them that are the app's, each fenced.
+            let notes = sv_report::finding_notes_quoting(f, &one_line);
+            for note in notes.into_iter().filter(|n| {
                 !n.starts_with("How sure: confirmed") && !n.starts_with("How sure: likely")
             }) {
-                // `sv`'s own words about the finding, naming only its fingerprint and rule ids.
                 text.push_str(&format!("  {}\n", sv_report::one_line(&note)));
             }
             findings.items.push(Item::with(text, "findings", json!(f)));

@@ -28,10 +28,10 @@ text bare does not compile. The same idea already guards keys here: a key can be
 **What to do.**
 
 1. **One type for the app's text,** in `sv-report` beside the fence, with the two ways out.
-   **Part status:** open
+   **Part status:** done, 2027-01-01
 2. **`cv mcp` first.** It is the smaller server and has one tool: its findings, the settings it read past, and
    the files it names come from the app.
-   **Part status:** open
+   **Part status:** done, 2027-01-01
 3. **`sv mcp`,** a tool at a time.
    **Part status:** open
 4. **Then ask where else it belongs:** a report a person reads is not fenced and need not be, but a brief or a
@@ -48,3 +48,17 @@ the record of `sv`'s server govern.
 
 **Not looked at:** how many of the 843 string fields hold the app's text. The count of fence calls includes a few
 in tests' neighbors and in `sv-run`, which fences a container's output for another purpose.
+
+**Built so far,** 1 January 2027 (ADR-197): parts 1 and 2, the other way round from what is proposed above. What is marked
+out is the program's own words, not the app's text: an answer takes words written in the program, numbers, and fenced text,
+so a string from anywhere else does not compile, and nothing has to be wrapped where it enters. `cv mcp` is built this way.
+
+**Found on the way, and fixed:** `sv mcp` did forget, in two places an app could use, and two more that only an outside
+tool's findings reach. A script's opening comment names the library it is a copy of, up to 60 characters of any text, and
+Flask takes any text as a route's method. `stackvet_check` gave both as its own words. So did the names a log line logs, and
+the title and fix of a second finding on a line. All four go through the fence now.
+
+**For part 3.** The rest of `sv mcp` still fences by hand, so nothing but a test holds it.
+Its text is made by about 35 calls to the fence, most in `crates/sv-report/src/interview.rs`. Much of the rest is StackVet's
+own words read from `data/` while it runs (a requirement's text, a question, a brief), which are not written in the program,
+so it needs a piece that can be made only from `data/`.
