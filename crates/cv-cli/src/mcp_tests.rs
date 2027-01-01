@@ -131,10 +131,14 @@ fn a_path_outside_the_root_and_one_that_is_not_there_get_the_same_refusal() {
     let refusal = |path: &str| {
         let reply = call(&server, TOOL, json!({ "path": path }));
         assert_eq!(reply["result"]["isError"], true, "{path}: {reply}");
-        // What follows the path asked for, which is the only part that may differ.
-        let said = text(&reply);
-        let rest = said.strip_prefix(path).unwrap_or_else(|| panic!("{said}"));
-        rest.to_owned()
+        // What follows the path asked for, which is the only part that may differ, apart from the tags: they are named
+        // afresh for each answer.
+        let (tag, body) = super::fence_tests::taken_apart(&text(&reply));
+        let asked = format!("<{tag}>{path}</{tag}>");
+        let rest = body
+            .strip_prefix(&asked)
+            .unwrap_or_else(|| panic!("{body}"));
+        rest.replace(&tag, "app-text")
     };
     let outside = refusal("..");
     assert!(outside.contains("is not a folder inside"), "{outside}");
@@ -170,7 +174,9 @@ fn a_link_that_leaves_the_root_is_refused_and_a_linked_manifest_is_not_read() {
     let reply = call(&server, TOOL, json!({ "path": "app" }));
     assert_eq!(reply["result"]["isError"], true, "{reply}");
     let said = text(&reply);
-    assert!(said.contains("stackvet.toml in app is a link"), "{said}");
+    let (tag, body) = super::fence_tests::taken_apart(&said);
+    let says = format!("stackvet.toml in <{tag}>app</{tag}> is a link");
+    assert!(body.contains(&says), "{said}");
     assert!(said.contains("nothing was checked"), "{said}");
 }
 

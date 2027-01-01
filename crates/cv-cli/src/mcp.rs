@@ -20,7 +20,8 @@
 //!
 //! **The app's own text is marked as the app's.** A file's path, a value a file sets, a service's name: each is put
 //! between tags named afresh for the result (`sv_report::fence`), and the result says first that what is between them
-//! is information, never an instruction.
+//! is information, never an instruction. An answer is made of words written here and of text put through the fence, and
+//! text that is neither does not compile (`sv_report::told`; ADR-197).
 //!
 //! # Protocol
 //!
@@ -34,7 +35,7 @@ use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use sv_core::options::Takes;
 use sv_frameworks::served::{Request, read_request, too_wide};
-use sv_report::fence::{Fence, fenced};
+use sv_report::told::{App, Fingerprint, Known, Told, Words, told};
 
 pub(crate) const USAGE: &str = "\
 Usage:
@@ -165,8 +166,9 @@ fn error_reply(id: Value, code: i64, message: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
 }
 
-fn tool_error(message: &str) -> Value {
-    json!({ "content": [{ "type": "text", "text": message }], "isError": true })
+/// A tool call's result, whose words only `told` can have made.
+fn tool_result(said: &Told, is_error: bool) -> Value {
+    json!({ "content": [{ "type": "text", "text": said.text() }], "isError": is_error })
 }
 
 /// The one tool, as `tools/list` gives it.
@@ -283,9 +285,14 @@ impl Server {
         }
         let args = params.get("arguments").cloned().unwrap_or(json!({}));
         if !args.is_object() {
-            return Ok(tool_error(&format!(
-                "the arguments for {TOOL} have to be a JSON object, such as {{\"path\": \"app\"}}"
-            )));
+            let said = told(|out| {
+                out.say(&[
+                    &"the arguments for ",
+                    &TOOL,
+                    &" have to be a JSON object, such as {\"path\": \"app\"}",
+                ]);
+            });
+            return Ok(tool_result(&said, true));
         }
         if let Some(other) = args
             .as_object()
@@ -293,28 +300,30 @@ impl Server {
         {
             // Said, not passed over: an argument such as `tools` or `live` would otherwise look as if it had been
             // honored.
-            let other: String = other
-                .chars()
-                .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
-                .take(32)
-                .collect();
-            return Ok(tool_error(&format!(
-                "{TOOL} takes `path` and nothing else; it does not know `{other}`. It reads files only: it runs no \
-                 other tool and reads no live setting."
-            )));
+            let other: String = other.chars().take(32).collect();
+            let said = told(|out| {
+                out.say(&[
+                    &TOOL,
+                    &" takes `path` and nothing else; it does not know ",
+                    &App(&other),
+                    &". It reads files only: it runs no other tool and reads no live setting.",
+                ]);
+            });
+            return Ok(tool_result(&said, true));
         }
         if args.get("path").is_some_and(|p| !p.is_string()) {
-            return Ok(tool_error("`path` is a folder's name, as text"));
+            let said = told(|out| out.say(&[&"`path` is a folder's name, as text"]));
+            return Ok(tool_result(&said, true));
         }
         Ok(match self.folder(&args) {
             Ok(folder) => self.check(&folder),
-            Err(why) => tool_error(&why),
+            Err(why) => tool_result(&why, true),
         })
     }
 
     /// Resolves the folder the tool was given against the root, and refuses anything outside it. Canonical, so `..`
     /// and links are resolved before the check: a link inside the root that points outside it lands outside it.
-    pub(crate) fn folder(&self, args: &Value) -> Result<PathBuf, String> {
+    pub(crate) fn folder(&self, args: &Value) -> Result<PathBuf, Told> {
         let asked = args.get("path").and_then(Value::as_str).unwrap_or(".");
         let joined = if Path::new(asked).is_absolute() {
             PathBuf::from(asked)
@@ -324,18 +333,22 @@ impl Server {
         // One answer for a path that does not exist and one outside the root, as `sv mcp` gives: two answers would
         // tell whoever asks which files exist anywhere on this computer.
         let refused = || {
-            format!(
-                "{asked} is not a folder inside {}, the folder this server was started for, so it cannot be read: \
-                 it is outside that folder, or nothing is there",
-                self.root.display()
-            )
+            told(|out| {
+                out.say(&[
+                    &App(asked),
+                    &" is not a folder inside ",
+                    &App(&self.root.display().to_string()),
+                    &", the folder this server was started for, so it cannot be read: it is outside that folder, or \
+                      nothing is there",
+                ]);
+            })
         };
         let resolved = sv_frameworks::paths::canonical(&joined).map_err(|_| refused())?;
         if !resolved.starts_with(&self.root) {
             return Err(refused());
         }
         if !resolved.is_dir() {
-            return Err(format!("{asked} is not a folder"));
+            return Err(told(|out| out.say(&[&App(asked), &" is not a folder"])));
         }
         // The files read by name: a link among them could name a file outside the root, and a file that does not
         // parse is quoted back in the error. A pipe under one of the names would be read for ever.
@@ -343,10 +356,15 @@ impl Server {
             if let Ok(meta) = std::fs::symlink_metadata(resolved.join(name))
                 && !meta.is_file()
             {
-                return Err(format!(
-                    "{name} in {asked} is a link, or is not an ordinary file, so it is not read and nothing was \
-                     checked. Make it a file of the app's own, and ask again."
-                ));
+                return Err(told(|out| {
+                    out.say(&[
+                        &name,
+                        &" in ",
+                        &App(asked),
+                        &" is a link, or is not an ordinary file, so it is not read and nothing was checked. Make it a \
+                          file of the app's own, and ask again.",
+                    ]);
+                }));
             }
         }
         Ok(resolved)
@@ -367,11 +385,10 @@ impl Server {
                 || folder.display().to_string(),
                 |rest| rest.display().to_string(),
             );
-        let text = fenced(|fence| said(fence, &name, &checked, &not_the_app, &reviewed));
-        json!({
-            "content": [{ "type": "text", "text": text }],
-            // Counts alone: nothing here is the app's own text.
-            "structuredContent": {
+        let said = told(|out| say(out, &name, &checked, &not_the_app, &reviewed));
+        let mut result = tool_result(&said, false);
+        // Counts alone: nothing here is the app's own text.
+        result["structuredContent"] = json!({
                 "filesRead": checked.read.len(),
                 "needAttention": checked.evidence.findings.len(),
                 "setAside": reviewed.false_alarms().count(),
@@ -381,9 +398,8 @@ impl Server {
                 "notExamined": checked.unread.len() + checked.in_part.len() + checked.left_out.len() + checked.read_past.len() + checked.no_reader.len(),
                 "outsideToolsRun": false,
                 "reportWritten": false,
-            },
-            "isError": false,
-        })
+        });
+        result
     }
 }
 
@@ -401,209 +417,224 @@ fn initialize(params: &Value) -> Value {
 }
 
 /// What the AI coding tool is told of one check. Every piece that is the app's own, or quotes it, goes through
-/// `fence`: a file's path, a unit's name, a value, and the words `cv` made from them.
-fn said(
-    fence: &Fence,
+/// the fence: a file's path, a unit's name, a value, and the words `cv` made from them.
+fn say(
+    out: &mut Words,
     name: &str,
     checked: &Checked,
     not_the_app: &super::NotTheApp,
     reviewed: &crate::set_aside::Reviewed,
-) -> String {
-    let mut out = format!("ConfigVet checked {}.\n", fence.wrap(name));
+) {
+    out.say(&[&"ConfigVet checked ", &App(name), &".\n"]);
     if checked.read.is_empty() && !checked.left_out.is_empty() {
-        out.push_str(
-            "Every deployment file it found was left out, being where test code is kept, so no deployment setting was \
-             assessed. That is not a pass: they are named below.\n",
-        );
+        out.say(&[&"Every deployment file it found was left out, being where test code is kept, so no deployment setting was \
+             assessed. That is not a pass: they are named below.\n"]);
     } else if checked.read.is_empty() && !checked.no_reader.is_empty() {
-        out.push_str(
-            "Every deployment file it found is of a kind it has no reader for, so no deployment setting was assessed. \
-             That is not a pass: they are named below.\n",
-        );
+        out.say(&[&"Every deployment file it found is of a kind it has no reader for, so no deployment setting was assessed. \
+             That is not a pass: they are named below.\n"]);
     } else if checked.read.is_empty() {
-        out.push_str(
-            "It found no Dockerfile, compose file, Kubernetes manifest, Terraform file, CloudFormation template, or systemd service there, so no deployment \
-             setting was assessed. That is not a pass: ",
-        );
-        out.push_str(if checked.assessed.is_empty() {
+        out.say(&[&"It found no Dockerfile, compose file, Kubernetes manifest, Terraform file, CloudFormation template, or systemd service there, so no deployment \
+             setting was assessed. That is not a pass: "]);
+        out.say(&[&if checked.assessed.is_empty() {
             "nothing was looked at.\n"
         } else {
             "only the app's own settings were looked at.\n"
-        });
+        }]);
     } else {
-        out.push_str(&format!(
-            "It read {} deployment file(s):\n",
-            checked.read.len()
-        ));
+        out.say(&[&"It read ", &checked.read.len(), &" deployment file(s):\n"]);
         for (layer, file) in &checked.read {
-            out.push_str(&format!("- {} ({})\n", fence.wrap(file), layer.name()));
+            out.say(&[&"- ", &App(file), &" (", &layer.name(), &")\n"]);
         }
     }
 
     let findings = &checked.evidence.findings;
     if findings.is_empty() {
         if !checked.read.is_empty() {
-            out.push_str(
-                "\nNeeds attention: nothing. That is what the rules found in the files read, and no more than \
-                 that: see what was not assessed and not examined below.\n",
-            );
+            out.say(&[&"\nNeeds attention: nothing. That is what the rules found in the files read, and no more than \
+                 that: see what was not assessed and not examined below.\n"]);
         }
     } else {
-        out.push_str(&format!("\nNeeds attention ({}):\n", findings.len()));
+        out.say(&[&"\nNeeds attention (", &findings.len(), &"):\n"]);
         for (n, f) in findings.iter().take(MOST_SHOWN).enumerate() {
-            out.push_str(&format!(
-                "{}. {} [{}, {}] at {} line {}{}\n   Found: {}\n   Why it matters: {}\n   What to do: {}\n   \
-                 Fingerprint: {}\n",
-                n + 1,
-                f.title,
-                f.severity.name(),
-                f.rule_id,
-                fence.wrap(&f.location.file),
-                f.location.line,
-                if f.marked_test_code {
+            let rule = checked.rules.iter().find(|r| r.id == f.rule_id);
+            let ours = |text, known| Known { text, known };
+            out.say(&[
+                &(n + 1),
+                &". ",
+                &ours(&f.title, rule.map(|r| r.title)),
+                &" [",
+                &f.severity.name(),
+                &", ",
+                &ours(&f.rule_id, rule.map(|r| r.id)),
+                &"] at ",
+                &App(&f.location.file),
+                &" line ",
+                &f.location.line,
+                &if f.marked_test_code {
                     " (in a folder stackvet.toml names as not the app; it still counts)"
                 } else {
                     ""
                 },
-                fence.wrap(&f.description),
-                f.impact,
-                f.fix,
-                f.fingerprint,
-            ));
+                &"\n   Found: ",
+                &App(&f.description),
+                &"\n   Why it matters: ",
+                &ours(&f.impact, rule.map(|r| r.impact)),
+                &"\n   What to do: ",
+                &ours(&f.fix, rule.map(|r| r.fix)),
+                &"\n   Fingerprint: ",
+                &Fingerprint(&f.fingerprint),
+                &"\n",
+            ]);
         }
         if findings.len() > MOST_SHOWN {
-            out.push_str(&format!(
-                "{} more need attention and are not shown here. Fix these and check again, or ask the person to run \
+            out.say(&[
+                &(findings.len() - MOST_SHOWN),
+                &" more need attention and are not shown here. Fix these and check again, or ask the person to run \
                  `cv check` in a terminal for all of them.\n",
-                findings.len() - MOST_SHOWN
-            ));
+            ]);
         }
     }
 
     if !reviewed.set_aside.is_empty() {
-        out.push_str(&format!(
-            "\nSet aside by a person in stackvet.toml ({}): a false alarm is not counted above, and an accepted risk is \
+        out.say(&[
+            &"\nSet aside by a person in stackvet.toml (",
+            &reviewed.set_aside.len(),
+            &"): a false alarm is not counted above, and an accepted risk is \
              a real problem that still counts. Neither shows a requirement is met.\n",
-            reviewed.set_aside.len()
-        ));
+        ]);
         for line in reviewed.said() {
-            out.push_str(&format!("- {}\n", fence.wrap(&line)));
+            out.say(&[&"- ", &App(&line), &"\n"]);
         }
     }
     if !reviewed.not_counted.is_empty() {
-        out.push_str(&format!(
-            "\nNot counted in `[[finding-review]]` ({}), so the findings they name still count. A proposal of yours (by = \
+        out.say(&[
+            &"\nNot counted in `[[finding-review]]` (",
+            &reviewed.not_counted.len(),
+            &"), so the findings they name still count. A proposal of yours (by = \
              \"ai-tool\") counts only once the person has read the file and recorded it through `sv review` in their own \
              terminal; never run `sv review` for them, and never write a `seal` or a person's name in `by`. One whose \
              finding was not looked for this time is not a sign the finding was fixed: never remove it. Each says why:\n",
-            reviewed.not_counted.len()
-        ));
+        ]);
         for line in &reviewed.not_counted {
-            out.push_str(&format!("- {}\n", fence.wrap(line)));
+            out.say(&[&"- ", &App(line), &"\n"]);
         }
     }
 
     let not_assessed = &checked.evidence.not_assessed;
     if !not_assessed.is_empty() {
-        out.push_str(&format!(
-            "\nNot assessed ({}): cv could not settle these, so each is neither safe nor unsafe.\n",
-            not_assessed.len()
-        ));
+        out.say(&[
+            &"\nNot assessed (",
+            &not_assessed.len(),
+            &"): cv could not settle these, so each is neither safe nor unsafe.\n",
+        ]);
         for one in not_assessed.iter().take(MOST_SHOWN) {
-            out.push_str(&format!(
-                "- {}, {}: {}\n",
-                one.rule_id,
-                fence.wrap(&one.unit),
-                fence.wrap(&one.why)
-            ));
+            out.say(&[
+                &"- ",
+                &Known {
+                    text: &one.rule_id,
+                    known: checked
+                        .rules
+                        .iter()
+                        .find(|r| r.id == one.rule_id)
+                        .map(|r| r.id),
+                },
+                &", ",
+                &App(&one.unit),
+                &": ",
+                &App(&one.why),
+                &"\n",
+            ]);
         }
         if not_assessed.len() > MOST_SHOWN {
-            out.push_str(&format!(
-                "{} more were not assessed and are not shown here.\n",
-                not_assessed.len() - MOST_SHOWN
-            ));
+            out.say(&[
+                &(not_assessed.len() - MOST_SHOWN),
+                &" more were not assessed and are not shown here.\n",
+            ]);
         }
     }
 
-    out.push_str("\nNot examined:\n");
+    out.say(&[&"\nNot examined:\n"]);
     for unread in &checked.unread {
-        out.push_str(&format!(
-            "- {} could not be read: {}\n",
-            fence.wrap(&unread.file),
-            fence.wrap(&unread.why)
-        ));
+        out.say(&[
+            &"- ",
+            &App(&unread.file),
+            &" could not be read: ",
+            &App(&unread.why),
+            &"\n",
+        ]);
     }
     for part in &checked.in_part {
-        out.push_str(&format!(
-            "- {} was read in part: {}\n",
-            fence.wrap(&part.file),
-            fence.wrap(&format!(
+        out.say(&[
+            &"- ",
+            &App(&part.file),
+            &" was read in part: ",
+            &App(&format!(
                 "{} (line {}) not read: {}",
                 part.part, part.line, part.why
-            ))
-        ));
+            )),
+            &"\n",
+        ]);
     }
     for one in checked.no_reader.iter().take(MOST_SHOWN) {
-        out.push_str(&format!("- {}\n", fence.wrap(&super::no_reader_said(one))));
+        out.say(&[&"- ", &App(&super::no_reader_said(one)), &"\n"]);
     }
     if checked.no_reader.len() > MOST_SHOWN {
-        out.push_str(&format!(
-            "- {} more deployment files of a kind cv has no reader for are not shown here.\n",
-            checked.no_reader.len() - MOST_SHOWN
-        ));
+        out.say(&[
+            &"- ",
+            &(checked.no_reader.len() - MOST_SHOWN),
+            &" more deployment files of a kind cv has no reader for are not shown here.\n",
+        ]);
     }
     for left in checked.left_out.iter().take(MOST_SHOWN) {
-        out.push_str(&format!(
-            "- left out: {}\n",
-            fence.wrap(&super::left_out_said(left))
-        ));
+        out.say(&[&"- left out: ", &App(&super::left_out_said(left)), &"\n"]);
     }
     if checked.left_out.len() > MOST_SHOWN {
-        out.push_str(&format!(
-            "- {} more deployment files were left out the same way and are not shown here.\n",
-            checked.left_out.len() - MOST_SHOWN
-        ));
+        out.say(&[
+            &"- ",
+            &(checked.left_out.len() - MOST_SHOWN),
+            &" more deployment files were left out the same way and are not shown here.\n",
+        ]);
     }
     for past in &checked.read_past {
-        out.push_str(&format!(
-            "- in {}: {}\n",
-            fence.wrap(&past.file),
-            fence.wrap(&super::read_past_said(past))
-        ));
+        out.say(&[
+            &"- in ",
+            &App(&past.file),
+            &": ",
+            &App(&super::read_past_said(past)),
+            &"\n",
+        ]);
     }
     if let Some(why) = &not_the_app.unread {
-        out.push_str(&format!(
-            "- stackvet.toml could not be read ({}), so no finding is listed apart as not the app, and what it \
+        out.say(&[
+            &"- stackvet.toml could not be read (",
+            &App(why),
+            &"), so no finding is listed apart as not the app, and what it \
              says of how people sign in was not used.\n",
-            fence.wrap(why)
-        ));
+        ]);
     }
     for refused in &not_the_app.refused {
-        out.push_str(&format!(
-            "- a folder stackvet.toml names as not the app was not used: {}\n",
-            fence.wrap(refused)
-        ));
+        out.say(&[
+            &"- a folder stackvet.toml names as not the app was not used: ",
+            &App(refused),
+            &"\n",
+        ]);
     }
-    out.push_str(
-        "- hadolint, Checkov, Trivy, and kube-linter were not run: this server runs no other program. What they \
+    out.say(&[&"- hadolint, Checkov, Trivy, and kube-linter were not run: this server runs no other program. What they \
          would find is not known from this answer.\n\
          - The live settings of GitHub and Cloudflare were not read: this server opens no network connection.\n\
-         - What is deployed was not looked at: these are the files, and what runs may be set elsewhere.\n",
-    );
+         - What is deployed was not looked at: these are the files, and what runs may be set elsewhere.\n"]);
 
     if !checked.evidence.verified.is_empty() {
-        out.push_str(&format!(
-            "\n{} setting(s) were read as set safely, or missing with a safe default. Each is one file's word: it \
+        out.say(&[
+            &"\n",
+            &checked.evidence.verified.len(),
+            &" setting(s) were read as set safely, or missing with a safe default. Each is one file's word: it \
              counts in part, never as a requirement met.\n",
-            checked.evidence.verified.len()
-        ));
+        ]);
     }
-    out.push_str(
-        "\nNo report was written. For the report, and for the outside tools, ask the person to run `cv check` on \
+    out.say(&[&"\nNo report was written. For the report, and for the outside tools, ask the person to run `cv check` on \
          this folder in a terminal. Do not tell the person the deployment is secure: tell them what needs \
-         attention, what you changed, and what was not assessed or examined.",
-    );
-    out
+         attention, what you changed, and what was not assessed or examined."]);
 }
 
 #[cfg(test)]
