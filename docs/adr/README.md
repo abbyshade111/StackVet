@@ -245,6 +245,7 @@ source files, and in two tests:
 | [ADR-194](ADR-194.md) | GitHub is given a severity for what the report calls a thing to fix, and none for what it lists apart (31 December 2026) |
 | [ADR-195](ADR-195.md) | `sv` looks for keys in what a commit would add, and prints the git hook that asks it (31 December 2026) |
 | [ADR-196](ADR-196.md) | `sv weaken` asks for one person's record as another person, and takes the owner check off one page at a time (1 January 2027) |
+| [ADR-197](ADR-197.md) | What an AI coding tool is told is built from words written in the program and fenced text, and nothing else compiles (proposed, 1 January 2027) |
 
 ## Names in the records
 
