@@ -9,6 +9,8 @@
 //! # What a result rests on
 //!
 //! - **The tests passed twice on the unchanged copy, the same ones both times.** Without that nothing is said at all.
+//! - **At least one test ran.** A report that names none that passed ends it. With no report nobody knows, so a result says
+//!   that beside it, and never that the tests passed (backlog 1097).
 //! - **The stranger was refused before, and was not refused after:** the page opened, or it crashed. Refused all the same,
 //!   and something else may guard it too, or the page sends everybody on: the tests cannot be blamed for noticing nothing.
 //! - **Everything else answered as before:** the health page, and every other page asked for. A removal that broke the app
@@ -60,6 +62,8 @@ pub struct Tests {
     pub exit_code: i32,
     /// Each test's name and how it went, when the app's tests write a report that could be read.
     pub cases: Option<BTreeMap<String, Case>>,
+    /// Why there are no names, in words, when the tests were to write a report.
+    pub no_names: Option<String>,
     /// The last lines they printed, which say why when they did not start at all.
     pub last_lines: Vec<String>,
 }
@@ -102,6 +106,7 @@ impl Tests {
         Tests {
             exit_code,
             cases,
+            no_names: None,
             last_lines: Vec::new(),
         }
     }
@@ -209,6 +214,11 @@ impl Before {
         (!self.unsteady.contains(address))
             .then(|| self.seen.pages.get(address))
             .flatten()
+    }
+
+    /// Why it is not known how many tests ran, when that was said.
+    pub fn no_names(&self) -> Option<&str> {
+        self.seen.tests.no_names.as_deref()
     }
 
     /// How many tests passed, when the app's tests say.
@@ -473,14 +483,22 @@ impl Verdict {
                 ("a test failed", format!("{}, and {who}.", gone(how)))
             }
             Verdict::NoTestNoticed(how) => {
-                let all = match tests {
-                    Some(1) => "your one test still passed".to_owned(),
-                    Some(n) => format!("all {n} of your tests still passed"),
-                    None => "your tests still passed".to_owned(),
+                // Whether the command ran a test at all is not known without a list of them.
+                let (all, if_so) = match tests {
+                    Some(1) => ("your one test still passed".to_owned(), " A"),
+                    Some(n) => (format!("all {n} of your tests still passed"), " A"),
+                    None => (
+                        "your test command still passed. sv cannot tell whether it ran any test"
+                            .to_owned(),
+                        " If it did, a",
+                    ),
                 };
                 let leaked = match how {
                     WithoutIt::Group(group) if !group.opened.is_empty() => "",
                     WithoutIt::Opened => "",
+                    WithoutIt::Crashed | WithoutIt::Group(_) if tests.is_none() => {
+                        " Nothing was shown to a stranger."
+                    }
                     WithoutIt::Crashed | WithoutIt::Group(_) => {
                         " Nothing was shown to a stranger, but no test protects this check."
                     }
@@ -497,7 +515,7 @@ impl Verdict {
                 (
                     "no test noticed",
                     format!(
-                        "{}, and {all}.{leaked} A later change could remove the check without anybody knowing. Ask your AI \
+                        "{}, and {all}.{leaked}{if_so} later change could remove the check without anybody knowing. Ask your AI \
                          coding tool: \"Write a test that opens {address} without signing in, and passes only when the \
                          visitor is refused or sent to sign in.\"",
                         gone(how)

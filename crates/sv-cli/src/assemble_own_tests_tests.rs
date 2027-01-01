@@ -31,6 +31,7 @@ fn result(exit_code: i32, stopped: bool) -> sv_run::TestResult {
         },
         report: None,
         report_note: None,
+        report_empty: false,
         stopped_after: stopped.then(|| std::time::Duration::from_secs(600)),
         database_lost: None,
     }

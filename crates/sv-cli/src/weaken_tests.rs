@@ -15,7 +15,7 @@ use sv_run::RunPlan;
 
 const APP: &str = "@app.route('/a')\n@login_required\ndef a():\n    pass\n\n\n@app.route('/b')\n@login_required\ndef b():\n    pass\n\n\n@app.route('/c')\n@login_required\ndef c():\n    pass\n";
 
-fn app(name: &str, manifest: &str) -> Scratch {
+pub(super) fn app(name: &str, manifest: &str) -> Scratch {
     let dir = Scratch::new(format!("sv-weaken-{name}-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("app/.git")).unwrap();
     std::fs::write(dir.join("app/app.py"), APP).unwrap();
@@ -45,7 +45,7 @@ fn all(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 
 /// Answers from the code in the copy: a page whose function has no `@login_required` over it opens, and the test of `/a`
 /// is the only one that fails for it.
-fn as_the_copy_says(plan: &RunPlan, asked: &[ProbeRequest]) -> Result<Seen, String> {
+pub(super) fn as_the_copy_says(plan: &RunPlan, asked: &[ProbeRequest]) -> Result<Seen, String> {
     let code = std::fs::read_to_string(plan.app_dir.join("app.py")).unwrap();
     let guarded = |page: &str| code.contains(&format!("@app.route('{page}')\n@login_required\n"));
     let noticed = !guarded("/a");
@@ -75,7 +75,7 @@ fn as_the_copy_says(plan: &RunPlan, asked: &[ProbeRequest]) -> Result<Seen, Stri
     })
 }
 
-fn weakened(dir: &Path, most: usize, start: &Start) -> (i32, String) {
+pub(super) fn weakened(dir: &Path, most: usize, start: &Start) -> (i32, String) {
     let app_dir = dir.join("app");
     let manifest = Manifest::load_in(&app_dir).unwrap().0;
     let mut said = String::new();

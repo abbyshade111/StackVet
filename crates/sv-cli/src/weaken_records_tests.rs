@@ -231,6 +231,7 @@ fn only_the_apps_own_pages_are_counted_and_what_the_setup_step_printed_is_not_sa
         output: format!("could not open /order/{code}\n"),
         report: None,
         report_note: None,
+        report_empty: false,
         stopped_after: None,
         database_lost: None,
     });
