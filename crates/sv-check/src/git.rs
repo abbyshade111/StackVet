@@ -286,6 +286,26 @@ pub fn file_at(app_dir: &Path, commit: &str, path: &str, parent: bool) -> Option
     out.status.success().then_some(out.stdout)
 }
 
+/// The bytes of `path` (named from the repository's top) in the commit checked out: `None` when it has no such file, when
+/// nothing is committed yet, or when git could not say. Read with `git cat-file blob`, as `file_at` reads.
+pub fn in_last_commit(app_dir: &Path, path: &str) -> Option<Vec<u8>> {
+    let out = git(app_dir)
+        .args(["cat-file", "blob", &format!("HEAD:{path}")])
+        .answer()?;
+    out.status.success().then_some(out.stdout)
+}
+
+/// Where git looks for the hook `name`, which a repository's or a person's settings can move (`core.hooksPath`): from
+/// `app_dir`, or in full. `None` when git could not say, as in a folder that is not in a repository.
+pub fn hook_path(app_dir: &Path, name: &str) -> Option<String> {
+    let out = git(app_dir)
+        .args(["rev-parse", "--git-path", &format!("hooks/{name}")])
+        .answer()?;
+    let said = String::from_utf8(out.stdout).ok()?;
+    let path = said.strip_suffix('\n').unwrap_or(&said);
+    (out.status.success() && !path.is_empty()).then(|| path.to_owned())
+}
+
 /// Whether the repository holds only its most recent commits (a shallow copy), so the history
 /// `ever_added` reads is not all of it: `None` when git could not say.
 pub fn is_shallow(app_dir: &Path) -> Option<bool> {

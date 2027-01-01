@@ -159,6 +159,12 @@ sv report /Users/you/code/my-app --run
 To update StackVet later: `cd ~/stackvet`, then `git pull`, then `sh tools/install.sh` again. It
 replaces the program and its files together.
 
+### Stopping a key before it is committed
+
+With `sv` installed on your computer, it can look for keys each time you or your AI coding tool commits, and stop a commit
+that would add one. Run `sv staged --hook` in the app's folder, then the line it shows you
+([what it does and does not do](../README.md#a-key-stopped-before-it-is-committed)).
+
 ### What StackVet in Docker does not keep between sessions
 
 When your AI tool uses StackVet through Docker, each session starts a fresh container that sees only your app's

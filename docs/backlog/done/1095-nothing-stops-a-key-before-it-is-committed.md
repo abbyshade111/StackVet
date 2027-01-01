@@ -1,6 +1,6 @@
 # Nothing stops a key before it is committed
 
-**Status:** claimed by user-and-rmf, 31 December 2026
+**Status:** done, 31 December 2026
 
 **From** backlog 0897, which lists it among the smaller things `sv` does not do yet and asks that each be an item of its own. Proposed as ADR-195.
 
@@ -14,3 +14,5 @@ pipeline finds it later still. Nothing in `sv` looks at a commit before it is ma
 - A file changed after `git add`: what is committed is the version that was added, and not the one on disk.
 - `git commit -a`: git gives the hook a temporary list of what goes in (`GIT_INDEX_FILE`), and the usual one is still the old one.
 - `git commit --no-verify` skips every hook. So the hook shows nothing to anybody else, and can credit no requirement.
+
+**Built,** 31 December 2026: `sv staged`, and `sv staged --hook`, which prints the hook and never writes it (ADR-195, the owner's choices). A key stops the commit; what could not be looked at is named and let through. **Not tried:** the hook on Windows.

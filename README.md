@@ -35,6 +35,7 @@ cargo run -p sv-cli -- init              # the stackvet.toml spec to hand to you
 cargo run -p sv-cli -- scope ./my-app    # which requirements apply to this app, and why
 cargo run -p sv-cli -- run ./my-app      # start it behind the network fence and ask it questions
 cargo run -p sv-cli -- check ./my-app    # credentials, configuration, and rules that read the code
+cargo run -p sv-cli -- staged ./my-app   # keys in what the next commit would add, before it is made
 cargo run -p sv-cli -- sbom ./my-app     # what the app ships, as CycloneDX JSON
 cargo run -p sv-cli -- sbom ./my-app --crypto   # the cryptography its code uses, as CycloneDX JSON
 cargo run -p sv-cli -- sbom ./my-app --models   # the AI models it uses, as CycloneDX JSON
@@ -63,8 +64,8 @@ rule that has not been taught a language in your app claims nothing, and the rep
 
 ### Exit codes
 
-`sv check`, `sv report`, `sv audit`, `sv run`, `sv weaken`, and `sv probe` end with a status a CI job can act on: 0 finished, 1
-something needs a person (`sv audit`'s known vulnerability, or a finding when you ask with `--fail-on`), 2 not
+`sv check`, `sv report`, `sv audit`, `sv run`, `sv weaken`, `sv probe`, and `sv staged` end with a status a CI job can act on: 0 finished, 1
+something needs a person (`sv audit`'s known vulnerability, `sv staged`'s key, or a finding when you ask with `--fail-on`), 2 not
 assessed (part of what was asked could not be checked), and 3 `sv` itself failed. Findings alone never fail a run
 unless you ask; [the table in `docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#the-exit-codes) says exactly what each
 number means for each command, with `--fail-on` and `--baseline`.
@@ -234,6 +235,20 @@ the last of them failed, each time the tool ended a turn saying the tests pass w
 ran, the last one failed, or files were written since (the hook keeps that the tool said so, never its words), and
 whether the record was changed since the last report. It credits nothing, and the tool,
 which runs as you, could have changed the record before then (ADR-122).
+
+### A key stopped before it is committed
+
+Once a commit that holds a key is shared, every copy of the repository holds the key too, and it has to be replaced. `sv
+staged` looks for keys in what the next commit would add. In the app's folder, `sv staged --hook` prints a small script,
+a git hook, that asks this each time you or your AI coding tool commits, and the one line that puts it in place. `sv`
+never writes it there itself.
+
+A key stops the commit. So does a file for holding keys, such as `.env`, the first time it is added. What could not be
+looked at, such as a picture, is named and does not stop it, and neither does `sv` being missing: the commit is made, and
+says that nothing looked. If what it found is not a key, `git commit --no-verify` makes that one commit without asking.
+
+It knows the shapes of key that `sv check` knows, so a password that looks like an ordinary word gets past it. It counts
+toward no requirement: anyone can skip it, and each copy of the repository needs its own. Keep `sv` in your pipeline as well.
 
 ### The questions no tool can answer
 

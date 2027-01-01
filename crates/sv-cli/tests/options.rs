@@ -19,6 +19,7 @@ const COMMANDS: &[&str] = &[
     "run",
     "weaken",
     "check",
+    "staged",
     "sbom",
     "audit",
     "report",
