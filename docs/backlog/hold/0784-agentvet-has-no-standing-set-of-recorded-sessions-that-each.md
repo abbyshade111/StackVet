@@ -1,6 +1,6 @@
 # AgentVet has no standing set of recorded sessions that each detector is tried on
 
-**Status:** claimed by focused-johnson-2g9h3a, 2027-01-01
+**Status:** on hold: backlog 0787: a session recorded from another tool, which av cannot read yet; the standing set itself exists, with two real sessions of Claude Code in it
 
 Filed by the stock-take of 10 December 2026, at the owner's word ("go ahead with stock-take first"): each note in ADR-159 and in the design entry (`docs/design/0397-agentvet-a-companion-that-vets-the-agent-what-it-did-what-it.md`) that names something not built was checked against `main`, and what is still true is an item of its own.
 
@@ -67,3 +67,12 @@ six-step script, in a practice calculator made afresh on the owner's Mac with a 
 asking. It is cut down as ADR-159 says ("Later, 13 December 2026: the owner's word on what of a real session the
 standing set may keep"), and committed only after the owner has read it. A session from another tool is not taken by
 this claim: it waits on backlog 0787.
+
+**Eighth step built, 1 January 2027.** `crates/av-cli/tests/sessions/a-second-real-run-from-a-newer-version-whose-claims-all-hold`:
+the same script run by Claude Code 2.1.358 in a practice calculator made afresh, cut down as the first was and given to
+the owner to read before it was committed. All four claims it made are in line with the record. ADR-159, "Later, 1
+January 2027: the standing set gains a second real session, from a newer Claude Code".
+
+**What is left, and this item's title.** The title is out of date, and is kept because a title is never changed once
+written: the standing set exists (`crates/av-cli/tests/sessions/`, 59 folders, two of them real runs). All that is left
+is a session from another tool, which waits on backlog 0787.
