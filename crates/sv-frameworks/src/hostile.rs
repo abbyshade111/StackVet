@@ -11,8 +11,8 @@ use crate::scratch::Scratch;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 /// The names the three programs look for: each is made hostile in turn, all of them at once.
@@ -71,7 +71,8 @@ const FORGED: &str = "FORGED-by-a-file-name";
 /// The report folders the programs make inside the app by default.
 const REPORTS: [&str; 2] = ["stackvet-report", "cv-report"];
 
-/// The longest a program may take over one folder. The slowest takes a few seconds, on a busy computer too.
+/// The longest a program may take over one folder, counted from when its turn comes (`Turn`). The slowest takes about
+/// fifteen seconds.
 const LONGEST: Duration = Duration::from_secs(100);
 
 /// One folder of the set.
@@ -574,6 +575,42 @@ pub struct Held<'a> {
     pub prints_json: bool,
 }
 
+/// Leave to make a folder or to run a program over one. Every test of a test program shares the same few, one for each
+/// processor and four at most: each test once ran four programs at a time whatever the others did, so 28 of them
+/// competed while `LONGEST` was counted, and on a busy runner it ran out for a program that takes seconds (backlog
+/// 1024).
+struct Turn(());
+
+static TAKEN: Mutex<usize> = Mutex::new(0);
+static GIVEN_BACK: Condvar = Condvar::new();
+
+impl Turn {
+    /// How many there are.
+    fn all() -> usize {
+        std::thread::available_parallelism().map_or(2, |n| n.get().min(4))
+    }
+
+    /// Waits for one.
+    fn next() -> Turn {
+        let mut taken = GIVEN_BACK
+            .wait_while(TAKEN.lock().expect("no thread stopped"), |taken| {
+                *taken >= Turn::all()
+            })
+            .expect("no thread stopped");
+        *taken += 1;
+        Turn(())
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        if let Ok(mut taken) = TAKEN.lock() {
+            *taken -= 1;
+        }
+        GIVEN_BACK.notify_one();
+    }
+}
+
 /// Runs the command over every folder of the set, and fails with everything that did not hold.
 ///
 /// # Panics
@@ -584,12 +621,15 @@ pub fn hold(held: &Held<'_>) {
     let all: Vec<&Folder> = ANYWHERE.iter().chain(ON_UNIX).collect();
     let next = AtomicUsize::new(0);
     let wrong: Mutex<Vec<String>> = Mutex::default();
-    let mut jobs: Vec<Job> = all.iter().map(|f| Job::made(f, held)).collect();
+    let mut jobs: Vec<Job> = all
+        .iter()
+        .map(|f| Job::made(f, held, &Turn::next()))
+        .collect();
     std::thread::scope(|scope| {
-        for _ in 0..std::thread::available_parallelism().map_or(2, |n| n.get().min(4)) {
+        for _ in 0..Turn::all() {
             scope.spawn(|| {
                 while let Some(job) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    let said = job.judged(program);
+                    let said = job.judged(program, &Turn::next());
                     wrong.lock().expect("no thread stopped").extend(said);
                 }
             });
@@ -613,7 +653,7 @@ struct Job {
 }
 
 impl Job {
-    fn made(folder: &'static Folder, held: &Held<'_>) -> Job {
+    fn made(folder: &'static Folder, held: &Held<'_>, _: &Turn) -> Job {
         // The process in the name: `sv`, `cv`, and `av` are each held to these folders by a test program of its own, and two
         // running at once took each other's away.
         let place = Scratch::new(format!("sv-hostile-{}", std::process::id()));
@@ -646,7 +686,7 @@ impl Job {
     }
 
     /// Everything that did not hold.
-    fn judged(&self, program: &str) -> Vec<String> {
+    fn judged(&self, program: &str, _: &Turn) -> Vec<String> {
         let (app, outside) = (self.place.join(APP), self.place.join("outside"));
         let before = (tree(&app), tree(&outside));
         // Into files, so that a program that says a great deal is never kept waiting for them to be read.
@@ -799,3 +839,7 @@ fn tree(root: &Path) -> BTreeMap<PathBuf, (u64, Option<std::time::SystemTime>)> 
     }
     all
 }
+
+#[cfg(test)]
+#[path = "hostile_tests.rs"]
+mod tests;

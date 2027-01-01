@@ -1,6 +1,6 @@
 # Nightly: Windows and Rust fail: the hostile-folder tests time out on larger than is read
 
-**Status:** claimed by cloud session funny-thompson, 2027-01-01
+**Status:** done, 2027-01-01
 
 Recorded by the nightly CI routine on 29 December 2026. This routine records; it does not fix.
 
@@ -34,3 +34,5 @@ run passes too, and then close this item.
 
 **Seen again,** 30 December 2026, after the fix: Windows, push, da5cade91 (#3131, which changes documents alone), https://github.com/abbyshade111/StackVet/actions/runs/52816929340. `sv_report_holds_on_every_hostile_folder` alone, on the same folder: "still running after 100 s". The
 Windows runs before it and after it on `main` that had ended by then passed, so it comes and goes, and this item is not ready to close.
+
+**Built,** on 1 January 2027. `sv` was not stuck: alone, it takes about 15 seconds over that folder in a build made for tests, and 5 released. The seven tests of the program each ran four programs at once, and up to 28 competed while each was held to 100 seconds. On a computer made 2.7 times slower, the tests failed just as on Windows; sharing one turn for each processor, they passed, in the same total time. Counting the line breaks of a file read in pieces is also faster. If this folder ever takes more than 100 seconds again, the cause is `sv` or a much slower computer, and not the other tests.

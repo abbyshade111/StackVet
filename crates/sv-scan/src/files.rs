@@ -328,7 +328,7 @@ impl Entry {
             // comes before a match (a word boundary) sees the same character it would in the whole
             // file. The bytes after `keep_to` in this piece were its look-ahead.
             let cut = text.floor_char_boundary(keep_to.saturating_sub(overlap));
-            first_line += text[..cut].bytes().filter(|b| *b == b'\n').count();
+            first_line += text[..cut].matches('\n').count();
             carried = keep_to - cut;
             buf.drain(..cut);
         }
