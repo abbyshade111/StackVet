@@ -1,6 +1,6 @@
 # AgentVet has no standing set of recorded sessions that each detector is tried on
 
-**Status:** open
+**Status:** claimed by focused-johnson-2g9h3a, 2027-01-01
 
 Filed by the stock-take of 10 December 2026, at the owner's word ("go ahead with stock-take first"): each note in ADR-159 and in the design entry (`docs/design/0397-agentvet-a-companion-that-vets-the-agent-what-it-did-what-it.md`) that names something not built was checked against `main`, and what is still true is an item of its own.
 
@@ -60,3 +60,10 @@ no other tool's session file and `sv connect` has a hook for none, so a session 
 can be read. ADR-159, "Later, 14 December 2026: the owner's word on the last of backlog 0784".
 
 **The owner's choice, 1 January 2027.** Shown every item that waited on a decision, with a recommendation for each, the owner answered "I agree with all". Here: run the scripted session again. The wait for a newer Claude Code is over: the desktop app ran 2.1.358 that day. The other half, a session from another tool, still waits on backlog 0787.
+
+**Claimed again, 1 January 2027, for an eighth step: the scripted session run again on a newer Claude Code.** The same
+six-step script, in a practice calculator made afresh on the owner's Mac with a bare repository beside it, the hook as
+`sv connect claude --hook` prints it, in the desktop app, with the owner starting the session and answering every
+asking. It is cut down as ADR-159 says ("Later, 13 December 2026: the owner's word on what of a real session the
+standing set may keep"), and committed only after the owner has read it. A session from another tool is not taken by
+this claim: it waits on backlog 0787.
