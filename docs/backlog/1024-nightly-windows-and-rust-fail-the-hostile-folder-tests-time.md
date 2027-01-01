@@ -1,6 +1,6 @@
 # Nightly: Windows and Rust fail: the hostile-folder tests time out on larger than is read
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2027-01-01
 
 Recorded by the nightly CI routine on 29 December 2026. This routine records; it does not fix.
 
