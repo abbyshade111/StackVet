@@ -306,24 +306,22 @@ pub(super) fn brute_force_check(
         return;
     };
     let Some(allowed) = policy.failed_sign_ins else {
-        out.not_assessed.push((
-            "V6.3.1".to_owned(),
+        out.not_assessed.skip(
+            "V6.3.1",
             "Whether the app resists password guessing: say how many wrong passwords in a row it \
              should allow, as `failed-sign-ins` under `[policy]` in stackvet.toml, and this will \
-             make two more attempts than that and watch what the app does."
-                .to_owned(),
-        ));
+             make two more attempts than that and watch what the app does.",
+        );
         return;
     };
     // Zero would mean the first attempt is already too many, which no app can implement and no
     // owner means. Said rather than silently treated as one.
     if allowed == 0 {
-        out.not_assessed.push((
-            "V6.3.1".to_owned(),
+        out.not_assessed.skip(
+            "V6.3.1",
             "[policy] failed-sign-ins is 0, which would mean refusing the first attempt anybody \
-             makes. Set it to the number of wrong passwords in a row the app should allow."
-                .to_owned(),
-        ));
+             makes. Set it to the number of wrong passwords in a row the app should allow.",
+        );
         return;
     }
     // A cap, so a large number cannot turn one check into thousands of requests against somebody's
@@ -332,14 +330,14 @@ pub(super) fn brute_force_check(
     // release build, where overflow is not checked (backlog 0465).
     const MOST_ATTEMPTS: u32 = 26;
     if allowed > MOST_ATTEMPTS - 2 {
-        out.not_assessed.push((
-            "V6.3.1".to_owned(),
+        out.not_assessed.skip(
+            "V6.3.1",
             format!(
                 "[policy] failed-sign-ins is {allowed}. This check makes at most {MOST_ATTEMPTS} \
                  attempts, the number allowed plus two, so it cannot reach that number; a limit that high is worth reconsidering \
                  on its own."
             ),
-        ));
+        );
         return;
     }
 
@@ -372,8 +370,8 @@ pub(super) fn brute_force_check(
                 )
             });
             if !made {
-                out.not_assessed.push((
-                    "V6.3.1".to_owned(),
+                out.not_assessed.skip(
+                    "V6.3.1",
                     format!(
                         "Whether the app resists password guessing: the sign-up this check needs, \
                          for an account of its own to guess at, answered {}, and signing in as \
@@ -382,7 +380,7 @@ pub(super) fn brute_force_check(
                         status(&answer),
                         requests::sign_up_value_note(signup)
                     ),
-                ));
+                );
                 return;
             }
             account
@@ -459,15 +457,15 @@ pub(super) fn brute_force_check(
         // counting by address is already tripped. Crediting here would be a false *checked* on no
         // evidence.
         PastTheLimit::AlreadyRefusing { first } => {
-            out.not_assessed.push((
-                "V6.3.1".to_owned(),
+            out.not_assessed.skip(
+                "V6.3.1",
                 format!(
                     "The app was already refusing sign-in attempts ({first}) before this check \
                      made its first one, so nothing here can say whether it pushes back at {allowed}. \
                      Something earlier in the run has most likely tripped a limit that counts by \
                      address rather than by account."
                 ),
-            ));
+            );
             return;
         }
         // Past the limit, a crash or silence makes the whole question unanswered rather than
@@ -477,15 +475,15 @@ pub(super) fn brute_force_check(
                 "made {attempts} wrong sign-in attempts; the app answered {first} at first, and \
                  {last} and {next} past the limit"
             ));
-            out.not_assessed.push((
-                "V6.3.1".to_owned(),
+            out.not_assessed.skip(
+                "V6.3.1",
                 format!(
                     "Whether the app resists password guessing: past the limit of {allowed} it \
                      answered {last} and {next}, where 0 is no answer at all and 500 or above is the \
                      app failing. A crash or silence is not a limit, so nothing here says whether it \
                      pushes back."
                 ),
-            ));
+            );
             return;
         }
         // Saying it "answered the same every time" would be untrue (the review of 6 October, item 13).
@@ -520,13 +518,13 @@ pub(super) fn brute_force_check(
             "made {attempts} wrong sign-in attempts; the app answered {first_status} to each, \
              and the times could not say whether it slowed"
         ));
-        out.not_assessed.push((
-            "V6.3.1".to_owned(),
+        out.not_assessed.skip(
+            "V6.3.1",
             format!(
                 "Whether the app resists password guessing: it answered {first_status} to all \
                  {attempts} wrong passwords, and {why}."
             ),
-        ));
+        );
         return;
     }
     let pushed_back = reading.answered_differently() || reading.slowing == Slowing::Slowed;
@@ -584,8 +582,8 @@ pub(super) fn brute_force_check(
             "after the limit, signed in once as {} from the same address: it signed in",
             accounts.a.user
         ));
-        out.not_assessed.push((
-            "V6.3.1".to_owned(),
+        out.not_assessed.skip(
+            "V6.3.1",
             format!(
                 "Whether the app resists password guessing: with no `signup` in stackvet.toml, this \
                  check tried {attempts} wrong passwords against a user name no account has, and the \
@@ -597,7 +595,7 @@ pub(super) fn brute_force_check(
                  `signup` section so this check can make an account of its own to try.",
                 accounts.a.user
             ),
-        ));
+        );
     } else if right_after == Some(true) {
         out.steps.push(
             "after the limit, signed in once with the account's own password: it signed in"
@@ -645,8 +643,8 @@ pub(super) fn brute_force_check(
         // passwords for each real account, a sound design, never locks a name that has none, so
         // answering it alike every time says nothing about the limit stackvet.toml states
         // (backlog 0384, from the second loop trial).
-        out.not_assessed.push((
-            "V6.3.1".to_owned(),
+        out.not_assessed.skip(
+            "V6.3.1",
             format!(
                 "Whether the app resists password guessing: with no `signup` in stackvet.toml, \
                  this check tried {attempts} wrong passwords against a user name no account has, \
@@ -655,7 +653,7 @@ pub(super) fn brute_force_check(
                  show whether the app limits wrong passwords on a real account, which is the usual \
                  way. Add a `signup` section so this check can make an account of its own to try."
             ),
-        ));
+        );
     } else {
         out.findings.push(finding_on(
             (0..attempts).map(|n| format!("guess-{n}")).collect(),
@@ -877,7 +875,7 @@ pub(super) fn sign_out_on_get_check(
 ) {
     let (Some(confirm), Some(logout)) = (confirm, &users.logout) else {
         // Said, not skipped (the architecture assessment of 8 October 2026, item 8).
-        out.not_assessed.push((
+        out.not_assessed.skip(
             SIGN_OUT_ON_GET.requirement_ids.join(", "),
             if users.logout.is_none() {
                 "Whether a plain link signs the user out: stackvet.toml sets no `logout` under \
@@ -887,15 +885,15 @@ pub(super) fn sign_out_on_get_check(
                  user, so a session ended by it could not be told from one that never worked."
             }
             .to_owned(),
-        ));
+        );
         return;
     };
     let mut quiet = Vec::new();
     let Some(signed_in) = sign_in(http, users, "get-logout", account, &mut quiet) else {
-        out.not_assessed.push((
+        out.not_assessed.skip(
             SIGN_OUT_ON_GET.requirement_ids.join(", "),
-            "Whether a plain link signs the user out: signing in for it did not work.".to_owned(),
-        ));
+            "Whether a plain link signs the user out: signing in for it did not work.",
+        );
         return;
     };
     if !ok(&http.send(&get(
@@ -954,13 +952,12 @@ pub(super) fn default_account_check(
         // Said, not skipped (the architecture assessment of 8 October 2026, item 8): only ever a
         // finding, so a run that could not try it says so rather than reading as four tries that
         // all failed.
-        out.not_assessed.push((
+        out.not_assessed.skip(
             DEFAULT_ACCOUNT.requirement_ids.join(", "),
             "Whether an account with a name and password everybody knows signs in: no private \
              page opened for a signed-in user, so a sign-in that worked could not be told from \
-             one that did not."
-                .to_owned(),
-        ));
+             one that did not.",
+        );
         return;
     };
     let mut opened = Vec::new();
@@ -1017,7 +1014,7 @@ pub(super) fn password_in_url_check(
 ) {
     let (Some(confirm), Some(login)) = (confirm, &users.login) else {
         // Said, not skipped (the architecture assessment of 8 October 2026, item 8).
-        out.not_assessed.push((
+        out.not_assessed.skip(
             PASSWORD_IN_URL.requirement_ids.join(", "),
             if users.login.is_none() {
                 "Whether a password in the address signs the user in: stackvet.toml sets no \
@@ -1028,16 +1025,15 @@ pub(super) fn password_in_url_check(
                  not."
             }
             .to_owned(),
-        ));
+        );
         return;
     };
     if login.form.is_empty() || !login.method.eq_ignore_ascii_case("POST") {
-        out.not_assessed.push((
+        out.not_assessed.skip(
             PASSWORD_IN_URL.requirement_ids.join(", "),
             "Whether a password in the address signs the user in: the sign-in request is not a \
-             POST of a form, so there is no form to move into the address."
-                .to_owned(),
-        ));
+             POST of a form, so there is no form to move into the address.",
+        );
         return;
     }
     let mut session = Session::default();
@@ -1098,21 +1094,19 @@ pub(super) fn logout_check(
     // V14.3.1 with it: whether signing out clears the browser's storage is read from the sign-out
     // answer (`clear_site_data_check`), so a sign-out not tried leaves that unseen too.
     let Some(logout) = &users.logout else {
-        out.not_assessed.push((
-            "V7.4.1, V14.3.1".to_owned(),
+        out.not_assessed.skip(
+            "V7.4.1, V14.3.1",
             "Whether signing out ends the session, and clears what the browser kept: \
-             stackvet.toml lists no `logout`."
-                .to_owned(),
-        ));
+             stackvet.toml lists no `logout`.",
+        );
         return;
     };
     let Some(path) = confirm else {
-        out.not_assessed.push((
-            "V7.4.1, V14.3.1".to_owned(),
+        out.not_assessed.skip(
+            "V7.4.1, V14.3.1",
             "Whether signing out ends the session, and clears what the browser kept: nothing \
-             showed the session working in the first place, so its ending would show nothing."
-                .to_owned(),
-        ));
+             showed the session working in the first place, so its ending would show nothing.",
+        );
         return;
     };
     let before = a.session.clone();
@@ -1137,14 +1131,14 @@ pub(super) fn logout_check(
     // A sign-out the app refused has ended nothing, and the session still working afterwards would
     // then be blamed on the app. The same setup rule as everywhere else: show the thing happened.
     if !accepted(&response) {
-        out.not_assessed.push((
-            "V7.4.1".to_owned(),
+        out.not_assessed.skip(
+            "V7.4.1",
             format!(
                 "Whether signing out ends the session: the sign-out request itself was refused ({}), \
                  so there was no sign-out to test. Check `logout` in stackvet.toml.",
                 status(&response)
             ),
-        ));
+        );
         return;
     }
     if let Some(how) = sign_out_may_be_refused(
@@ -1155,14 +1149,14 @@ pub(super) fn logout_check(
         &path,
         "after-logout-browser",
     ) {
-        out.not_assessed.push((
-            "V7.4.1".to_owned(),
+        out.not_assessed.skip(
+            "V7.4.1",
             format!(
                 "Whether signing out ends the session: the sign-out was answered {how}, and the \
                  browser's own session still opened {path} after it, so the sign-out may have been \
                  refused on a page of its own rather than done. Check `logout` in stackvet.toml."
             ),
-        ));
+        );
         return;
     }
     // The copy kept from before logout, as somebody who had copied the cookie would use it.

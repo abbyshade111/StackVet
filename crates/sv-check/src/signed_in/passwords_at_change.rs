@@ -186,31 +186,29 @@ pub(super) fn password_rules_at_change(
             ),
             out,
         ),
-        Round::OnlyStrongTook => out.not_assessed.push((
-            "V6.2.4".to_owned(),
+        Round::OnlyStrongTook => out.not_assessed.skip(
+            "V6.2.4",
             "Whether a common password is refused when a password is changed: the app refused \
              three, and also a random password of the same length and kinds of character, so the \
-             refusals cannot be told apart from another rule."
-                .to_owned(),
-        )),
-        Round::NoneTook => out.not_assessed.push((
+             refusals cannot be told apart from another rule.",
+        ),
+        Round::NoneTook => out.not_assessed.skip(
             ids_left(short_took),
             "Whether a short or a common password is refused when a password is changed: after the \
              first change the app took no other, not even to a strong random password, so its \
-             refusals say nothing about the passwords."
-                .to_owned(),
-        )),
+             refusals say nothing about the passwords.",
+        ),
         Round::Lost => {
             // Which one took could not be told, so a credit from sign-up would hide that one did.
-            out.verified
-                .retain(|v| ![SHORT_PASSWORD.rule_id, COMMON_PASSWORD.rule_id].contains(&&*v.check_id));
-            out.not_assessed.push((
+            out.verified.retain(|v| {
+                ![SHORT_PASSWORD.rule_id, COMMON_PASSWORD.rule_id].contains(&&*v.check_id)
+            });
+            out.not_assessed.skip(
                 ids_left(short_took),
                 "Whether a short or a common password is refused when a password is changed: after \
                  asking for several, one of them a random one that should be taken, the account \
-                 signed in with none of them and no longer with the password it had."
-                    .to_owned(),
-            ));
+                 signed in with none of them and no longer with the password it had.",
+            );
         }
     }
     if !short_took && !matches!(round, Round::NoneTook | Round::Lost) {

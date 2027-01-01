@@ -37,10 +37,10 @@ pub(super) fn role_revoke_check(
     out: &mut Outcome,
 ) {
     let not_assessed = |out: &mut Outcome, why: String| {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             format!("A role taken away while a session is open: {why}"),
-        ));
+        );
     };
     let (grant, revoke) = match (&users.grant_admin, &users.revoke_admin) {
         (Some(grant), Some(revoke)) => (grant, revoke),

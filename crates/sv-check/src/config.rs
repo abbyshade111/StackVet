@@ -14,7 +14,7 @@
 //! is not a check that passed. Asking git about a folder that is not a repository is the ordinary case for
 //! an app somebody uploaded, not an error.
 
-use crate::finding::{Confidence, Finding, Location, Secret, Severity};
+use crate::finding::{Confidence, Finding, Location, Reported, Secret, Severity};
 use crate::verified::Verified;
 use std::path::{Path, PathBuf};
 use sv_scan::ecosystems::Pinning;
@@ -41,7 +41,7 @@ pub struct ConfigReport {
     pub findings: Vec<Finding>,
     pub passed: Vec<Verified>,
     /// Check id and why it could not run. Never folded into "passed".
-    pub not_assessed: Vec<(String, String)>,
+    pub not_assessed: crate::skips::Skips,
 }
 
 /// The check that reads the app's root `.gitignore` for the environment files (`gitignore_covers_env`).
@@ -74,7 +74,7 @@ impl ConfigReport {
                 self.passed.push(credit)
             }
             Outcome::Failed(f) => self.findings.push(*f),
-            Outcome::NotAssessed(why) => self.not_assessed.push((id.to_owned(), why)),
+            Outcome::NotAssessed(why) => self.not_assessed.skip(id, why),
         }
     }
 }
@@ -427,41 +427,31 @@ fn secrets_file_committed(app_dir: &Path) -> Outcome {
         None => Outcome::Passed(&["V13.3.1"]),
         Some((first, how)) => {
             let (said, location, secret, confidence) = held_words(first, how);
-            Outcome::Failed(Box::new(crate::finding::found(Finding {
-            evidence: Vec::new(),
-            also_reported_by: Vec::new(),
-            fingerprint: String::new(),
-            earlier_fingerprints: Vec::new(),
-            marked_test_code: false,
-            bundled_library: None,
-            outranked: None,
-            also_on_this_line: Vec::new(),
-            vulnerability: None,
-            help_uri: None,
-            rule_id: "config.secrets-file-committed".into(),
-            title: format!("A file that holds credentials is in version control (`{first}`)"),
-            severity: Severity::Critical,
-            confidence,
-            location,
-            secret,
-            requirement_ids: vec!["V13.3.1".into()],
-            cwe: vec!["CWE-540".into(), "CWE-538".into()],
-            description: if committed.len() == 1 {
-                format!("`{first}` is tracked by git, and {said}.")
-            } else {
-                format!(
-                    "`{first}` is tracked by git, and {said}; {} other file(s) that hold credentials are tracked too.",
-                    committed.len() - 1
-                )
-            },
-            impact: "Deleting the file does not help: version control keeps its history, and every \
-                     clone, fork and backup already has a copy. Treat every credential in it as known \
-                     to anyone who has ever had access to the repository."
-                .into(),
-            fix: "Change every credential in the file first — that is the part that actually protects \
-                  you. Then stop tracking it (`git rm --cached`), add it to .gitignore, and keep a \
-                  .env.example with the names and no values."
-                .into(),
+            Outcome::Failed(Box::new(crate::finding::found(Reported {
+                rule_id: "config.secrets-file-committed".into(),
+                title: format!("A file that holds credentials is in version control (`{first}`)"),
+                severity: Severity::Critical,
+                confidence,
+                location,
+                secret,
+                requirement_ids: vec!["V13.3.1".into()],
+                cwe: vec!["CWE-540".into(), "CWE-538".into()],
+                description: if committed.len() == 1 {
+                    format!("`{first}` is tracked by git, and {said}.")
+                } else {
+                    format!(
+                        "`{first}` is tracked by git, and {said}; {} other file(s) that hold credentials are tracked too.",
+                        committed.len() - 1
+                    )
+                },
+                impact: "Deleting the file does not help: version control keeps its history, and every \
+                         clone, fork and backup already has a copy. Treat every credential in it as known \
+                         to anyone who has ever had access to the repository."
+                    .into(),
+                fix: "Change every credential in the file first — that is the part that actually protects \
+                      you. Then stop tracking it (`git rm --cached`), add it to .gitignore, and keep a \
+                      .env.example with the names and no values."
+                    .into(),
             })))
         }
     }
@@ -533,17 +523,7 @@ fn ai_commits_off_merge(app_dir: &Path, rules: &crate::secrets::SecretRules) -> 
             ),
         )
     };
-    Outcome::Failed(Box::new(crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    Outcome::Failed(Box::new(crate::finding::found(Reported {
         rule_id: AI_COMMITS_OFF_MERGE.into(),
         title,
         severity: Severity::Info,
@@ -571,17 +551,7 @@ fn ai_commits_off_merge(app_dir: &Path, rules: &crate::secrets::SecretRules) -> 
 #[track_caller]
 fn in_history_finding(first: &str, how: &Held, count: usize) -> Finding {
     let (said, location, secret, confidence) = held_words(first, how);
-    crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    crate::finding::found(Reported {
         rule_id: "config.secrets-file-committed".into(),
         title: format!(
             "A file that holds credentials was committed, and is still in the history (`{first}`)"
@@ -768,17 +738,7 @@ fn gitignore_ignores(text: &str, path: &str) -> bool {
 
 #[track_caller]
 fn env_not_ignored_finding(file: &str, description: String) -> Finding {
-    crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-            fingerprint: String::new(),
-            earlier_fingerprints: Vec::new(),
-            marked_test_code: false,
-            bundled_library: None,
-            outranked: None,
-            also_on_this_line: Vec::new(),
-            vulnerability: None,
-            help_uri: None,
+    crate::finding::found(Reported {
         rule_id: "config.gitignore-covers-env".into(),
         title: "Nothing stops the environment file being committed".into(),
         severity: Severity::High,
@@ -949,21 +909,8 @@ fn versions_pinned(
                 names.join(" and ")
             )
         };
-        return Outcome::Failed(Box::new(crate::finding::found(Finding {
-            evidence: Vec::new(),
-            also_reported_by: Vec::new(),
-            fingerprint: String::new(),
-            earlier_fingerprints: vec![crate::review::named(
-                "config.versions-pinned",
-                &location.file,
-                &old_title,
-            )],
-            marked_test_code: false,
-            bundled_library: None,
-            outranked: None,
-            also_on_this_line: Vec::new(),
-            vulnerability: None,
-            help_uri: None,
+        let earlier = crate::review::named("config.versions-pinned", &location.file, &old_title);
+        let mut finding = crate::finding::found(Reported {
             rule_id: "config.versions-pinned".into(),
             title: title_for_unpinned(how, &first.manifest, &names, &unpinned),
             severity: Severity::Medium,
@@ -985,7 +932,9 @@ fn versions_pinned(
                      on the next install without anything changing here."
                 .into(),
             fix: fix.into(),
-        })));
+        });
+        finding.earlier_fingerprints = vec![earlier];
+        return Outcome::Failed(Box::new(finding));
     }
 
     let open: Vec<String> = judged
@@ -1170,17 +1119,7 @@ fn security_contact(files: &[PathBuf]) -> Outcome {
         // show rather than hide.
         return Outcome::Passed(&[]);
     }
-    Outcome::Failed(Box::new(crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    Outcome::Failed(Box::new(crate::finding::found(Reported {
         rule_id: "config.security-contact".into(),
         title: "There is no way to report a security problem".into(),
         severity: Severity::Low,

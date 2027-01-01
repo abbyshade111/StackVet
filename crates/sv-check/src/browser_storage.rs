@@ -268,7 +268,7 @@ pub(crate) fn storage_check(
     }
     let not_assessed = |out: &mut Outcome, why: &str| {
         out.not_assessed
-            .push((IDS.to_owned(), format!("In a real browser: {why}")));
+            .skip(IDS, format!("In a real browser: {why}"));
     };
     let (Some(login), Some(private)) = (users.login.as_ref(), users.private.first()) else {
         not_assessed(
@@ -450,7 +450,7 @@ pub(crate) fn storage_check(
     if !clean.is_empty() {
         let ids: Vec<&str> = clean.iter().map(|(id, _)| *id).collect();
         let what: Vec<&str> = clean.iter().map(|(_, what)| *what).collect();
-        out.not_assessed.push((
+        out.not_assessed.skip(
             ids.join(", "),
             format!(
                 "In a real browser: after signing in through the form on {} and opening {private}, \
@@ -465,7 +465,7 @@ pub(crate) fn storage_check(
                 },
                 if what.len() == 1 { "it" } else { "either" }
             ),
-        ));
+        );
     }
 }
 

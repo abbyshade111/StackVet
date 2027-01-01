@@ -5,8 +5,7 @@
 use super::*;
 
 fn finding(rule: &str, severity: Severity, title: &str, description: &str) -> Finding {
-    Finding {
-        evidence: Vec::new(),
+    crate::finding::found(crate::finding::Reported {
         rule_id: rule.into(),
         title: title.into(),
         severity,
@@ -21,16 +20,7 @@ fn finding(rule: &str, severity: Severity, title: &str, description: &str) -> Fi
         description: description.into(),
         impact: String::new(),
         fix: String::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
-    }
+    })
 }
 
 #[test]

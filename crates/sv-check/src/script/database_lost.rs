@@ -100,7 +100,7 @@ impl DatabaseLost {
         let mut out = Outcome::default();
         if !ids.is_empty() {
             let why = format!("{}, {so}. {NOT_AS_IT_WOULD}.", self.when());
-            out.not_assessed.push((ids.to_owned(), why));
+            out.not_assessed.skip(ids, why);
         }
         out
     }

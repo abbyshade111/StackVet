@@ -17,28 +17,23 @@ fn report_with(prompt: &str) -> (crate::Report, sv_check::Finding) {
         }],
         ..Default::default()
     });
-    let f = sv_check::Finding {
-        evidence: vec!["ai-hidden-30".into()],
-        also_reported_by: Vec::new(),
-        fingerprint: "f".into(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
-        rule_id: "probe.ai-hidden-input".into(),
-        title: "Hidden characters reach the model".into(),
-        severity: sv_check::Severity::Medium,
-        confidence: sv_check::Confidence::High,
-        location: sv_check::Location::running_app(),
-        secret: None,
-        requirement_ids: Vec::new(),
-        cwe: Vec::new(),
-        description: String::new(),
-        impact: String::new(),
-        fix: String::new(),
+    let f = {
+        let mut finding = sv_check::finding::found(sv_check::Reported {
+            rule_id: "probe.ai-hidden-input".into(),
+            title: "Hidden characters reach the model".into(),
+            severity: sv_check::Severity::Medium,
+            confidence: sv_check::Confidence::High,
+            location: sv_check::Location::running_app(),
+            secret: None,
+            requirement_ids: Vec::new(),
+            cwe: Vec::new(),
+            description: String::new(),
+            impact: String::new(),
+            fix: String::new(),
+        });
+        finding.evidence = vec!["ai-hidden-30".into()];
+        finding.fingerprint = "f".into();
+        finding
     };
     report.findings.push(f.clone());
     (report, f)

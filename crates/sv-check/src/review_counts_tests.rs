@@ -4,8 +4,7 @@ use super::*;
 use crate::finding::{Confidence, Location, Severity};
 
 fn finding(rule: &str, file: &str, line: usize) -> Finding {
-    crate::finding::found(Finding {
-        evidence: Vec::new(),
+    let mut finding = crate::finding::found(crate::finding::Reported {
         rule_id: rule.into(),
         title: format!("found by {rule}"),
         severity: Severity::High,
@@ -20,16 +19,9 @@ fn finding(rule: &str, file: &str, line: usize) -> Finding {
         description: String::new(),
         impact: String::new(),
         fix: String::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: format!("fp-{rule}"),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
-    })
+    });
+    finding.fingerprint = format!("fp-{rule}");
+    finding
 }
 
 /// This computer's key for the app these tests read, as in the review tests.

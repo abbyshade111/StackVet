@@ -111,15 +111,15 @@ pub(super) fn pkce_check(http: &mut dyn Http, ask: &Ask, secret: Option<&str>, o
         return;
     }
     if !unread.is_empty() {
-        out.not_assessed.push((
-            PKCE.to_owned(),
+        out.not_assessed.skip(
+            PKCE,
             format!(
                 "Asked for a sign-in code without PKCE or with its `plain` method, and to exchange one with the wrong \
                  verifier, the authorization server gave no answer that can be read as a refusal when {} (it \
                  crashed, did not answer, or was limiting requests), so nothing was concluded.",
                 unread.join(", and when ")
             ),
-        ));
+        );
         return;
     }
     // Refused, but only worth anything if a code exchanged with the right verifier still gives a token.
@@ -144,15 +144,14 @@ pub(super) fn pkce_check(http: &mut dyn Http, ask: &Ask, secret: Option<&str>, o
             .with_evidence(ids)
             .in_part(),
         ),
-        Ok(false) => out.not_assessed.push((
-            PKCE.to_owned(),
+        Ok(false) => out.not_assessed.skip(
+            PKCE,
             "After the wrong PKCE requests were refused, a fresh code exchanged with the right verifier gave no token, \
-             so the refusals show nothing."
-                .to_owned(),
-        )),
-        Err(why) => out.not_assessed.push((
-            PKCE.to_owned(),
+             so the refusals show nothing.",
+        ),
+        Err(why) => out.not_assessed.skip(
+            PKCE,
             format!("After the wrong PKCE requests were refused, a fresh code was asked for: {why}"),
-        )),
+        ),
     }
 }

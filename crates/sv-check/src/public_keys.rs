@@ -17,7 +17,7 @@
 //! hold one this does not recognize, so nothing is credited.
 
 use crate::config::ConfigReport;
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Finding, Location, Reported, Severity};
 use regex::Regex;
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
@@ -215,17 +215,7 @@ fn finding(file: &str, line: usize, name: &str, held: Option<&str>) -> Finding {
         Some(kind) => format!("is given {kind}"),
         None => "is named as a secret".to_owned(),
     };
-    crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    crate::finding::found(Reported {
         rule_id: SECRET_UNDER_PUBLIC_NAME.to_owned(),
         title: crate::finding::naming(
             "A server's key is under a name the browser is given",

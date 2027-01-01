@@ -174,8 +174,7 @@ fn a_check_left_out_by_a_proxys_header_is_not_asked_and_says_what_was_not() {
 fn a_check_that_names_what_it_asked_about_is_left_as_it_is() {
     let mut out = Outcome::default();
     let said = Said::mark(&out, 3);
-    out.not_assessed
-        .push(("V6.4.1".to_owned(), "a reason".to_owned()));
+    out.not_assessed.skip("V6.4.1", "a reason");
     said.held(&mut out, "a check", &["V6.4.1"], 5);
     assert_eq!(out.not_assessed.len(), 1);
 }
@@ -194,8 +193,7 @@ fn a_check_that_asked_and_said_nothing_stops_a_test_build() {
     let mut out = Outcome::default();
     let said = Said::mark(&out, 3);
     // Something about another requirement is not an answer about this one.
-    out.not_assessed
-        .push(("V7.4.2".to_owned(), "another check's".to_owned()));
+    out.not_assessed.skip("V7.4.2", "another check's");
     said.held(&mut out, "a check", &["V6.4.1"], 5);
 }
 

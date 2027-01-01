@@ -25,7 +25,7 @@ pub(super) fn email_code_checks(
     let code = match flow.ask(http, &mut first, "1", out) {
         Ok(code) => code,
         Err(why) => {
-            out.not_assessed.push((IDS.to_owned(), why));
+            out.not_assessed.skip(IDS, why);
             return;
         }
     };
@@ -37,15 +37,15 @@ pub(super) fn email_code_checks(
     let signed_in = flow.signs_in(http, &code, &mut first, "1", out);
     super::signin::log_mark(http, &accepted.close);
     if !signed_in {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "Using the emailed code through {} in the session that asked for it did not open \
                  {}: check `email-code` in stackvet.toml. With no code that works, a refused one \
                  shows nothing.",
                 flow.entry.use_code.path, flow.confirm
             ),
-        ));
+        );
         return;
     }
     let mut codes = vec![code.clone()];
@@ -62,7 +62,7 @@ pub(super) fn email_code_checks(
         (Ok(one), Ok(two)) => (one, two),
         (Err(why), _) | (_, Err(why)) => {
             email_code_short_check(&codes, out);
-            out.not_assessed.push(("V6.6.2, V6.5.1".to_owned(), why));
+            out.not_assessed.skip("V6.6.2, V6.5.1", why);
             return;
         }
     };
@@ -103,12 +103,11 @@ pub(super) fn email_code_checks(
         ).in_part());
             Some(true)
         } else {
-            out.not_assessed.push((
-                "V6.6.2".to_owned(),
+            out.not_assessed.skip(
+                "V6.6.2",
                 "A code used in a session that did not ask for it was refused, and so was that \
-             session's own code afterwards, so the refusal cannot be said to be about the code."
-                    .to_owned(),
-            ));
+             session's own code afterwards, so the refusal cannot be said to be about the code.",
+            );
             None
         };
 
@@ -147,13 +146,12 @@ pub(super) fn email_code_checks(
             .in_part(),
         );
     } else {
-        out.not_assessed.push((
-            "V6.5.1".to_owned(),
+        out.not_assessed.skip(
+            "V6.5.1",
             "Whether an emailed code works twice: a used code was refused in a new session, but \
              codes here are tied to the session that asked for them, so it would have been \
-             refused there unused too, and the session it belonged to is already signed in."
-                .to_owned(),
-        ));
+             refused there unused too, and the session it belonged to is already signed in.",
+        );
     }
 }
 
@@ -178,12 +176,11 @@ pub(super) fn email_code_lifetime(
         return;
     }
     if !slow {
-        out.not_assessed.push((
-            ID.to_owned(),
+        out.not_assessed.skip(
+            ID,
             "How long an emailed sign-in code keeps working: that means waiting ten minutes, so it \
-             is asked only by `sv run --slow`."
-                .to_owned(),
-        ));
+             is asked only by `sv run --slow`.",
+        );
         return;
     }
     // Quietly: the checks above already said why, if the flow cannot be started.
@@ -196,12 +193,11 @@ pub(super) fn email_code_lifetime(
         .then(|| EmailCode::start(http, users, accounts, confirm, ID, &mut quiet, false))
         .flatten();
     let Some(flow) = started else {
-        out.not_assessed.push((
-            ID.to_owned(),
+        out.not_assessed.skip(
+            ID,
             "How long an emailed sign-in code keeps working: the sign-in by emailed code could not \
-             be started, as said above."
-                .to_owned(),
-        ));
+             be started, as said above.",
+        );
         return;
     };
     let mut asked = Session::default();
@@ -209,7 +205,7 @@ pub(super) fn email_code_lifetime(
     let code = match flow.ask(http, &mut asked, "old", out) {
         Ok(code) => code,
         Err(why) => {
-            out.not_assessed.push((ID.to_owned(), why));
+            out.not_assessed.skip(ID, why);
             return;
         }
     };
@@ -269,14 +265,14 @@ pub(super) fn email_code_lifetime(
         // An emailed code alone, of the codes and TOTPs V6.5.5 names (ADR-053, Later).
         .in_part());
     } else {
-        out.not_assessed.push((
-            ID.to_owned(),
+        out.not_assessed.skip(
+            ID,
             format!(
                 "How long an emailed sign-in code keeps working: a code used {after} after it was \
                  asked for was refused, and so was one asked for and used straight away then, so \
                  the refusal cannot be said to be about its age."
             ),
-        ));
+        );
     }
 }
 
@@ -301,8 +297,8 @@ pub(super) fn email_code_guessing(
         .failed_codes
         .filter(|n| (1..MOST_ATTEMPTS - 1).contains(n))
     else {
-        out.not_assessed.push((
-            "V6.6.3".to_owned(),
+        out.not_assessed.skip(
+            "V6.6.3",
             match policy.failed_codes {
                 None => {
                     "Whether emailed sign-in codes can be guessed: say how many wrong codes in \
@@ -315,7 +311,7 @@ pub(super) fn email_code_guessing(
                      attempts, the number allowed plus two, so it cannot hold the app to that number."
                 ),
             },
-        ));
+        );
         return;
     };
     // Quietly: the checks above already said why, if the flow cannot be started.
@@ -328,12 +324,11 @@ pub(super) fn email_code_guessing(
         .then(|| EmailCode::start(http, users, accounts, confirm, "V6.6.3", &mut quiet, false))
         .flatten();
     let Some(flow) = started else {
-        out.not_assessed.push((
-            "V6.6.3".to_owned(),
+        out.not_assessed.skip(
+            "V6.6.3",
             "Whether emailed sign-in codes can be guessed: the sign-in by emailed code could not \
-             be started, as said above."
-                .to_owned(),
-        ));
+             be started, as said above.",
+        );
         return;
     };
     // First, that a code works at all here, in a session of its own. Otherwise the right code
@@ -345,19 +340,18 @@ pub(super) fn email_code_guessing(
         Err(_) => false,
     };
     if !works {
-        out.not_assessed.push((
-            "V6.6.3".to_owned(),
+        out.not_assessed.skip(
+            "V6.6.3",
             "Whether emailed sign-in codes can be guessed: a code asked for and used in the same \
-             session did not sign in, so a right code refused after wrong ones would show nothing."
-                .to_owned(),
-        ));
+             session did not sign in, so a right code refused after wrong ones would show nothing.",
+        );
         return;
     }
     let mut session = Session::default();
     let code = match flow.ask(http, &mut session, "guessed", out) {
         Ok(code) => code,
         Err(why) => {
-            out.not_assessed.push(("V6.6.3".to_owned(), why));
+            out.not_assessed.skip("V6.6.3", why);
             return;
         }
     };
@@ -373,14 +367,14 @@ pub(super) fn email_code_guessing(
     }
     let reading = match past_the_limit(&answers, allowed, &[]) {
         PastTheLimit::AlreadyRefusing { first } => {
-            out.not_assessed.push((
-                "V6.6.3".to_owned(),
+            out.not_assessed.skip(
+                "V6.6.3",
                 format!(
                     "The app was already refusing ({first}) before this check made its first \
                      wrong code, most likely because of a limit an earlier check tripped, so nothing \
                      here can say whether it pushes back at {allowed}."
                 ),
-            ));
+            );
             return;
         }
         // Nor can the right code refused after a crash or silence be read, by an app that may have
@@ -390,15 +384,15 @@ pub(super) fn email_code_guessing(
                 "sent {attempts} wrong emailed codes in a row; the app answered {first} at \
                  first, and {last} and {next} past the limit"
             ));
-            out.not_assessed.push((
-                "V6.6.3".to_owned(),
+            out.not_assessed.skip(
+                "V6.6.3",
                 format!(
                     "Whether emailed sign-in codes can be guessed: past the limit of {allowed} the \
                      app answered {last} and {next}, where 0 is no answer at all and 500 or above is \
                      the app failing. A crash or silence is not a limit, so nothing here says whether \
                      it pushes back."
                 ),
-            ));
+            );
             return;
         }
         other => other,
@@ -441,14 +435,14 @@ pub(super) fn email_code_guessing(
             "sent {attempts} wrong emailed codes in a row, then the right one; the app \
              answered {first_status} to each, and the times could not say whether it slowed"
         ));
-        out.not_assessed.push((
-            "V6.6.3".to_owned(),
+        out.not_assessed.skip(
+            "V6.6.3",
             format!(
                 "Whether emailed sign-in codes can be guessed: the app answered \
                  {first_status} to all {attempts} wrong codes and then took the right one, \
                  and {why}."
             ),
-        ));
+        );
         return;
     }
     // A limit that refuses the wrong codes and still takes the right one stops nobody: the guesser keeps going at
@@ -601,12 +595,11 @@ impl<'a> EmailCode<'a> {
         first: bool,
     ) -> Option<Self> {
         let Some(entry) = &users.email_code else {
-            out.not_assessed.push((
-                ids.to_owned(),
+            out.not_assessed.skip(
+                ids,
                 "Signing in with an emailed code: stackvet.toml sets no `email-code` under \
-                 `[stack.run.users]`."
-                    .to_owned(),
-            ));
+                 `[stack.run.users]`.",
+            );
             return None;
         };
         let patterns = match code_patterns(
@@ -615,20 +608,19 @@ impl<'a> EmailCode<'a> {
         ) {
             Ok(p) => p,
             Err(e) => {
-                out.not_assessed.push((
-                    ids.to_owned(),
+                out.not_assessed.skip(
+                    ids,
                     format!("`email-code.code-pattern` in stackvet.toml cannot be used: {e}."),
-                ));
+                );
                 return None;
             }
         };
         let Some(confirm) = confirm else {
-            out.not_assessed.push((
-                ids.to_owned(),
+            out.not_assessed.skip(
+                ids,
                 "Signing in with an emailed code: telling whether it worked needs a private page a \
-                 signed-in user alone can open, and none was shown."
-                    .to_owned(),
-            ));
+                 signed-in user alone can open, and none was shown.",
+            );
             return None;
         };
         // A sign-in by code changes nothing about an account, so A will do when there is no
@@ -657,15 +649,15 @@ impl<'a> EmailCode<'a> {
                         &mut out.steps,
                     )
                 {
-                    out.not_assessed.push((
-                        ids.to_owned(),
+                    out.not_assessed.skip(
+                        ids,
                         format!(
                             "Signing in with an emailed code: the account made for it, {}, {NOT_MADE}, \
                              so it was most likely not made. {}",
                             account.user,
                             requests::sign_up_value_note(signup)
                         ),
-                    ));
+                    );
                     return None;
                 }
                 account
@@ -673,12 +665,11 @@ impl<'a> EmailCode<'a> {
             None => accounts.a.clone(),
         };
         if http.mail(&account.user, 0).is_none() {
-            out.not_assessed.push((
-                ids.to_owned(),
+            out.not_assessed.skip(
+                ids,
                 "Signing in with an emailed code: the run had no mail server for the app to send \
-                 to, so there was no email to read."
-                    .to_owned(),
-            ));
+                 to, so there was no email to read.",
+            );
             return None;
         }
         Some(EmailCode {

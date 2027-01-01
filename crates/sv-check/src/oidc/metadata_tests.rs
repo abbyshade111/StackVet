@@ -344,10 +344,7 @@ fn a_provider_that_takes_no_instructions_starts_no_copy() {
 fn nothing_is_started_when_the_ordinary_sign_in_did_not_work_in_the_first_copy() {
     let h = harness(App::Takes);
     let before = Outcome {
-        not_assessed: vec![(
-            IDS.to_owned(),
-            "An ordinary sign-in could not be made.".to_owned(),
-        )],
+        not_assessed: crate::skips::Skips::of(IDS, "An ordinary sign-in could not be made."),
         ..Default::default()
     };
     let out = asked(&h, before);

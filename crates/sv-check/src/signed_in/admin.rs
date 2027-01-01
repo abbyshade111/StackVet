@@ -171,10 +171,10 @@ pub(super) fn admin_checks(
     out: &mut Outcome,
 ) -> Vec<Option<ProbeResponse>> {
     if users.admin.is_empty() {
-        out.not_assessed.push((
-            "V8.2.1".to_owned(),
-            "Admin pages: stackvet.toml lists none under `[stack.run.users]` admin.".to_owned(),
-        ));
+        out.not_assessed.skip(
+            "V8.2.1",
+            "Admin pages: stackvet.toml lists none under `[stack.run.users]` admin.",
+        );
         return Vec::new();
     }
     let AdminSignIn {
@@ -231,8 +231,8 @@ pub(super) fn admin_checks(
         ));
     }
     if !unlike.is_empty() {
-        out.not_assessed.push((
-            "V8.2.1".to_owned(),
+        out.not_assessed.skip(
+            "V8.2.1",
             format!(
                 "Signed in as an ordinary test user, {} answered 200 with a page that shows little of \
                  what the admin was served there. That may be the app refusing on a page of its own \
@@ -240,12 +240,12 @@ pub(super) fn admin_checks(
                  nor a refusal.",
                 unlike.join(", ")
             ),
-        ));
+        );
     }
     if !unconfirmed.is_empty() {
         let pages = unconfirmed.join(", ");
-        out.not_assessed.push((
-            "V8.2.1".to_owned(),
+        out.not_assessed.skip(
+            "V8.2.1",
             match (&stopped, users.private.first()) {
                 // The admin was never shown signed in: say where its sign-in stopped, not that the
                 // page is in the wrong place. family-hub's was where the file said; its admin's
@@ -266,7 +266,7 @@ pub(super) fn admin_checks(
                      worked, so it may not have, or the page may not be where stackvet.toml says."
                 ),
             },
-        ));
+        );
     }
     // Credited only when every admin page was judged: a page that could not be read is reported as not
     // assessed, and the pages that were judged do not stand in for it.
@@ -347,21 +347,19 @@ pub(super) fn role_field_check(
 ) {
     const IDS: &str = "V8.3.1, V15.3.3";
     let (Some(signup), false) = (&users.signup, users.admin.is_empty()) else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "A role written into the sign-up form: this needs both `signup` and an `admin` page \
-             under `[stack.run.users]`."
-                .to_owned(),
-        ));
+             under `[stack.run.users]`.",
+        );
         return;
     };
     let Some(confirm) = confirm else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "A role written into the sign-up form: no private page was shown open to a signed-in \
-             user, so a sign-in here could not be confirmed."
-                .to_owned(),
-        ));
+             user, so a sign-in here could not be confirmed.",
+        );
         return;
     };
     let spare = &accounts.spare;
@@ -400,13 +398,12 @@ pub(super) fn role_field_check(
         &mut out.steps,
     );
     let (Some(plain_in), Some(claimed_in)) = (plain_in, claimed_in) else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "A role written into the sign-up form: the two accounts made for it could not both be \
              shown signed in. With the extra fields that may be the app refusing fields it does not \
-             expect, which is what V15.3.3 asks for, but nothing here showed it."
-                .to_owned(),
-        ));
+             expect, which is what V15.3.3 asks for, but nothing here showed it.",
+        );
         return;
     };
 
@@ -440,8 +437,8 @@ pub(super) fn role_field_check(
         .map(|i| format!("role-admin-{i}-claimed"))
         .collect();
     if !unlike.is_empty() {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "A role written into the sign-up form: the account signed up with the role fields \
                  was answered 200 at {}, with a page that shows little of what the admin is served \
@@ -453,7 +450,7 @@ pub(super) fn role_field_check(
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
-        ));
+        );
     }
     if !opened.is_empty() {
         out.findings.push(finding_on(
@@ -508,20 +505,18 @@ pub(super) fn admin_action_checks(
     out: &mut Outcome,
 ) {
     if users.admin_actions.is_empty() {
-        out.not_assessed.push((
-            "V8.3.1".to_owned(),
+        out.not_assessed.skip(
+            "V8.3.1",
             "Admin actions: stackvet.toml lists none under `[stack.run.users]` admin-actions, so no \
-             request only an admin should make was sent by an ordinary user."
-                .to_owned(),
-        ));
+             request only an admin should make was sent by an ordinary user.",
+        );
         return;
     }
     if accounts.admin.is_none() {
-        out.not_assessed.push((
-            "V8.3.1".to_owned(),
-            "Admin actions: there is no admin account to confirm them with; an admin is made by `seed`."
-                .to_owned(),
-        ));
+        out.not_assessed.skip(
+            "V8.3.1",
+            "Admin actions: there is no admin account to confirm them with; an admin is made by `seed`.",
+        );
         return;
     }
     let a = sign_in(http, users, "a-actions", &accounts.a, &mut out.steps);
@@ -538,26 +533,26 @@ pub(super) fn admin_action_checks(
         confirm.is_some_and(|page| ok(&http.send(&get(id, page, &who.session))))
     };
     let (Some(mut a), Some(mut admin)) = (a, admin) else {
-        out.not_assessed.push((
-            "V8.3.1".to_owned(),
+        out.not_assessed.skip(
+            "V8.3.1",
             format!(
                 "Admin actions: the first user and the admin could not both sign in, so none was \
                  sent.{why_admin}"
             ),
-        ));
+        );
         return;
     };
     if !signed_in(http, &a, "admin-actions-a-confirm")
         || !signed_in(http, &admin, "admin-actions-admin-confirm")
     {
-        out.not_assessed.push((
-            "V8.3.1".to_owned(),
+        out.not_assessed.skip(
+            "V8.3.1",
             format!(
                 "Admin actions: the first user and the admin could not both be shown signed in (a \
                  private page did not open for each), so a refusal would say nothing and none was \
                  sent.{why_admin}"
             ),
-        ));
+        );
         return;
     }
 
@@ -723,35 +718,35 @@ pub(super) fn admin_action_checks(
         out.findings.push(f);
     }
     if !unjudged_unlike.is_empty() {
-        out.not_assessed.push((
-            "V8.3.1".to_owned(),
+        out.not_assessed.skip(
+            "V8.3.1",
             format!(
                 "Admin actions an ordinary user's request got a success status for, answered unlike \
                  the admin's own same request, which is neither the action taking nor a refusal: {}. \
                  A `check` page for the action in stackvet.toml would show whether it took effect.",
                 unjudged_unlike.join("; ")
             ),
-        ));
+        );
     }
     if !unconfirmed.is_empty() {
-        out.not_assessed.push((
-            "V8.3.1".to_owned(),
+        out.not_assessed.skip(
+            "V8.3.1",
             format!(
                 "Admin actions whose refusal says nothing, because the admin could not be shown to \
                  do them either: {}.",
                 unconfirmed.join("; ")
             ),
-        ));
+        );
     }
     if !unjudged.is_empty() {
-        out.not_assessed.push((
-            "V8.3.1".to_owned(),
+        out.not_assessed.skip(
+            "V8.3.1",
             format!(
                 "Admin actions refused to an ordinary user with no `check` page to show the admin's \
                  would have worked, so the refusal cannot be told from a request that did nothing: {}.",
                 unjudged.join(", ")
             ),
-        ));
+        );
     }
     // Every action the owner listed is tried, and each must be judged and confirmed as the admin's own (as
     // ADMIN_PAGE requires): an action that never went through is not a pass for the others. One listed
@@ -794,35 +789,31 @@ pub(super) fn owned_checks(
     // assessment of 8 October 2026, item 8).
     let Some(owned) = &users.owned else {
         if users.creates.iter().any(|c| c.read.is_some()) {
-            out.not_assessed.push((
-                "V15.3.3".to_owned(),
+            out.not_assessed.skip(
+                "V15.3.3",
                 "stackvet.toml names where a record made through `creates` is read back, and the \
                  owner-field check for those runs with the owned record's sign-ins, which `owned` \
-                 sets up: add an `owned` entry to try it."
-                    .to_owned(),
-            ));
+                 sets up: add an `owned` entry to try it.",
+            );
         }
-        out.not_assessed.push((
-            "V2.2.1".to_owned(),
+        out.not_assessed.skip(
+            "V2.2.1",
             "Whether input no form should take is refused: stackvet.toml lists no `owned` record under \
-             `[stack.run.users]` to save it through."
-                .to_owned(),
-        ));
-        out.not_assessed.push((
-            "V8.2.2, V3.5.1, V3.5.2".to_owned(),
+             `[stack.run.users]` to save it through.",
+        );
+        out.not_assessed.skip(
+            "V8.2.2, V3.5.1, V3.5.2",
             "Another user's records, and requests from another site: stackvet.toml lists no \
-             `owned` record under `[stack.run.users]`."
-                .to_owned(),
-        ));
+             `owned` record under `[stack.run.users]`.",
+        );
         // The two checks run on the record `owned` makes, and on no other (backlog 0569): what a record read back
         // hands over (`record_fields_check`) and whether saved text comes back unencoded (`stored_markup_check`).
-        out.not_assessed.push((
-            "V15.3.1, V8.2.3, V1.2.1".to_owned(),
+        out.not_assessed.skip(
+            "V15.3.1, V8.2.3, V1.2.1",
             "Which fields a record read back hands over, and whether text saved in a record is written back into a \
              page unencoded: both are tried on the `owned` record, and stackvet.toml lists none under \
-             `[stack.run.users]`."
-                .to_owned(),
-        ));
+             `[stack.run.users]`.",
+        );
         return None;
     };
     let marker = OWNED_MARKER;
@@ -841,40 +832,38 @@ pub(super) fn owned_checks(
     );
     let read_path = created.as_ref().and_then(|r| record_path(owned, r));
     let Some(read_path) = read_path.filter(|_| accepted(&created)) else {
-        out.not_assessed.push((
-            "V8.2.2, V3.5.1, V3.5.2".to_owned(),
+        out.not_assessed.skip(
+            "V8.2.2, V3.5.1, V3.5.2",
             format!(
                 "Creating a record as the first user did not work ({}), or did not say where it \
                  went, so there is nothing to ask another user to read.",
                 status(&created)
             ),
-        ));
-        out.not_assessed.push((
-            "V2.2.1".to_owned(),
+        );
+        out.not_assessed.skip(
+            "V2.2.1",
             "Whether input no form should take is refused: it is saved through the `owned` record, which the first \
-             user could not create and read back."
-                .to_owned(),
-        ));
+             user could not create and read back.",
+        );
         return None;
     };
     let holds_marker =
         |r: &Option<ProbeResponse>| ok(r) && r.as_ref().is_some_and(|r| r.body.contains(marker));
     let as_a = http.send(&get("owned-a", &read_path, &session));
     if !holds_marker(&as_a) {
-        out.not_assessed.push((
-            "V8.2.2, V3.5.1, V3.5.2".to_owned(),
+        out.not_assessed.skip(
+            "V8.2.2, V3.5.1, V3.5.2",
             format!(
                 "The first user could not read back the record they created at {read_path} ({}), \
                  so another user being refused it would prove nothing.",
                 status(&as_a)
             ),
-        ));
-        out.not_assessed.push((
-            "V2.2.1".to_owned(),
+        );
+        out.not_assessed.skip(
+            "V2.2.1",
             "Whether input no form should take is refused: it is saved through the `owned` record, which the first \
-             user could not create and read back."
-                .to_owned(),
-        ));
+             user could not create and read back.",
+        );
         return None;
     }
     out.steps.push(format!(
@@ -992,15 +981,15 @@ pub(super) fn owned_checks(
             deleted = match after.as_ref().map(|r| r.status) {
                 Some(404 | 410) if there => Some(true),
                 Some(404 | 410) => {
-                    out.not_assessed.push((
-                        "V8.2.2".to_owned(),
+                    out.not_assessed.skip(
+                        "V8.2.2",
                         format!(
                             "Whether one user can delete another user's records: the first user's \
                              record at {read_path} was already not found just before the second \
                              user's delete was sent ({}), so its absence afterwards shows nothing.",
                             status(&before)
                         ),
-                    ));
+                    );
                     None
                 }
                 _ if holds_marker(&after) => Some(false),
@@ -1177,8 +1166,8 @@ pub(super) fn owned_checks(
         } else {
             // Reading alone is one of the ways one user reaches another's data, not all of them.
             out.verified.push(credit.in_part());
-            out.not_assessed.push((
-                "V8.2.2".to_owned(),
+            out.not_assessed.skip(
+                "V8.2.2",
                 if owned.update.is_none() && owned.delete.is_none() {
                     "Whether one user can change or delete another user's records: stackvet.toml \
                      gives no `update` or `delete` under `owned`, so only reading was tried, and V8.2.2 \
@@ -1199,16 +1188,15 @@ pub(super) fn owned_checks(
                      known, and V8.2.2 is checked in part."
                         .to_owned()
                 },
-            ));
+            );
         }
     } else if b.is_none() {
-        out.not_assessed.push((
-            "V8.2.2".to_owned(),
+        out.not_assessed.skip(
+            "V8.2.2",
             "The second test user could not be shown signed in (their session did not open the \
              first private page stackvet.toml lists), so whether they can read the first user's \
-             record is unknown."
-                .to_owned(),
-        ));
+             record is unknown.",
+        );
     }
 
     // Whether the second user can make a record the first user's (the gap analysis, finding 13(a)).

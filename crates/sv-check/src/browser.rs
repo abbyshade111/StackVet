@@ -473,8 +473,7 @@ pub(crate) fn checks(
     // With no form named, the report says the typed-text check was not made and what makes it (backlog 0503). Said
     // whether or not signing in worked, since it is true either way and every run names what it could not do.
     if users.browser.as_ref().is_none_or(|b| b.forms().is_empty()) {
-        out.not_assessed
-            .push(("V3.2.2".to_owned(), NO_TEXT_FORM.to_owned()));
+        out.not_assessed.skip("V3.2.2", NO_TEXT_FORM);
     }
     let Some(section) = &users.browser else {
         return;
@@ -489,7 +488,7 @@ pub(crate) fn checks(
     };
     let not_made = |out: &mut Outcome, why: &str| {
         out.not_assessed
-            .push((ids(section).to_owned(), format!("In a real browser: {why}")));
+            .skip(ids(section).to_owned(), format!("In a real browser: {why}"));
     };
     if !works || users.private.is_empty() {
         not_made(
@@ -886,10 +885,10 @@ fn sign_out_visible(users: &UsersSection, visits: &[(&str, Value)], out: &mut Ou
             (Some(_), Some(true)) => seen += 1,
             (Some(_), Some(false)) => hidden.push(*page),
             _ => {
-                out.not_assessed.push((
-                    "V7.4.4".to_owned(),
+                out.not_assessed.skip(
+                    "V7.4.4",
                     format!("In a real browser: {page} could not be asked about its controls."),
-                ));
+                );
                 return;
             }
         }
@@ -958,7 +957,7 @@ fn text_shown_as_text(
 ) -> Option<String> {
     let not_assessed = |out: &mut Outcome, why: String| {
         out.not_assessed
-            .push(("V3.2.2".to_owned(), format!("In a real browser: {why}")));
+            .skip("V3.2.2", format!("In a real browser: {why}"));
     };
     if !opened(filled, form) {
         not_assessed(
@@ -1105,7 +1104,7 @@ pub(crate) fn sign_out_check(
     }
     let not_assessed = |out: &mut Outcome, why: &str| {
         out.not_assessed
-            .push((IDS.to_owned(), format!("In a real browser: {why}")));
+            .skip(IDS, format!("In a real browser: {why}"));
     };
     let (Some(logout), Some(login), Some(private)) = (
         users.logout.as_ref(),
@@ -1150,7 +1149,7 @@ pub(crate) fn storage_after_sign_out(
         } else {
             format!("In a real browser, {through}{why}")
         };
-        out.not_assessed.push((IDS.to_owned(), why));
+        out.not_assessed.skip(IDS, why);
     };
     let private = &private.to_owned();
     let job = Job {

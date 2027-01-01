@@ -65,10 +65,10 @@ impl Missed {
         if self.is_empty() {
             return false;
         }
-        report.not_assessed.push((
-            id.to_owned(),
+        report.not_assessed.skip(
+            id,
             format!("`sv` could not read {}, so {so}.", self.named()),
-        ));
+        );
         true
     }
 }

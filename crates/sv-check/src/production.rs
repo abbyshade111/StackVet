@@ -39,7 +39,8 @@
 //! or for the wrong name. Refusing to disable verification is what makes V12.2.2 answerable at all:
 //! a tool that skips verification to "get a result" has thrown the result away.
 
-use crate::{Confidence, Finding, Location, Severity, Verified};
+use crate::rule::{SiteRule, at_site};
+use crate::{Finding, Severity, Verified};
 
 /// The most requests one run may make, and a run can make all four: HTTPS; then either the same
 /// address without verification, only when the certificate failed, or, only when it passed, the
@@ -590,25 +591,15 @@ pub struct Outcome {
     pub findings: Vec<Finding>,
     pub verified: Vec<Verified>,
     /// What could not be asked, and why.
-    pub not_assessed: Vec<(String, String)>,
+    pub not_assessed: crate::skips::Skips,
     /// Every address that was fetched, in order, so the owner can see exactly what was sent.
     pub requested: Vec<String>,
 }
 
-/// What one rule is about, kept together so a finding and the claim it makes cannot drift apart.
-/// The same shape as `signed_in::Rule`.
-struct Rule {
-    rule_id: &'static str,
-    requirement_ids: &'static [&'static str],
-    title: &'static str,
-    severity: Severity,
-    impact: &'static str,
-    fix: &'static str,
-}
-
-const UNTRUSTED_CERTIFICATE: Rule = Rule {
+const UNTRUSTED_CERTIFICATE: SiteRule = SiteRule {
     rule_id: "probe.certificate-not-trusted",
     requirement_ids: &["V12.2.2"],
+    cwe: &[],
     title: "The certificate is not one browsers trust",
     severity: Severity::High,
     impact: "Every visitor gets a browser warning, and the ones who click through cannot tell your \
@@ -617,9 +608,10 @@ const UNTRUSTED_CERTIFICATE: Rule = Rule {
           sure the name on it matches the address and it has not expired.",
 };
 
-const PLAIN_HTTP_SERVED: Rule = Rule {
+const PLAIN_HTTP_SERVED: SiteRule = SiteRule {
     rule_id: "probe.plain-http-served",
     requirement_ids: &["V12.2.1"],
+    cwe: &[],
     title: "The site is served over plain HTTP",
     severity: Severity::High,
     impact: "Anything sent over that connection — a password, a session cookie, the contents of a \
@@ -627,9 +619,10 @@ const PLAIN_HTTP_SERVED: Rule = Rule {
     fix: "Serve nothing over plain HTTP but a permanent redirect to the HTTPS address.",
 };
 
-const TEMPORARY_REDIRECT: Rule = Rule {
+const TEMPORARY_REDIRECT: SiteRule = SiteRule {
     rule_id: "probe.plain-http-served",
     requirement_ids: &["V12.2.1"],
+    cwe: &[],
     title: "Plain HTTP redirects, but only temporarily",
     severity: Severity::Low,
     impact: "The first request of every visit still goes out unencrypted, where it can be read or \
@@ -638,9 +631,10 @@ const TEMPORARY_REDIRECT: Rule = Rule {
           plain HTTP at all.",
 };
 
-const API_REDIRECTED: Rule = Rule {
+const API_REDIRECTED: SiteRule = SiteRule {
     rule_id: "probe.api-redirected-to-https",
     requirement_ids: &["V4.1.2"],
+    cwe: &[],
     title: "The app's API sends a program over plain HTTP on to HTTPS without a word",
     severity: Severity::Low,
     impact: "A program, or a mobile app, written with an `http://` address by mistake sends its \
@@ -651,9 +645,10 @@ const API_REDIRECTED: Rule = Rule {
           client that uses `http://` fails where its author will see it.",
 };
 
-const OCSP_NOT_STAPLED: Rule = Rule {
+const OCSP_NOT_STAPLED: SiteRule = SiteRule {
     rule_id: "probe.ocsp-not-stapled",
     requirement_ids: &["V12.1.4"],
+    cwe: &[],
     title: "The site does not staple its certificate's revocation status",
     severity: Severity::Low,
     impact: "A browser that wants to know whether the certificate was revoked has to ask the \
@@ -664,9 +659,10 @@ const OCSP_NOT_STAPLED: Rule = Rule {
           in their TLS settings.",
 };
 
-const OLD_TLS_ACCEPTED: Rule = Rule {
+const OLD_TLS_ACCEPTED: SiteRule = SiteRule {
     rule_id: "probe.old-tls-accepted",
     requirement_ids: &["V12.1.1"],
+    cwe: &[],
     title: "The site still accepts TLS 1.0 or 1.1",
     severity: Severity::Medium,
     impact: "TLS 1.0 and 1.1 have known weaknesses and were retired in 2021. A site that still \
@@ -677,9 +673,10 @@ const OLD_TLS_ACCEPTED: Rule = Rule {
           version\" setting; set it to 1.2.",
 };
 
-const NO_HSTS: Rule = Rule {
+const NO_HSTS: SiteRule = SiteRule {
     rule_id: "probe.no-hsts",
     requirement_ids: &["V3.4.1"],
+    cwe: &[],
     title: "The site does not tell browsers to always use HTTPS",
     severity: Severity::Medium,
     impact: "Somebody's first visit, or a link they typed without https, can be intercepted before \
@@ -688,9 +685,10 @@ const NO_HSTS: Rule = Rule {
           once you are sure every subdomain is served over HTTPS.",
 };
 
-const WEAK_HSTS: Rule = Rule {
+const WEAK_HSTS: SiteRule = SiteRule {
     rule_id: "probe.no-hsts",
     requirement_ids: &["V3.4.1"],
+    cwe: &[],
     title: "The site tells browsers to use HTTPS, but not for long enough",
     severity: Severity::Medium,
     impact: "Browsers forget the instruction soon, or at once, so a later visit, or a link typed \
@@ -746,9 +744,10 @@ fn read_hsts(value: &str) -> Option<Hsts> {
     })
 }
 
-const COOKIE_WITHOUT_HOST_PREFIX: Rule = Rule {
+const COOKIE_WITHOUT_HOST_PREFIX: SiteRule = SiteRule {
     rule_id: "probe.cookie-without-host-prefix",
     requirement_ids: &["V3.3.3"],
+    cwe: &[],
     title: "A cookie does not carry the `__Host-` prefix",
     severity: Severity::Low,
     impact: "A cookie without that prefix can be set by a subdomain, so something running on \
@@ -756,40 +755,6 @@ const COOKIE_WITHOUT_HOST_PREFIX: Rule = Rule {
     fix: "Rename the cookie to start with `__Host-`, and send it with Secure, Path=/ and no Domain \
           attribute, which is what the prefix requires.",
 };
-
-#[track_caller]
-fn finding(rule: &Rule, description: String, host: &str) -> Finding {
-    crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
-        rule_id: rule.rule_id.to_owned(),
-        title: rule.title.to_owned(),
-        severity: rule.severity,
-        confidence: Confidence::High,
-        location: Location {
-            file: host.to_owned(),
-            line: 1,
-        },
-        secret: None,
-        requirement_ids: rule
-            .requirement_ids
-            .iter()
-            .map(|s| (*s).to_owned())
-            .collect(),
-        cwe: Vec::new(),
-        description,
-        impact: rule.impact.to_owned(),
-        fix: rule.fix.to_owned(),
-    })
-}
 
 /// Asks the live site the handful of questions only it can answer.
 pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
@@ -805,14 +770,14 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
     {
         // Curl went somewhere `sv` had not checked. Nothing it brought back is the site's, and asking again
         // would go to the same place, so nothing more is asked.
-        out.not_assessed.push((
-            "V12.2.1, V12.2.2, V12.1.1, V12.1.4, V3.4.1, V3.3.3".to_owned(),
+        out.not_assessed.skip(
+            "V12.2.1, V12.2.2, V12.1.1, V12.1.4, V3.4.1, V3.3.3",
             format!(
                 "{} was asked, and {why}. Nothing was read from it and nothing more was asked. This should not \
                  happen: please report it, with the address as you typed it.",
                 target.https
             ),
-        ));
+        );
         return out;
     }
     if let Some(why) = &secure.failure {
@@ -826,8 +791,8 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
         // nothing about the certificate (the review of 1 to 4 October, item 1).
         let about_certificate = why.to_ascii_lowercase().contains("certificate");
         if unverified.reached() && !about_certificate {
-            out.not_assessed.push((
-                "V12.2.2, V12.1.1, V12.1.4, V3.4.1, V3.3.3".to_owned(),
+            out.not_assessed.skip(
+                "V12.2.2, V12.1.1, V12.1.4, V3.4.1, V3.3.3",
                 format!(
                     "{} did not answer the first request ({why}), and answered the next one a \
                      moment later. That is not a certificate problem, and with only {MOST_REQUESTS} \
@@ -835,20 +800,20 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
                      Run `sv probe` again.",
                     target.https
                 ),
-            ));
+            );
             return out;
         }
         if unverified.reached() {
-            out.not_assessed.push((
-                "V12.1.4, V3.4.1, V3.3.3".to_owned(),
+            out.not_assessed.skip(
+                "V12.1.4, V3.4.1, V3.3.3",
                 format!(
                     "{} answered only with certificate checking turned off, so its stapled status \
                      and its headers were not read: an answer like that is not the one a visitor \
                      gets.",
                     target.https
                 ),
-            ));
-            out.findings.push(finding(
+            );
+            out.findings.push(at_site(
                 &UNTRUSTED_CERTIFICATE,
                 format!(
                     "{} answered, but only with certificate checking turned off. With it on: {why}",
@@ -857,10 +822,10 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
                 &target.host,
             ));
         } else {
-            out.not_assessed.push((
-                "V12.2.1, V12.2.2, V12.1.1, V3.4.1, V3.3.3".to_owned(),
+            out.not_assessed.skip(
+                "V12.2.1, V12.2.2, V12.1.1, V3.4.1, V3.3.3",
                 format!("{} could not be reached at all: {why}", target.https),
-            ));
+            );
             return out;
         }
     } else {
@@ -882,15 +847,14 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
     //     retry above was not, so a run still makes at most four requests.
     if secure.failure.is_none() {
         match &secure.revocation {
-            None => out.not_assessed.push((
-                "V12.1.4".to_owned(),
+            None => out.not_assessed.skip(
+                "V12.1.4",
                 "Whether the site staples its certificate's revocation status: curl on this \
                  machine did not report the certificate's details, so whether it names an OCSP \
-                 responder is not known."
-                    .to_owned(),
-            )),
-            Some(Revocation::NoOcsp) => out.not_assessed.push((
-                "V12.1.4".to_owned(),
+                 responder is not known.",
+            ),
+            Some(Revocation::NoOcsp) => out.not_assessed.skip(
+                "V12.1.4",
                 format!(
                     "The certificate {} presented names no OCSP responder, so there is no status \
                      to staple (Let's Encrypt's have named none since 2025). Whether revocation is \
@@ -898,7 +862,7 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
                      asks.",
                     target.https
                 ),
-            )),
+            ),
             Some(Revocation::Ocsp(responder)) => {
                 out.requested.push(format!(
                     "{} (asking for the certificate's stapled status)",
@@ -914,7 +878,7 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
                             target.https
                         ),
                     )),
-                    Stapling::NotStapled => out.findings.push(finding(
+                    Stapling::NotStapled => out.findings.push(at_site(
                         &OCSP_NOT_STAPLED,
                         format!(
                             "{}'s certificate names an OCSP responder ({responder}), but the \
@@ -923,13 +887,13 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
                         ),
                         &target.host,
                     )),
-                    Stapling::CannotAsk(why) => out.not_assessed.push((
-                        "V12.1.4".to_owned(),
+                    Stapling::CannotAsk(why) => out.not_assessed.skip(
+                        "V12.1.4",
                         format!(
                             "Whether {} staples its certificate's status could not be asked: {why}",
                             target.https
                         ),
-                    )),
+                    ),
                 }
             }
         }
@@ -945,7 +909,7 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
         out.requested
             .push(format!("{} (offering only TLS 1.0 and 1.1)", target.https));
         match http.old_tls(&target.https) {
-            OldTls::Accepted => out.findings.push(finding(
+            OldTls::Accepted => out.findings.push(at_site(
                 &OLD_TLS_ACCEPTED,
                 format!(
                     "{} completed a handshake when offered nothing newer than TLS 1.1.",
@@ -953,32 +917,32 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
                 ),
                 &target.host,
             )),
-            OldTls::Refused(said) => out.not_assessed.push((
-                "V12.1.1".to_owned(),
+            OldTls::Refused(said) => out.not_assessed.skip(
+                "V12.1.1",
                 format!(
                     "{} refused a handshake offering only TLS 1.0 and 1.1 ({said}), so the old \
                      versions are off. V12.1.1 also asks that the newest version be the one \
                      preferred, which this does not ask, so it is not credited.",
                     target.https
                 ),
-            )),
-            OldTls::CannotTell(why) => out.not_assessed.push((
-                "V12.1.1".to_owned(),
+            ),
+            OldTls::CannotTell(why) => out.not_assessed.skip(
+                "V12.1.1",
                 format!(
                     "Whether {} still accepts TLS 1.0 or 1.1 could not be told: {why}",
                     target.https
                 ),
-            )),
+            ),
         }
     } else {
-        out.not_assessed.push((
-            "V12.1.1".to_owned(),
+        out.not_assessed.skip(
+            "V12.1.1",
             format!(
                 "Whether {} still accepts TLS 1.0 or 1.1 is asked only of a certificate this \
                  machine trusts, so that a certificate problem is never read as a refusal.",
                 target.https
             ),
-        ));
+        );
     }
 
     // The handshake succeeding is what V12.2.2 asks about, and it is answered above whatever comes
@@ -988,14 +952,14 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
     // a site that certainly sends it, which is how this was found.
     let ordinary = secure.reached() && secure.status > 0 && secure.status < 400;
     if secure.reached() && !ordinary {
-        out.not_assessed.push((
-            "V3.4.1, V3.3.3".to_owned(),
+        out.not_assessed.skip(
+            "V3.4.1, V3.3.3",
             format!(
                 "{} answered {}, which is not an ordinary answer, so its headers are not the ones \
                  the site sends to a visitor and nothing here can be read from them.",
                 target.https, secure.status
             ),
-        ));
+        );
     }
 
     // 2. Strict-Transport-Security, on the answer that came back over HTTPS. V3.4.1 asks for a
@@ -1004,7 +968,7 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
     // An error answer's headers were already set aside above, and are not read here either way.
     match (ordinary, secure.header("strict-transport-security")) {
         (false, _) => {}
-        (true, None) => out.findings.push(finding(
+        (true, None) => out.findings.push(at_site(
             &NO_HSTS,
             format!("{} sent no Strict-Transport-Security header.", target.https),
             &target.host,
@@ -1013,7 +977,7 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
             // Quoted on one line and cut short; read whole.
             let value = crate::finding::quoted(raw);
             match read_hsts(raw) {
-                None => out.findings.push(finding(
+                None => out.findings.push(at_site(
                     &WEAK_HSTS,
                     format!(
                         "{} sent Strict-Transport-Security: {value}, which has no max-age a browser \
@@ -1022,7 +986,7 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
                     ),
                     &target.host,
                 )),
-                Some(hsts) if hsts.max_age < HSTS_YEAR => out.findings.push(finding(
+                Some(hsts) if hsts.max_age < HSTS_YEAR => out.findings.push(at_site(
                     &WEAK_HSTS,
                     format!(
                         "{} sent Strict-Transport-Security: {value}. {}",
@@ -1040,15 +1004,15 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
                     ),
                     &target.host,
                 )),
-                Some(hsts) if !hsts.include_subdomains => out.not_assessed.push((
-                    "V3.4.1".to_owned(),
+                Some(hsts) if !hsts.include_subdomains => out.not_assessed.skip(
+                    "V3.4.1",
                     format!(
                         "{} sent Strict-Transport-Security: {value}. That is a year or more, which is \
                          what level 1 asks; from level 2, V3.4.1 also asks for includeSubDomains, which \
                          it does not carry. Which level applies is yours to say, so it is not credited.",
                         target.https
                     ),
-                )),
+                ),
                 Some(_) => out.verified.push(Verified::new(
                     NO_HSTS.rule_id,
                     NO_HSTS.requirement_ids,
@@ -1073,14 +1037,14 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
     if !ordinary {
         // Already said above; saying it twice would read as two separate gaps.
     } else if cookies.is_empty() {
-        out.not_assessed.push((
-            "V3.3.3".to_owned(),
+        out.not_assessed.skip(
+            "V3.3.3",
             format!(
                 "{} set no cookies on its front page, so nothing here saw one to look at. A \
                  signed-in page would, and this never signs in.",
                 target.https
             ),
-        ));
+        );
     } else {
         let plain: Vec<&str> = cookies
             .iter()
@@ -1101,7 +1065,7 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
                 .in_part(),
             );
         } else {
-            out.findings.push(finding(
+            out.findings.push(at_site(
                 &COOKIE_WITHOUT_HOST_PREFIX,
                 format!("{} set: {}.", target.https, plain.join(", ")),
                 &target.host,
@@ -1112,13 +1076,12 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
     // 3b. The app's API, over plain HTTP, asked as a program would (V4.1.2): a redirect to HTTPS
     // is a finding. Only ever a finding: one address the owner named is not every endpoint.
     match &target.api {
-        None => out.not_assessed.push((
-            "V4.1.2".to_owned(),
+        None => out.not_assessed.skip(
+            "V4.1.2",
             "Whether only the pages people open in a browser redirect plain HTTP to HTTPS, and \
              the API does not: name an address of the app's API with `--api /path` to have it \
-             asked over plain HTTP the way a program asks."
-                .to_owned(),
-        )),
+             asked over plain HTTP the way a program asks.",
+        ),
         Some(api) => {
             out.requested.push(api.clone());
             let answer = http.get_as_program(api);
@@ -1132,7 +1095,7 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
                     )
                 }
                 (None, _) if redirects_to_https(&answer, &target.host) => {
-                    out.findings.push(finding(
+                    out.findings.push(at_site(
                         &API_REDIRECTED,
                         format!(
                             "{api}, asked over plain HTTP as a program asks (accepting JSON, \
@@ -1147,13 +1110,13 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
                 (None, _) => format!("answered {} with no redirect to HTTPS", answer.status),
             };
             if !said.is_empty() {
-                out.not_assessed.push((
-                    "V4.1.2".to_owned(),
+                out.not_assessed.skip(
+                    "V4.1.2",
                     format!(
                         "{api}, asked over plain HTTP as a program asks, {said}. One address is \
                          not every endpoint of the API, so this credits nothing."
                     ),
-                ));
+                );
             }
         }
     }
@@ -1168,14 +1131,14 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
         .as_deref()
         .filter(|why| !refused_connection(why))
     {
-        out.not_assessed.push((
-            "V12.2.1".to_owned(),
+        out.not_assessed.skip(
+            "V12.2.1",
             format!(
                 "{} could not be asked ({why}), which is not the site refusing plain HTTP, so \
                  whether it is served was not settled.",
                 target.http
             ),
-        ));
+        );
         return out;
     }
     // In part, as the permanent redirect below is: one host's port 80 asked once is one sample of
@@ -1200,21 +1163,21 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
     match (plain.status, to.as_deref()) {
         // A redirect away from the host the owner named is not followed. See the module note.
         (_, Some(elsewhere)) if !elsewhere.eq_ignore_ascii_case(&target.host) => {
-            out.not_assessed.push((
-                "V12.2.1".to_owned(),
+            out.not_assessed.skip(
+                "V12.2.1",
                 format!(
                     "{} redirects to {}, which is a different host from the one you gave. \
                      Nothing here follows that: this only ever asks the address you named.",
                     target.http,
                     crate::finding::quoted(elsewhere)
                 ),
-            ));
+            );
         }
         // A redirect that does not name `https://` on this host leaves the browser on plain HTTP:
         // `/login`, or `http://` again. Where it ends up would take following it, which this does
         // not do, so it is neither credited nor a finding.
-        (300..=399, _) if !to_https => out.not_assessed.push((
-            "V12.2.1".to_owned(),
+        (300..=399, _) if !to_https => out.not_assessed.skip(
+            "V12.2.1",
             format!(
                 "{} answered {} and sent the browser to {}, which is not an HTTPS address on {}. \
                  Where a browser ends up from there would take following it, which this does not \
@@ -1227,7 +1190,7 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
                 ),
                 target.host
             ),
-        )),
+        ),
         (301 | 308, _) => out.verified.push(
             Verified::new(
                 PLAIN_HTTP_SERVED.rule_id,
@@ -1239,7 +1202,7 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
             )
             .in_part(),
         ),
-        (302 | 303 | 307, _) => out.findings.push(finding(
+        (302 | 303 | 307, _) => out.findings.push(at_site(
             &TEMPORARY_REDIRECT,
             format!(
                 "{} answered {}, which is a temporary redirect. Browsers do not remember it, so \
@@ -1248,19 +1211,19 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
             ),
             &target.host,
         )),
-        (status, _) if (200..300).contains(&status) => out.findings.push(finding(
+        (status, _) if (200..300).contains(&status) => out.findings.push(at_site(
             &PLAIN_HTTP_SERVED,
             format!("{} answered {status} and served a page.", target.http),
             &target.host,
         )),
-        (status, _) => out.not_assessed.push((
-            "V12.2.1".to_owned(),
+        (status, _) => out.not_assessed.skip(
+            "V12.2.1",
             format!(
                 "{} answered {status}, which is neither a page nor a redirect to HTTPS, so nothing \
                  here can say what a browser arriving over plain HTTP would get.",
                 target.http
             ),
-        )),
+        ),
     }
 
     out

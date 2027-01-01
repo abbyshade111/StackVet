@@ -40,15 +40,15 @@ pub(super) fn saved_page_checks(
     for (i, create) in users.creates.iter().enumerate().filter(|(_, c)| c.page) {
         let n = i + 1;
         if let Some(read) = create.read.as_deref().filter(|r| on_a_host_of_its_own(r)) {
-            out.not_assessed.push((
-                IDS.to_owned(),
+            out.not_assessed.skip(
+                IDS,
                 format!(
                     "The page saved through {} is read at {read}, a host of its own, which this run does not \
                      reach. A page served from another origin is one of the controls V3.2.1 names; check by hand \
                      that the host differs from the app's own and that the page is served from it.",
                     create.path
                 ),
-            ));
+            );
             continue;
         }
         let page = saved_page();
@@ -72,8 +72,8 @@ pub(super) fn saved_page_checks(
         let Some(path) = saved.as_ref().filter(|_| accepted(&saved)).and_then(|r| {
             super::admin::record_path_with(create.read.as_deref(), create.id_field.as_deref(), r)
         }) else {
-            out.not_assessed.push((
-                IDS.to_owned(),
+            out.not_assessed.skip(
+                IDS,
                 format!(
                     "The page saved through {} was not seen saved ({}), or its answer did not say where it is \
                      read, so how it is served was not seen. Check the entry in `creates` in stackvet.toml, and \
@@ -81,7 +81,7 @@ pub(super) fn saved_page_checks(
                     create.path,
                     status(&saved)
                 ),
-            ));
+            );
             continue;
         };
         let fetch_id = format!("page-{n}-fetch");
@@ -95,14 +95,14 @@ pub(super) fn saved_page_checks(
                 "fetched the saved page from {path} ({}): the page was not in the answer",
                 status(&fetched)
             ));
-            out.not_assessed.push((
-                IDS.to_owned(),
+            out.not_assessed.skip(
+                IDS,
                 format!(
                     "The page saved through {} was not found at {path} ({}), so how it is served was not seen.",
                     create.path,
                     status(&fetched)
                 ),
-            ));
+            );
             continue;
         };
         let header = |name: &str| fetched.header(name).unwrap_or_default().to_lowercase();
@@ -176,15 +176,15 @@ pub(super) fn saved_page_checks(
                     }
                 ),
             )),
-            None => out.not_assessed.push((
-                IDS.to_owned(),
+            None => out.not_assessed.skip(
+                IDS,
                 format!(
                     "The page saved through {} came back from {path} as a page of this app, but with its script \
                      taken out or escaped, so whether a script in a member's page runs was not seen. Escaping \
                      is checked under output encoding, not here.",
                     create.path
                 ),
-            )),
+            ),
         }
     }
 }

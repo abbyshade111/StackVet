@@ -394,8 +394,7 @@ mod tests {
             "bandit.B608" => "V5.3.2",
             _ => "V1.2.4",
         };
-        Finding {
-            evidence: Vec::new(),
+        crate::finding::found(crate::finding::Reported {
             rule_id: rule.into(),
             title: format!("found by {rule}"),
             severity,
@@ -410,16 +409,7 @@ mod tests {
             description: String::new(),
             impact: String::new(),
             fix: String::new(),
-            also_reported_by: Vec::new(),
-            fingerprint: String::new(),
-            earlier_fingerprints: Vec::new(),
-            marked_test_code: false,
-            bundled_library: None,
-            outranked: None,
-            also_on_this_line: Vec::new(),
-            vulnerability: None,
-            help_uri: None,
-        }
+        })
     }
 
     #[test]
@@ -1067,17 +1057,7 @@ mod tests {
 
     #[test]
     fn a_whole_finding_serialises_without_the_credential() {
-        let finding = Finding {
-            evidence: Vec::new(),
-            also_reported_by: Vec::new(),
-            fingerprint: String::new(),
-            earlier_fingerprints: Vec::new(),
-            marked_test_code: false,
-            bundled_library: None,
-            outranked: None,
-            also_on_this_line: Vec::new(),
-            vulnerability: None,
-            help_uri: None,
+        let finding = crate::finding::found(crate::finding::Reported {
             rule_id: "secrets.anthropic-key".into(),
             title: "Anthropic API key found in a file".into(),
             severity: Severity::Critical,
@@ -1094,7 +1074,7 @@ mod tests {
             description: String::new(),
             impact: String::new(),
             fix: String::new(),
-        };
+        });
         let json = serde_json::to_string(&finding).unwrap();
         assert!(!json.contains("SUPERSECRETVALUE"), "{json}");
     }

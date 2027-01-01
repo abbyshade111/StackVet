@@ -262,7 +262,7 @@ fn shows_marker(http: &mut dyn Http, section: &OidcSection, session: &Session, w
 /// mark can be found at all. Only then is its absence evidence.
 fn same_email_check(http: &mut dyn Http, section: &OidcSection, out: &mut Outcome) {
     let not_assessed = |out: &mut Outcome, why: String| {
-        out.not_assessed.push(("V10.5.2".to_owned(), why));
+        out.not_assessed.skip("V10.5.2", why);
     };
     let Some(create) = &section.create else {
         not_assessed(
@@ -418,8 +418,7 @@ fn sign_in(
 
 pub fn run(http: &mut dyn Http, section: &OidcSection) -> Outcome {
     let mut out = Outcome::default();
-    let not_assessed =
-        |out: &mut Outcome, why: String| out.not_assessed.push((IDS.to_owned(), why));
+    let not_assessed = |out: &mut Outcome, why: String| out.not_assessed.skip(IDS, why);
 
     if !set_mode(http, idp::NORMAL) {
         not_assessed(
@@ -543,13 +542,12 @@ pub fn run(http: &mut dyn Http, section: &OidcSection) -> Outcome {
             "an ID token whose `nonce` was not the one the app sent",
         );
     } else {
-        out.not_assessed.push((
-            "V10.5.1".to_owned(),
+        out.not_assessed.skip(
+            "V10.5.1",
             "The app sends no `nonce` when it sends the browser to the provider, so there is no \
              value for an ID token to be held to. PKCE or `state` may be protecting the sign-in \
-             instead; this does not say which."
-                .to_owned(),
-        ));
+             instead; this does not say which.",
+        );
     }
     judge(
         &mut out,
@@ -594,8 +592,8 @@ pub fn run(http: &mut dyn Http, section: &OidcSection) -> Outcome {
         .map(named)
         .collect();
     if !took.is_empty() {
-        out.not_assessed.push((
-            "V10.2.2".to_owned(),
+        out.not_assessed.skip(
+            "V10.2.2",
             format!(
                 "The app signed the probes in when {} named another provider. That is the defense \
                  V10.2.2 asks for against mix-up attacks, which matter only to an app that signs in \
@@ -604,7 +602,7 @@ pub fn run(http: &mut dyn Http, section: &OidcSection) -> Outcome {
                  finding.",
                 took.join(" and when ")
             ),
-        ));
+        );
     } else if refused(idp::WRONG_ISS) && refused(idp::WRONG_TOKEN_ISS) && still_works {
         out.verified.push(
             crate::Verified::new(
@@ -617,8 +615,8 @@ pub fn run(http: &mut dyn Http, section: &OidcSection) -> Outcome {
             .in_part(),
         );
     } else {
-        out.not_assessed.push((
-            "V10.2.2".to_owned(),
+        out.not_assessed.skip(
+            "V10.2.2",
             if still_works {
                 "A sign-in naming another provider could not be made through to the end.".to_owned()
             } else {
@@ -626,7 +624,7 @@ pub fn run(http: &mut dyn Http, section: &OidcSection) -> Outcome {
                  afterwards did not work either, so the refusal may not have been about the issuer."
                     .to_owned()
             },
-        ));
+        );
     }
     crate::verified::unless_credited(MIX_UP.rule_id, &out.verified);
     if still_works {
@@ -640,18 +638,16 @@ pub fn run(http: &mut dyn Http, section: &OidcSection) -> Outcome {
         // The session this way of signing in leaves, checked as the form's is (backlog 0232, part B).
         session::provider_session(http, section, &mut out);
     } else {
-        out.not_assessed.push((
-            "V10.5.2".to_owned(),
+        out.not_assessed.skip(
+            "V10.5.2",
             "An ordinary sign-in stopped working partway through, so whether the app tells apart \
-             two people who share an email address was not asked."
-                .to_owned(),
-        ));
-        out.not_assessed.push((
-            "V10.3.1, V10.3.2, V10.3.3, V10.5.5".to_owned(),
+             two people who share an email address was not asked.",
+        );
+        out.not_assessed.skip(
+            "V10.3.1, V10.3.2, V10.3.3, V10.5.5",
             "An ordinary sign-in stopped working partway through, so no token the provider makes on request was \
-             sent."
-                .to_owned(),
-        ));
+             sent.",
+        );
     }
     signed_out(http, section, &mut signed_in, &mut out);
     out
@@ -668,10 +664,10 @@ fn signed_out(
     out: &mut Outcome,
 ) {
     let say = |out: &mut Outcome, why: String| {
-        out.not_assessed.push((
-            "V7.4.1".to_owned(),
+        out.not_assessed.skip(
+            "V7.4.1",
             format!("Whether signing out ends a sign-in through another service: {why}"),
-        ))
+        )
     };
     let Some(logout) = &section.logout else {
         say(
@@ -777,17 +773,17 @@ fn judge(
             )
             .in_part(),
         ),
-        Some(false) => out.not_assessed.push((
+        Some(false) => out.not_assessed.skip(
             ids,
             format!(
                 "The app refused {what}, but an ordinary sign-in afterwards did not work either, \
                  so the refusal may not have been about the token."
             ),
-        )),
-        None => out.not_assessed.push((
+        ),
+        None => out.not_assessed.skip(
             ids,
             format!("A sign-in with {what} could not be made through to the end."),
-        )),
+        ),
     }
 }
 

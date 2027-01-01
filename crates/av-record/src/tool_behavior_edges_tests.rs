@@ -150,17 +150,7 @@ fn the_section_says_what_it_could_not_look_for() {
 }
 
 fn secret_in(file: &str, line: usize) -> sv_check::Finding {
-    sv_check::Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: format!("fp-{file}-{line}"),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    let mut finding = sv_check::finding::found(sv_check::finding::Reported {
         rule_id: "secrets.aws-access-key".into(),
         title: "AWS access key ID found in a file".into(),
         severity: sv_check::Severity::Critical,
@@ -175,7 +165,9 @@ fn secret_in(file: &str, line: usize) -> sv_check::Finding {
         description: String::new(),
         impact: String::new(),
         fix: String::new(),
-    }
+    });
+    finding.fingerprint = format!("fp-{file}-{line}");
+    finding
 }
 
 #[test]

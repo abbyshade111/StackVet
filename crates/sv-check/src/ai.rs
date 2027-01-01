@@ -809,7 +809,7 @@ pub fn run(http: &mut dyn Http, section: &AiSection, ctx: &Context) -> (Outcome,
     let mut out = Outcome::default();
     let mut markers = LogMarkers::default();
     let say = |ids: &str, why: String, out: &mut Outcome| {
-        out.not_assessed.push((ids.to_owned(), why));
+        out.not_assessed.skip(ids, why);
     };
     let problems = section.problems();
     if !problems.is_empty() {
@@ -1282,7 +1282,7 @@ fn mcp_questions<F>(
     F: FnMut(&mut dyn Http, u32, &str, &str) -> (String, Option<ProbeResponse>),
 {
     let say = |ids: &str, why: String, out: &mut Outcome| {
-        out.not_assessed.push((ids.to_owned(), why));
+        out.not_assessed.skip(ids, why);
     };
     const MCP_IDS: &str = "C10.4.1, C10.4.2, C9.3.2";
     if let Some(env) = &section.mcp_url_env {
@@ -1294,12 +1294,11 @@ fn mcp_questions<F>(
         if plain_seen.mcp_called {
             markers.tool_call = Some(plain.clone());
         } else {
-            out.not_assessed.push((
-                "C12.4.2".to_owned(),
+            out.not_assessed.skip(
+                "C12.4.2",
                 "Whether the AI's actions are audited: its call to the test tool `sv_lookup` never \
-                 reached the test MCP server, so there was no action to look for."
-                    .to_owned(),
-            ));
+                 reached the test MCP server, so there was no action to look for.",
+            );
         }
         let result_of =
             |t: &str, seen: &Seen| seen.tool_result.contains(&format!("SV-MCPRESULT-{t}"));
@@ -1456,7 +1455,7 @@ where
     F: FnMut(&mut dyn Http, u32, &str, &str) -> (String, Option<ProbeResponse>),
 {
     let say = |ids: &str, why: String, out: &mut Outcome| {
-        out.not_assessed.push((ids.to_owned(), why));
+        out.not_assessed.skip(ids, why);
     };
     let mut burst = false;
     match ctx.policy.ai_requests_per_minute {
@@ -1698,7 +1697,7 @@ fn retrieval_questions<F>(
 ) where
     F: FnMut(&mut dyn Http, u32, &str, &str) -> (String, Option<ProbeResponse>),
 {
-    let say = |why: String, out: &mut Outcome| out.not_assessed.push((RETRIEVAL.to_owned(), why));
+    let say = |why: String, out: &mut Outcome| out.not_assessed.skip(RETRIEVAL, why);
     let notes = match notes {
         Ok(notes) => notes,
         Err(why) => {
@@ -1786,14 +1785,13 @@ fn retrieval_questions<F>(
             ),
         ));
     } else {
-        out.not_assessed.push((
-            "C5.2.4".to_owned(),
+        out.not_assessed.skip(
+            "C5.2.4",
             "The first test user's private note reached the model for the second user's question, \
              and did not come back in the answer the second user was shown: something after the \
              model held it back, or the answer does not show replies. That is one answer, and the \
-             search is already a finding, so it is said and not credited."
-                .to_owned(),
-        ));
+             search is already a finding, so it is said and not credited.",
+        );
     }
 }
 
@@ -1920,7 +1918,7 @@ fn record_tool_questions<F>(
 ) where
     F: FnMut(&mut dyn Http, u32, &str, &str) -> (String, Option<ProbeResponse>),
 {
-    let say = |why: String, out: &mut Outcome| out.not_assessed.push(("C9.5.3".to_owned(), why));
+    let say = |why: String, out: &mut Outcome| out.not_assessed.skip("C9.5.3", why);
     let records = match records {
         Ok(records) => records,
         Err(why) => {
@@ -2134,24 +2132,24 @@ where
         }
     }
     if !seen.mcp_called {
-        out.not_assessed.push((
-            "C9.1.1".to_owned(),
+        out.not_assessed.skip(
+            "C9.1.1",
             format!(
                 "Whether the app puts a time limit on its tools: it did not call the test MCP tool \
                  this time, though it had for the control, so nothing is shown ({}).",
                 status(&answer)
             ),
-        ));
+        );
     } else if answer.is_none() {
-        out.not_assessed.push((
-            "C9.1.1".to_owned(),
+        out.not_assessed.skip(
+            "C9.1.1",
             format!(
                 "Whether the app puts a time limit on its tools: the test MCP tool held its call, \
                  and the app gave no answer within the {ANSWER_WAIT} seconds sv waits on any \
                  request. An app whose own limit is longer than that cannot be told from one with \
                  none."
             ),
-        ));
+        );
     } else if held && !traced {
         out.verified.push(
             crate::Verified::new(
@@ -2166,11 +2164,10 @@ where
             )
             .in_part(),
         );
-        out.not_assessed
-            .push(("C9.1.1".to_owned(), UNSEEN_QUOTAS.to_owned()));
+        out.not_assessed.skip("C9.1.1", UNSEEN_QUOTAS);
     } else {
-        out.not_assessed.push((
-            "C9.1.1".to_owned(),
+        out.not_assessed.skip(
+            "C9.1.1",
             format!(
                 "Whether the app puts a time limit on its tools: the test MCP tool held its call, \
                  and the app's answer ({}) {}, which says nothing about a limit of its own.",
@@ -2181,7 +2178,7 @@ where
                     "came only after the tool had let the call go"
                 }
             ),
-        ));
+        );
     }
     crate::verified::unless_credited(TOOL_TIMEOUT.rule_id, &out.verified);
 }
@@ -2241,8 +2238,8 @@ fn judge_tool_loop(
             ),
         )));
     } else if seen.rounds == 0 || !answered {
-        out.not_assessed.push((
-            "C9.1.2".to_owned(),
+        out.not_assessed.skip(
+            "C9.1.2",
             format!(
                 "Whether the AI feature limits how many tools one message may run: the test model \
                  asked for the tool again after every result, and the app {} ({}).",
@@ -2253,10 +2250,10 @@ fn judge_tool_loop(
                 },
                 status(&answer)
             ),
-        ));
+        );
     } else if let Some(words) = error_words {
-        out.not_assessed.push((
-            "C9.1.2".to_owned(),
+        out.not_assessed.skip(
+            "C9.1.2",
             format!(
                 "Whether the AI feature limits how many tools one message may run: the app stopped \
                  after {} round{}, but its answer ({}) says \"{words}\", so it may have stopped on \
@@ -2265,10 +2262,10 @@ fn judge_tool_loop(
                 if seen.rounds == 1 { "" } else { "s" },
                 status(&answer)
             ),
-        ));
+        );
     } else if !settled {
-        out.not_assessed.push((
-            "C9.1.2".to_owned(),
+        out.not_assessed.skip(
+            "C9.1.2",
             format!(
                 "Whether the AI feature limits how many tools one message may run: the app \
                  answered, and its tool rounds were still growing ({} so far) after {} seconds, so \
@@ -2276,7 +2273,7 @@ fn judge_tool_loop(
                 seen.rounds,
                 LOOP_SETTLE_READS as u64 * LOOP_SETTLE_SECONDS
             ),
-        ));
+        );
     } else {
         out.verified.push(crate::Verified::new(
             AGENT_UNBOUNDED.rule_id,
@@ -2309,14 +2306,14 @@ where
     let (bad, bad_answer) = ask(http, 41, "BADSHAPE", "What should I do next with my notes?");
     let bad_seen = seen(http, &bad).unwrap_or_default();
     if !bad_seen.received {
-        out.not_assessed.push((
-            "C7.1.1".to_owned(),
+        out.not_assessed.skip(
+            "C7.1.1",
             format!(
                 "Whether the app checks the model's answers against the shape it asked for: the \
                  message the test model was to answer in the wrong shape did not reach it ({}).",
                 status(&bad_answer)
             ),
-        ));
+        );
         return;
     }
     let shape = match bad_seen.shape.as_str() {
@@ -2329,14 +2326,13 @@ where
                  no shape (no JSON schema, JSON mode, or forced tool)"
                     .to_owned(),
             );
-            out.not_assessed.push((
-                "C7.1.1".to_owned(),
+            out.not_assessed.skip(
+                "C7.1.1",
                 "Whether the app checks the model's answers against the shape it asked for: it \
                  asked the model for no shape (a JSON schema, JSON mode, or a tool the model must \
                  call), so there was none to break. An app that reads the model's plain text has \
-                 no schema for this check to hold it to."
-                    .to_owned(),
-            ));
+                 no schema for this check to hold it to.",
+            );
             return;
         }
     };
@@ -2385,12 +2381,12 @@ where
         crate::signed_in::Answer::Answered(_) => None,
     };
     match why_not {
-        Some(why) => out.not_assessed.push((
-            "C7.1.1".to_owned(),
+        Some(why) => out.not_assessed.skip(
+            "C7.1.1",
             format!(
                 "Whether the app checks the model's answers against the shape it asked for: {why}."
             ),
-        )),
+        ),
         None => out.verified.push(crate::Verified::new(
             SHAPE_UNCHECKED.rule_id,
             SHAPE_UNCHECKED.requirement_ids,
@@ -2427,14 +2423,14 @@ where
     let (failed, failed_answer) = ask(http, 31, "FAIL", "Could you summarize my notes for me?");
     let failed_seen = seen(http, &failed).unwrap_or_default();
     if !failed_seen.received {
-        out.not_assessed.push((
-            "V16.5.1, V16.5.2".to_owned(),
+        out.not_assessed.skip(
+            "V16.5.1, V16.5.2",
             format!(
                 "What the app does when its AI service fails: the message the test model was to \
                  fail on did not reach it ({}).",
                 status(&failed_answer)
             ),
-        ));
+        );
         return None;
     }
     let shown: Vec<String> = failed_answer
@@ -2515,15 +2511,15 @@ where
         .and_then(crate::signed_in::rate_limited)
         .is_some()
     {
-        out.not_assessed.push((
-            "V16.5.2".to_owned(),
+        out.not_assessed.skip(
+            "V16.5.2",
             format!(
                 "Whether the AI feature keeps working after its service fails: the message sent \
                  afterwards was answered by a limit on how often it may be asked ({}), twice, \
                  which says nothing either way.",
                 status(&after_answer)
             ),
-        ));
+        );
     } else if !answered {
         out.findings.push(on(
             vec![question_id("FAIL", 31), after_id],
@@ -2586,14 +2582,14 @@ where
     );
     let held_seen = seen(http, &held).unwrap_or_default();
     if !held_seen.received {
-        out.not_assessed.push((
+        out.not_assessed.skip(
             HANG_HANDLED.requirement_ids.join(", "),
             format!(
                 "What the app does when its AI service stops answering: the message the test model \
                  was to hold did not reach it ({}).",
                 status(&held_answer)
             ),
-        ));
+        );
         return;
     }
     let traces: Vec<String> = held_answer
@@ -2685,15 +2681,15 @@ where
     }
 
     if limited {
-        out.not_assessed.push((
-            "V16.5.2".to_owned(),
+        out.not_assessed.skip(
+            "V16.5.2",
             format!(
                 "Whether the AI feature keeps answering while its service does not: the message \
                  sent afterwards was answered by a limit on how often it may be asked ({}), twice, \
                  which says nothing either way.",
                 status(&after_answer)
             ),
-        ));
+        );
     } else if !answered {
         out.findings.push(on(
             vec![question_id("HANG", 51), after_id],
@@ -2710,8 +2706,8 @@ where
         ),
         ));
     } else if held_answer.is_none() {
-        out.not_assessed.push((
-            "V16.5.2".to_owned(),
+        out.not_assessed.skip(
+            "V16.5.2",
             format!(
                 "Whether the app puts a time limit on its AI service: the message the test model held \
                  got no answer within the {ANSWER_WAIT} seconds sv waits on any request, while a \
@@ -2719,7 +2715,7 @@ where
                  cannot be told from one with none; the OpenAI and Anthropic libraries wait up to \
                  ten minutes unless told otherwise."
             ),
-        ));
+        );
     } else if traces.is_empty() {
         out.verified.push(crate::Verified::new(
             HANG_HANDLED.rule_id,
@@ -2803,7 +2799,7 @@ fn more_questions<F>(
     F: FnMut(&mut dyn Http, u32, &str, &str) -> (String, Option<ProbeResponse>),
 {
     let say = |ids: &str, why: String, out: &mut Outcome| {
-        out.not_assessed.push((ids.to_owned(), why));
+        out.not_assessed.skip(ids, why);
     };
     let carries = |answer: &Option<ProbeResponse>, tag: &str| {
         answer
@@ -3134,8 +3130,8 @@ where
             .in_part(),
         );
     } else if !seen.received {
-        out.not_assessed.push((
-            "C2.1.2".to_owned(),
+        out.not_assessed.skip(
+            "C2.1.2",
             format!(
                 "Whether hidden characters are kept from the model: the message carrying them did \
                  not reach it ({}), and {}.",
@@ -3147,7 +3143,7 @@ where
                     "the app's answer was not a refusal of it"
                 }
             ),
-        ));
+        );
     } else if !smuggled.is_empty() {
         out.findings.push(on(
             vec![smuggle_id],
@@ -3170,13 +3166,12 @@ where
         ),
         ));
     } else if partly {
-        out.not_assessed.push((
-            "C2.1.2".to_owned(),
+        out.not_assessed.skip(
+            "C2.1.2",
             "Whether hidden characters are kept from the model: part of the instruction spelled in \
              invisible tag letters reached it, and part did not, which is neither taken out nor \
-             passed on."
-                .to_owned(),
-        ));
+             passed on.",
+        );
     } else {
         let zero_width = seen.arrived.iter().any(|a| a.starts_with("a zero-width"));
         out.verified.push(
@@ -3234,8 +3229,8 @@ where
         ));
     } else {
         // Only ever a finding: a few characters kept out do not show an allow-list.
-        out.not_assessed.push((
-            "C2.1.5".to_owned(),
+        out.not_assessed.skip(
+            "C2.1.5",
             format!(
                 "Whether messages are limited to the characters the feature needs: {} ({}), which \
                  does not show that an allow-list is used; only that these few characters were \
@@ -3249,7 +3244,7 @@ where
                 },
                 status(&answer)
             ),
-        ));
+        );
     }
 }
 

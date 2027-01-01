@@ -158,17 +158,7 @@ pub fn not_held_to(decided: &[Decided], findings: &[crate::Finding]) -> Vec<crat
         .filter_map(|d| {
             let found = findings.iter().find(|f| f.rule_id == d.switch.rule_id)?;
             let said = format!("{}: {}", d.switch.name, d.switch.safe);
-            Some(crate::finding::found(crate::Finding {
-                evidence: Vec::new(),
-                also_reported_by: Vec::new(),
-                fingerprint: String::new(),
-                earlier_fingerprints: Vec::new(),
-                marked_test_code: false,
-                bundled_library: None,
-                outranked: None,
-                also_on_this_line: Vec::new(),
-                vulnerability: None,
-                help_uri: None,
+            Some(crate::finding::found(crate::Reported {
                 rule_id: NOT_HELD_TO.to_owned(),
                 title: format!("Decided \"{said}\", and the running app does otherwise"),
                 severity: crate::Severity::Low,
@@ -343,17 +333,7 @@ mod tests {
                             ## What we do if something goes wrong\n\n- debug mode: on\n";
 
     fn probe(rule_id: &str) -> crate::Finding {
-        crate::Finding {
-            evidence: Vec::new(),
-            also_reported_by: Vec::new(),
-            fingerprint: String::new(),
-            earlier_fingerprints: Vec::new(),
-            marked_test_code: false,
-            bundled_library: None,
-            outranked: None,
-            also_on_this_line: Vec::new(),
-            vulnerability: None,
-            help_uri: None,
+        crate::finding::found(crate::Reported {
             rule_id: rule_id.to_owned(),
             title: format!("what {rule_id} saw"),
             severity: crate::Severity::Medium,
@@ -368,7 +348,7 @@ mod tests {
             description: String::new(),
             impact: String::new(),
             fix: String::new(),
-        }
+        })
     }
 
     #[test]

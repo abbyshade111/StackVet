@@ -6,8 +6,7 @@ use crate::next_step_tests::empty_report;
 use crate::{Gap, GapReason, Report, RequirementLine, Status};
 
 fn finding(rule: &str, title: &str, severity: sv_check::Severity, file: &str) -> sv_check::Finding {
-    sv_check::finding::found(sv_check::Finding {
-        evidence: Vec::new(),
+    let mut finding = sv_check::finding::found(sv_check::Reported {
         rule_id: rule.into(),
         title: title.into(),
         severity,
@@ -22,16 +21,9 @@ fn finding(rule: &str, title: &str, severity: sv_check::Severity, file: &str) ->
         description: String::new(),
         impact: String::new(),
         fix: String::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: format!("v2-{rule}-{file}"),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
-    })
+    });
+    finding.fingerprint = format!("v2-{rule}-{file}");
+    finding
 }
 
 fn requirement(id: &str, status: Status) -> RequirementLine {

@@ -46,15 +46,15 @@ impl MayBeMeant {
             ),
         ] {
             if !named.is_empty() {
-                report.not_assessed.push((
-                    id.to_owned(),
+                report.not_assessed.skip(
+                    id,
                     format!(
                         "whether {who} should be able to read every row is not known for {}. No column `sv` saw in \
                          the migrations says whose rows they are, so this may be a list meant for everybody. Check \
                          that it is.",
                         listed(&named)
                     ),
-                ));
+                );
             }
         }
         for (id, named, who) in [
@@ -70,15 +70,15 @@ impl MayBeMeant {
             ),
         ] {
             if !named.is_empty() {
-                report.not_assessed.push((
-                    id.to_owned(),
+                report.not_assessed.skip(
+                    id,
                     format!(
                         "whether {who} should be able to read and list every file in a storage bucket is not known for \
                          {}. The policy names only the bucket, and no file `sv` read says what the bucket holds. Check \
                          that it holds nothing of anybody's own.",
                         listed(&named)
                     ),
-                ));
+                );
             }
         }
         for id in [POLICY_ALLOWS_ALL, POLICY_ANY_SIGNED_IN, POLICY_READS_ALL] {
@@ -89,14 +89,14 @@ impl MayBeMeant {
                 .map(|(_, named)| named.clone())
                 .collect();
             if !named.is_empty() {
-                report.not_assessed.push((
-                    id.to_owned(),
+                report.not_assessed.skip(
+                    id,
                     format!(
                         "whom {} lets in was not worked out: another policy on the same table is written `as \
                          restrictive`, which takes away from what the others let in, and what is left was not read.",
                         listed(&named)
                     ),
-                ));
+                );
             }
         }
     }

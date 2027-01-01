@@ -78,14 +78,14 @@ pub(super) fn account_change_checks(
             Some(change) => given.push((kind, key, change)),
             // Listed as not offered: the report says whether the owner confirmed it (ADR-105).
             None if users.not_offered.iter().any(|n| n == kind) => {}
-            None => out.not_assessed.push((
-                IDS.to_owned(),
+            None => out.not_assessed.skip(
+                IDS,
                 format!(
                     "Whether changing {} needs the password again: stackvet.toml sets no `{key}` \
                      under `[stack.run.users]`, and `not-offered` does not list `{kind}`.",
                     what(kind)
                 ),
-            )),
+            ),
         }
     }
     if given.is_empty() {
@@ -93,13 +93,13 @@ pub(super) fn account_change_checks(
     }
     let all_of = |why: &str, out: &mut Outcome| {
         for (kind, _, _) in &given {
-            out.not_assessed.push((
-                IDS.to_owned(),
+            out.not_assessed.skip(
+                IDS,
                 format!(
                     "Whether changing {} needs the password again: {why}",
                     what(kind)
                 ),
-            ));
+            );
         }
     };
     let Some(signup) = &users.signup else {
@@ -216,14 +216,14 @@ fn one_change(
         (answer, ok(&page), shown)
     };
     let unread = |out: &mut Outcome| {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "Whether changing {what} needs the password again: {} (`shows` under `{key}`) \
                  could not be opened while signed in, so whether a change took cannot be seen.",
                 change.shows
             ),
-        ));
+        );
     };
 
     let value = new_value(kind, spare, 0, &account.user);
@@ -315,8 +315,8 @@ fn one_change(
         .map(|r| r.status)
         .filter(|s| matches!(s, 403 | 405 | 429));
     if !shown && let Some(code) = refused {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "A change of {what} through {} with the right password was refused ({code}) before \
                  it was tried, so whether a wrong password is refused cannot be told from it. A 403 \
@@ -326,12 +326,12 @@ fn one_change(
                  stackvet.toml); a 429 is the app's limit on requests.",
                 change.path, change.path
             ),
-        ));
+        );
         return;
     }
     if !shown {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "A change of {what} through {} with the right password did not take: {} did not \
                  show the new value. That happens when the page writes it differently, shows it \
@@ -340,7 +340,7 @@ fn one_change(
                  one shows nothing.",
                 change.path, change.shows
             ),
-        ));
+        );
         return;
     }
     let rule = rule_for(kind);

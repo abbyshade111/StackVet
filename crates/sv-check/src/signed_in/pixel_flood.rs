@@ -23,15 +23,15 @@ pub(super) fn pixel_flood_checks(
     out: &mut Outcome,
 ) {
     let Some(kind) = first_image(upload.accepts.as_deref()) else {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             format!(
                 "`accepts` under the `upload` entry for {} names no GIF, PNG, or JPEG, the images `sv` can make, so \
                  whether the app refuses an image huge in pixels was not asked. If the app takes images, add the \
                  kind to `accepts`.",
                 upload.path
             ),
-        ));
+        );
         return;
     };
     let (Some(control), Some(huge)) = (small(kind.ext), flood(kind.ext)) else {
@@ -40,26 +40,25 @@ pub(super) fn pixel_flood_checks(
     if let Some(most) = upload.max_bytes
         && huge.len() as u64 > most
     {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             format!(
                 "The image huge in pixels is {} bytes, more than the {most} stackvet.toml says {} accepts, so a \
                  refusal could not be told from one for its size, and it was not sent.",
                 huge.len(),
                 upload.path
             ),
-        ));
+        );
         return;
     }
     let Some(signed_in) =
         confirm.and_then(|_| sign_in(http, users, "a-pixels", &accounts.a, &mut out.steps))
     else {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             "An image huge in pixels was to be sent with a sign-in of its own, and the sign-in did not work, so it \
-             was not sent."
-                .to_owned(),
-        ));
+             was not sent.",
+        );
         return;
     };
     let session = &signed_in.session;
@@ -79,27 +78,27 @@ pub(super) fn pixel_flood_checks(
         &token,
     );
     let Some(ordinary_answer) = first.clone().filter(|_| !super::uploads::refused(&first)) else {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             format!(
                 "A real small {short}, one pixel each way, was not accepted at {} ({}), so nothing here can tell an \
                  image refused for its size in pixels from one refused for being a {short} at all.",
                 upload.path,
                 status(&first)
             ),
-        ));
+        );
         return;
     };
     if super::uploads::shows_upload_form(&ordinary_answer) {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             format!(
                 "A real small {short} sent to {} was answered {} with the upload form again, and nothing showed it \
                  was kept, so nothing here can tell an image refused for its size in pixels from one refused for \
                  being a {short} at all.",
                 upload.path, ordinary_answer.status
             ),
-        ));
+        );
         return;
     }
     out.steps.push(format!(
@@ -123,14 +122,14 @@ pub(super) fn pixel_flood_checks(
     match super::uploads::took(http, &route, None, &answer, (id, &name, None)) {
         super::uploads::Took::Unclear(why) => {
             out.steps.push(format!("{sent}: could not tell, {why}"));
-            out.not_assessed.push((
-                REQUIREMENT.to_owned(),
+            out.not_assessed.skip(
+                REQUIREMENT,
                 format!(
                     "{what} was answered unlike the small {short} at {} ({why}), so whether it was taken could not \
                      be told.",
                     upload.path
                 ),
-            ));
+            );
         }
         super::uploads::Took::Yes(_) => {
             out.steps.push(format!("{sent}: accepted"));

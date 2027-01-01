@@ -89,21 +89,19 @@ pub(super) fn totp_checks(
         return;
     };
     let Some(totp) = &accounts.totp else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "`totp` is set in stackvet.toml, but only `seed` can enroll an account in two-factor \
-             sign-in, and there is no `seed`."
-                .to_owned(),
-        ));
+             sign-in, and there is no `seed`.",
+        );
         return;
     };
     let Some(confirm) = confirm else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "Whether a code signed in is told by opening a private page, and no private page was \
-             shown to open for a signed-in user alone."
-                .to_owned(),
-        ));
+             shown to open for a signed-in user alone.",
+        );
         return;
     };
     let secret = &totp.secret;
@@ -129,14 +127,14 @@ pub(super) fn totp_checks(
     let refused = super::signin::log_window(entry, "totp-wrong", &tag);
     let accepted = super::signin::log_window(entry, "totp-ok", &tag);
     let Some(stale) = signing.attempt_marked(http, &old, "1", true, Some(&refused)) else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "The two-factor account opened {confirm} with its password alone, before any code \
                  was given, so what the app does with a code cannot be seen. Check that `seed` \
                  enrolled it with SV_TOTP_SECRET."
             ),
-        ));
+        );
         return;
     };
 
@@ -156,8 +154,8 @@ pub(super) fn totp_checks(
             .unwrap_or(false)
         {
             let ended = http.now() / crate::totp::STEP != step;
-            out.not_assessed.push((
-                IDS.to_owned(),
+            out.not_assessed.skip(
+                IDS,
                 if ended {
                     format!(
                         "The 30-second step ended while the current code was being given through \
@@ -174,7 +172,7 @@ pub(super) fn totp_checks(
                         entry.path
                     )
                 },
-            ));
+            );
             return;
         }
         reused = signing.attempt(http, &current, &format!("3-{round}"), false) == Some(true);
@@ -239,12 +237,11 @@ pub(super) fn totp_checks(
                 format!("The app signed the two-factor account in with {what}."),
             ));
         } else if id == "V6.5.1" && unsure {
-            out.not_assessed.push((
-                id.to_owned(),
+            out.not_assessed.skip(
+                id,
                 "The 30-second step ended between the two uses of a code, twice, so its refusal \
-                 may be the code going stale rather than the app refusing a code used before."
-                    .to_owned(),
-            ));
+                 may be the code going stale rather than the app refusing a code used before.",
+            );
         } else if works {
             out.verified.push(crate::Verified::new(
                 rule.rule_id,
@@ -265,13 +262,13 @@ pub(super) fn totp_checks(
             // TOTP alone, of the codes and requests the requirement names (ADR-053, Later).
             .in_part());
         } else {
-            out.not_assessed.push((
-                id.to_owned(),
+            out.not_assessed.skip(
+                id,
                 format!(
                     "The app refused {what}, but then refused a fresh code as well, so the refusal \
                      may be the account locking rather than the code."
                 ),
-            ));
+            );
         }
     }
 }

@@ -167,8 +167,8 @@ pub(super) fn owner_field_creates(
             .as_ref()
             .and_then(|r| admin::record_path_with(Some(read), create.id_field.as_deref(), r))
         else {
-            out.not_assessed.push((
-                "V15.3.3".to_owned(),
+            out.not_assessed.skip(
+                "V15.3.3",
                 format!(
                     "Whether a record's owner can be set by whoever creates it: the first user's \
                      record from `{}` could not be found to read back ({}), so there is no owner \
@@ -176,7 +176,7 @@ pub(super) fn owner_field_creates(
                     create.path,
                     status(&made)
                 ),
-            ));
+            );
             continue;
         };
         let as_a_body = http
@@ -228,15 +228,15 @@ fn owner_field_probe(
         list,
     } = probed;
     let Some((field, value)) = named_owner(as_a) else {
-        out.not_assessed.push((
-            "V15.3.3".to_owned(),
+        out.not_assessed.skip(
+            "V15.3.3",
             format!(
                 "Whether a record's owner can be set by whoever creates it: the record the first \
                  user read back names no owner by a field stackvet knows ({}), so there was no \
                  value to send.",
                 OWNER_FIELDS.join(", ")
             ),
-        ));
+        );
         return;
     };
     let mut places = users.private.clone();
@@ -259,14 +259,14 @@ fn owner_field_probe(
         &users.private,
     );
     if !accepted(&plain) {
-        out.not_assessed.push((
-            "V15.3.3".to_owned(),
+        out.not_assessed.skip(
+            "V15.3.3",
             format!(
                 "Whether a record's owner can be set by whoever creates it: the second user could \
                  not create a record ({}), so there is nothing to compare with.",
                 status(&plain)
             ),
-        ));
+        );
         return;
     }
 
@@ -283,12 +283,11 @@ fn owner_field_probe(
         &users.private,
     );
     let Some(sent) = with_field(sent, field, &value) else {
-        out.not_assessed.push((
-            "V15.3.3".to_owned(),
+        out.not_assessed.skip(
+            "V15.3.3",
             "Whether a record's owner can be set by whoever creates it: the `create` request in \
-             stackvet.toml sends neither `form` nor `json`, so there is no body to add a field to."
-                .to_owned(),
-        ));
+             stackvet.toml sends neither `form` nor `json`, so there is no body to add a field to.",
+        );
         return;
     };
     let claimed = http.send(&sent);
@@ -329,13 +328,12 @@ fn owner_field_probe(
         claimed_marker,
     );
     if plain_shown {
-        out.not_assessed.push((
-            "V15.3.3".to_owned(),
+        out.not_assessed.skip(
+            "V15.3.3",
             "Whether a record's owner can be set by whoever creates it: the first user was shown \
              the second user's record made without an owner field too, so being shown the one with \
-             it says nothing about the field."
-                .to_owned(),
-        ));
+             it says nothing about the field.",
+        );
         return;
     }
     if claimed_shown {

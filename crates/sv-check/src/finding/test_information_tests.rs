@@ -6,8 +6,7 @@
 use super::*;
 
 fn finding(rule: &str, file: &str, marked: bool) -> Finding {
-    Finding {
-        evidence: Vec::new(),
+    let mut finding = crate::finding::found(crate::finding::Reported {
         rule_id: rule.into(),
         title: format!("found by {rule}"),
         severity: Severity::Low,
@@ -22,16 +21,10 @@ fn finding(rule: &str, file: &str, marked: bool) -> Finding {
         description: String::new(),
         impact: String::new(),
         fix: String::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: format!("fp-{rule}"),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: marked,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
-    }
+    });
+    finding.fingerprint = format!("fp-{rule}");
+    finding.marked_test_code = marked;
+    finding
 }
 
 #[test]

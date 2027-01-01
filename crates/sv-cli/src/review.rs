@@ -3966,15 +3966,12 @@ mod tests {
             Some(earlier.as_str())
         );
         // Today's form names the second line alone, and is recorded as it is.
-        let mut second = vec![sv_check::finding::Finding {
-            evidence: Vec::new(),
-            rule_id: "ast.open-redirect".into(),
-            location: sv_check::finding::Location {
-                file: "app.py".into(),
-                line: 5,
-            },
-            ..first_finding()
-        }];
+        let mut second = vec![first_finding()];
+        second[0].rule_id = "ast.open-redirect".into();
+        second[0].location = sv_check::finding::Location {
+            file: "app.py".into(),
+            line: 5,
+        };
         sv_check::review::fill_fingerprints(&s.app(), &mut second);
         let todays = entry(&second[0].fingerprint);
         std::fs::write(s.app().join("stackvet.toml"), &todays).unwrap();
@@ -3987,8 +3984,7 @@ mod tests {
     }
 
     fn first_finding() -> sv_check::finding::Finding {
-        sv_check::finding::Finding {
-            evidence: Vec::new(),
+        sv_check::finding::found(sv_check::finding::Reported {
             rule_id: String::new(),
             title: String::new(),
             severity: sv_check::finding::Severity::High,
@@ -4003,16 +3999,7 @@ mod tests {
             description: String::new(),
             impact: String::new(),
             fix: String::new(),
-            also_reported_by: Vec::new(),
-            fingerprint: String::new(),
-            earlier_fingerprints: Vec::new(),
-            marked_test_code: false,
-            bundled_library: None,
-            outranked: None,
-            also_on_this_line: Vec::new(),
-            vulnerability: None,
-            help_uri: None,
-        }
+        })
     }
 
     #[test]

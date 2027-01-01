@@ -56,7 +56,7 @@
 //! also why a line found this way never stands for *who*: it is tied to the request by when it was
 //! written, not by what it says.
 
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Location, Reported, Severity};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -253,7 +253,7 @@ pub struct LogOutcome {
     /// down in a way that falls short.
     pub findings: Vec<crate::finding::Finding>,
     pub verified: Vec<crate::Verified>,
-    pub not_assessed: Vec<(String, String)>,
+    pub not_assessed: crate::skips::Skips,
     pub steps: Vec<String>,
     /// Each line of the app's output a conclusion above was read from, with what it was read for,
     /// so a person can check it (ADR-082, backlog 0229, part 3). The app's own text: `sv-run` blanks
@@ -346,12 +346,10 @@ pub fn evaluate(markers: &Markers, log: &str) -> LogOutcome {
     let mut out = LogOutcome::default();
     if log.trim().is_empty() {
         for ids in ["V16.3.1", "V16.3.2", "V16.2.1", "V16.2.2", "V16.2.4"] {
-            out.not_assessed
-                .push((ids.to_owned(), NO_OUTPUT.to_owned()));
+            out.not_assessed.skip(ids, NO_OUTPUT);
         }
         if markers.bypass.is_some() {
-            out.not_assessed
-                .push(("V16.3.3".to_owned(), NO_OUTPUT.to_owned()));
+            out.not_assessed.skip("V16.3.3", NO_OUTPUT);
         }
         return out;
     }
@@ -535,29 +533,26 @@ pub fn evaluate(markers: &Markers, log: &str) -> LogOutcome {
                     }
                     _ => "Neither sign-in was found in the app's output.",
                 };
-                out.not_assessed
-                    .push(("V16.3.1".to_owned(), elsewhere(missing)));
+                out.not_assessed.skip("V16.3.1", elsewhere(missing));
             }
         }
         crate::verified::unless_credited("probe.authentication-logged", &out.verified);
     } else if markers.signed_in_by_a_proxy {
         // No sign-in was sent to such an app (ADR-171, point 6), so there is none for it to have written down,
         // and telling its owner to describe a sign-up would be telling them to describe what it does not have.
-        out.not_assessed.push((
-            "V16.3.1".to_owned(),
+        out.not_assessed.skip(
+            "V16.3.1",
             "stackvet.toml says a proxy in front of the app signs people in, so no sign-in was sent to the app \
              and there is none for its output to have recorded. Whether the proxy records who signed in, and who \
-             was refused, was not checked: `sv` did not check the proxy."
-                .to_owned(),
-        ));
+             was refused, was not checked: `sv` did not check the proxy.",
+        );
     } else {
-        out.not_assessed.push((
-            "V16.3.1".to_owned(),
+        out.not_assessed.skip(
+            "V16.3.1",
             "This needs both a sign-in the app accepts and one it refuses, by accounts used for \
              nothing else. Without `signup` in `[stack.run.users]` there is no way to make them, so \
-             nothing here could tell a logged authentication from any other line."
-                .to_owned(),
-        ));
+             nothing here could tell a logged authentication from any other line.",
+        );
     }
 
     // ---- V16.2.1, V16.2.2 and V16.2.4: what the refused sign-in's line carries, and every other security event's
@@ -609,14 +604,14 @@ pub fn evaluate(markers: &Markers, log: &str) -> LogOutcome {
         format_check(line, &others, &mut out);
     } else {
         for id in ["V16.2.1", "V16.2.2", "V16.2.4"] {
-            out.not_assessed.push((
-                id.to_owned(),
+            out.not_assessed.skip(
+                id,
                 elsewhere(
                     "These are read from the line recording the refused sign-in this run made, \
                      and no such line was found, so there was no security event's metadata to \
                      read.",
                 ),
-            ));
+            );
         }
     }
 
@@ -629,12 +624,11 @@ pub fn evaluate(markers: &Markers, log: &str) -> LogOutcome {
 
     // ---- V16.3.2: a refused request.
     if markers.refused_requests.is_empty() && markers.refused_signed_in.is_empty() {
-        out.not_assessed.push((
-            "V16.3.2".to_owned(),
+        out.not_assessed.skip(
+            "V16.3.2",
             "This needs a page only a signed-in user should see, listed under `private` in \
-             `[stack.run.users]`, to be refused to somebody who has not signed in. A server error is not a refusal."
-                .to_owned(),
-        ));
+             `[stack.run.users]`, to be refused to somebody who has not signed in. A server error is not a refusal.",
+        );
         return out;
     }
     refusals_logged(markers, log, &mut out);
@@ -665,14 +659,14 @@ fn bypass_logged(markers: &Markers, log: &str, out: &mut LogOutcome) {
         })
     });
     let Some(line) = found else {
-        out.not_assessed.push((
-            "V16.3.3".to_owned(),
+        out.not_assessed.skip(
+            "V16.3.3",
             elsewhere(&format!(
                 "The run sent the create request at {} as another site would send it, and the app refused it with \
                  {status}, but no line written while it was handled named the attempt.",
                 w.login_path
             )),
-        ));
+        );
         return;
     };
     out.lines.push(KeptLine::new(READ_FOR, line));
@@ -790,14 +784,13 @@ fn format_check(line: &str, others: &[Other], out: &mut LogOutcome) {
         None => {
             out.steps
                 .push("the refused sign-in's line is in no common format".to_owned());
-            out.not_assessed.push((
-                "V16.2.4".to_owned(),
+            out.not_assessed.skip(
+                "V16.2.4",
                 "The line recording the refused sign-in is not JSON, logfmt, or the common log \
                  format. That is not a finding: a processor can be given a pattern for any \
                  consistent line, and a log shipper often structures lines on the way, neither of \
-                 which is visible here."
-                    .to_owned(),
-            ));
+                 which is visible here.",
+            );
         }
     }
     crate::verified::unless_credited("probe.log-common-format", &out.verified);
@@ -884,15 +877,14 @@ fn metadata_checks(line: &str, named: bool, others: &[Other], out: &mut LogOutco
     ));
 
     match (&when, place) {
-        _ if !named => out.not_assessed.push((
-            "V16.2.1".to_owned(),
+        _ if !named => out.not_assessed.skip(
+            "V16.2.1",
             "The line recording the refused sign-in was found by when it was written, between two \
              requests this run marked in their path, not by the account's name, so nothing shows \
              that it says who made the attempt. That is not a finding: an app that keeps email \
              addresses out of its log may record who by a user id, which an account that does \
-             not exist does not have."
-                .to_owned(),
-        )),
+             not exist does not have.",
+        ),
         (Some(t), true) => {
             // Whole when every other sign-in's line found shows the same four, the account by its name, and there is at
             // least one (backlog 0232, part 5).
@@ -925,8 +917,8 @@ fn metadata_checks(line: &str, named: bool, others: &[Other], out: &mut LogOutco
                 .in_part_if(!all),
             )
         }
-        _ => out.not_assessed.push((
-            "V16.2.1".to_owned(),
+        _ => out.not_assessed.skip(
+            "V16.2.1",
             format!(
                 "The line recording the refused sign-in carried {}. That is not a finding: an app \
                  writing to its own output often leaves the platform to add the time and origin, \
@@ -937,7 +929,7 @@ fn metadata_checks(line: &str, named: bool, others: &[Other], out: &mut LogOutco
                     _ => "no source address or path",
                 }
             ),
-        )),
+        ),
     }
     crate::verified::unless_credited("probe.log-line-metadata", &out.verified);
 
@@ -988,17 +980,7 @@ fn metadata_checks(line: &str, named: bool, others: &[Other], out: &mut LogOutco
                 .in_part_if(!all),
             )
         }
-        Some(t) => out.findings.push(crate::finding::found(Finding {
-            evidence: Vec::new(),
-            also_reported_by: Vec::new(),
-            fingerprint: String::new(),
-            earlier_fingerprints: Vec::new(),
-            marked_test_code: false,
-            bundled_library: None,
-            outranked: None,
-            also_on_this_line: Vec::new(),
-            vulnerability: None,
-            help_uri: None,
+        Some(t) => out.findings.push(crate::finding::found(Reported {
             rule_id: "probe.log-timestamp-zoned".to_owned(),
             title: "A security event is logged with a time that does not say its zone".to_owned(),
             severity: Severity::Low,
@@ -1021,12 +1003,11 @@ fn metadata_checks(line: &str, named: bool, others: &[Other], out: &mut LogOutco
                   logging libraries have a UTC setting."
                 .to_owned(),
         })),
-        None => out.not_assessed.push((
-            "V16.2.2".to_owned(),
+        None => out.not_assessed.skip(
+            "V16.2.2",
             "The line recording the refused sign-in carried no timestamp of the app's own, so \
-             there was no zone to read. The platform may add one, which nothing here can see."
-                .to_owned(),
-        )),
+             there was no zone to read. The platform may add one, which nothing here can see.",
+        ),
     }
 }
 

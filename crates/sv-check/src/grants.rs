@@ -21,7 +21,7 @@
 //! GRANT_PASSWORD: raise`) is read as switching it on, which is why the confidence is medium.
 
 use crate::config::ConfigReport;
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Location, Reported, Severity};
 use crate::sbom::Sbom;
 use crate::verified::Verified;
 use regex::Regex;
@@ -296,17 +296,7 @@ pub fn check(listing: &Listing, sbom: &Sbom, report: &mut ConfigReport) {
             )
         })
         .collect();
-    report.findings.push(crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    report.findings.push(crate::finding::found(Reported {
         rule_id: "config.retired-grant-enabled".into(),
         title: "The app's sign-in server switches on a grant that must no longer be used".into(),
         severity: Severity::Medium,
@@ -339,6 +329,7 @@ pub fn check(listing: &Listing, sbom: &Sbom, report: &mut ConfigReport) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::finding::Finding;
     use std::fs;
 
     use crate::test_support::scratch;

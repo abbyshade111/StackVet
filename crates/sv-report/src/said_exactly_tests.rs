@@ -268,8 +268,7 @@ fn tests_that_could_not_write_are_not_said_to_be_missing() {
 }
 
 pub(crate) fn finding() -> sv_check::Finding {
-    sv_check::Finding {
-        evidence: Vec::new(),
+    sv_check::finding::found(sv_check::Reported {
         rule_id: "semgrep.rule".into(),
         title: String::new(),
         severity: sv_check::Severity::High,
@@ -284,16 +283,7 @@ pub(crate) fn finding() -> sv_check::Finding {
         description: String::new(),
         impact: String::new(),
         fix: String::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
-    }
+    })
 }
 
 #[test]

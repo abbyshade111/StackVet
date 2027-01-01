@@ -1,6 +1,6 @@
 # Findings are built by copying a full literal
 
-**Status:** claimed by cloud session funny-thompson, 2027-01-01
+**Status:** done, 2027-01-01
 
 **Found,** by reading, in the deep review the owner asked for on 23 December 2026 (pass 2, item 4). The owner's word
 was to fix what the review found in its order; this one is filed, not built, because it touches most files of the

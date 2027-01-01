@@ -31,7 +31,7 @@
 mod source;
 
 use crate::config::ConfigReport;
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Finding, Location, Reported, Severity};
 use source::{Act, Event, File, Given, Kind, Theirs};
 use std::collections::{BTreeMap, BTreeSet};
 use sv_scan::files::Listing;
@@ -85,7 +85,7 @@ pub fn check(listing: &Listing, report: &mut ConfigReport) {
         None => report.findings.extend(unasked.iter().map(finding)),
         Some(at) if !unasked.is_empty() => report
             .not_assessed
-            .push((ACTS_UNASKED.to_owned(), not_assessed(&unasked, &at))),
+            .skip(ACTS_UNASKED, not_assessed(&unasked, &at)),
         Some(_) => {}
     }
 }
@@ -428,17 +428,7 @@ fn finding(unasked: &Unasked) -> Finding {
              yes on its own."
         )
     });
-    let found = crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    let found = crate::finding::found(Reported {
         rule_id: ACTS_UNASKED.into(),
         title: "The AI can do something serious with nobody asked first".into(),
         severity: Severity::Medium,

@@ -107,7 +107,7 @@ pub fn run(http: &mut dyn Http, section: &FetchSection, ctx: &Context) -> Outcom
     let mut out = Outcome::default();
     let all = asked(section);
     let say = |ids: &str, why: String, out: &mut Outcome| {
-        out.not_assessed.push((ids.to_owned(), why));
+        out.not_assessed.skip(ids, why);
     };
     let t = &section.request;
     if !(t.path.contains("{url}")

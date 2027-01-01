@@ -27,7 +27,7 @@
 //! choice is made here, for the same reason: a check that withholds credit on a third of honest work
 //! is a check people turn off.
 
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Finding, Location, Reported, Severity};
 use crate::junit::TestCase;
 use crate::verified::{Tier, Verified};
 use std::collections::{BTreeMap, BTreeSet};
@@ -469,17 +469,7 @@ fn beats(candidate: &NamedTest, incumbent: &NamedTest) -> bool {
 
 #[track_caller]
 fn mismatch(test: &NamedTest, requirement_id: &str, description: &str) -> Finding {
-    crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    crate::finding::found(Reported {
         rule_id: NAME_MISMATCH.into(),
         title: format!("A test named for {requirement_id} shares no words with it"),
         severity: Severity::Info,

@@ -62,9 +62,10 @@ fn a_finding_that_only_looks_like_it_shows_nothing_and_two_show_it_once() {
         String::new(),
     ]
     .into_iter()
-    .map(|rule_id| Finding {
-        rule_id,
-        ..real.clone()
+    .map(|rule_id| {
+        let mut other = real.clone();
+        other.rule_id = rule_id;
+        other
     })
     .collect();
     assert!(shown(&look_alikes).is_empty());

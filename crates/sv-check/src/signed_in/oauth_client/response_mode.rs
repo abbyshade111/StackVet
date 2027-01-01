@@ -122,15 +122,15 @@ pub(super) fn response_mode_check(http: &mut dyn Http, ask: &Ask, out: &mut Outc
         return;
     }
     if !unread.is_empty() {
-        out.not_assessed.push((
-            RESPONSE_MODE.to_owned(),
+        out.not_assessed.skip(
+            RESPONSE_MODE,
             format!(
                 "Asked for a sign-in code with `response_mode={}`, the authorization server gave no answer that can be \
                  read as a refusal or a code (it crashed, did not answer, or was limiting requests), so nothing was \
                  concluded.",
                 unread.join("` and with `response_mode=")
             ),
-        ));
+        );
         return;
     }
     // Refused, but only worth anything if the registered address still answers in the query after.
@@ -141,10 +141,10 @@ pub(super) fn response_mode_check(http: &mut dyn Http, ask: &Ask, out: &mut Outc
     ) {
         Ok(code) => out.issued.push(code),
         Err(why) => {
-            out.not_assessed.push((
-                RESPONSE_MODE.to_owned(),
+            out.not_assessed.skip(
+                RESPONSE_MODE,
                 format!("After the other response modes were refused, the usual one was asked again: {why}"),
-            ));
+            );
             return;
         }
     }

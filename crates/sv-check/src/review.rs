@@ -1141,8 +1141,7 @@ mod tests {
     }
 
     fn finding(rule: &str, file: &str, line: usize) -> Finding {
-        Finding {
-            evidence: Vec::new(),
+        let mut finding = crate::finding::found(crate::finding::Reported {
             rule_id: rule.into(),
             title: format!("found by {rule}"),
             severity: Severity::High,
@@ -1157,16 +1156,9 @@ mod tests {
             description: String::new(),
             impact: String::new(),
             fix: String::new(),
-            also_reported_by: Vec::new(),
-            fingerprint: format!("fp-{rule}"),
-            earlier_fingerprints: Vec::new(),
-            marked_test_code: false,
-            bundled_library: None,
-            outranked: None,
-            also_on_this_line: Vec::new(),
-            vulnerability: None,
-            help_uri: None,
-        }
+        });
+        finding.fingerprint = format!("fp-{rule}");
+        finding
     }
 
     const WHY: &str = "The next= value is checked against our own paths on the line above.";

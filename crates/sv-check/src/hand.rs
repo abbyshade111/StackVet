@@ -252,17 +252,7 @@ pub fn evaluate(
 /// Somebody checked and it failed. A failure reported never overstates the app, whoever saw it.
 #[track_caller]
 fn problem(check: &crate::human::HumanCheck, how: &str, on: Day, who: &str) -> Finding {
-    crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    crate::finding::found(crate::finding::Reported {
         rule_id: "hand.problem".to_owned(),
         title: format!(
             "Checked by hand, and it failed: {}",

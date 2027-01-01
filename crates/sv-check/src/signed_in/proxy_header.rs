@@ -183,14 +183,14 @@ pub(super) fn websocket_origin_check(
             out.steps.push(format!(
                 "opened the WebSocket at {path} with `{header}`: refused"
             ));
-            out.not_assessed.push((
-                "V4.4.2".to_owned(),
+            out.not_assessed.skip(
+                "V4.4.2",
                 format!(
                     "A WebSocket handshake to {path} carrying `{header}` with the first test user's name was not \
                      accepted, so either `private-websocket` is not where the socket is or it refuses everybody; \
                      either way a refusal from another site would show nothing."
                 ),
-            ));
+            );
             origin.unjudged.push(path.clone());
             continue;
         }

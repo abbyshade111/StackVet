@@ -6,8 +6,7 @@ use sv_check::review::{ACCEPTED_RISK, FALSE_ALARM, SetAside};
 use sv_check::{Finding, Severity};
 
 fn finding(rule: &str, severity: Severity, file: &str, cwe: &[&str]) -> Finding {
-    Finding {
-        evidence: Vec::new(),
+    let mut finding = sv_check::finding::found(sv_check::finding::Reported {
         rule_id: rule.into(),
         title: "A title".into(),
         severity,
@@ -22,16 +21,9 @@ fn finding(rule: &str, severity: Severity, file: &str, cwe: &[&str]) -> Finding 
         description: "Described.".into(),
         impact: "An impact.".into(),
         fix: "A fix.".into(),
-        also_reported_by: Vec::new(),
-        fingerprint: format!("{rule}-{file}"),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
-    }
+    });
+    finding.fingerprint = format!("{rule}-{file}");
+    finding
 }
 
 fn set_aside(finding: Finding, verdict: &str) -> SetAside {

@@ -575,8 +575,7 @@ mod tests {
     }
 
     fn finding(rule: &str, file: &str, line: usize, title: &str) -> sv_check::Finding {
-        sv_check::Finding {
-            evidence: Vec::new(),
+        let mut finding = sv_check::finding::found(sv_check::Reported {
             rule_id: rule.into(),
             title: title.into(),
             severity: sv_check::Severity::High,
@@ -591,16 +590,9 @@ mod tests {
             description: format!("{title}, described."),
             impact: format!("What {title} could lead to."),
             fix: format!("How to fix {title}."),
-            also_reported_by: Vec::new(),
-            fingerprint: "0123456789abcdef".into(),
-            earlier_fingerprints: Vec::new(),
-            marked_test_code: false,
-            bundled_library: None,
-            outranked: None,
-            also_on_this_line: Vec::new(),
-            vulnerability: None,
-            help_uri: None,
-        }
+        });
+        finding.fingerprint = "0123456789abcdef".into();
+        finding
     }
 
     fn sarif_of(findings: Vec<sv_check::Finding>) -> serde_json::Value {

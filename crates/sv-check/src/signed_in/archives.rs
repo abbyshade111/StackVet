@@ -613,14 +613,13 @@ pub(super) fn archive_checks(
     out: &mut Outcome,
 ) {
     let Some(formats) = &upload.unpacks_archives else {
-        out.not_assessed.push((
-            "V5.2.3".to_owned(),
+        out.not_assessed.skip(
+            "V5.2.3",
             "Whether the app checks a compressed file before it unpacks it: if it unpacks any, \
              list them as `unpacks-archives = [\"zip\", \"gzip\"]` on the `upload` entry in \
              stackvet.toml, with `max-unpacked-bytes` and `max-files`, and an archive just over \
-             each will be sent. If it unpacks none, `unpacks-archives = []` says so."
-                .to_owned(),
-        ));
+             each will be sent. If it unpacks none, `unpacks-archives = []` says so.",
+        );
         return;
     };
     let mut formats = formats.clone();
@@ -632,24 +631,22 @@ pub(super) fn archive_checks(
         return;
     }
     if upload.max_unpacked_bytes.is_none() && upload.max_files.is_none() {
-        out.not_assessed.push((
-            "V5.2.3".to_owned(),
+        out.not_assessed.skip(
+            "V5.2.3",
             "stackvet.toml says the app unpacks compressed files, and states no limit for them: \
              add `max-unpacked-bytes` (the most one may unpack to) and `max-files` (the most files \
-             one may hold) to the `upload` entry. `sv` sets no limit of its own."
-                .to_owned(),
-        ));
+             one may hold) to the `upload` entry. `sv` sets no limit of its own.",
+        );
         return;
     }
     let Some(signed_in) =
         confirm.and_then(|_| sign_in(http, users, "a-archives", &accounts.a, &mut out.steps))
     else {
-        out.not_assessed.push((
-            "V5.2.3".to_owned(),
+        out.not_assessed.skip(
+            "V5.2.3",
             "Compressed files were to be sent with a sign-in of their own, and the sign-in did not \
-             work, so none was sent."
-                .to_owned(),
-        ));
+             work, so none was sent.",
+        );
         return;
     };
     let session = &signed_in.session;
@@ -662,8 +659,7 @@ pub(super) fn archive_checks(
         let f = format.name();
         let (over, untested) = over_limits(format, upload);
         for why in untested {
-            out.not_assessed
-                .push(("V5.2.3".to_owned(), format!("{why}.")));
+            out.not_assessed.skip("V5.2.3", format!("{why}."));
         }
         if over.is_empty() {
             if format == ArchiveFormat::Gzip && upload.max_unpacked_bytes.is_none() {
@@ -675,13 +671,12 @@ pub(super) fn archive_checks(
                 // Not silence: nothing was sent because no stated limit applies, which leaves the
                 // question open, and the report says why (found by the guard per check, 8 October
                 // 2026).
-                out.not_assessed.push((
-                    "V5.2.3".to_owned(),
+                out.not_assessed.skip(
+                    "V5.2.3",
                     "stackvet.toml says the app unpacks gzip files and states only `max-files`, \
                      which a gzip, holding one file, cannot be over: add `max-unpacked-bytes` (the \
-                     most one may unpack to) and a gzip just over it will be sent."
-                        .to_owned(),
-                ));
+                     most one may unpack to) and a gzip just over it will be sent.",
+                );
             }
             continue;
         }
@@ -689,29 +684,29 @@ pub(super) fn archive_checks(
         let id = format!("upload-archive-{f}-ordinary");
         let ordinary = send_bytes(http, upload, (&id, &name, &ordinary(f)), session, &token);
         let Some(ordinary_answer) = ordinary.clone().filter(|_| !refused(&ordinary)) else {
-            out.not_assessed.push((
-                "V5.2.3".to_owned(),
+            out.not_assessed.skip(
+                "V5.2.3",
                 format!(
                     "An ordinary small {f} was not accepted at {} ({}), so nothing here can tell a \
                      {f} refused for unpacking too far from one refused for being a {f} at all.",
                     upload.path,
                     status(&ordinary)
                 ),
-            ));
+            );
             continue;
         };
         // The upload form shown again is no sign the archive was kept, and an archive is not fetched back
         // (backlog 0560, ADR-119).
         if super::uploads::shows_upload_form(&ordinary_answer) {
-            out.not_assessed.push((
-                "V5.2.3".to_owned(),
+            out.not_assessed.skip(
+                "V5.2.3",
                 format!(
                     "An ordinary small {f} sent to {} was answered {} with the upload form again, and \
                      nothing showed it was kept, so nothing here can tell a {f} refused for unpacking \
                      too far from one refused for being a {f} at all.",
                     upload.path, ordinary_answer.status
                 ),
-            ));
+            );
             continue;
         }
         out.steps
@@ -722,8 +717,8 @@ pub(super) fn archive_checks(
                     .max_bytes
                     .is_some_and(|most| archive.bytes.len() as u64 > most)
             {
-                out.not_assessed.push((
-                    "V5.2.3".to_owned(),
+                out.not_assessed.skip(
+                    "V5.2.3",
                     format!(
                         "{} would itself be {} bytes, more than `max-bytes` or the {} this check \
                          sends, so a refusal could not be told from a refusal of its size.",
@@ -731,7 +726,7 @@ pub(super) fn archive_checks(
                         archive.bytes.len(),
                         MOST_UPLOAD_BYTES
                     ),
-                ));
+                );
                 continue;
             }
             let name = file_name(f, archive.id.trim_start_matches("upload-archive-"));
@@ -763,14 +758,14 @@ pub(super) fn archive_checks(
             let was_refused = match judged {
                 super::uploads::Took::Unclear(why) => {
                     out.steps.push(format!("{sent}: could not tell, {why}"));
-                    out.not_assessed.push((
-                        "V5.2.3".to_owned(),
+                    out.not_assessed.skip(
+                        "V5.2.3",
                         format!(
                             "{} was answered unlike the ordinary {f} at {} ({why}), so whether it \
-                             was taken could not be told.",
+                                 was taken could not be told.",
                             archive.what, upload.path
                         ),
-                    ));
+                    );
                     continue;
                 }
                 super::uploads::Took::No => true,
@@ -799,15 +794,15 @@ pub(super) fn archive_checks(
                     ),
                 ));
             } else if upload.max_bytes.is_none() {
-                out.not_assessed.push((
-                    "V5.2.3".to_owned(),
+                out.not_assessed.skip(
+                    "V5.2.3",
                     format!(
                         "{} was refused, but with no `max-bytes` stated nothing here can tell a \
                          refusal of what it unpacks to from a refusal of its own size ({} bytes).",
                         archive.what,
                         archive.bytes.len()
                     ),
-                ));
+                );
             } else if refusal_stands(
                 http,
                 &super::uploads::OnRoute {

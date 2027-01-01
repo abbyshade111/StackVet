@@ -36,17 +36,7 @@ fn a_decisions_finding_reaches_the_reviews_and_goes_with_its_running_app_finding
     let section = "# Design decisions\n\n## Safe defaults\n\n- Debug mode: off\n";
     let decided = sv_check::decisions::safe_defaults(section).decided;
     assert_eq!(decided.len(), 1, "the setup: the line is read");
-    let probe = sv_check::Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    let probe = sv_check::finding::found(sv_check::Reported {
         rule_id: decided[0].switch.rule_id.to_owned(),
         title: "open".to_owned(),
         severity: sv_check::Severity::High,
@@ -61,7 +51,7 @@ fn a_decisions_finding_reaches_the_reviews_and_goes_with_its_running_app_finding
         description: String::new(),
         impact: String::new(),
         fix: String::new(),
-    };
+    });
     let as_is = |findings: Vec<sv_check::Finding>| sv_check::review::Outcome {
         findings,
         set_aside: Vec::new(),
@@ -92,8 +82,7 @@ fn a_decisions_finding_reaches_the_reviews_and_goes_with_its_running_app_finding
 #[test]
 fn a_line_is_gathered_after_the_reviews_so_a_verdict_sets_aside_one_problem_only() {
     let at = |rule: &str| {
-        let mut f = sv_check::Finding {
-            evidence: Vec::new(),
+        let mut f = sv_check::finding::found(sv_check::Reported {
             rule_id: rule.to_owned(),
             title: rule.to_owned(),
             severity: sv_check::Severity::High,
@@ -108,16 +97,7 @@ fn a_line_is_gathered_after_the_reviews_so_a_verdict_sets_aside_one_problem_only
             description: String::new(),
             impact: String::new(),
             fix: String::new(),
-            also_reported_by: Vec::new(),
-            fingerprint: String::new(),
-            earlier_fingerprints: Vec::new(),
-            marked_test_code: false,
-            bundled_library: None,
-            outranked: None,
-            also_on_this_line: Vec::new(),
-            vulnerability: None,
-            help_uri: None,
-        };
+        });
         f.fingerprint = format!("fp-{rule}");
         f
     };

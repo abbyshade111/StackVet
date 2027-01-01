@@ -24,7 +24,7 @@
 //! nothing. A Git LFS pointer is named but not judged: the file it stands for is not in the folder.
 
 use crate::config::ConfigReport;
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Location, Reported, Severity};
 use crate::verified::Verified;
 use std::io::{Read, Seek, SeekFrom};
 use sv_scan::files::Listing;
@@ -347,13 +347,13 @@ pub fn check(listing: &Listing, report: &mut ConfigReport) {
         // A large file not read whole could hold an old pickle, so nothing here is a pass (the same rule as
         // "not assessed" everywhere else): it is said, and not credited.
         if !not_whole.is_empty() {
-            report.not_assessed.push((
-                PICKLE_MODEL.to_owned(),
+            report.not_assessed.skip(
+                PICKLE_MODEL,
                 format!(
                     "{looked} file(s) named like a model file, none found to hold a pickle among those read, but \
                      {pointer_note}; these were not judged, so the check does not pass"
                 ),
-            ));
+            );
             return;
         }
         report.passed.push(Verified::new(
@@ -385,17 +385,7 @@ pub fn check(listing: &Listing, report: &mut ConfigReport) {
             )
         })
         .collect();
-    report.findings.push(crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    report.findings.push(crate::finding::found(Reported {
         rule_id: "config.model-file-can-run-code".into(),
         title: "A model file in the app is stored in a format that can run code when loaded".into(),
         severity: Severity::Medium,
@@ -432,6 +422,7 @@ pub fn check(listing: &Listing, report: &mut ConfigReport) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::finding::Finding;
     use std::fs;
 
     use crate::test_support::scratch;

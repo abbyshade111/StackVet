@@ -7,8 +7,7 @@
 use super::rule_entry;
 
 fn finding(rule: &str, title: &str) -> sv_check::Finding {
-    sv_check::Finding {
-        evidence: Vec::new(),
+    let mut finding = sv_check::finding::found(sv_check::Reported {
         rule_id: rule.into(),
         title: title.into(),
         severity: sv_check::Severity::High,
@@ -23,16 +22,9 @@ fn finding(rule: &str, title: &str) -> sv_check::Finding {
         description: format!("{title}, described."),
         impact: "Anyone can read it.".into(),
         fix: "Turn it on.".into(),
-        also_reported_by: Vec::new(),
-        fingerprint: "0123456789abcdef".into(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
-    }
+    });
+    finding.fingerprint = "0123456789abcdef".into();
+    finding
 }
 
 fn short(rule: &str, titles: &[&str]) -> String {

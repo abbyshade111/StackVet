@@ -18,7 +18,7 @@ mod migrations;
 mod supabase;
 
 use crate::config::ConfigReport;
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Finding, Location, Reported, Severity};
 use conditions::Lets;
 use regex::Regex;
 use std::collections::BTreeMap;
@@ -296,17 +296,7 @@ fn realtime(file: &str, text: &str) -> Vec<Finding> {
 
 #[track_caller]
 fn base(rule_id: &str, title: &str, file: &str, line: usize, description: String) -> Finding {
-    crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    crate::finding::found(Reported {
         rule_id: rule_id.to_owned(),
         title: title.to_owned(),
         severity: Severity::High,

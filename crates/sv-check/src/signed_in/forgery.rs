@@ -374,7 +374,7 @@ pub(super) fn forgery_check(
     // (backlog 0232, part 3).
     let Some(cross) = as_another_site_sends(session) else {
         out.not_assessed
-            .push((FORGERY.requirement_ids.join(", "), TOKEN_ONLY.to_owned()));
+            .skip(FORGERY.requirement_ids.join(", "), TOKEN_ONLY);
         return;
     };
     let values = Values {
@@ -560,10 +560,10 @@ pub(super) fn forgery_check(
         _ => {}
     }
     for (path, why) in &unjudged {
-        out.not_assessed.push((
+        out.not_assessed.skip(
             FORGERY.requirement_ids.join(", "),
             format!("Whether {path} takes a request from another site: {why}."),
-        ));
+        );
     }
     if !accepted_at.is_empty() {
         // SameSite on the session cookie means a browser would not have sent it from another site,
@@ -603,10 +603,10 @@ pub(super) fn forgery_check(
     } else if refused_at.is_empty() {
         // Nothing judged: each create request is in `not_assessed` above, with its reason.
     } else if session.bearer.is_some() {
-        out.not_assessed.push((
+        out.not_assessed.skip(
             FORGERY.requirement_ids.join(", "),
             refused_without_the_token(&answers.join(", ")),
-        ));
+        );
     } else {
         let untried = not_forged(users);
         out.verified.push(
@@ -820,18 +820,16 @@ pub(super) fn simple_request_check(
         .filter(|(_, c)| !c.template.json.is_empty())
         .collect();
     if creates.is_empty() {
-        out.not_assessed.push((
-            ID.to_owned(),
+        out.not_assessed.skip(
+            ID,
             "Every create request stackvet.toml names is a form, which a browser sends from another \
              site without asking the app first anyway, so no preflight is being relied on; whether \
-             the app refuses it is the cross-site check's question (V3.5.1)."
-                .to_owned(),
-        ));
+             the app refuses it is the cross-site check's question (V3.5.1).",
+        );
         return;
     }
     let Some(cross) = as_another_site_sends(session) else {
-        out.not_assessed
-            .push((ID.to_owned(), TOKEN_ONLY.to_owned()));
+        out.not_assessed.skip(ID, TOKEN_ONLY);
         return;
     };
     // (evidence id, path, form) for each form taken; the paths refused in all three; and each path
@@ -961,10 +959,8 @@ pub(super) fn simple_request_check(
         }
     }
     for (path, why) in &unjudged {
-        out.not_assessed.push((
-            ID.to_owned(),
-            format!("The create request at {path}: {why}."),
-        ));
+        out.not_assessed
+            .skip(ID, format!("The create request at {path}: {why}."));
     }
     if !taken.is_empty() {
         let protected_by_same_site = !a.set_at_login.is_empty()
@@ -1012,10 +1008,10 @@ pub(super) fn simple_request_check(
     } else if refused_at.is_empty() {
         // Nothing judged: each create request is in `not_assessed` above, with its reason.
     } else if session.bearer.is_some() {
-        out.not_assessed.push((
-            ID.to_owned(),
+        out.not_assessed.skip(
+            ID,
             refused_without_the_token("in all three forms a browser sends without a preflight"),
-        ));
+        );
     } else {
         let untried = not_forged(users);
         out.verified.push(

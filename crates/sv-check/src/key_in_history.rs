@@ -9,7 +9,7 @@
 //! merge added, a key in a shape no rule knows, a history kept elsewhere) would make that credit say more than was seen.
 
 use crate::config::ConfigReport;
-use crate::finding::{Finding, Location, Severity};
+use crate::finding::{Finding, Location, Reported, Severity};
 use crate::git::history::{Added, LIMITS, Limits, Read, added_lines};
 use crate::secrets::{SecretRules, scan_placed};
 use std::collections::{HashMap, HashSet};
@@ -45,10 +45,10 @@ pub(crate) fn check(listing: &Listing, rules: &SecretRules, report: &mut ConfigR
 fn check_within(listing: &Listing, rules: &SecretRules, limits: Limits, report: &mut ConfigReport) {
     let app_dir = listing.root.as_path();
     let mut not_assessed = |why: &str| {
-        report.not_assessed.push((
-            RULE.to_owned(),
+        report.not_assessed.skip(
+            RULE,
             format!("{why} So `sv` cannot say whether a key was committed and later taken out."),
-        ));
+        );
     };
     if crate::config::repository_root(app_dir).is_none() {
         return not_assessed(
@@ -244,19 +244,20 @@ fn finding(
     let short = short
         .map(|why| format!(" {why} There may be others `sv` did not reach."))
         .unwrap_or_default();
-    crate::finding::found(Finding {
+    let mut finding = crate::finding::found(Reported {
         rule_id: RULE.into(),
         title: format!(
             "Still in git's history, from commit {commit}: {} (`{file}`, line {line}{which})",
             seen.finding.title
         ),
+        severity: seen.finding.severity,
+        confidence: seen.finding.confidence,
         // The history, and not the file: the line is the file's as the commit left it, and a report that showed that
         // line of the file as it is now would show something else.
         location: Location {
             file: ".git".to_owned(),
             line: 1,
         },
-        marked_test_code: seen.finding.in_test_code(),
         secret: seen.finding.secret.clone(),
         requirement_ids: vec!["V13.3.1".into()],
         cwe: vec!["CWE-540".into(), "CWE-798".into()],
@@ -275,8 +276,9 @@ fn finding(
              someone experienced, and never instead of changing the credential.",
             seen.finding.fix
         ),
-        ..seen.finding.clone()
-    })
+    });
+    finding.marked_test_code = seen.finding.in_test_code();
+    finding
 }
 
 #[cfg(test)]

@@ -74,7 +74,7 @@ fn a_line_is_added_only_when_a_file_was_missed() {
     let missed = Missed(vec![("a.sql".to_owned(), "larger than 2 MB")]);
     assert!(missed.say(&mut report, "config.x", "its tables are not known"));
     assert_eq!(
-        report.not_assessed,
+        report.not_assessed[..],
         [(
             "config.x".to_owned(),
             "`sv` could not read `a.sql` (larger than 2 MB), so its tables are not known."

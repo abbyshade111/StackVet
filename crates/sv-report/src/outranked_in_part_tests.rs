@@ -7,8 +7,7 @@ use std::collections::BTreeSet;
 use sv_check::finding::Outranked;
 
 fn semgrep_finding(requirement: &str) -> sv_check::Finding {
-    sv_check::finding::found(sv_check::Finding {
-        evidence: Vec::new(),
+    let mut finding = sv_check::finding::found(sv_check::Reported {
         rule_id: "semgrep.python.flask.security.audit.csrf-disabled".into(),
         title: "CSRF protection is turned off".into(),
         severity: sv_check::Severity::High,
@@ -23,16 +22,9 @@ fn semgrep_finding(requirement: &str) -> sv_check::Finding {
         description: String::new(),
         impact: String::new(),
         fix: String::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: "v2-semgrep-admin-12".into(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
-    })
+    });
+    finding.fingerprint = "v2-semgrep-admin-12".into();
+    finding
 }
 
 fn outranked(credit: sv_check::Verified) -> Option<Outranked> {

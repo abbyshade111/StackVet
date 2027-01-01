@@ -23,12 +23,11 @@ pub(super) fn reset_checks(
         (Some(reset), Some(account)) => {
             mail_header_check(http, reset, &account, &accounts.spare, out);
         }
-        _ => out.not_assessed.push((
-            "V1.3.11".to_owned(),
+        _ => out.not_assessed.skip(
+            "V1.3.11",
             "Whether a header typed into an email address reaches the app's email: it is asked of \
-             the password reset, once its email has been seen to arrive, and it was not."
-                .to_owned(),
-        )),
+             the password reset, once its email has been seen to arrive, and it was not.",
+        ),
     }
 }
 
@@ -105,8 +104,8 @@ fn mail_header_check(
             .in_part(),
         );
     } else {
-        out.not_assessed.push((
-            "V1.3.11".to_owned(),
+        out.not_assessed.skip(
+            "V1.3.11",
             format!(
                 "Whether a header typed into an email address reaches the app's email: a reset asked \
                  for with a line break and a `Bcc` header after the address sent no email at all \
@@ -114,7 +113,7 @@ fn mail_header_check(
                  so it shows nothing either way.",
                 answers.join(", ")
             ),
-        ));
+        );
     }
     crate::verified::unless_credited(MAIL_HEADER_INJECTED.rule_id, &out.verified);
 }
@@ -129,31 +128,29 @@ fn reset_flow(
 ) {
     const IDS: &str = "V6.4.3, V6.3.8";
     let Some(reset) = &users.reset else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "How a forgotten password is reset: stackvet.toml sets no `reset` under \
-             `[stack.run.users]`."
-                .to_owned(),
-        ));
+             `[stack.run.users]`.",
+        );
         return;
     };
     let patterns = match code_patterns(reset.code_pattern.as_deref(), "reset") {
         Ok(p) => p,
         Err(e) => {
-            out.not_assessed.push((
-                IDS.to_owned(),
+            out.not_assessed.skip(
+                IDS,
                 format!("`reset.code-pattern` in stackvet.toml cannot be used: {e}."),
-            ));
+            );
             return;
         }
     };
     let Some(confirm) = confirm else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "How a forgotten password is reset: telling whether a reset worked needs a private page \
-             a signed-in user alone can open, and none was shown."
-                .to_owned(),
-        ));
+             a signed-in user alone can open, and none was shown.",
+        );
         return;
     };
     let spare = &accounts.spare;
@@ -174,23 +171,22 @@ fn reset_flow(
         None => accounts.b.clone(),
     };
     let Some(before) = http.mail(&account.user, 0) else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "How a forgotten password is reset: the run had no mail server for the app to send to, \
-             so there was no email to follow."
-                .to_owned(),
-        ));
+             so there was no email to follow.",
+        );
         return;
     };
     if !account_works(http, users, "reset", &account, confirm, &mut out.steps) {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "How a forgotten password is reset: the account used for it, {}, could not sign in \
                  to begin with.",
                 account.user
             ),
-        ));
+        );
         return;
     }
 
@@ -243,15 +239,15 @@ fn reset_flow(
         account.user
     ));
     if arrived.is_empty() {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "Asked for a password reset, the app sent no email to {} at the run's mail server. \
                  The app is told where that is in SMTP_HOST and SMTP_PORT; check that it reads them, \
                  and check `reset.request` in stackvet.toml.",
                 account.user
             ),
-        ));
+        );
         return;
     }
     *mailed = Some(account.clone());
@@ -261,8 +257,8 @@ fn reset_flow(
         .collect();
     // The newest: an app that cancels an earlier code when a new one is asked for is right to.
     let Some(code) = codes.last().cloned() else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "The reset email arrived and no code was found in it{}. Set `reset.code-pattern` in \
                  stackvet.toml to a pattern whose first group is the code.",
@@ -272,7 +268,7 @@ fn reset_flow(
                     " as a link's `token`, `code`, or `key`"
                 }
             ),
-        ));
+        );
         return;
     };
     reset_code_check(&codes, out);
@@ -334,15 +330,15 @@ fn reset_flow(
         }
     ));
     if !reset_worked {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "Using the code from the reset email through {} did not change the password: the \
                  new password did not sign in. Check `reset.use` and `reset.code-pattern` in \
                  stackvet.toml. With no reset that works, a refused one shows nothing.",
                 reset.use_code.path
             ),
-        ));
+        );
         return;
     }
     let old_works = account_works(http, users, "reset-old", &account, confirm, &mut out.steps);
@@ -400,13 +396,12 @@ fn reset_flow(
             ),
         ));
     }
-    out.not_assessed.push((
-        "V6.4.3".to_owned(),
+    out.not_assessed.skip(
+        "V6.4.3",
         "Two parts of a safe password reset were not tried: whether a reset code stops working \
          after a while, which would mean waiting, and whether a reset gets round two-factor \
-         sign-in, which needs an account that has it."
-            .to_owned(),
-    ));
+         sign-in, which needs an account that has it.",
+    );
 }
 
 /// The shortest code looked for in an answer. A shorter one could turn up in a page by chance (a

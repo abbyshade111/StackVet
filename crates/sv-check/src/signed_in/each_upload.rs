@@ -252,7 +252,7 @@ pub(super) fn on_each_upload(
                 .filter(|(_, g)| g.is_none())
                 .map(|(r, _)| r.path.as_str())
                 .collect();
-            out.not_assessed.push((
+            out.not_assessed.skip(
                 ids.join(", "),
                 format!(
                     "`{check_id}` held on some of the upload routes and was not credited on {}, so it is not \
@@ -263,7 +263,7 @@ pub(super) fn on_each_upload(
                         .collect::<Vec<_>>()
                         .join(", ")
                 ),
-            ));
+            );
         }
     }
 }

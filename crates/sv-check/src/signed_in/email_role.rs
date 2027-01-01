@@ -21,21 +21,19 @@ pub(super) fn email_role_check(
         return;
     };
     let Some(change) = &users.change_email else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "A role written into the email change: stackvet.toml sets no `change-email` under \
-             `[stack.run.users]`."
-                .to_owned(),
-        ));
+             `[stack.run.users]`.",
+        );
         return;
     };
     let Some(confirm) = confirm else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "A role written into the email change: no private page was shown open to a signed-in \
-             user, so a sign-in here could not be confirmed."
-                .to_owned(),
-        ));
+             user, so a sign-in here could not be confirmed.",
+        );
         return;
     };
     let spare = &accounts.spare;
@@ -51,14 +49,14 @@ pub(super) fn email_role_check(
     let signed = sign_in(http, users, "email-role", &account, &mut quiet)
         .filter(|s| ok(&http.send(&get("private-email-role", confirm, &s.session))));
     let Some(signed) = signed else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "A role written into the email change: the account made for it, {}, could not be \
                  shown signed in to begin with.",
                 account.user
             ),
-        ));
+        );
         return;
     };
     let mut session = signed.session;
@@ -150,8 +148,8 @@ pub(super) fn email_role_check(
     let (shown, unlike) = super::admin::beside_admins_pages(admins_pages, answered);
     let opened: Vec<String> = shown.iter().map(|i| users.admin[*i].clone()).collect();
     if !unlike.is_empty() {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "A role written into the email change: after it, the account was answered 200 at {}, \
                  with a page that shows little of what the admin is served there. That may be the app \
@@ -163,7 +161,7 @@ pub(super) fn email_role_check(
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
-        ));
+        );
     }
     if !opened.is_empty() {
         out.findings.push(finding_on(

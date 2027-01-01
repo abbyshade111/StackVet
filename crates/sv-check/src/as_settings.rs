@@ -17,7 +17,7 @@
 //! given by a function, or read from the environment, is not judged.
 
 use crate::config::ConfigReport;
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Finding, Location, Reported, Severity};
 use crate::sbom::Sbom;
 use crate::verified::Verified;
 use regex::Regex;
@@ -158,17 +158,7 @@ fn finding(
     description: String,
     fix: &str,
 ) -> Finding {
-    crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    crate::finding::found(Reported {
         rule_id: id.into(),
         title: title.into(),
         severity: Severity::Medium,

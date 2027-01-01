@@ -14,7 +14,8 @@
 //! login are **not assessed**, and `unassessed_requirements` names them. A probe suite that quietly
 //! covers only the front door, and reports nothing, reads exactly like one that found nothing wrong.
 
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Finding, Severity};
+use crate::rule::{Rule, finding_on};
 
 /// One request to make against the running app.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -431,65 +432,6 @@ pub fn running_app_gaps(
     out
 }
 
-/// What is fixed about a check: everything except the words describing this particular answer.
-///
-/// Grouped rather than passed one by one, so adding a field to a finding does not add a parameter to
-/// every call site.
-struct Rule {
-    rule_id: &'static str,
-    confidence: Confidence,
-    requirement_ids: &'static [&'static str],
-    cwe: &'static [&'static str],
-    impact: &'static str,
-    fix: &'static str,
-}
-
-#[track_caller]
-fn finding(about: &Rule, title: &str, severity: Severity, description: String) -> Finding {
-    crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
-        rule_id: about.rule_id.to_owned(),
-        title: title.to_owned(),
-        severity,
-        confidence: about.confidence,
-        location: Location::running_app(),
-        secret: None,
-        requirement_ids: about
-            .requirement_ids
-            .iter()
-            .map(|s| (*s).to_owned())
-            .collect(),
-        cwe: about.cwe.iter().map(|s| (*s).to_owned()).collect(),
-        description,
-        impact: about.impact.to_owned(),
-        fix: about.fix.to_owned(),
-    })
-}
-
-/// `finding`, naming the answers it rests on by their ids, so the record can show which answers a
-/// finding was read from (ADR-082, backlog 0229, part 1).
-#[track_caller]
-fn finding_on(
-    ids: Vec<String>,
-    about: &Rule,
-    title: &str,
-    severity: Severity,
-    description: String,
-) -> Finding {
-    let mut found = finding(about, title, severity, description);
-    found.evidence = ids;
-    found
-}
-
 /// Reads the answers.
 pub fn evaluate(responses: &[ProbeResponse]) -> Vec<Finding> {
     let mut out = Vec::new();
@@ -532,7 +474,6 @@ pub fn evaluate(responses: &[ProbeResponse]) -> Vec<Finding> {
 
 const SECURITY_HEADERS: Rule = Rule {
     rule_id: "probe.security-headers",
-    confidence: Confidence::High,
     // One id per header this rule looks for, and no others. It used to cite V3.4.1 (Strict-
     // Transport-Security) and V14.4.1 (which is not a requirement at all): invented rather than
     // looked up, and invisible until the report tried to resolve them.
@@ -885,7 +826,6 @@ fn with_bodies(responses: &[ProbeResponse]) -> Vec<&ProbeResponse> {
 
 const CONTENT_TYPE: Rule = Rule {
     rule_id: "probe.content-type",
-    confidence: Confidence::High,
     // V4.1.1 is a Content-Type on every response with a body, with the charset.
     requirement_ids: &["V4.1.1"],
     cwe: &["CWE-436"],
@@ -930,7 +870,6 @@ fn content_type(responses: &[&ProbeResponse]) -> Option<Finding> {
 
 const SOURCE_CONTROL: Rule = Rule {
     rule_id: "probe.source-control-exposed",
-    confidence: Confidence::High,
     // V13.4.1 is source control metadata left where it can be fetched.
     requirement_ids: &["V13.4.1"],
     cwe: &["CWE-527"],
@@ -978,7 +917,6 @@ fn source_control_exposed(responses: &[ProbeResponse]) -> Option<Finding> {
 
 const DIRECTORY_LISTING: Rule = Rule {
     rule_id: "probe.directory-listing",
-    confidence: Confidence::High,
     requirement_ids: &["V13.4.3"],
     cwe: &["CWE-548"],
     impact: "A folder that lists its contents shows everything in it, including files nobody \
@@ -1127,23 +1065,23 @@ pub fn evaluate_api(
     responses: &[ProbeResponse],
     public_api: Option<bool>,
     websockets: &[String],
-) -> (Vec<Finding>, Vec<crate::Verified>, Vec<(String, String)>) {
+) -> (Vec<Finding>, Vec<crate::Verified>, crate::skips::Skips) {
     let mut findings = Vec::new();
     let mut verified = Vec::new();
-    let mut not_assessed = Vec::new();
+    let mut not_assessed = crate::skips::Skips::default();
     let find = |id: &str| responses.iter().find(|r| r.id == id);
 
     // ---- GraphQL
     if let Some(plain) = find("graphql-plain") {
         if !graphql_ran(plain, "__typename") {
-            not_assessed.push((
-                "V4.3.1, V4.3.2".to_owned(),
+            not_assessed.skip(
+                "V4.3.1, V4.3.2",
                 format!(
                     "The GraphQL path answered `{{__typename}}` with {} and no data, so it is not \
                      answering GraphQL as stackvet.toml says, and nothing else could be asked.",
                     plain.status
                 ),
-            ));
+            );
         } else {
             // V4.3.2: introspection, allowed only for an API meant for other programs.
             if let Some(intro) = find("graphql-introspection") {
@@ -1172,13 +1110,12 @@ pub fn evaluate_api(
                          programs, as stackvet.toml says this one is"
                             .to_owned(),
                     ).in_part()),
-                    (true, None) => not_assessed.push((
-                        "V4.3.2".to_owned(),
+                    (true, None) => not_assessed.skip(
+                        "V4.3.2",
                         "Introspection is on. That is right for an API other programs are meant to \
                          use and wrong otherwise, and stackvet.toml does not say which this is \
-                         (`public-api` under `[capabilities]`)."
-                            .to_owned(),
-                    )),
+                         (`public-api` under `[capabilities]`).",
+                    ),
                 }
             }
             // V4.3.1: a thousand aliases in one request. Read from the start of the answer, not
@@ -1234,8 +1171,8 @@ pub fn evaluate_api(
             String::new()
         };
         if plain.status != 101 {
-            not_assessed.push((
-                "V4.4.2".to_owned(),
+            not_assessed.skip(
+                "V4.4.2",
                 format!(
                     "The WebSocket path{at} answered a plain handshake with {} rather than \
                      switching protocols, so either it is not where stackvet.toml says or it \
@@ -1243,7 +1180,7 @@ pub fn evaluate_api(
                      nothing.",
                     plain.status
                 ),
-            ));
+            );
             unjudged.push(path.clone());
         } else if foreign.status == 101 {
             found = true;
@@ -1302,7 +1239,6 @@ pub fn evaluate_api(
 
 const GRAPHQL_INTROSPECTION: Rule = Rule {
     rule_id: "probe.graphql-introspection",
-    confidence: Confidence::High,
     requirement_ids: &["V4.3.2"],
     cwe: &["CWE-200"],
     impact: "The schema is a map of every query and field the API has, including the ones no page \
@@ -1312,7 +1248,6 @@ const GRAPHQL_INTROSPECTION: Rule = Rule {
 
 const GRAPHQL_AMOUNT: Rule = Rule {
     rule_id: "probe.graphql-no-amount-limit",
-    confidence: Confidence::High,
     requirement_ids: &["V4.3.1"],
     cwe: &["CWE-770"],
     impact: "One request can make the server do a thousand times the work of an ordinary one, which \
@@ -1322,7 +1257,6 @@ const GRAPHQL_AMOUNT: Rule = Rule {
 
 const WS_ORIGIN: Rule = Rule {
     rule_id: "probe.websocket-origin-unchecked",
-    confidence: Confidence::High,
     requirement_ids: &["V4.4.2"],
     cwe: &["CWE-1385"],
     impact: "Browsers do not stop cross-site WebSocket connections the way they stop other \
@@ -1575,7 +1509,6 @@ fn capitalized(text: &str) -> String {
 
 const COOKIE_ATTRIBUTES: Rule = Rule {
     rule_id: "probe.cookie-attributes",
-    confidence: Confidence::High,
     // V3.3.4 is HttpOnly, V3.3.2 is SameSite. It used to cite the CORS and CSP requirements.
     requirement_ids: &["V3.3.2", "V3.3.4"],
     cwe: &["CWE-1004", "CWE-1275"],
@@ -1640,7 +1573,6 @@ fn cookie_attributes(pages: &[&ProbeResponse]) -> Option<Finding> {
 
 const COOKIE_SIZE: Rule = Rule {
     rule_id: "probe.cookie-too-large",
-    confidence: Confidence::High,
     // V3.3.5: a cookie's name and value together are not over 4096 bytes. No CWE names a cookie a browser drops.
     requirement_ids: &["V3.3.5"],
     cwe: &[],
@@ -1694,7 +1626,6 @@ fn cookie_size(pages: &[&ProbeResponse]) -> Option<Finding> {
 
 const CORS_ANY_ORIGIN: Rule = Rule {
     rule_id: "probe.cors-any-origin",
-    confidence: Confidence::High,
     // V3.4.2 is the one: Access-Control-Allow-Origin must be a fixed value, or the Origin
     // header must be checked against an allow-list. Exactly what this probe tests.
     requirement_ids: &["V3.4.2"],
@@ -1774,7 +1705,6 @@ pub const TRACE_MARKERS: &[&str] = &[
 
 const ERROR_DETAIL_LEAK: Rule = Rule {
     rule_id: "probe.error-detail-leak",
-    confidence: Confidence::High,
     // V16.5.1 is the generic error message, V13.4.2 is debug mode left on in production. It used
     // to cite sensitive data in URLs and session termination, neither of which this looks at.
     requirement_ids: &["V13.4.2", "V16.5.1"],
@@ -1866,7 +1796,6 @@ fn error_answer_leak(answers: &[&ProbeResponse]) -> Option<Finding> {
 
 const TRACE_ENABLED: Rule = Rule {
     rule_id: "probe.trace-enabled",
-    confidence: Confidence::High,
     // V13.4.4 is TRACE by name.
     requirement_ids: &["V13.4.4"],
     cwe: &["CWE-16"],
@@ -1909,7 +1838,6 @@ fn method_id(method: &str) -> String {
 
 const UNUSED_METHOD: Rule = Rule {
     rule_id: "probe.unused-method-accepted",
-    confidence: Confidence::Medium,
     // V4.1.4 is only the methods the app supports, and the rest blocked.
     requirement_ids: &["V4.1.4"],
     cwe: &["CWE-650"],
@@ -1938,7 +1866,7 @@ fn unused_methods(responses: &[ProbeResponse]) -> Option<Finding> {
     if accepted.is_empty() {
         return None;
     }
-    Some(finding_on(
+    let mut found = finding_on(
         accepted.iter().map(|method| method_id(method)).collect(),
         &UNUSED_METHOD,
         "The app answers methods its page has no use for",
@@ -1947,7 +1875,10 @@ fn unused_methods(responses: &[ProbeResponse]) -> Option<Finding> {
             "Its health path, a page that is only read, answered {} as a success.",
             accepted.join(" and ")
         ),
-    ))
+    );
+    // An answer that says success may still have done nothing.
+    found.confidence = Confidence::Medium;
+    Some(found)
 }
 
 /// A function name nothing but this probe would ask for.
@@ -1955,7 +1886,6 @@ const JSONP_CALLBACK: &str = "svProbeJsonp";
 
 const JSONP: Rule = Rule {
     rule_id: "probe.jsonp-enabled",
-    confidence: Confidence::High,
     requirement_ids: &["V3.5.6"],
     cwe: &["CWE-346"],
     impact: "JSONP wraps data in a call to a function the asker names, which any other site can load \
@@ -2043,7 +1973,6 @@ fn reflected_page_name(id: &str) -> &'static str {
 
 const REFLECTED_HTML: Rule = Rule {
     rule_id: "probe.reflected-unencoded",
-    confidence: Confidence::High,
     requirement_ids: &["V1.2.1"],
     cwe: &["CWE-79"],
     impact: "Whatever is in the address comes back as part of the page. Somebody can send a link whose \
@@ -2056,7 +1985,6 @@ const REFLECTED_HTML: Rule = Rule {
 
 const REFLECTED_JSON: Rule = Rule {
     rule_id: "probe.reflected-json-unescaped",
-    confidence: Confidence::High,
     requirement_ids: &["V1.2.3"],
     cwe: &["CWE-116"],
     impact: "A `\"` sent in the address comes back in JSON as it is, so it ends the string it was put in \
@@ -2222,7 +2150,6 @@ fn reads_as_log(body: &str) -> bool {
 
 const LOG_SERVED: Rule = Rule {
     rule_id: "probe.log-file-served",
-    confidence: Confidence::High,
     requirement_ids: &["V16.4.2"],
     cwe: &["CWE-538"],
     impact: "The app's log is handed to anybody who asks for it, with whatever it holds: sessions \
@@ -2269,7 +2196,6 @@ fn exposed_id(path: &str) -> String {
 
 const EXPOSED: Rule = Rule {
     rule_id: "probe.docs-or-monitoring-exposed",
-    confidence: Confidence::High,
     requirement_ids: &["V13.4.5"],
     cwe: &["CWE-200"],
     impact: "Documentation lists every route and what it takes, internal ones included; a \
@@ -2438,7 +2364,6 @@ fn console_id(path: &str) -> String {
 
 const CONSOLE: Rule = Rule {
     rule_id: "probe.development-console-open",
-    confidence: Confidence::High,
     // V15.2.3 is development functionality left in production; V13.4.2 is debug modes turned off
     // there. Each page answers only with its tool's debug or development mode on.
     requirement_ids: &["V15.2.3", "V13.4.2"],
@@ -2496,7 +2421,6 @@ fn development_console(responses: &[ProbeResponse]) -> Option<Finding> {
 
 const VERSION: Rule = Rule {
     rule_id: "probe.version-disclosed",
-    confidence: Confidence::High,
     requirement_ids: &["V13.4.6"],
     cwe: &["CWE-200"],
     impact: "A version number tells an attacker which published weaknesses to try first, without \
@@ -2572,7 +2496,6 @@ fn version_disclosed(responses: &[ProbeResponse]) -> Option<Finding> {
 
 const OPENER_POLICY: Rule = Rule {
     rule_id: "probe.opener-policy-missing",
-    confidence: Confidence::High,
     requirement_ids: &["V3.4.8"],
     cwe: &["CWE-1021"],
     impact: "Without it, a page the app's page opens — or one that opened it — keeps a handle to its \
@@ -2628,7 +2551,6 @@ fn opener_policy(responses: &[ProbeResponse]) -> Option<Finding> {
 
 const CSP_REPORTING: Rule = Rule {
     rule_id: "probe.csp-no-report",
-    confidence: Confidence::High,
     requirement_ids: &["V3.4.7"],
     cwe: &["CWE-778"],
     impact: "A Content-Security-Policy with nowhere to report blocks an attack silently: nobody \

@@ -46,8 +46,7 @@ fn forged(client: &str) -> String {
 }
 
 pub(super) fn logout_check(http: &mut dyn Http, ask: &Ask, out: &mut Outcome) {
-    let not_assessed =
-        |out: &mut Outcome, why: String| out.not_assessed.push((LOGOUT.to_owned(), why));
+    let not_assessed = |out: &mut Outcome, why: String| out.not_assessed.skip(LOGOUT, why);
     let Some(end) = &ask.server.end_session else {
         not_assessed(
             out,

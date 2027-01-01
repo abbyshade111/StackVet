@@ -10,29 +10,28 @@ const EVIDENCE: [&str; 2] = ["oidc-start-session", "oidc-back-session"];
 pub(super) fn provider_session(http: &mut dyn Http, section: &OidcSection, out: &mut Outcome) {
     let ids = "V3.3.2, V3.3.4, V7.2.4";
     if !set_mode(http, idp::NORMAL) {
-        out.not_assessed.push((
-            ids.to_owned(),
-            "In a sign-in through another service: the test provider did not take its instructions.".to_owned(),
-        ));
+        out.not_assessed.skip(
+            ids,
+            "In a sign-in through another service: the test provider did not take its instructions.",
+        );
         return;
     }
     let mut begun = match begin(http, section, "session") {
         Ok(begun) => begun,
         Err(why) => {
-            out.not_assessed.push((
-                ids.to_owned(),
+            out.not_assessed.skip(
+                ids,
                 format!("In a sign-in through another service: it could not be made ({why})."),
-            ));
+            );
             return;
         }
     };
     let before_login = begun.session.cookies().to_vec();
     let Some(back) = http.send(&get(EVIDENCE[1], &begun.back, &begun.session)) else {
-        out.not_assessed.push((
-            ids.to_owned(),
-            "In a sign-in through another service: the app did not answer the provider's return."
-                .to_owned(),
-        ));
+        out.not_assessed.skip(
+            ids,
+            "In a sign-in through another service: the app did not answer the provider's return.",
+        );
         return;
     };
     begun.session.absorb(&back);

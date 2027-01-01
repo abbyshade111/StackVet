@@ -136,7 +136,7 @@ fn ask(
 ) {
     let not_assessed = |out: &mut Outcome, why: String| {
         out.not_assessed
-            .push((WRONG_METADATA.requirement_ids.join(", "), why));
+            .skip(WRONG_METADATA.requirement_ids.join(", "), why);
     };
     if !set_mode(http, idp::WRONG_METADATA_ISS) {
         not_assessed(

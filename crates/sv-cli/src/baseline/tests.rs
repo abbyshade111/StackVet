@@ -4,17 +4,7 @@ use super::Baseline;
 use sv_check::{Confidence, Finding, Location, Severity};
 
 fn finding(fingerprint: &str, earlier: &[&str]) -> Finding {
-    Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: fingerprint.to_owned(),
-        earlier_fingerprints: earlier.iter().map(|s| (*s).to_owned()).collect(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    let mut finding = sv_check::finding::found(sv_check::finding::Reported {
         rule_id: "ast.eval".into(),
         title: "t".into(),
         severity: Severity::High,
@@ -29,7 +19,10 @@ fn finding(fingerprint: &str, earlier: &[&str]) -> Finding {
         description: String::new(),
         impact: String::new(),
         fix: String::new(),
-    }
+    });
+    finding.fingerprint = fingerprint.to_owned();
+    finding.earlier_fingerprints = earlier.iter().map(|s| (*s).to_owned()).collect();
+    finding
 }
 
 /// A baseline folder whose report.json holds `findings`, as `(fingerprint, earlier)` pairs.

@@ -13,7 +13,7 @@
 //!   newest at every start; nothing ties it to the code anyone reviewed.
 
 use crate::config::ConfigReport;
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Finding, Location, Reported, Severity};
 use crate::verified::Verified;
 use regex::Regex;
 use std::sync::LazyLock;
@@ -458,28 +458,27 @@ fn development_server(listing: &Listing, report: &mut ConfigReport) {
         return;
     }
     if !unread.is_empty() {
-        report.not_assessed.push((
-            DEV_SERVER.to_owned(),
+        report.not_assessed.skip(
+            DEV_SERVER,
             format!(
                 "`sv` could not read {}, so how the app is started there is not known.",
                 unread.join(", ")
             ),
-        ));
+        );
     } else if !unknown.is_empty() {
-        report.not_assessed.push((
-            DEV_SERVER.to_owned(),
+        report.not_assessed.skip(
+            DEV_SERVER,
             format!(
                 "{}, so whether that starts a development server is not known.",
                 unknown.join("; ")
             ),
-        ));
+        );
     } else if read.is_empty() {
-        report.not_assessed.push((
-            DEV_SERVER.to_owned(),
+        report.not_assessed.skip(
+            DEV_SERVER,
             "There is no Dockerfile or Procfile (other than ones named for development), so `sv` \
-             cannot see what command starts the app where it is deployed."
-                .to_owned(),
-        ));
+             cannot see what command starts the app where it is deployed.",
+        );
     } else {
         // Until 7 October 2026 a command such as `python app.py` read as "none starts a development
         // server", when `app.py` could start Flask's debugger (gap analysis 1.9).
@@ -513,17 +512,7 @@ fn development_server(listing: &Listing, report: &mut ConfigReport) {
 
 #[track_caller]
 fn dev_server_finding(file: &str, line: usize, what: &str, command: &str) -> Finding {
-    crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    crate::finding::found(Reported {
         rule_id: "config.development-server-started".into(),
         title: "The app is started with a development server".into(),
         severity: Severity::Medium,
@@ -639,17 +628,7 @@ fn server_of(address: &str) -> String {
 
 #[track_caller]
 fn plain_http_finding(file: &str, line: usize, address: &str) -> Finding {
-    let finding = crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    let finding = crate::finding::found(Reported {
         rule_id: "config.mcp-transport-unencrypted".into(),
         title: "An MCP server on another computer is reached over plain HTTP".into(),
         severity: Severity::Medium,
@@ -977,13 +956,13 @@ fn mcp_servers(listing: &Listing, report: &mut ConfigReport) {
         )
     };
     if !unread.is_empty() {
-        report.not_assessed.push((
-            MCP_UNPINNED.to_owned(),
+        report.not_assessed.skip(
+            MCP_UNPINNED,
             format!(
                 "`sv` could not read {}, so an MCP server started there would not be seen.",
                 unread.join(", ")
             ),
-        ));
+        );
     } else {
         report.passed.push(Verified::new(MCP_UNPINNED, &[], scope));
     }
@@ -1008,17 +987,7 @@ fn mcp_finding(file: &str, line: usize, launch: &Launch) -> Finding {
              are recorded and checked on install.",
         )
     };
-    let finding = crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    let finding = crate::finding::found(Reported {
         rule_id: "config.mcp-server-unpinned".into(),
         title:
             "An MCP server is downloaded fresh, at whatever version is newest, every time it starts"

@@ -1,23 +1,13 @@
 //! The notes under a finding hand over each piece that is not `sv`'s own (backlog 0924), so an AI coding tool's answer
 //! can fence it, and read the same as before when nothing is done to it.
 
-use sv_check::finding::{Confidence, Finding, Location, Outranked, Severity};
+use sv_check::finding::{Confidence, Finding, Location, Outranked, Reported, Severity};
 use sv_report::told::Words;
 use sv_report::{fence::Fence, finding_notes, finding_notes_said};
 
 /// A finding of `rule`, with a title and a fix.
 fn finding(rule: &str) -> Finding {
-    Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    sv_check::finding::found(Reported {
         rule_id: rule.into(),
         title: "a title".into(),
         severity: Severity::Low,
@@ -32,7 +22,7 @@ fn finding(rule: &str) -> Finding {
         description: String::new(),
         impact: String::new(),
         fix: "a fix".into(),
-    }
+    })
 }
 
 #[test]

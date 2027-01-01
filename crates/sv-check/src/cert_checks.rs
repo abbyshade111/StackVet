@@ -28,7 +28,7 @@
 //! looked for: whether today's `requests` skips checking for an empty value was not confirmed.
 
 use crate::config::ConfigReport;
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Finding, Location, Reported, Severity};
 use crate::verified::Verified;
 use regex::Regex;
 use std::sync::LazyLock;
@@ -274,14 +274,14 @@ pub fn check(listing: &Listing, report: &mut ConfigReport) {
         return;
     }
     if !unread.is_empty() {
-        report.not_assessed.push((
-            CHECKS_OFF.to_owned(),
+        report.not_assessed.skip(
+            CHECKS_OFF,
             format!(
                 "`sv` could not read {}, so a setting there that switches off certificate checking \
                  would not be seen.",
                 unread.join(", ")
             ),
-        ));
+        );
     } else {
         report.passed.push(Verified::new(
             CHECKS_OFF,
@@ -297,17 +297,7 @@ pub fn check(listing: &Listing, report: &mut ConfigReport) {
 
 #[track_caller]
 fn finding(file: &str, line: usize, what: &str, does: &str) -> Finding {
-    crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    crate::finding::found(Reported {
         rule_id: CHECKS_OFF.into(),
         title: crate::finding::naming(
             "Certificate checking is switched off for every connection the app makes",

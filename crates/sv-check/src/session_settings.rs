@@ -12,7 +12,7 @@
 //! integer arguments, or a duration string such as `"7d"`. A value read from a setting is not, nor a cache's `maxAge`,
 //! nor a token's `expiresIn`, which may be a long-lived refresh token's rather than the session's.
 
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Finding, Location, Reported, Severity};
 use tree_sitter::{Node, Parser};
 
 /// The finding's rule.
@@ -299,17 +299,7 @@ pub fn longer_than_policy(settings: &[Setting], lifetime_minutes: u32) -> Vec<Fi
         .iter()
         .filter(|s| s.seconds > allowed)
         .map(|s| {
-            crate::finding::found(Finding {
-                evidence: Vec::new(),
-                also_reported_by: Vec::new(),
-                fingerprint: String::new(),
-                earlier_fingerprints: Vec::new(),
-                marked_test_code: false,
-                bundled_library: None,
-                outranked: None,
-                also_on_this_line: Vec::new(),
-                vulnerability: None,
-                help_uri: None,
+            crate::finding::found(Reported {
                 rule_id: DIFFERS.into(),
                 title: crate::finding::naming(
                     "The code keeps a session longer than the documented lifetime",

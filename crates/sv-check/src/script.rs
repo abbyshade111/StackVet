@@ -365,10 +365,10 @@ fn signed_in(
             }
             Err(why) => {
                 return crate::signed_in::Outcome {
-                    not_assessed: vec![(
-                        "V8.2.1, V8.2.2, V7.2.4, V7.4.1, V3.5.1, V3.3.2, V3.3.4".to_owned(),
+                    not_assessed: crate::skips::Skips::of(
+                        "V8.2.1, V8.2.2, V7.2.4, V7.4.1, V3.5.1, V3.3.2, V3.3.4",
                         why,
-                    )],
+                    ),
                     ..Default::default()
                 };
             }
@@ -457,9 +457,7 @@ fn blank(
     };
     out.steps.iter_mut().for_each(clean);
     out.log_tail.iter_mut().for_each(clean);
-    for (_, why) in &mut out.not_assessed {
-        clean(why);
-    }
+    out.not_assessed.reasons_mut().for_each(clean);
     for finding in &mut out.findings {
         clean(&mut finding.title);
         clean(&mut finding.description);

@@ -45,13 +45,12 @@ pub(super) fn css_page_checks(
     out: &mut Outcome,
 ) {
     if pages.is_empty() {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             "Whether the app answers a private page's address with `.css` added with the private page: no page \
              listed under `private` in stackvet.toml was shown opening for a signed-in user and refused to \
-             somebody not signed in, so there was no private page to ask for."
-                .to_owned(),
-        ));
+             somebody not signed in, so there was no private page to ask for.",
+        );
         return;
     }
     let mut served = Vec::new();
@@ -112,8 +111,8 @@ pub(super) fn css_page_checks(
         return;
     }
     if !other.is_empty() {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             format!(
                 "Asked as a signed-in user with a style sheet's name added to a private page's address, {} answered \
                  with a page that is not the user's own, such as the app's page shell. Nothing private was served, \
@@ -121,31 +120,31 @@ pub(super) fn css_page_checks(
                  credited.",
                 other.join(", ")
             ),
-        ));
+        );
     }
     if !unanswered.is_empty() {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             format!(
                 "Asked as a signed-in user with a style sheet's name added to a private page's address, {} answered \
                  with a server error or not at all. That is not a refusal, so whether the app would serve the page \
                  there is not shown. Fix the error, and run it again.",
                 unanswered.join(", ")
             ),
-        ));
+        );
     }
     if !other.is_empty() || !unanswered.is_empty() {
         return;
     }
     if refused.is_empty() {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             format!(
                 "Whether the app answers a private page's address with `.css` added with the private page: the \
                  signed-in user's own page did not open just before it was to be asked ({}), so nothing was asked.",
                 not_opened.join(", ")
             ),
-        ));
+        );
         return;
     }
     out.steps.push(format!(

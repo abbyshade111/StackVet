@@ -30,8 +30,7 @@ pub(super) fn client_auth_check(
     secret: Option<&str>,
     out: &mut Outcome,
 ) {
-    let not_assessed =
-        |out: &mut Outcome, why: String| out.not_assessed.push((CLIENT_AUTH.to_owned(), why));
+    let not_assessed = |out: &mut Outcome, why: String| out.not_assessed.skip(CLIENT_AUTH, why);
     let Some(secret) = secret else {
         not_assessed(
             out,

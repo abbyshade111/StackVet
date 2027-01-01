@@ -61,7 +61,14 @@ const THE_PROGRAM_USES: [(&str, &str); 10] = [
 /// scratch folders `sv-check`'s own tests use; and `sv`'s own code rules, which the standing set of sessions runs on
 /// a real file to make the build-loop record a check would have written, since a fingerprint typed into a test
 /// would match no line (backlog 0784, its sixth step). `av` itself runs none of them.
-const TESTS_ALSO_USE: [&str; 5] = ["Confidence", "Location", "Severity", "ast", "test_support"];
+const TESTS_ALSO_USE: [&str; 6] = [
+    "Confidence",
+    "Location",
+    "Severity",
+    "ast",
+    "finding",
+    "test_support",
+];
 
 /// Every part of `sv-check` that `source` names: the first name after `sv_check::`, or each first name in a group.
 fn named(source: &str) -> BTreeSet<String> {

@@ -21,13 +21,13 @@ pub(super) fn begin<'a>(
 ) -> Option<Run<'a>> {
     let problems = users.problems();
     if !problems.is_empty() {
-        out.not_assessed.push((
-            "V8.2.1, V8.2.2, V7.2.4, V7.4.1, V3.5.1, V14.3.2, V7.4.4".to_owned(),
+        out.not_assessed.skip(
+            "V8.2.1, V8.2.2, V7.2.4, V7.4.1, V3.5.1, V14.3.2, V7.4.4",
             format!(
                 "[stack.run.users] in stackvet.toml cannot be used: {}.",
                 problems.join("; ")
             ),
-        ));
+        );
         return None;
     }
     // A run of an app a proxy signs people in for (ADR-171, point 6): the run is the proxy.
@@ -42,12 +42,11 @@ pub(super) fn begin<'a>(
     }
     // The Secure attribute cannot be judged here at all, and saying so beats a finding every app
     // would get: inside the fence the app is reached over plain HTTP.
-    out.not_assessed.push((
-        "V3.3.1".to_owned(),
+    out.not_assessed.skip(
+        "V3.3.1",
         "Whether cookies carry Secure: the app was reached over plain HTTP inside the fence, where \
-         many apps rightly leave it off. Check the production settings."
-            .to_owned(),
-    ));
+         many apps rightly leave it off. Check the production settings.",
+    );
 
     // A sign-up citing a value the seed did not print is sent as written, and says so (backlog 0536).
     if let Some(signup) = &users.signup {
@@ -126,7 +125,7 @@ pub(super) fn begin<'a>(
     };
     let users: &UsersSection = &judged;
     if !shells.is_empty() && users.private.is_empty() {
-        out.not_assessed.push((
+        out.not_assessed.skip(
             PRIVATE_PAGE.requirement_ids.join(", "),
             format!(
                 "Every private page ({}) answered somebody not signed in exactly as the front page \
@@ -136,7 +135,7 @@ pub(super) fn begin<'a>(
                  stackvet.toml, and they are asked instead.",
                 shells.join(", ")
             ),
-        ));
+        );
     }
 
     // The sign-in page asked for twice, as two strangers: one anti-forgery token for everybody is no
@@ -155,10 +154,10 @@ pub(super) fn begin<'a>(
     let Some(a) = sign_in(http, users, "a", &accounts.a, &mut out.steps) else {
         let pages: Vec<String> = served_anonymously.into_iter().map(|(p, _)| p).collect();
         out.findings.extend(served_without_signing_in(&pages));
-        out.not_assessed.push((
-            "V8.2.1, V8.2.2, V7.2.4, V7.4.1, V3.5.1, V3.3.2, V3.3.4, V14.3.2, V7.4.4".to_owned(),
-            "Signing in as the first test user got no answer from the app.".to_owned(),
-        ));
+        out.not_assessed.skip(
+            "V8.2.1, V8.2.2, V7.2.4, V7.4.1, V3.5.1, V3.3.2, V3.3.4, V14.3.2, V7.4.4",
+            "Signing in as the first test user got no answer from the app.",
+        );
         return None;
     };
     // A page served to somebody not signed in is read beside the same page served to the signed-in user (backlog
@@ -178,15 +177,15 @@ pub(super) fn begin<'a>(
         }
         out.findings.extend(served_without_signing_in(&opened));
         if !unlike.is_empty() {
-            out.not_assessed.push((
-            PRIVATE_PAGE.requirement_ids.join(", "),
-            format!(
-                "Asked as somebody not signed in, {} answered 200 with a page that shows little of \
-                 what the signed-in user was served there, such as a sign-in form served with 200 \
-                 rather than a redirect to one. It is neither a finding nor a refusal.",
-                unlike.join(", ")
-            ),
-        ));
+            out.not_assessed.skip(
+                PRIVATE_PAGE.requirement_ids.join(", "),
+                format!(
+                    "Asked as somebody not signed in, {} answered 200 with a page that shows little of \
+                     what the signed-in user was served there, such as a sign-in form served with 200 \
+                     rather than a redirect to one. It is neither a finding nor a refusal.",
+                    unlike.join(", ")
+                ),
+            );
         }
         paths
     };
@@ -212,8 +211,8 @@ pub(super) fn begin<'a>(
             );
             return None;
         }
-        out.not_assessed.push((
-            NEEDS_A_SESSION.to_owned(),
+        out.not_assessed.skip(
+            NEEDS_A_SESSION,
             format!(
                 "Signing in as the first test user did not open {} — the sign-in request, the \
                  accounts, or the page is not what stackvet.toml says — so nothing here can say \
@@ -225,7 +224,7 @@ pub(super) fn begin<'a>(
                     .map(|said| format!("; before that, {said}"))
                     .unwrap_or_default()
             ),
-        ));
+        );
         return None;
     }
     // Each private page after the first opened as A too (backlog 0561, ADR-119): a listed address that refuses
@@ -246,7 +245,7 @@ pub(super) fn begin<'a>(
         Vec::new()
     };
     if !refused_to_a.is_empty() {
-        out.not_assessed.push((
+        out.not_assessed.skip(
             PRIVATE_PAGE.requirement_ids.join(", "),
             format!(
                 "{} refused the signed-in user as well as somebody not signed in, so whether {} \
@@ -264,7 +263,7 @@ pub(super) fn begin<'a>(
                     "addresses"
                 }
             ),
-        ));
+        );
     }
     let judged_pages = users.private.len() - refused_to_a.len();
     if signed_in_works && served_anonymously.is_empty() {

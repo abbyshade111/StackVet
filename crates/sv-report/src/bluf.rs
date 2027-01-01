@@ -717,17 +717,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn a_finding(rule: &str) -> sv_check::Finding {
-        sv_check::Finding {
-            evidence: Vec::new(),
-            also_reported_by: Vec::new(),
-            fingerprint: String::new(),
-            earlier_fingerprints: Vec::new(),
-            marked_test_code: false,
-            bundled_library: None,
-            outranked: None,
-            also_on_this_line: Vec::new(),
-            vulnerability: None,
-            help_uri: None,
+        sv_check::finding::found(sv_check::Reported {
             rule_id: rule.into(),
             title: "Something".into(),
             severity: Severity::High,
@@ -742,7 +732,7 @@ pub(crate) mod tests {
             description: String::new(),
             impact: String::new(),
             fix: String::new(),
-        }
+        })
     }
 
     #[test]

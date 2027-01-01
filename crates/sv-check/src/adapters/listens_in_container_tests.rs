@@ -2,20 +2,10 @@
 //! look, and still counts; anywhere else it is a thing to fix.
 
 use super::*;
-use crate::finding::{Confidence, Finding, Location, Outranked, Severity};
+use crate::finding::{Confidence, Finding, Location, Outranked, Reported, Severity};
 
 fn b104(rule: &str) -> Finding {
-    Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    crate::finding::found(Reported {
         rule_id: rule.into(),
         title: "Possible binding to all interfaces".into(),
         severity: Severity::Medium,
@@ -30,7 +20,7 @@ fn b104(rule: &str) -> Finding {
         description: String::new(),
         impact: String::new(),
         fix: String::new(),
-    }
+    })
 }
 
 #[test]

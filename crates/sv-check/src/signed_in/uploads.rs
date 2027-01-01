@@ -175,15 +175,15 @@ pub(super) fn refusal_stands(
             "sent {} and then an ordinary {short}: the {short} could not be told taken ({why})",
             what.to_lowercase()
         ));
-        out.not_assessed.push((
-            requirement.to_owned(),
+        out.not_assessed.skip(
+            requirement,
             format!(
                 "{what} was refused at {}, but an ordinary {short} sent straight after it was answered \
                  unlike the first ordinary one ({why}), so the refusal may have been a quota, a \
                  limit, or a spent token rather than anything about the file.",
                 upload.path
             ),
-        ));
+        );
         return false;
     }
     if refused(&answer) || after_like == Beside::Refused {
@@ -191,8 +191,8 @@ pub(super) fn refusal_stands(
             "sent {} and then an ordinary {short}: both refused",
             what.to_lowercase()
         ));
-        out.not_assessed.push((
-            requirement.to_owned(),
+        out.not_assessed.skip(
+            requirement,
             format!(
                 "{what} was refused at {}, but so was an ordinary {short} sent straight after it ({}), \
                  so the refusal may have been a quota, a limit, or a spent token rather than \
@@ -200,7 +200,7 @@ pub(super) fn refusal_stands(
                 upload.path,
                 status(&answer)
             ),
-        ));
+        );
         return false;
     }
     true
@@ -307,8 +307,7 @@ pub(super) fn upload_checks(
     let kind = match chosen(upload.accepts.as_deref()) {
         Ok(kind) => kind,
         Err(why) => {
-            out.not_assessed
-                .push(("V5.2.1, V5.2.2, V5.3.1, V3.2.1".to_owned(), why));
+            out.not_assessed.skip("V5.2.1, V5.2.2, V5.3.1, V3.2.1", why);
             return;
         }
     };
@@ -323,8 +322,8 @@ pub(super) fn upload_checks(
     };
     let accepted = send_upload(http, upload, &ordinary, session, &token);
     let Some(ordinary_answer) = accepted.clone().filter(|r| r.status < 400) else {
-        out.not_assessed.push((
-            "V5.2.1, V5.2.2, V5.3.1, V3.2.1".to_owned(),
+        out.not_assessed.skip(
+            "V5.2.1, V5.2.2, V5.3.1, V3.2.1",
             format!(
                 "An ordinary file (`{name}`) was not accepted at {} ({}), so nothing here can tell a file \
                  refused for being wrong from one refused because the upload does not work as \
@@ -338,7 +337,7 @@ pub(super) fn upload_checks(
                     ""
                 }
             ),
-        ));
+        );
         return;
     };
     out.steps.push(format!(
@@ -350,8 +349,8 @@ pub(super) fn upload_checks(
     // 200. Unless fetching the file back found it, that answer shows nothing was kept, and every refusal below
     // would be read beside a refusal (backlog 0560, ADR-119).
     if served.is_none() && shows_upload_form(&ordinary_answer) {
-        out.not_assessed.push((
-            "V5.2.1, V5.2.2, V5.3.1, V3.2.1".to_owned(),
+        out.not_assessed.skip(
+            "V5.2.1, V5.2.2, V5.3.1, V3.2.1",
             format!(
                 "The ordinary file sent to {} was answered {} with the upload form again, and nothing \
                  showed it was kept{}. A file refused for being wrong cannot be told from one refused \
@@ -365,29 +364,28 @@ pub(super) fn upload_checks(
                      this fetch it back"
                 }
             ),
-        ));
+        );
         return;
     }
 
     // 2. V5.2.1: a file larger than the owner says the app accepts.
     match upload.max_bytes {
-        None => out.not_assessed.push((
-            "V5.2.1".to_owned(),
+        None => out.not_assessed.skip(
+            "V5.2.1",
             "Whether the app refuses files that are too large: say the largest it should accept, \
              as `max-bytes` under the `upload` entry in stackvet.toml, and this will send one \
-             larger than that."
-                .to_owned(),
-        )),
+             larger than that.",
+        ),
         // A cap, so one check cannot become a denial-of-service against somebody's own app. Above
         // it the check says what it did rather than pretending to have tested the policy.
-        Some(most) if most > MOST_UPLOAD_BYTES => out.not_assessed.push((
-            "V5.2.1".to_owned(),
+        Some(most) if most > MOST_UPLOAD_BYTES => out.not_assessed.skip(
+            "V5.2.1",
             format!(
                 "`max-bytes` is {most}. This check sends at most {MOST_UPLOAD_BYTES} bytes, so it \
                  cannot exceed that number without becoming a denial-of-service attempt against \
                  your own app."
             ),
-        )),
+        ),
         Some(most) => {
             let name = format!("sv-probe-big.{}", kind.ext);
             let (contents, holds) = kind.padded((most + 1024) as usize);
@@ -413,15 +411,15 @@ pub(super) fn upload_checks(
             match judged {
                 Took::Unclear(why) => {
                     out.steps.push(format!("{step}: could not tell, {why}"));
-                    out.not_assessed.push((
-                        "V5.2.1".to_owned(),
+                    out.not_assessed.skip(
+                        "V5.2.1",
                         format!(
                             "A file larger than the stated limit was answered unlike the ordinary \
                              file at {} ({why}), and nothing fetched back could show whether it \
                              was kept.",
                             upload.path
                         ),
-                    ));
+                    );
                 }
                 Took::No => {
                     out.steps.push(format!("{step}: refused"));
@@ -500,14 +498,14 @@ pub(super) fn upload_checks(
     match judged {
         Took::Unclear(why) => {
             out.steps.push(format!("{step}: could not tell, {why}"));
-            out.not_assessed.push((
-                "V5.2.2".to_owned(),
+            out.not_assessed.skip(
+                "V5.2.2",
                 format!(
                     "A .{ext} whose contents are not {a} was answered unlike the ordinary file at \
                      {} ({why}), and nothing fetched back could show whether it was kept.",
                     upload.path
                 ),
-            ));
+            );
         }
         Took::No => {
             out.steps.push(format!("{step}: refused"));
@@ -563,13 +561,12 @@ pub(super) fn upload_checks(
 
     // 5. V5.3.1 and V3.2.1: what the app does with an upload when it is fetched back.
     let Some(serves_at) = &upload.serves_at else {
-        out.not_assessed.push((
-            "V5.3.1, V3.2.1".to_owned(),
+        out.not_assessed.skip(
+            "V5.3.1, V3.2.1",
             "The `upload` entry has no `serves-at`, so nothing here could fetch an uploaded file \
              back. An app that never serves uploads over the web has nothing to get wrong here, \
-             which is the safest arrangement and not a failure."
-                .to_owned(),
-        ));
+             which is the safest arrangement and not a failure.",
+        );
         return;
     };
     served_upload_checks(http, upload, serves_at, session, &token, out);
@@ -656,12 +653,11 @@ fn traversal_check(
         return;
     }
     let Some(serves_at) = &upload.serves_at else {
-        out.not_assessed.push((
-            "V5.3.2".to_owned(),
+        out.not_assessed.skip(
+            "V5.3.2",
             "A file named to land outside the upload folder was accepted, and the `upload` entry \
-             has no `serves-at`, so nothing here could look for where it was saved."
-                .to_owned(),
-        ));
+             has no `serves-at`, so nothing here could look for where it was saved.",
+        );
         return;
     };
     let holds = |answer: &Option<ProbeResponse>| {
@@ -709,15 +705,15 @@ fn traversal_check(
         .in_part());
         return;
     }
-    out.not_assessed.push((
-        "V5.3.2".to_owned(),
+    out.not_assessed.skip(
+        "V5.3.2",
         format!(
             "A file named `../{base}` was accepted, and found neither at {inside} nor one folder \
              above it, so where it was saved is not known. An app that saves uploads under names \
              of its own looks like this, which is the safest arrangement, and nothing here can see \
              it."
         ),
-    ));
+    );
 }
 
 /// The EICAR antivirus test file: 68 harmless characters every antivirus scanner is built to
@@ -816,38 +812,37 @@ fn svg_check(
         return;
     }
     let Some(serves_at) = &upload.serves_at else {
-        out.not_assessed.push((
-            "V1.3.4".to_owned(),
+        out.not_assessed.skip(
+            "V1.3.4",
             "An SVG image carrying a script was accepted, and the `upload` entry has no \
-             `serves-at`, so nothing here could fetch it back to see whether the script was kept."
-                .to_owned(),
-        ));
+             `serves-at`, so nothing here could fetch it back to see whether the script was kept.",
+        );
         return;
     };
     let path = serves_at.replace("{name}", svg.name);
     let fetched = http.send(&get("upload-svg-fetch", &path, session));
     let Some(fetched) = fetched.filter(|r| r.status < 400) else {
-        out.not_assessed.push((
-            "V1.3.4".to_owned(),
+        out.not_assessed.skip(
+            "V1.3.4",
             format!(
                 "An SVG image carrying a script was accepted but could not be fetched back from \
                  {path}, so nothing here saw whether the script was kept."
             ),
-        ));
+        );
         return;
     };
     // What came back is the uploaded image only when it carries one of the image's own marks. A
     // page the app answers every address with is not it, and its `<script>` is not the image's
     // (the review of 1 to 4 October, item 12).
     if !fetched.body.contains(MARKER) && !fetched.body.contains(SHAPE) {
-        out.not_assessed.push((
-            "V1.3.4".to_owned(),
+        out.not_assessed.skip(
+            "V1.3.4",
             format!(
                 "What {path} answered is not the SVG image this check uploaded (none of its marks \
                  is in it), so `serves-at` may not be where the app keeps uploads, and nothing \
                  here saw whether the script was kept."
             ),
-        ));
+        );
         return;
     }
     let body = fetched.body.to_lowercase();
@@ -915,13 +910,13 @@ fn svg_check(
         // Four dangerous parts of one SVG, not every one there is (ADR-053, Later).
         .in_part());
     } else {
-        out.not_assessed.push((
-            "V1.3.4".to_owned(),
+        out.not_assessed.skip(
+            "V1.3.4",
             format!(
                 "An SVG image carrying a script came back from {path} without its drawing either, \
                  so it was changed into something else and there was no SVG left to judge."
             ),
-        ));
+        );
     }
 }
 
@@ -953,13 +948,12 @@ fn svg_named_gif(
     out.steps
         .push("sent the same SVG image named `.gif`: taken".to_owned());
     let Some(serves_at) = &upload.serves_at else {
-        out.not_assessed.push((
-            "V1.3.4".to_owned(),
+        out.not_assessed.skip(
+            "V1.3.4",
             "An SVG image carrying a script was refused named `.svg` but taken named `.gif`, and the `upload` \
              entry has no `serves-at`, so nothing here could fetch it back to see whether it is served as the \
-             drawing it is."
-                .to_owned(),
-        ));
+             drawing it is.",
+        );
         return None;
     };
     let path = serves_at.replace("{name}", as_gif.name);
@@ -968,13 +962,13 @@ fn svg_named_gif(
         .filter(|r| r.status < 400);
     let Some(fetched) = fetched.filter(|r| r.body.contains(MARKER) || r.body.contains(SHAPE))
     else {
-        out.not_assessed.push((
-            "V1.3.4".to_owned(),
+        out.not_assessed.skip(
+            "V1.3.4",
             format!(
                 "An SVG image carrying a script was refused named `.svg` but taken named `.gif`, and what {path} \
                  answered is not that image (none of its marks is in it), so nothing here saw what it is served as."
             ),
-        ));
+        );
         return None;
     };
     let served_as = fetched
@@ -983,13 +977,13 @@ fn svg_named_gif(
         .trim()
         .to_lowercase();
     if served_as.is_empty() {
-        out.not_assessed.push((
-            "V1.3.4".to_owned(),
+        out.not_assessed.skip(
+            "V1.3.4",
             format!(
                 "An SVG image carrying a script was refused named `.svg` but taken named `.gif`, and {path} served \
                  it with no `Content-Type`, so what a browser makes of it depends on the browser."
             ),
-        ));
+        );
         return None;
     }
     let as_drawing = ["svg", "xml", "html"].iter().any(|t| served_as.contains(t));
@@ -1072,15 +1066,15 @@ fn scan_check(
     };
     let control = send_upload(http, upload, &plain, session, token);
     if refused(&control) {
-        out.not_assessed.push((
-            "V5.4.3".to_owned(),
+        out.not_assessed.skip(
+            "V5.4.3",
             format!(
                 "An ordinary text file was refused at {} ({}), so a refusal of the antivirus test \
                  file, also a text file, could not be told from a refusal of text files.",
                 upload.path,
                 status(&control)
             ),
-        ));
+        );
         return;
     }
     let test_file = Upload {
@@ -1123,12 +1117,11 @@ fn scan_check(
         return;
     }
     let Some(serves_at) = &upload.serves_at else {
-        out.not_assessed.push((
-            "V5.4.3".to_owned(),
+        out.not_assessed.skip(
+            "V5.4.3",
             "The antivirus test file (EICAR) was accepted, and the `upload` entry has no \
-             `serves-at`, so nothing here could see whether it was kept or set aside afterwards."
-                .to_owned(),
-        ));
+             `serves-at`, so nothing here could see whether it was kept or set aside afterwards.",
+        );
         return;
     };
     let path = serves_at.replace("{name}", test_file.name);
@@ -1139,29 +1132,29 @@ fn scan_check(
     };
     let first = http.send(&get("upload-eicar-fetch", &path, session));
     if !unchanged(&first) {
-        out.not_assessed.push((
-            "V5.4.3".to_owned(),
+        out.not_assessed.skip(
+            "V5.4.3",
             format!(
                 "The antivirus test file (EICAR) was accepted but did not come back unchanged from \
                  {path} ({}). It may have been set aside or cleaned, which would be right, or it may \
                  be served somewhere else; nothing here can tell which.",
                 status(&first)
             ),
-        ));
+        );
         return;
     }
     http.wait(SCANNER_GRACE);
     let again = http.send(&get("upload-eicar-fetch-again", &path, session));
     if !unchanged(&again) {
-        out.not_assessed.push((
-            "V5.4.3".to_owned(),
+        out.not_assessed.skip(
+            "V5.4.3",
             format!(
                 "The antivirus test file (EICAR) was accepted and served back unchanged from \
                  {path}, and {SCANNER_GRACE} seconds later it no longer was ({}). A scanner may \
                  have caught it after it was stored, but it was served in the meantime.",
                 status(&again)
             ),
-        ));
+        );
         return;
     }
     out.steps.push(format!(
@@ -1305,23 +1298,23 @@ fn download_name_checks(
                 ));
             }
         }
-        Some(r) if r.status < 400 => out.not_assessed.push((
-            "V5.4.1".to_owned(),
+        Some(r) if r.status < 400 => out.not_assessed.skip(
+            "V5.4.1",
             format!(
                 "Fetching the ordinary upload back from {ordinary_path} answered {} with something \
                  other than the file (a redirect to where it is kept, or a page of the app's own), \
                  so nothing here saw what name the file itself is served under.",
                 r.status
             ),
-        )),
-        answer => out.not_assessed.push((
-            "V5.4.1".to_owned(),
+        ),
+        answer => out.not_assessed.skip(
+            "V5.4.1",
             format!(
                 "The ordinary upload could not be fetched back from {ordinary_path} ({}), so \
                  nothing here saw what name it is served under.",
                 status(&answer)
             ),
-        )),
+        ),
     }
 
     // ---- V5.4.2: a name built to break the header.
@@ -1332,14 +1325,14 @@ fn download_name_checks(
     };
     let stored = send_upload(http, upload, &hostile, session, token);
     if stored.as_ref().is_none_or(|r| r.status >= 400) {
-        out.not_assessed.push((
-            "V5.4.2".to_owned(),
+        out.not_assessed.skip(
+            "V5.4.2",
             format!(
                 "The app refused a file named `{hostile_name}` ({}), which is a sound thing to do with \
                  a name like that, but it means nothing here saw such a name served back.",
                 status(&stored)
             ),
-        ));
+        );
         return;
     }
     let path = serves_at.replace("{name}", hostile_name);
@@ -1347,14 +1340,14 @@ fn download_name_checks(
     let Some(fetched) = fetched
         .filter(|r| (200..300).contains(&r.status) && r.body.contains("sv-probe-hostile-name"))
     else {
-        out.not_assessed.push((
-            "V5.4.2".to_owned(),
+        out.not_assessed.skip(
+            "V5.4.2",
             format!(
                 "A file named `{hostile_name}` was accepted but could not be fetched back from {path} as \
                  the file itself. The app may have stored it under a safer name, which would be \
                  right; either way nothing here saw the name served."
             ),
-        ));
+        );
         return;
     };
     let header = fetched
@@ -1414,13 +1407,13 @@ fn download_name_checks(
         // One file on the one upload route stackvet.toml names (ADR-053, Later).
         .in_part());
     } else {
-        out.not_assessed.push((
-            "V5.4.2".to_owned(),
+        out.not_assessed.skip(
+            "V5.4.2",
             format!(
                 "A file named `{hostile_name}` came back from {path} with no file name in its \
                  headers, so there was no served name to judge."
             ),
-        ));
+        );
     }
 }
 
@@ -1548,7 +1541,7 @@ fn served_upload_checks(
                 // Refusing the file outright is a perfectly good answer, and a better one than
                 // serving it safely — but it is not evidence about how uploads are served, so it is
                 // not a pass.
-                out.not_assessed.push((
+                out.not_assessed.skip(
                     rule.requirement_ids.join(", "),
                     format!(
                         "The app refused `{}` ({}), which is a sound thing to do, but it means \
@@ -1556,27 +1549,27 @@ fn served_upload_checks(
                         file.name,
                         status(&stored)
                     ),
-                ));
+                );
                 continue;
             }
             let path = serves_at.replace("{name}", file.name);
             let Some(fetched) = http.send(&get(&format!("{}-fetch", file.id), &path, session))
             else {
-                out.not_assessed.push((
+                out.not_assessed.skip(
                     rule.requirement_ids.join(", "),
                     format!("Fetching the uploaded file back from {path} got no answer."),
-                ));
+                );
                 continue;
             };
             if fetched.status >= 400 {
-                out.not_assessed.push((
+                out.not_assessed.skip(
                     rule.requirement_ids.join(", "),
                     format!(
                         "The file was accepted but {path} answered {}, so `serves-at` is not where \
                          this app serves uploads and nothing here saw one served.",
                         fetched.status
                     ),
-                ));
+                );
                 continue;
             }
 
@@ -1585,7 +1578,7 @@ fn served_upload_checks(
             // back something else, which says nothing about how uploads are served (the review of 1
             // to 4 October, item 12).
             if !fetched.body.contains(MARKER) {
-                out.not_assessed.push((
+                out.not_assessed.skip(
                     rule.requirement_ids.join(", "),
                     format!(
                         "What {path} answered is not the `{}` this check uploaded (its mark is not \
@@ -1593,7 +1586,7 @@ fn served_upload_checks(
                          here saw one served.",
                         file.name
                     ),
-                ));
+                );
                 continue;
             }
 
@@ -1733,12 +1726,11 @@ pub(super) fn client_side_validation_check(
     out: &mut Outcome,
 ) {
     let Some(signup) = &users.signup else {
-        out.not_assessed.push((
-            "V2.2.2".to_owned(),
+        out.not_assessed.skip(
+            "V2.2.2",
             "Whether the server applies the rules its own form states: this needs `signup` in \
-             `[stack.run.users]`, so a value that breaks one of them can be sent."
-                .to_owned(),
-        ));
+             `[stack.run.users]`, so a value that breaks one of them can be sent.",
+        );
         return;
     };
     // Which field the password goes in, so the constraint found is not the password's own.
@@ -1780,15 +1772,15 @@ pub(super) fn client_side_validation_check(
         }
     }
     let Some((field, constraint, value)) = broken else {
-        out.not_assessed.push((
-            "V2.2.2".to_owned(),
+        out.not_assessed.skip(
+            "V2.2.2",
             format!(
                 "The sign-up page at {} states no rule in its own HTML that this could break \
                  (`maxlength` or `type=number` on a field stackvet.toml fills in), so there was \
                  nothing to send against.",
                 signup.path
             ),
-        ));
+        );
         return;
     };
 
@@ -1799,12 +1791,11 @@ pub(super) fn client_side_validation_check(
     };
     let control_answer = sign_up(http, users, signup, "validation-control", &control);
     let Some(control_answer) = control_answer.filter(|r| r.status < 400) else {
-        out.not_assessed.push((
-            "V2.2.2".to_owned(),
+        out.not_assessed.skip(
+            "V2.2.2",
             "An ordinary sign-up was not accepted, so a refusal of the broken value would say \
-             nothing about the rule being applied."
-                .to_owned(),
-        ));
+             nothing about the rule being applied.",
+        );
         return;
     };
 
@@ -1855,15 +1846,15 @@ pub(super) fn client_side_validation_check(
             out.steps.push(format!(
                 "sent `{field}` breaking the form's own {constraint}: could not tell, {why}"
             ));
-            out.not_assessed.push((
-                "V2.2.2".to_owned(),
+            out.not_assessed.skip(
+                "V2.2.2",
                 format!(
                     "Whether the server applies the rules its own form states: a sign-up with \
                      `{field}` breaking {constraint} was answered unlike the ordinary sign-up \
                      ({why}), and with no private page in stackvet.toml to open, signing in as \
                      that account could not show whether it was made."
                 ),
-            ));
+            );
             return;
         }
         (None, _) => Some(format!(

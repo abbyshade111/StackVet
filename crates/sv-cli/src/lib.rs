@@ -274,6 +274,9 @@ fn run_gap_reason(why: &sv_run::CannotRun) -> sv_report::GapReason {
 /// The requirement ids in a list a gap already names, such as "V8.2.1, V3.5.1": the same ids, one
 /// each, for `sv_report::Gap::requirements`.
 pub fn requirement_ids(list: &str) -> Vec<String> {
+    if list.starts_with(sv_check::skips::A_CHECK) {
+        return Vec::new();
+    }
     list.split(',')
         .map(str::trim)
         .filter(|id| !id.is_empty())

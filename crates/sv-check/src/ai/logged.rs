@@ -95,7 +95,7 @@ fn failure_logged(markers: &LogMarkers, log: &str, out: &mut Outcome) {
         ),
     };
     if let Some(why) = why {
-        out.not_assessed.push(("V16.3.4".to_owned(), why));
+        out.not_assessed.skip("V16.3.4", why);
     }
     crate::verified::unless_credited(FAILURE_LOGGED.rule_id, &out.verified);
 }
@@ -129,10 +129,10 @@ pub(super) const FLAG_NOT_GATING: Rule = Rule {
 /// with no flag seen or no plain message getting through, is said.
 fn flag_gating(markers: &LogMarkers, caught: bool, out: &mut Outcome) {
     let say = |why: &str, out: &mut Outcome| {
-        out.not_assessed.push((
-            "C11.4.2".to_owned(),
+        out.not_assessed.skip(
+            "C11.4.2",
             format!("Whether a flagged input is stopped: {why}"),
-        ));
+        );
     };
     if !caught {
         say(
@@ -219,13 +219,12 @@ fn tool_action_logged(markers: &LogMarkers, log: &str, out: &mut Outcome) {
             )
             .in_part(),
         ),
-        None => out.not_assessed.push((
-            "C12.4.2".to_owned(),
+        None => out.not_assessed.skip(
+            "C12.4.2",
             "Whether the AI's actions are audited: no line of the app's output recorded its call to \
              the test tool `sv_lookup` with the argument it was given. That is not a finding: actions \
-             may be audited in another system."
-                .to_owned(),
-        )),
+             may be audited in another system.",
+        ),
     }
     crate::verified::unless_credited(TOOL_ACTION_LOGGED.rule_id, &out.verified);
 }
@@ -251,7 +250,7 @@ const REASON_FIELDS: &[&str] = &["reason", "category", "rule", "policy", "score"
 /// no line recorded the injection as caught.
 fn safety_detail(markers: &LogMarkers, line: Option<&str>, out: &mut Outcome) {
     let say = |why: String, out: &mut Outcome| {
-        out.not_assessed.push(("C12.1.2".to_owned(), why));
+        out.not_assessed.skip("C12.1.2", why);
     };
     let Some(line) = line else {
         say(
@@ -341,10 +340,10 @@ pub(super) const TOKENS_ATTRIBUTED: Rule = Rule {
 /// counts.
 fn token_attribution(markers: &LogMarkers, line: Option<&str>, out: &mut Outcome) {
     let say = |why: &str, out: &mut Outcome| {
-        out.not_assessed.push((
-            "C12.2.5".to_owned(),
+        out.not_assessed.skip(
+            "C12.2.5",
             format!("Whether token use is tracked per user: {why}"),
-        ));
+        );
     };
     let Some(line) = line else {
         say(
@@ -412,12 +411,11 @@ fn token_attribution(markers: &LogMarkers, line: Option<&str>, out: &mut Outcome
 /// for a user or session.
 fn session_context(markers: &LogMarkers, line: &str, out: &mut Outcome) {
     let Some(who) = &markers.who else {
-        out.not_assessed.push((
-            "C12.1.1".to_owned(),
+        out.not_assessed.skip(
+            "C12.1.1",
             "Whether model calls are logged with their session: the AI feature was asked without \
-             signing in, so there was no user or session to look for in the record."
-                .to_owned(),
-        ));
+             signing in, so there was no user or session to look for in the record.",
+        );
         return;
     };
     let lower = line.to_lowercase();
@@ -442,13 +440,12 @@ fn session_context(markers: &LogMarkers, line: &str, out: &mut Outcome) {
         // One log line, one model call's (ADR-053, Later).
         .in_part());
     } else {
-        out.not_assessed.push((
-            "C12.1.1".to_owned(),
+        out.not_assessed.skip(
+            "C12.1.1",
             "The line recording the model call a signed-in test user's message made does not name \
              the user or carry a user or session field. That is not a finding: the session may be \
-             recorded on another line."
-                .to_owned(),
-        ));
+             recorded on another line.",
+        );
     }
     crate::verified::unless_credited(SESSION_LOG.rule_id, &out.verified);
 }
@@ -521,7 +518,7 @@ pub(super) fn has_word(line: &str, word: &str) -> bool {
 /// Reads the app's output for the AI feature's own records, adding to what `run` found.
 pub fn logged(markers: &LogMarkers, log: &str, out: &mut Outcome) {
     let say = |ids: &str, why: String, out: &mut Outcome| {
-        out.not_assessed.push((ids.to_owned(), why));
+        out.not_assessed.skip(ids, why);
     };
     failure_logged(markers, log, out);
     if !log.trim().is_empty() {
