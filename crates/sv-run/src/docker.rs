@@ -260,6 +260,8 @@ mod database_start_tests;
 mod databases_stopped_tests;
 #[cfg(all(test, unix))]
 mod health_answered_tests;
+#[cfg(test)]
+mod listening_tests;
 #[cfg(all(test, unix))]
 mod reached_tests;
 #[cfg(all(test, unix))]

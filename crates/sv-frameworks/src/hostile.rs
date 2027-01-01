@@ -219,6 +219,45 @@ const ANYWHERE: &[Folder] = &[
             );
         });
     }),
+    // Code a reader follows from one name to the next (backlog 1088): a list grown with itself, names each made of the
+    // one before it many times over, and one line that joins as many as a file may be deep.
+    read("names in code that go round or grow", |app, _| {
+        an_app(app);
+        let own = "def f(db):\n    x = [\"a\"]\n    x.append(\",\".join(x))\n    db.execute(\",\".join(x))\n";
+        write(&app.join("own.py"), own);
+        let joined = |name: &str, times: usize| vec![name; times].join(" + ");
+        let grown = |assign: &str| -> String {
+            (1..12)
+                .map(|i| {
+                    format!(
+                        "    {assign}a{i} = {}\n",
+                        joined(&format!("a{}", i - 1), 12)
+                    )
+                })
+                .collect()
+        };
+        write(
+            &app.join("grown.py"),
+            format!(
+                "def f(db):\n    a0 = \"k\"\n{}    db.execute(a11)\n",
+                grown("")
+            ),
+        );
+        write(
+            &app.join("grown.js"),
+            format!(
+                "function f(db) {{\n    const a0 = \"k\"\n{}    db.query(a11)\n}}\n",
+                grown("const ")
+            ),
+        );
+        write(
+            &app.join("joined.py"),
+            format!(
+                "def f(a, db):\n    x = {0}\n    db.execute({0})\n    return x\n",
+                joined("a", 900)
+            ),
+        );
+    }),
     read("packages whose names hide something", |app, _| {
         write(&app.join("app.js"), "const a = 1;\n");
         write(
