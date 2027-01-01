@@ -244,6 +244,7 @@ source files, and in two tests:
 | [ADR-193](ADR-193.md) | A report's findings are put under the OWASP Top 10 and the CWE Top 25 when asked, and the page says how much of each list `sv` looks for (31 December 2026) |
 | [ADR-194](ADR-194.md) | GitHub is given a severity for what the report calls a thing to fix, and none for what it lists apart (31 December 2026) |
 | [ADR-195](ADR-195.md) | `sv` looks for keys in what a commit would add, and prints the git hook that asks it (31 December 2026) |
+| [ADR-196](ADR-196.md) | `sv weaken` asks for one person's record as another person, and takes the owner check off one page at a time (proposed, 1 January 2027) |
 
 ## Names in the records
 
