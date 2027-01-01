@@ -245,6 +245,15 @@ pub fn in_files(files: &[(String, String)], records: &[records::Record]) -> Foun
     };
     for page in &found {
         let route = &page.route;
+        // A check whose address is known once is not one whose address is not known.
+        if let On::One(guard) = &page.guard
+            && !page.address_known
+            && found.iter().any(|other| {
+                other.address_known && matches!(&other.guard, On::One(g) if g.edits == guard.edits)
+            })
+        {
+            continue;
+        }
         let over = |why| PassedOver {
             path: super::shown_path(&route.path),
             file: route.file.clone(),
@@ -342,6 +351,10 @@ pub fn in_files(files: &[(String, String)], records: &[records::Record]) -> Foun
     out.passed_over
         .sort_by(|a, b| (&a.file, a.line).cmp(&(&b.file, b.line)));
     out.passed_over.extend(not_cleanly);
+    // A check whose address is not known in two ways is said once.
+    let mut said = BTreeSet::new();
+    out.passed_over
+        .retain(|p| said.insert((p.why, p.path.clone(), p.file.clone(), p.line)));
     out.records_unused = records
         .iter()
         .filter(|record| {
@@ -364,17 +377,22 @@ fn on_a_group(
     records: &[records::Record],
     read: &dyn Fn(&str) -> Option<String>,
 ) -> Result<SignInCheck, PassedOver> {
-    let under = group.under.clone().unwrap_or_default();
+    // One at two addresses is named by the one that has a page to ask for.
+    let known = || {
+        let at = |(under, behind): &(Option<String>, bool)| Some((under.clone()?, *behind));
+        group.places.iter().filter_map(at)
+    };
     let over = |why| PassedOver {
-        path: super::shown_path(&under),
+        path: super::shown_path(&known().next().unwrap_or_default().0),
         file: group.file.clone(),
         line: group.line,
         why,
     };
-    if group.under.is_none() {
+    if known().next().is_none() {
         return Err(over(Why::AddressNotKnown));
     }
     let mut pages: Vec<GroupPage> = Vec::new();
+    let mut named = None;
     for route in &group.routes {
         let asked = match crate::unasked_routes::plain_address(route, &[&route.method]) {
             Some(address) => Some((address, None)),
@@ -387,6 +405,8 @@ fn on_a_group(
             && pages.len() < MOST_OF_A_GROUP
             && !pages.iter().any(|p| p.address == address)
         {
+            let of_it = |at: &(String, bool)| express::is_under(&route.path, &at.0, false);
+            named = named.or_else(|| known().find(of_it));
             pages.push(GroupPage {
                 address,
                 path: super::shown_path(&route.path),
@@ -394,9 +414,9 @@ fn on_a_group(
             });
         }
     }
-    if pages.is_empty() {
+    let Some((under, behind)) = named else {
         return Err(over(Why::NoPageToAsk));
-    }
+    };
     let check = SignInCheck {
         address: under.clone(),
         path: super::shown_path(&under),
@@ -406,7 +426,7 @@ fn on_a_group(
         written: group.guard.written.clone(),
         group: Some(pages),
         edits: group.guard.edits.clone(),
-        behind: group.behind,
+        behind,
     };
     if check.taken_out(read).is_none() {
         return Err(over(Why::NotCleanly));

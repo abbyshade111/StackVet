@@ -3,7 +3,7 @@
 use super::super::records::Record;
 use super::super::{Found, SignInCheck, Why, in_files};
 
-fn found_with(given: &[(&str, &str)], records: &[&str]) -> Found {
+pub(super) fn found_with(given: &[(&str, &str)], records: &[&str]) -> Found {
     let files: Vec<(String, String)> = given
         .iter()
         .map(|(file, source)| ((*file).to_owned(), (*source).to_owned()))
@@ -12,12 +12,12 @@ fn found_with(given: &[(&str, &str)], records: &[&str]) -> Found {
     in_files(&files, &records)
 }
 
-fn found(given: &[(&str, &str)]) -> Found {
+pub(super) fn found(given: &[(&str, &str)]) -> Found {
     found_with(given, &[])
 }
 
 /// Each check, as its address, or as `under: its pages`.
-fn all(found: &Found) -> Vec<String> {
+pub(super) fn all(found: &Found) -> Vec<String> {
     found
         .checks
         .iter()
