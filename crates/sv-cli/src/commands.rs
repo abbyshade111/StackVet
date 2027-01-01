@@ -193,9 +193,9 @@ pub(crate) const COMMANDS: &[Command] = &[
     Command {
         name: "export",
         word: Some("FOLDER"),
-        flags: &["--oscal"],
+        flags: &["--oscal", "--weaknesses"],
         valued: &["--out"],
-        help: "  sv export --oscal [FOLDER] [--out FILE]\n                     a report sv wrote on this computer as OSCAL assessment results, NIST's\n                     format for compliance tools: only checked is concluded as satisfied\n                     and only needs attention as not satisfied, each for an ASVS\n                     requirement; NIST SP 800-53 controls are named as related, never as\n                     assessed; printed, or written to FILE outside the report folder\n",
+        help: "  sv export --oscal | --weaknesses [FOLDER] [--out FILE]\n                     a report sv wrote on this computer, written another way: printed, or\n                     written to FILE outside the report folder. --oscal is OSCAL assessment\n                     results, NIST's format for compliance tools: only checked is concluded\n                     as satisfied and only needs attention as not satisfied, each for an\n                     ASVS requirement; NIST SP 800-53 controls are named as related, never\n                     as assessed. --weaknesses is a page of the findings under the OWASP\n                     Top 10 and the CWE Top 25, with how much of each list sv reads code for\n",
     },
     Command {
         name: "history",

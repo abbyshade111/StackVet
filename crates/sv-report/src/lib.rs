@@ -60,6 +60,7 @@ pub mod seen;
 pub mod threats;
 pub mod tool_behavior;
 pub mod unasked_routes;
+pub mod weaknesses;
 mod written;
 
 use serde::Serialize;
@@ -2053,6 +2054,18 @@ pub fn fix_then_notes(
 /// (in test code, a bundled library) keeps its place in that section.
 pub fn is_note(f: &sv_check::Finding) -> bool {
     f.severity == sv_check::Severity::Info && !f.apart()
+}
+
+/// Where the reports list a finding, for a program reading `report.json` (ADR-193): among the things to fix, among the
+/// notes worth knowing, or apart, as what is in test code is.
+pub fn listed(f: &sv_check::Finding) -> &'static str {
+    if f.apart() {
+        "apart"
+    } else if is_note(f) {
+        "note"
+    } else {
+        "to-fix"
+    }
 }
 
 /// One outside tool's run, as the "Outside tools" section shows it (backlog 0379).

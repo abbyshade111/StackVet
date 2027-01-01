@@ -17,6 +17,7 @@ The first folder is the one that holds the app's `stackvet.toml`. The second is 
 |---|---|
 | `report/` | The whole report: `report.html` for a person, and `report.json`, `stackvet.sarif`, and `sbom.cdx.json` for programs |
 | `stackvet-oscal.json` | The results in OSCAL, NIST's format for security documents |
+| `weakness-lists.md` | The findings under the OWASP Top 10 and the CWE Top 25, for a person who asks by those lists ([what it does not say](#if-somebody-asks-about-the-owasp-top-10)) |
 | `what-changed.json` | What changed since an earlier report, when you give it one in `STACKVET_PREVIOUS` ([what is in it](ALL-YOUR-APPS.md#for-a-program-when-to-look-at-the-security-plan-again)) |
 | `exit-status` | The number `sv` ended with |
 
@@ -110,6 +111,17 @@ A pipeline can open a review of the plan when `read_again` in `what-changed.json
 ```bash
 jq -r '.read_again[]? | "\(.label) \(.title): \(.because | join(", "))"' stackvet-kept/what-changed.json
 ```
+
+## If somebody asks about the OWASP Top 10
+
+StackVet grades an app against the ASVS. Reviewers often ask by one of two shorter lists: the OWASP Top 10, or the CWE Top 25 that MITRE publishes. `weakness-lists.md` puts the report's findings under both. Outside a pipeline,
+`sv export --weaknesses` writes the same page from a report StackVet wrote on that computer.
+
+**Do not hand it over as "we pass the Top 10".** Neither list is something an app can pass, and a category with nothing in it may be one that little or nothing looked at. The page's last column says how many of each category's weaknesses
+StackVet's rules for reading code look for: on 31 December 2026, 40 of the 249 in the Top 10, and none of the five under logging and alerting. The checks of the running app find more, and the page says that it cannot count them.
+
+For a program, each finding in `report.json` has its numbers in `cwe`, and `listed` says where the report puts it: `to-fix`, `note` (worth knowing), or `apart` (in test code, say). Count the ones that say `to-fix` if you want the number the
+report gives.
 
 ## What to keep, and for how long
 

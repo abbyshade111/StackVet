@@ -241,7 +241,7 @@ source files, and in two tests:
 | [ADR-190](ADR-190.md) | One protection is taken out of a copy of the person's app, to see whether their own tests notice (30 December 2026) |
 | [ADR-191](ADR-191.md) | The rule data is changed one entry at a time, on a copy, to see whether a test notices (accepted, 30 December 2026) |
 | [ADR-192](ADR-192.md) | `sv weaken` tries a page about one record at the address of a real record, which the person's own setup names (31 December 2026) |
-| [ADR-193](ADR-193.md) | A report's findings are put under the OWASP Top 10 and the CWE Top 25 when asked, and the page says how much of each list `sv` looks for (proposed) |
+| [ADR-193](ADR-193.md) | A report's findings are put under the OWASP Top 10 and the CWE Top 25 when asked, and the page says how much of each list `sv` looks for (31 December 2026) |
 
 ## Names in the records
 

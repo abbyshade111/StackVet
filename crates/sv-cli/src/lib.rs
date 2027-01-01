@@ -58,6 +58,7 @@ pub mod own_log;
 pub mod report_lock;
 pub mod static_scan;
 pub mod weaken;
+pub mod weaknesses;
 pub use assemble::{REPORT_STAGES, assemble_report_saying};
 
 /// Everything a report reads from `data/`, loaded once per process.

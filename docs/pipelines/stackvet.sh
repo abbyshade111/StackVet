@@ -57,6 +57,14 @@ case $answer in
   *) echo "stackvet.sh: sv failed ($answer), so there is no result to use" >&2; exit 3 ;;
 esac
 
+# The findings under the OWASP Top 10 and the CWE Top 25. An sv older than this script cannot write it.
+if sv export --weaknesses "$out/report" > "$out/part"; then
+  mv "$out/part" "$out/weakness-lists.md"
+else
+  rm -f "$out/part"
+  echo "stackvet.sh: the page of weakness lists was not written" >&2
+fi
+
 if [ -n "${STACKVET_PREVIOUS:-}" ]; then
   # Written under its own name only when it is whole.
   if sv compare "$STACKVET_PREVIOUS" "$out/report" --json > "$out/part"; then
