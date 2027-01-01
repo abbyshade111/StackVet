@@ -47,13 +47,7 @@ pub fn to_value(report: &Report) -> Value {
     let mut value = serde_json::to_value(report).expect("a report serializes");
     file_text(&mut value);
     only_you_by_id(&mut value);
-    // Which list of the reports each finding is in, which is worked out from the finding and is not a field of it
-    // (ADR-193). The other problems on its line (`also_on_this_line`) have none of their own: a line is listed once.
-    for (entry, finding) in
-        (value["findings"].as_array_mut().into_iter().flatten()).zip(&report.findings)
-    {
-        entry["listed"] = Value::from(crate::listed(finding));
-    }
+    value["findings"] = findings(&report.findings);
     if let Value::Object(top) = &mut value {
         top.insert("report_format".to_owned(), Value::from(REPORT_FORMAT));
         // The checklist before going live, each line with the key `sv review` ticks it by (backlog 0604), so the tick
@@ -72,6 +66,20 @@ pub fn to_value(report: &Report) -> Value {
         top.insert("checklist".to_owned(), Value::Array(lines));
     }
     value
+}
+
+/// Findings as `report.json` and `sv audit`'s own file hold them: each with where the reports list it (`listed`), which is
+/// worked out from the finding and is not a field of it (ADR-193). The other problems on its line (`also_on_this_line`)
+/// have none of their own, since a line is listed once.
+pub fn findings(findings: &[sv_check::Finding]) -> Value {
+    findings
+        .iter()
+        .map(|finding| {
+            let mut entry = serde_json::to_value(finding).expect("a finding serializes");
+            entry["listed"] = Value::from(crate::listed(finding));
+            entry
+        })
+        .collect()
 }
 
 /// Replaces `only_you_can_check` with the ids of its entries, when every entry is the question of

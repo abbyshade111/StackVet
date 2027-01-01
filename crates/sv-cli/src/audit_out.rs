@@ -27,7 +27,7 @@ pub fn value(app_dir: &Path, part: crate::assemble::AdvisoryPart) -> Value {
             commit: env!("SV_GIT_COMMIT").to_owned(),
             uncommitted_changes: option_env!("SV_GIT_DIRTY").is_some(),
         },
-        "findings": findings,
+        "findings": sv_report::json::findings(&findings),
         "examined": [part.examined],
         "gaps": part.gaps,
     })

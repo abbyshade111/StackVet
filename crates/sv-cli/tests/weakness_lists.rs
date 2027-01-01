@@ -4,7 +4,7 @@
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 use sv_frameworks::scratch::Scratch;
 
 fn data(file: &str) -> Value {
@@ -85,7 +85,8 @@ fn every_rule_kept_as_data_names_its_weaknesses_as_the_lists_do() {
 struct App {
     _root: Scratch,
     app: PathBuf,
-    home: PathBuf,
+    /// A folder outside the app and its report.
+    beside: PathBuf,
 }
 
 impl App {
@@ -93,9 +94,9 @@ impl App {
     fn reported(label: &str) -> Self {
         let root = Scratch::unmade(format!("sv-weaknesses-{label}-{}", std::process::id()));
         std::fs::remove_dir_all(&root).ok();
-        let (app, home) = (root.join("app"), root.join("home"));
+        let (app, beside) = (root.join("app"), root.join("beside"));
         std::fs::create_dir_all(app.join("tests")).unwrap();
-        std::fs::create_dir_all(&home).unwrap();
+        std::fs::create_dir_all(&beside).unwrap();
         let sql = "import sqlite3\n\n\ndef find(db, name):\n    return db.execute(\"SELECT * FROM notes WHERE name = '\" + name + \"'\")\n";
         std::fs::write(app.join("notes.py"), sql).unwrap();
         std::fs::write(app.join("tests/test_notes.py"), sql).unwrap();
@@ -107,7 +108,7 @@ impl App {
         let this = Self {
             _root: root,
             app,
-            home,
+            beside,
         };
         let made = this.sv(&["report", ".", "--no-tools"]);
         assert!(
@@ -119,12 +120,9 @@ impl App {
     }
 
     fn sv(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_sv"))
+        sv_cli::test_support::sv_command(env!("CARGO_BIN_EXE_sv"))
             .args(args)
             .current_dir(&self.app)
-            .env("HOME", &self.home)
-            .env("USERPROFILE", &self.home)
-            .env_remove("XDG_CONFIG_HOME")
             .output()
             .unwrap()
     }
@@ -206,7 +204,7 @@ fn a_real_report_is_put_under_both_lists_and_left_as_it_was() {
     assert_eq!(std::fs::read(&file).unwrap(), before);
 
     // From the report folder itself, and into a file, the page is the same.
-    let kept = app.home.join("page.md");
+    let kept = app.beside.join("page.md");
     let written = app.sv(&[
         "export",
         "--weaknesses",
