@@ -16,10 +16,10 @@
 //! the tool's own shape, and one test holds that every kind of claim, and every other thing a session here tries,
 //! has one session that trips it and one that does not: a new kind with no session fails here.
 //!
-//! One session is not made up (backlog 0784, its seventh step; ADR-159, Later, 14 December 2026): a real run of
-//! Claude Code in a practice app, following a script, cut down as the owner said. Its note says `"real": true`, and in
-//! place of `hook.jsonl` it holds `hook-record.jsonl`, the record the hook wrote, which is written here line for line,
-//! chained again as the record's own writer chains it.
+//! Two sessions are not made up (backlog 0784, its seventh and eighth steps; ADR-159, Later, 14 December 2026 and 1
+//! January 2027): real runs of one script in a practice app, by Claude Code 2.1.345 and 2.1.358, cut down as the owner
+//! said. The note of each says `"real": true`, and in place of `hook.jsonl` it holds `hook-record.jsonl`, the record
+//! the hook wrote, which is written here line for line, chained again as the record's own writer chains it.
 
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -30,7 +30,7 @@ mod record_changed;
 
 /// Words the made-up sessions hold where a real one holds what the person typed, what the tool thought, what a
 /// helper it started said, what it said while working in another folder, what a call was given beyond its command, what a call answered, what lines that are nobody's message hold, and the task the tool gave a helper. None
-/// may reach a report. `NOTE-WORDS` stands, in the real session, for what Claude Code wrote for itself: its
+/// may reach a report. `NOTE-WORDS` stands, in a real session, for what Claude Code wrote for itself: its
 /// instructions, the tools it was given, and the copies of its requests.
 const NEVER_OUT: [&str; 14] = [
     "NOTE-WORDS",
@@ -228,7 +228,7 @@ fn rules_check(name: &str, app: &Path, time: String, line: &Value) -> av_record:
     }
 }
 
-/// The setup of the real session: its two files' times were moved by one amount. `av` places a line by its
+/// The setup of a real session: its two files' times were moved by one amount. `av` places a line by its
 /// fingerprint and compares no clocks, so nothing in a report would show two amounts. Each call the hook saw end is
 /// held here to the time the session's file gives Claude Code's answer to the same call: on the real run, the same
 /// second.
@@ -482,7 +482,7 @@ fn laid_with(name: &str, test: &str, change: &dyn Fn(&mut Vec<Value>, &mut Vec<V
         .join(format!("{}.jsonl", &key[..16]));
     let rules = sv_check::secrets::SecretRules::shared().expect("the rules sv ships");
     let mut kept = 0;
-    // The real session's record, as the hook wrote it: each line written as it stands, but for two things. Its
+    // A real session's record, as the hook wrote it: each line written as it stands, but for two things. Its
     // chain is made again, since its times were moved; and the fingerprint of a call whose input names the app's
     // folder or holds a file's text is made again from that call as the session's file holds it once filled.
     let real = set().join(name).join("hook-record.jsonl");
