@@ -1259,9 +1259,9 @@ mod tests {
             &manifest(RUN),
             &source(&[("app.py", GOOD_APP), ("seed.py", &seed)]),
         );
-        let accounts: Vec<&Item> = items.iter().filter(|i| i.topic == "accounts").collect();
-        assert_eq!(accounts[0].answer, Answer::Look);
-        let said = accounts[0].says.to_string();
+        let seed_line = items.iter().find(|i| i.topic == "accounts").unwrap();
+        assert_eq!(seed_line.answer, Answer::Look);
+        let said = seed_line.says.to_string();
         assert!(said.contains("Nothing reads SV_ADMIN."), "{said}");
         assert!(names("x = env['SV_ADMIN']", "SV_ADMIN"));
         assert!(!names("SV_ADMIN_PASSWORD", "SV_ADMIN"));
