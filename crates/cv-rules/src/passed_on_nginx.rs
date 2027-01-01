@@ -158,8 +158,9 @@ fn parts(value: &str) -> Vec<Part<'_>> {
         let end = after
             .find(|c: char| !c.is_ascii_alphanumeric() && c != '_')
             .unwrap_or(after.len());
-        out.push(Part::Variable(&after[..end]));
-        rest = &after[end..];
+        let (name, left) = after.split_at_checked(end).unwrap_or((after, ""));
+        out.push(Part::Variable(name));
+        rest = left;
         if braced {
             rest = rest.strip_prefix('}').unwrap_or(rest);
         }

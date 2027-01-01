@@ -587,7 +587,7 @@ impl<'a> Reader<'a> {
             let of_it = ["http", "services", &name];
             let mut servers = Vec::new();
             for s in source.under(&of_it) {
-                let rest: Vec<&str> = s.path[3..].iter().map(String::as_str).collect();
+                let rest: Vec<&str> = s.path.iter().skip(3).map(String::as_str).collect();
                 let is = |path: &[&str]| {
                     rest.len() == path.len()
                         && rest
@@ -987,8 +987,8 @@ fn settle_files(labelled: &[(String, Option<&str>, usize)], out: &mut [Sent]) {
     for (name, service, at) in labelled {
         for (other_name, other_service, other) in labelled {
             let same = name == other_name && service == other_service;
-            let (one, two) = (&out[*at], &out[*other]);
-            if same
+            if let (Some(one), Some(two)) = (out.get(*at), out.get(*other))
+                && same
                 && one.file != two.file
                 && std::mem::discriminant(&one.state) != std::mem::discriminant(&two.state)
             {
@@ -997,9 +997,11 @@ fn settle_files(labelled: &[(String, Option<&str>, usize)], out: &mut [Sent]) {
         }
     }
     for (at, other) in unlike {
-        out[at].state = State::Unsure(format!(
-            "{other} gives the same route other middlewares, and which of the two files counts is decided when compose runs"
-        ));
+        if let Some(sent) = out.get_mut(at) {
+            sent.state = State::Unsure(format!(
+                "{other} gives the same route other middlewares, and which of the two files counts is decided when compose runs"
+            ));
+        }
     }
 }
 

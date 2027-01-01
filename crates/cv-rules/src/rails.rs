@@ -46,9 +46,8 @@ pub(crate) fn force_ssl(folder: &Folder, table: &Table) -> Vec<Assessed> {
             let root = f.file.strip_suffix(APPLICATION)?;
             (root.is_empty() || root.ends_with('/')).then_some(())?;
             let is_rails = match lexed::words(&f.text, Lang::Ruby) {
-                Ok(words) => words
-                    .windows(3)
-                    .any(|w| w[0].is("Rails") && w[1].is("::") && w[2].is("Application")),
+                Ok(words) => (0..words.len())
+                    .any(|n| lexed::after(&words, n + 1, &["Rails", "::", "Application"])),
                 Err(_) => f.text.contains("Rails::Application"),
             };
             is_rails.then(|| of_app(folder, table, root))
@@ -225,10 +224,12 @@ fn settings(words: &[Token]) -> Result<Vec<Setting>, ()> {
     for (n, word) in words.iter().enumerate() {
         if word.kind == Kind::Word && !lexed::after(words, n, &["."]) {
             let starts = word.first
-                || n.checked_sub(1).is_some_and(|before| {
-                    matches!(words[before].text.as_str(), ";" | "=" | "(" | "||=" | "=>")
-                        && words[before].kind == Kind::Mark
-                });
+                || n.checked_sub(1)
+                    .and_then(|at| words.get(at))
+                    .is_some_and(|before| {
+                        matches!(before.text.as_str(), ";" | "=" | "(" | "||=" | "=>")
+                            && before.kind == Kind::Mark
+                    });
             // `key: value` is no keyword.
             let is_key = words.get(n + 1).is_some_and(|next| next.is(":"));
             match word.text.as_str() {
@@ -237,14 +238,15 @@ fn settings(words: &[Token]) -> Result<Vec<Setting>, ()> {
                 "case" | "begin" | "for" | "def" => open.push(true),
                 "class" | "module" => open.push(false),
                 "do" => {
-                    let loops = words[..n]
+                    let loops = words
                         .iter()
+                        .take(n)
                         .rev()
                         .take_while(|w| w.line == word.line)
                         .any(|w| w.first && (w.is("while") || w.is("until") || w.is("for")));
                     if !loops {
                         // `Rails.application.configure do` always runs. Another block may not.
-                        open.push(!n.checked_sub(1).is_some_and(|b| words[b].is("configure")));
+                        open.push(!lexed::after(words, n, &["configure"]));
                     }
                 }
                 "end" => {
@@ -306,11 +308,9 @@ fn only_which_are_sent_on(words: &[Token], at: usize) -> bool {
         if lexed::opened(words, n) != Some(at) {
             continue;
         }
-        let begins = n == at + 1 || words[n - 1].is(",");
+        let begins = n == at + 1 || lexed::after(words, n, &[","]);
         if begins {
-            let whole = words[n].is("redirect")
-                && words[n + 1].is(":")
-                && words.get(n + 2).is_some_and(|w| w.is("{"));
+            let whole = lexed::after(words, n + 3, &["redirect", ":", "{"]);
             if !whole {
                 return false;
             }
@@ -341,19 +341,24 @@ fn version(folder: &Folder, root: &str) -> Option<Version> {
         }
     }
     let words = lexed::words(&named("Gemfile")?.text, Lang::Ruby).ok()?;
-    let at = words.windows(2).position(|w| {
-        w[0].is("gem") && w[0].first && w[1].kind == Kind::Text && w[1].text == "rails"
+    let (at, line) = words.windows(2).enumerate().find_map(|(at, w)| match w {
+        [gem, name]
+            if gem.is("gem") && gem.first && name.kind == Kind::Text && name.text == "rails" =>
+        {
+            Some((at, gem.line))
+        }
+        _ => None,
     })?;
-    let asked: Vec<String> = words[at + 2..]
+    let asked: Vec<String> = words
+        .get(at + 2..)?
         .chunks(2)
-        .take_while(|pair| {
-            pair.len() == 2
-                && pair[0].is(",")
-                && pair[1].kind == Kind::Text
-                && pair[1].line == words[at].line
+        .map_while(|pair| match pair {
+            [comma, asked] if comma.is(",") && asked.kind == Kind::Text && asked.line == line => {
+                Some(asked.text.replace("~>", "~="))
+            }
+            _ => None,
         })
-        .map(|pair| {
-            let asked = pair[1].text.replace("~>", "~=");
+        .map(|asked| {
             if asked.starts_with(|c: char| c.is_ascii_digit()) {
                 format!("=={asked}")
             } else {

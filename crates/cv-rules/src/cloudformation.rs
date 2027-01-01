@@ -60,9 +60,9 @@ impl Text<'_> {
             .into_iter()
             .chain(written.find(" *"))
             .min();
-        match first {
-            Some(at) if !written[..at].contains(['{', '[']) => {
-                written[at..].trim().chars().take(60).collect()
+        match first.and_then(|at| written.split_at_checked(at)) {
+            Some((before, tag)) if !before.contains(['{', '[']) => {
+                tag.trim().chars().take(60).collect()
             }
             _ => "a YAML tag or alias".to_owned(),
         }

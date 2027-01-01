@@ -48,6 +48,37 @@ fn every_crate_root_refuses_unwrap_and_its_kin_outside_tests() {
     }
 }
 
+/// The crates, and the files of others, that read text somebody else wrote and take nothing by its position in it
+/// (backlog 0883). Each was gone through place by place; one added here is another gone through, and none comes off.
+const NOTHING_BY_POSITION: [&str; 7] = [
+    "cv-rules/src/lib.rs",
+    "sv-core/src/lib.rs",
+    "sv-manifest/src/lib.rs",
+    "sv-yaml/src/lib.rs",
+    "av-record/src/passthrough.rs",
+    "av-record/src/proxy_seen.rs",
+    "av-record/src/transcript.rs",
+];
+
+#[test]
+fn what_reads_outside_text_takes_nothing_by_its_position() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    for file in NOTHING_BY_POSITION {
+        let text = std::fs::read_to_string(crates.join(file)).unwrap();
+        let squeezed: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+        let at = squeezed
+            .find("#![cfg_attr(not(test),deny(")
+            .unwrap_or_else(|| panic!("{file} refuses nothing outside tests"));
+        let end = squeezed[at..].find(")]").map_or(squeezed.len(), |n| at + n);
+        for lint in ["clippy::indexing_slicing", "clippy::string_slice"] {
+            assert!(
+                squeezed[at..end].contains(lint),
+                "{file} does not refuse {lint}"
+            );
+        }
+    }
+}
+
 /// The crates that call the operating system directly, each with what for. Every other crate forbids `unsafe`.
 const KEEPS_UNSAFE: [(&str, &str); 4] = [
     ("sv-run", "ending a process group, and Windows job objects"),

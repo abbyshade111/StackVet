@@ -59,13 +59,14 @@ pub fn from_outside(stages: &[Stage]) -> Vec<(String, usize)> {
         }
     };
     for (index, stage) in stages.iter().enumerate() {
-        take(&stage.from, stage.from_line, &stages[..index], false);
+        let earlier = stages.get(..index).unwrap_or_default();
+        take(&stage.from, stage.from_line, earlier, false);
         for step in &stage.steps {
             for word in step.rest.split_whitespace() {
                 match step.word.as_str() {
                     "COPY" => {
                         if let Some(from) = word.strip_prefix("--from=") {
-                            take(from, step.line, &stages[..index], true);
+                            take(from, step.line, earlier, true);
                         }
                     }
                     "RUN" => {
@@ -73,7 +74,7 @@ pub fn from_outside(stages: &[Stage]) -> Vec<(String, usize)> {
                             .strip_prefix("--mount=")
                             .and_then(|m| m.split(',').find_map(|p| p.strip_prefix("from=")));
                         if let Some(from) = from {
-                            take(from, step.line, &stages[..index], true);
+                            take(from, step.line, earlier, true);
                         }
                     }
                     _ => {}

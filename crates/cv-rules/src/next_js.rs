@@ -33,7 +33,7 @@ pub(crate) fn image_hosts(folder: &Folder, table: &Table) -> Vec<Assessed> {
         .iter()
         .filter_map(|(file, text)| {
             let json: serde_json::Value = serde_json::from_str(text).ok()?;
-            let asked = json["dependencies"]["next"].as_str()?;
+            let asked = json.pointer("/dependencies/next")?.as_str()?;
             let root = file.strip_suffix("package.json")?;
             Some(of_app(folder, table, file, root, npm_major(asked)))
         })
@@ -134,7 +134,7 @@ enum Entry {
 
 fn read(text: &str) -> Result<Hosts, String> {
     let words = lexed::words(text, Lang::JavaScript)?;
-    if let Some(n) = words.iter().enumerate().position(|(n, w)| {
+    if let Some((_, off)) = words.iter().enumerate().find(|(n, w)| {
         let value = words.get(n + 2);
         words.get(n + 1).is_some_and(|c| c.is(":"))
             && ((w.names("unoptimized") && !value.is_some_and(|v| v.is("false")))
@@ -143,19 +143,19 @@ fn read(text: &str) -> Result<Hosts, String> {
     }) {
         return Err(format!(
             "line {} turns Next.js' own image server off, or may, so which hosts it could be sent to does not count",
-            words[n].line
+            off.line
         ));
     }
     // `images: {`, `config.images = {`, and `config["images"] = {`.
-    let made = |n: &usize| {
+    let made = |(n, word): &(usize, &Token)| {
         let sets = |at: usize| words.get(at).is_some_and(|w| w.is("=") || w.is(":"));
-        words[*n].names("images")
+        word.names("images")
             && (sets(n + 1) || (words.get(n + 1).is_some_and(|w| w.is("]")) && sets(n + 2)))
     };
-    if let Some(second) = (0..words.len()).filter(made).nth(1) {
+    if let Some((_, second)) = words.iter().enumerate().filter(made).nth(1) {
         return Err(format!(
             "`images` is set a second time in line {}, and which one counts is decided when the app starts",
-            words[second].line
+            second.line
         ));
     }
     let mut lists = Vec::new();
@@ -165,10 +165,13 @@ fn read(text: &str) -> Result<Hosts, String> {
         let domains = word.names("domains")
             && lexed::opened(&words, n).is_some_and(|open| {
                 lexed::after(&words, open, &[":"])
-                    && words[..open - 1].last().is_some_and(|w| w.names("images"))
+                    && open
+                        .checked_sub(2)
+                        .and_then(|at| words.get(at))
+                        .is_some_and(|w| w.names("images"))
             });
         if patterns || domains {
-            lists.push((n, patterns));
+            lists.push((n, word.line, patterns));
         }
     }
     if lists.is_empty() {
@@ -179,9 +182,9 @@ fn read(text: &str) -> Result<Hosts, String> {
     }
     let mut any = None;
     let mut line = 0;
-    for (n, patterns) in &lists {
-        line = words[*n].line;
-        for entry in list(&words, *n, *patterns)? {
+    for (n, named, patterns) in &lists {
+        line = *named;
+        for entry in list(&words, *n, *named, *patterns)? {
             if let (Entry::Any(said, line), None) = (entry, &any) {
                 any = Some((said, line));
             }
@@ -247,9 +250,8 @@ fn could_be_elsewhere(words: &[Token]) -> Option<String> {
     None
 }
 
-/// The entries of the list the setting at `n` is given.
-fn list(words: &[Token], n: usize, patterns: bool) -> Result<Vec<Entry>, String> {
-    let line = words[n].line;
+/// The entries of the list the setting at `n`, in `line`, is given.
+fn list(words: &[Token], n: usize, line: usize, patterns: bool) -> Result<Vec<Entry>, String> {
     let not_plain =
         || format!("the hosts in line {line} are put together in a way cv does not follow");
     let open = n + 2;
@@ -267,31 +269,32 @@ fn list(words: &[Token], n: usize, patterns: bool) -> Result<Vec<Entry>, String>
     let mut out = Vec::new();
     let mut at = open + 1;
     while at < end {
-        let next = if patterns && words[at].is("{") {
+        let next = if patterns && lexed::is(words, at, "{") {
             let last = lexed::close(words, at).ok_or_else(not_plain)?;
-            out.push(host(&words[at..=last]).ok_or_else(not_plain)??);
+            let whole = words.get(at..=last).ok_or_else(not_plain)?;
+            out.push(host(whole).ok_or_else(not_plain)??);
             last + 1
         } else if patterns
-            && words[at].is("new")
-            && words.get(at + 1).is_some_and(|w| w.is("URL"))
-            && words.get(at + 2).is_some_and(|w| w.is("("))
-            && words.get(at + 3).is_some_and(|w| w.kind == Kind::Text)
-            && words.get(at + 4).is_some_and(|w| w.is(")"))
+            && let Some([new, class, open, url, close, ..]) = words.get(at..)
+            && new.is("new")
+            && class.is("URL")
+            && open.is("(")
+            && url.kind == Kind::Text
+            && close.is(")")
         {
-            let url = &words[at + 3];
             let host = url.text.split_once("://").ok_or_else(not_plain)?.1;
             let host = host.split(['/', '?', '#']).next().unwrap_or(host);
             let host = host.rsplit_once(':').map_or(host, |(host, _)| host);
             out.push(entry(host, url.line)?);
             at + 5
-        } else if !patterns && words[at].kind == Kind::Text {
+        } else if !patterns && words.get(at).is_some_and(|w| w.kind == Kind::Text) {
             // A name here is taken as it is written: a `*` in it matches nothing.
             out.push(Entry::Named);
             at + 1
         } else {
             return Err(not_plain());
         };
-        if next < end && !words[next].is(",") {
+        if next < end && !lexed::is(words, next, ",") {
             return Err(not_plain());
         }
         at = next + 1;
@@ -306,7 +309,7 @@ fn host(words: &[Token]) -> Option<Result<Entry, String>> {
     }
     let at = words.iter().position(|w| w.names("hostname"))?;
     let value = words.get(at + 2)?;
-    let written = words[at + 1].is(":")
+    let written = lexed::is(words, at + 1, ":")
         && value.kind == Kind::Text
         && words.get(at + 3).is_some_and(|w| w.is(",") || w.is("}"));
     written.then(|| entry(&value.text, value.line))

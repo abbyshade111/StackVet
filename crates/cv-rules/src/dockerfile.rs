@@ -64,7 +64,7 @@ pub fn read_past(text: &str) -> (usize, Vec<String>) {
 }
 
 /// What the final stage starts with, after following the stages it is built from in this file.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Effective {
     /// The image the chain of stages starts from, outside this file, with its `FROM` line.
     pub base: String,
@@ -145,26 +145,30 @@ pub fn parse(text: &str) -> Result<Vec<Stage>, String> {
 }
 
 /// What the final stage starts with. A stage built `FROM` an earlier stage's name carries that stage's settings, as
-/// Docker builds it; the chain ends at the first image that is not a stage of this file.
+/// Docker builds it; the chain ends at the first image that is not a stage of this file. Of no stages, nothing.
 pub fn effective(stages: &[Stage]) -> Effective {
-    let last = stages.len() - 1;
-    let mut chain = vec![last];
-    let mut at = last;
-    while let Some(earlier) = stages[..at]
-        .iter()
-        .rposition(|s| s.alias.as_deref() == Some(stages[at].from.to_ascii_lowercase().as_str()))
-    {
+    let Some((last, mut before)) = stages.split_last() else {
+        return Effective::default();
+    };
+    // The final stage, and each one the last of them is built from.
+    let (mut chain, mut first) = (vec![last], last);
+    while let Some((at, earlier)) = {
+        let from = first.from.to_ascii_lowercase();
+        before
+            .iter()
+            .enumerate()
+            .rfind(|(_, s)| s.alias.as_deref() == Some(from.as_str()))
+    } {
         chain.push(earlier);
-        at = earlier;
+        first = earlier;
+        before = before.get(..at).unwrap_or_default();
     }
-    let first = stages[*chain.last().expect("never empty")].clone();
     let mut env = Vec::new();
     let mut user = None;
     let (mut entry, mut command) = (None, None);
-    for &index in chain.iter().rev() {
-        let stage = &stages[index];
+    for (place, stage) in chain.iter().enumerate().rev() {
         for setting in &stage.env {
-            env.push((setting.clone(), index == last));
+            env.push((setting.clone(), place == 0));
         }
         if stage.user.is_some() {
             user.clone_from(&stage.user);
@@ -188,7 +192,7 @@ pub fn effective(stages: &[Stage]) -> Effective {
         }
     }
     Effective {
-        base: first.from,
+        base: first.from.clone(),
         base_line: first.from_line,
         env,
         user,

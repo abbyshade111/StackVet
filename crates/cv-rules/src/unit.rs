@@ -325,11 +325,8 @@ impl Image {
                 _ => {}
             }
         }
-        let (repository, tag) = match colon {
-            Some(at) => (
-                &without_digest[..at],
-                Some(without_digest[at + 1..].to_owned()),
-            ),
+        let (repository, tag) = match colon.and_then(|at| without_digest.split_at_checked(at)) {
+            Some((name, tag)) => (name, tag.strip_prefix(':').map(str::to_owned)),
             None => (without_digest, None),
         };
         let repository = repository

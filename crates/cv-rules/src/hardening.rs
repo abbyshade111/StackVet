@@ -365,8 +365,10 @@ impl<'a> Asked<'a> {
             };
         }
         // Dropping them all and adding some back is not having dropped them all. Which ones an app needs is not here.
-        if let Some(u) = self.all().find(|u| !u.hardening.added.is_empty()) {
-            let line = u.hardening.added[0].1;
+        if let Some((u, line)) = self
+            .all()
+            .find_map(|u| Some((u, u.hardening.added.first()?.1)))
+        {
             return unknown(format!(
                 "the service drops every capability ({file} line {first}) and `{}` is added back ({} line {line}): \
                  cv cannot say which of them the app needs",

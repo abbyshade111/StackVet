@@ -34,6 +34,10 @@
 //!
 //! Nothing here prints, and nothing here opens a network connection.
 
+// Every line this file reads was written by something else, so nothing is taken by its position, where a place that is
+// not there stops the whole run (backlog 0883).
+#![cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::string_slice))]
+
 use crate::claims::{Claim, Step};
 use serde::Serialize;
 use serde_json::Value;
@@ -533,8 +537,9 @@ fn note_helper(seen: &mut Seen, value: &Value, app: &Path) {
     {
         return;
     }
-    let Some(id) = value["toolUseResult"]["agentId"]
-        .as_str()
+    let Some(id) = value
+        .pointer("/toolUseResult/agentId")
+        .and_then(Value::as_str)
         .filter(|id| helper_id_is_plain(id))
     else {
         return;
@@ -565,9 +570,9 @@ fn note_turn(seen: &mut Seen, value: &Value, app: &Path, most: usize) {
     let Some(session) = value["sessionId"].as_str() else {
         return;
     };
-    let wrote = match &value["message"]["content"] {
-        Value::String(_) => true,
-        Value::Array(blocks) => {
+    let wrote = match value.pointer("/message/content") {
+        Some(Value::String(_)) => true,
+        Some(Value::Array(blocks)) => {
             !blocks.is_empty()
                 && blocks
                     .iter()
@@ -616,8 +621,8 @@ fn note_mark(seen: &mut Seen, value: &Value, app: &Path, calls: &mut HashMap<Str
         }
     };
     // Which call: the line must hold one answer and nothing else, so that the mark can only be that call's.
-    let answered = match &value["message"]["content"] {
-        Value::Array(blocks) => match blocks.as_slice() {
+    let answered = match value.pointer("/message/content") {
+        Some(Value::Array(blocks)) => match blocks.as_slice() {
             [block] if block["type"].as_str() == Some("tool_result") => {
                 block["tool_use_id"].as_str()
             }
@@ -725,7 +730,10 @@ fn take(
                         if seen.helper.is_some()
                             && block["name"].as_str() == Some(HELPER_HANDS_BACK.0)
                         {
-                            match block["input"][HELPER_HANDS_BACK.1].as_str() {
+                            match block
+                                .get("input")
+                                .and_then(|given| given.get(HELPER_HANDS_BACK.1)?.as_str())
+                            {
                                 Some(text) => parts.push(Part::Words(text)),
                                 None => understood = false,
                             }

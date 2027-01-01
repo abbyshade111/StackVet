@@ -69,7 +69,8 @@ enum Piece<'a> {
 
 /// The words of an action, without its braces and the dashes that trim the space around it.
 fn words(action: &str) -> &str {
-    let inner = &action[2..action.len() - 2];
+    let inner = action.strip_prefix("{{").unwrap_or(action);
+    let inner = inner.strip_suffix("}}").unwrap_or(inner);
     let inner = inner.strip_prefix('-').unwrap_or(inner);
     inner.strip_suffix('-').unwrap_or(inner).trim()
 }
@@ -78,16 +79,16 @@ fn words(action: &str) -> &str {
 fn action_end(text: &str) -> Option<usize> {
     let bytes = text.as_bytes();
     let mut at = 2;
-    while at < bytes.len() {
-        match bytes[at] {
+    while let Some(byte) = bytes.get(at) {
+        match byte {
             b'}' if bytes.get(at + 1) == Some(&b'}') => return Some(at + 2),
             b'/' if bytes.get(at + 1) == Some(&b'*') => {
-                at += 2 + text[at + 2..].find("*/")? + 2;
+                at += 2 + text.get(at + 2..)?.find("*/")? + 2;
             }
             quote @ (b'"' | b'`' | b'\'') => {
                 at += 1;
-                while *bytes.get(at)? != quote {
-                    at += if bytes[at] == b'\\' && quote != b'`' {
+                while bytes.get(at)? != quote {
+                    at += if bytes.get(at) == Some(&b'\\') && *quote != b'`' {
                         2
                     } else {
                         1
@@ -104,12 +105,13 @@ fn action_end(text: &str) -> Option<usize> {
 fn pieces(text: &str) -> Result<Vec<Piece<'_>>, String> {
     let mut out = Vec::new();
     let mut rest = text;
-    while let Some(start) = rest.find("{{") {
-        out.push(Piece::Text(&rest[..start]));
-        let end = action_end(&rest[start..])
+    while let Some((before, from)) = rest.find("{{").and_then(|at| rest.split_at_checked(at)) {
+        out.push(Piece::Text(before));
+        let (action, after) = action_end(from)
+            .and_then(|end| from.split_at_checked(end))
             .ok_or("it is a Helm template with a `{{` that nothing closes")?;
-        out.push(Piece::Action(&rest[start..start + end]));
-        rest = &rest[start + end..];
+        out.push(Piece::Action(action));
+        rest = after;
     }
     out.push(Piece::Text(rest));
     Ok(out)
@@ -121,7 +123,9 @@ fn alone(pieces: &[Piece]) -> Vec<bool> {
     let (mut on_line, mut nothing_else) = (Vec::new(), true);
     let mut close = |on_line: &mut Vec<usize>, nothing_else: bool| {
         for at in on_line.drain(..) {
-            out[at] = nothing_else;
+            if let Some(one) = out.get_mut(at) {
+                *one = nothing_else;
+            }
         }
     };
     for (at, piece) in pieces.iter().enumerate() {
@@ -191,7 +195,6 @@ pub fn fill(text: &str) -> Result<Filled, String> {
         return Err("it holds characters from Unicode's private use area".to_owned());
     }
     let pieces = pieces(text)?;
-    let alone = alone(&pieces);
     let mut filled = Filled::default();
     let mut numbers: BTreeMap<&str, usize> = BTreeMap::new();
     let mut object = Object::default();
@@ -201,7 +204,7 @@ pub fn fill(text: &str) -> Result<Filled, String> {
     let mut line = 1;
     // How far into the line the last piece ended, in the template's own text.
     let mut column = 0;
-    for (at, piece) in pieces.iter().enumerate() {
+    for ((at, piece), alone) in pieces.iter().enumerate().zip(alone(&pieces)) {
         let (Piece::Text(written) | Piece::Action(written)) = piece;
         let breaks = written.matches('\n').count();
         let stands = column;
@@ -266,7 +269,7 @@ pub fn fill(text: &str) -> Result<Filled, String> {
             taken = Some(Taken {
                 first_line: line,
                 stands,
-                alone: alone[at],
+                alone,
                 holds: None,
                 written: (*written).to_owned(),
             });
@@ -302,7 +305,7 @@ pub fn fill(text: &str) -> Result<Filled, String> {
                     line,
                     indent: done.stands,
                 };
-                writes(&mut filled, &done.written, done.alone && alone[at], gap);
+                writes(&mut filled, &done.written, done.alone && alone, gap);
             } else {
                 let indent = done.holds.unwrap_or(done.stands);
                 let lines = done.first_line..=line;
@@ -321,7 +324,7 @@ pub fn fill(text: &str) -> Result<Filled, String> {
                     line,
                     indent: indent_of(action, stands),
                 };
-                writes(&mut filled, written, alone[at], gap);
+                writes(&mut filled, written, alone, gap);
             }
         }
         filled.text.push_str(&"\n".repeat(breaks));
@@ -384,7 +387,9 @@ impl Filled {
             .iter()
             .filter(|gap| (line..end).contains(&gap.line) && gap.indent > dash)
             .any(|gap| {
-                let above = lines[line - 1..gap.line.min(lines.len())]
+                let above = lines
+                    .get(line.saturating_sub(1)..gap.line.min(lines.len()))
+                    .unwrap_or_default()
                     .iter()
                     .enumerate()
                     .rev()

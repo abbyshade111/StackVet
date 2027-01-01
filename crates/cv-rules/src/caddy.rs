@@ -121,8 +121,7 @@ fn block(
         return Err(crate::nginx::too_deep(opened));
     }
     let mut out = Vec::new();
-    while *at < lines.len() {
-        let (line, words) = &lines[*at];
+    while let Some((line, words)) = lines.get(*at) {
         *at += 1;
         if words == &["}"] {
             return match opened {
@@ -130,13 +129,15 @@ fn block(
                 None => Err(format!("a `}}` on line {line} closes no block")),
             };
         }
-        if words.iter().any(|w| w == "}") || words[..words.len() - 1].iter().any(|w| w == "{") {
+        let Some((last, head)) = words.split_last() else {
+            continue;
+        };
+        if words.iter().any(|w| w == "}") || head.iter().any(|w| w == "{") {
             return Err(format!(
                 "line {line} opens or closes a block mid-line, which cv does not read"
             ));
         }
-        if words.last().is_some_and(|w| w == "{") {
-            let head = &words[..words.len() - 1];
+        if last == "{" {
             let inner = block(lines, at, Some(*line), depth + 1)?;
             let (name, args) = match head.split_first() {
                 Some((name, args)) => (

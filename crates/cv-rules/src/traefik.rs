@@ -128,13 +128,17 @@ impl Source {
         let (last, before) = path.split_last().expect("a path has a last part");
         let mut out = Vec::new();
         for setting in self.under(before) {
-            let after = &setting.path[before.len()..];
-            let named = after.first().is_some_and(|name| {
+            let named = match setting.path.get(before.len()..) {
+                Some([name]) => Some(name),
+                Some([name, place]) if place.starts_with('[') => Some(name),
+                _ => None,
+            };
+            let named = named.is_some_and(|name| {
                 name.split('[')
                     .next()
                     .is_some_and(|name| name.eq_ignore_ascii_case(last))
             });
-            if !named || after.len() > 2 || (after.len() == 2 && !after[1].starts_with('[')) {
+            if !named {
                 continue;
             }
             match &setting.value {
@@ -270,7 +274,8 @@ pub fn read(folder: &mut Folder, relative: &str, text: &str) {
 /// not known here.
 fn template(file: &str, text: &str, settings: &[Setting]) -> Option<Doubt> {
     let decides = text.match_indices("{{").any(|(at, open)| {
-        let action = text[at + open.len()..].trim_start_matches(['-', ' ', '\t']);
+        let after = text.get(at + open.len()..).unwrap_or_default();
+        let action = after.trim_start_matches(['-', ' ', '\t']);
         let word: String = action
             .chars()
             .take_while(char::is_ascii_alphabetic)
@@ -306,7 +311,7 @@ pub(crate) fn settled(value: &str) -> Option<String> {
         plain.push_str(before);
         if HASHES.iter().any(|hash| after.starts_with(hash)) {
             let end = after.find([',', ' ', '\n']).unwrap_or(after.len());
-            rest = &after[end..];
+            rest = after.get(end..).unwrap_or_default();
             continue;
         }
         let name = after.strip_prefix('{').unwrap_or(after);
@@ -388,11 +393,7 @@ fn of_toml(text: &str) -> Result<Vec<Setting>, String> {
 }
 
 fn line_at(text: &str, byte: usize) -> usize {
-    text.as_bytes()[..byte.min(text.len())]
-        .iter()
-        .filter(|b| **b == b'\n')
-        .count()
-        + 1
+    text.bytes().take(byte).filter(|b| *b == b'\n').count() + 1
 }
 
 fn from_table(table: &DeTable, text: &str, path: &mut Vec<String>, out: &mut Vec<Setting>) {

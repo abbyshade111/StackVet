@@ -96,3 +96,15 @@ fn a_bracket_is_matched_to_its_own() {
     assert!(all[opened(&all, c).unwrap()].is("["));
     assert_eq!(opened(&all, end + 1), None);
 }
+
+/// Asked of a place past the file's end, the answer is no (backlog 0883): it stopped `cv`.
+#[test]
+fn nothing_stands_before_or_at_a_place_past_the_end() {
+    let all = words("a => b", Lang::Php).err();
+    assert!(all.is_some(), "the setup: PHP needs its opening tag");
+    let all = words("<?php a => b", Lang::Php).unwrap();
+    assert_eq!(all.len(), 3);
+    assert!(after(&all, 3, &["=>", "b"]) && is(&all, 2, "b"));
+    assert!(!after(&all, 4, &["b"]) && !after(&all, 9, &[]) && !is(&all, 3, "b"));
+    assert!(!after(&all, 1, &["a", "=>"]));
+}
