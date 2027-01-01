@@ -148,7 +148,7 @@ fn a_python_file_that_cannot_be_read_is_named() {
     drop(copy);
     let (_, said) = weakened(&dir, 5, &as_the_copy_says);
     assert!(
-        said.contains("It could not read 1 Python file, and looked for no check there: odd.py."),
+        said.contains("It could not read 1 file of code, and looked for no check there: odd.py."),
         "{said}"
     );
 }

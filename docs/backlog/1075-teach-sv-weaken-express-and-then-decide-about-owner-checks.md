@@ -1,6 +1,6 @@
 # Teach sv weaken Express, and then decide about owner checks
 
-**Status:** claimed by the sv weaken session on the Mac, 31 December 2026
+**Status:** partly done: trying it on public Express apps, with the owner's word on each download, and then the decision about owner checks
 
 **Asked for,** by the owner's choices of 30 December 2026 (ADR-190): Flask and Django first, then Express, and then a decision about owner checks ("is this note yours?") with real results to look at.
 
@@ -10,3 +10,14 @@
 
 **What to do.** In Express a sign-in check is often an argument between the path and the handler (`app.get('/notes', requireAuth, handler)`), which `route_guards` already reads. Take that argument out, prove it as for Flask, and pass over
 `app.use(requireAuth)`, which guards more than one page. Then put the decision about owner checks to the owner, with what the runs on real apps showed.
+
+**Changed on the way, by the owner's choice of 31 December 2026:** a check on a whole group of pages is taken out too, one at a time. In five public Express apps about 41 checks were on a group and 22 on a page of their own, so passing over the groups would have left most of them out (ADR-190, Later).
+
+**Built, 31 December 2026:** Express is read in JavaScript and TypeScript, checks on one page and on a group of pages are taken out and judged, and an app that an error stopped is no longer taken for one whose test failed. Tried on a stand-in for Express in a real container, not on a real app yet.
+
+**Left to do:**
+
+1. **Try it on public Express apps nobody here wrote,** with the owner's word on each download, the code and then its packages. The rules for choosing were written down before any was looked at: two apps, from GitHub's own search by the topics `express` and `expressjs` in JavaScript and TypeScript, in
+   order of stars; apps a person would run, with a license that allows it; tests of their own for the server's code; at least three `GET` routes with a sign-in check between the address and the handler, by whatever name; able to run in one container. By those, Tududi and Nexus Terminal come first. Write down what
+   is expected before each run.
+2. **Then put the decision about owner checks to the owner,** with what those runs showed.

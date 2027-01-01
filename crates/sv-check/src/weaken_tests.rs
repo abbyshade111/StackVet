@@ -61,7 +61,7 @@ fn a_test_that_fails_once_the_page_opens_has_noticed() {
         let after = seen(&notes(page.clone()), 1, Some(&failed));
         assert_eq!(
             before().compare("/notes", &after),
-            Verdict::Noticed(how, vec!["b".to_owned()])
+            Verdict::Noticed(how.clone(), vec!["b".to_owned()])
         );
         let after = seen(&notes(page), 0, Some(ALL));
         assert_eq!(
