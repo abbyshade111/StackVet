@@ -58,7 +58,7 @@ def ask(tag):
     for wait in (5, 15, None):
         try:
             got = subprocess.run(["git", "ls-remote", "--tags", ADDRESS, f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}"],
-                                 capture_output=True, text=True, timeout=60)
+                                 capture_output=True, encoding="utf-8", timeout=60)
             if got.returncode == 0:
                 return got.stdout
             why = got.stderr.strip()
