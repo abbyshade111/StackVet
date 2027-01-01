@@ -23,7 +23,7 @@ use anyhow::Result;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::Path;
-use sv_frameworks::told::{Shipped, Words, plain};
+use sv_frameworks::told::{Shipped, Words, told};
 
 /// What an AI coding tool is told to do when StackVet is not connected: stop and say so. Without it the
 /// tool builds on, nothing is checked, and nothing tells the person (`docs/GAP-ANALYSIS.md`, 5.3).
@@ -129,7 +129,7 @@ impl CodingRules {
 
     /// The attribution, in one paragraph, the same wherever the rules go.
     pub fn credit(&self) -> String {
-        plain(|out| self.write_credit(out))
+        told(|out| self.write_credit(out)).to_string()
     }
 
     /// The same, into an answer for an AI coding tool.
@@ -167,7 +167,7 @@ impl CodingRules {
     }
 
     pub fn markdown(&self, rules: &[&Rule], withheld: usize) -> String {
-        plain(|out| self.write(out, rules, withheld))
+        told(|out| self.write(out, rules, withheld)).to_string()
     }
 
     /// The same, into an answer for an AI coding tool.

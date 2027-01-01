@@ -35,7 +35,7 @@ fn the_library_question_shows_the_draft_inventory() {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    let text = String::from_utf8_lossy(&out.stdout);
+    let text = sv_cli::test_support::without_tags(&String::from_utf8_lossy(&out.stdout));
     let start = text
         .find(" - V11.2.1:")
         .unwrap_or_else(|| panic!("V11.2.1 is asked:\n{text}"));

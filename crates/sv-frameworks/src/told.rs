@@ -66,6 +66,13 @@ impl Told {
     }
 }
 
+/// For a terminal or a file whose reader is an AI coding tool: the answer as it is, tags and all.
+impl std::fmt::Display for Told {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 /// An answer, or a part of one, while it is being built.
 #[derive(Clone)]
 pub struct Words<'f> {
@@ -131,8 +138,9 @@ pub fn told(build: impl Fn(&mut Words)) -> Told {
     }))
 }
 
-/// The same words with no tags, for a terminal or a file: one function can write both. A string, so it cannot go into
-/// an answer.
+/// The same words with no tags, for a page a person reads, such as the preflight at a terminal: one function can write
+/// both. A string, so it cannot go into an answer. What is printed for a person to hand to an AI coding tool is `told`,
+/// not this (ADR-197, Later).
 pub fn plain(build: impl FnOnce(&mut Words)) -> String {
     let fence = Fence::none();
     let mut words = Words::new(&fence);

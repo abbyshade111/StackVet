@@ -14,7 +14,7 @@ fn notes_with_users_is_pointed_at_its_admin_refusal_and_not_at_a_forged_form() {
         "{}",
         String::from_utf8_lossy(&run.stderr)
     );
-    let text = String::from_utf8_lossy(&run.stdout);
+    let text = sv_cli::test_support::without_tags(&String::from_utf8_lossy(&run.stdout));
     let v831 = &text[text.find(" - V8.3.1: ").expect("V8.3.1 is asked")..];
     let v831 = &v831[..v831[1..].find("\n - ").map_or(v831.len(), |n| n + 1)];
     // The setup worked: the question carries lines, or not finding :137 would mean nothing.

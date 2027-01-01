@@ -19,7 +19,7 @@ use anyhow::{Context, Result};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::Path;
-use sv_frameworks::told::{App, Part, Piece, Said, Shipped, Words, plain};
+use sv_frameworks::told::{App, Part, Piece, Said, Shipped, Words, told};
 
 /// The statuses in a report that no check and no document gave evidence for: a finding, nothing
 /// seen either way, or only the owner's or the AI coding tool's word (`sv_report::Status`). These
@@ -399,7 +399,7 @@ impl Prompts {
 
     /// The prompts as Markdown, each saying whether it has been shown to work, ending with the credit.
     pub fn markdown(&self, chosen: &[&Prompt]) -> String {
-        plain(|out| self.write(out, chosen))
+        told(|out| self.write(out, chosen)).to_string()
     }
 
     /// The same, into an answer for an AI coding tool.
@@ -471,7 +471,7 @@ impl Prompts {
         gaps: &BTreeMap<String, String>,
         report: &str,
     ) -> String {
-        plain(|out| self.write_gaps(out, offered, gaps, &App(report)))
+        told(|out| self.write_gaps(out, offered, gaps, &App(report))).to_string()
     }
 
     /// The same, into an answer for an AI coding tool.

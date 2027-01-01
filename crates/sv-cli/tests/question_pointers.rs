@@ -106,7 +106,7 @@ fn a_question_shows_the_lines_it_is_about_and_says_they_are_not_evidence() {
         "{}",
         String::from_utf8_lossy(&asked.stderr)
     );
-    let text = String::from_utf8_lossy(&asked.stdout);
+    let text = sv_cli::test_support::without_tags(&String::from_utf8_lossy(&asked.stdout));
     let v831 = &text[text.find(" - V8.3.1: ").expect("V8.3.1 is asked")..];
     let v831 = &v831[..v831[1..].find("\n - ").map_or(v831.len(), |n| n + 1)];
     assert!(v831.contains(SAYS), "{v831}");

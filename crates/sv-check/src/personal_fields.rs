@@ -161,32 +161,32 @@ impl TokenFields {
     }
 
     /// The sentence the reports show, with the fields that look like personal data marked.
-    pub fn said(&self) -> String {
-        let names: Vec<String> = self
-            .fields
-            .iter()
-            .map(|f| {
-                if looks_personal(f) {
-                    format!("`{f}` (looks like personal data)")
+    pub fn said(&self) -> Said {
+        let (before, after) = if self.cookie {
+            (
+                "When StackVet signed in, the app's session cookie, ",
+                ", was JSON in base64, which anyone holding the cookie can read, and held these fields: ",
+            )
+        } else {
+            (
+                "When StackVet signed in, the app's sign-in token, carried in ",
+                ", held these fields where anyone holding the token can read them: ",
+            )
+        };
+        let mut said = said![before, self.carried.clone(), after];
+        for (n, field) in self.fields.iter().enumerate() {
+            said.add(said![
+                if n > 0 { ", `" } else { "`" },
+                field.clone(),
+                if looks_personal(field) {
+                    "` (looks like personal data)"
                 } else {
-                    format!("`{f}`")
-                }
-            })
-            .collect();
-        if self.cookie {
-            return format!(
-                "When StackVet signed in, the app's session cookie, {}, was JSON in base64, which anyone holding the \
-                 cookie can read, and held these fields: {}. Field names only; the values are not shown.",
-                self.carried,
-                names.join(", ")
-            );
+                    "`"
+                },
+            ]);
         }
-        format!(
-            "When StackVet signed in, the app's sign-in token, carried in {}, held these fields where anyone \
-             holding the token can read them: {}. Field names only; the values are not shown.",
-            self.carried,
-            names.join(", ")
-        )
+        said.push(Part::Ours(". Field names only; the values are not shown."));
+        said
     }
 }
 

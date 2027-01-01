@@ -61,14 +61,17 @@ fn the_prompts_offered_are_for_requirements_the_real_report_shows_unproven() {
     let said = String::from_utf8_lossy(&both.stderr);
     assert!(said.contains("not both"), "{said}");
 
-    let text = String::from_utf8_lossy(&after.stdout);
+    let text = sv_cli::test_support::without_tags(&String::from_utf8_lossy(&after.stdout));
     assert!(
         after.status.success(),
         "{}",
         String::from_utf8_lossy(&after.stderr)
     );
     assert!(
-        text.starts_with("## Prompts for what the app has not yet shown"),
+        // After the paragraph that says what the tags mean (ADR-197).
+        text.split_once("\n\n").is_some_and(
+            |(_, said)| said.starts_with("## Prompts for what the app has not yet shown")
+        ),
         "{text}"
     );
     // An app on the internet that was never run has the security headers unproven, and the prompt

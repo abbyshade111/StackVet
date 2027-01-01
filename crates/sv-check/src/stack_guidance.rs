@@ -26,7 +26,7 @@ use anyhow::{Result, ensure};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use sv_frameworks::told::{Known, Shipped, Words, plain};
+use sv_frameworks::told::{Known, Shipped, Words, told};
 use sv_scan::deps::{Declared, Unread};
 
 #[derive(Debug, Clone, Deserialize)]
@@ -188,7 +188,7 @@ impl StackGuidance {
     /// which frameworks were looked for, and any package list that could not be read, so a silence is
     /// never taken for "no framework".
     pub fn markdown(&self, found: &[Found<'_>], unread: &[Unread]) -> String {
-        plain(|out| self.write(out, found, unread))
+        told(|out| self.write(out, found, unread)).to_string()
     }
 
     /// The same, into an answer for an AI coding tool.

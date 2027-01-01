@@ -128,7 +128,8 @@ fn this_file(name: &str) -> String {
         .expect("a page of FILES");
     format!(
         "**This file:** {holds}. **For:** {whom}. The end of `report.html` lists every file in this folder and who \
-         each is for.\n\n"
+         each is for. {}\n\n",
+        sv_report::fence::IN_A_FILE
     )
 }
 
