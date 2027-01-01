@@ -5,7 +5,8 @@
 //! address before it, and a check written with `use` stands in front of what comes after it under its own address.
 //!
 //! A router is often made in one file and mounted in another, so a name is followed through `require` and `import`. An
-//! address whose beginning the code does not say is said to be not known, never left out as if there were none.
+//! address whose beginning the code does not say is said to be not known, never left out as if there were none. One
+//! handed to a function that writes the routes is followed too (`handed`).
 //!
 //! **It may be wrong, and that cannot mislead:** `sv weaken` asks for the pages before and after. A page counted in no
 //! group that changes all the same gives "could not tell".
@@ -15,6 +16,11 @@ use super::{Guard, On, OnRoute, SIGN_IN, Written};
 use crate::route_guards::RouteLine;
 use std::collections::{BTreeMap, BTreeSet};
 use tree_sitter::{Node, Tree};
+
+mod handed;
+mod names;
+
+use handed::{Given, Handed, Time};
 
 /// What a sign-in check is called in an Express app, besides `SIGN_IN`: in lower case, without underscores.
 const NAMES: &[&str] = &[
@@ -80,16 +86,18 @@ type Name = (String, String);
 /// What an address begins with. `None` when the code does not say.
 type Prefix = Option<String>;
 
+/// Where something is written: the file, and how far into it.
+type Place = (String, usize);
+
 /// A check in front of more than one page.
 pub(super) struct Group {
     pub guard: Guard,
     pub file: String,
     pub line: usize,
-    /// What the addresses it stands in front of begin with.
-    pub under: Prefix,
+    /// Each address it is at, with whether another check is in front of it there.
+    pub places: Vec<(Prefix, bool)>,
     /// The routes after it under that address, wherever they are written.
     pub routes: Vec<RouteLine>,
-    pub behind: bool,
 }
 
 #[derive(Default)]
@@ -129,7 +137,10 @@ enum What {
 struct Event {
     on: Name,
     file: String,
-    at: usize,
+    /// When Express comes to it: where the calls that lead to it are written, and then where it is.
+    at: Vec<usize>,
+    /// Where it is written, the same for each address it is given.
+    written_at: usize,
     line: usize,
     path: Prefix,
     what: What,
@@ -138,9 +149,20 @@ struct Event {
 /// One route or check, laid out.
 struct Laid<'e> {
     event: &'e Event,
-    /// Its place among the events, the same each time its router is mounted.
-    n: usize,
     path: Prefix,
+}
+
+/// A call of a method, as it is written.
+#[derive(Clone, Copy)]
+struct Call<'t, 'a> {
+    call: Node<'t>,
+    object: Node<'t>,
+    property: Node<'t>,
+    method: &'a str,
+    args: &'a [Node<'t>],
+    /// The address, for `router.route('/notes').get(...)`.
+    given: Option<Node<'t>>,
+    on: Option<&'a Name>,
 }
 
 struct Reader<'a> {
@@ -562,13 +584,16 @@ impl Reader<'_> {
     }
 
     /// The text an expression comes to, when the code says.
-    fn says(&self, node: Node, source: &str) -> Option<String> {
+    fn says(&self, node: Node, source: &str, given: &Given) -> Option<String> {
         let node = bare(node);
         if let Some(plain) = literal(node, source) {
             return Some(plain);
         }
         match node.kind() {
-            "identifier" => self.values.get(text(node, source))?.clone(),
+            "identifier" => match given.get(text(node, source)) {
+                Some(given) => given.clone(),
+                None => self.values.get(text(node, source))?.clone(),
+            },
             "member_expression" => self
                 .values
                 .get(text(node.child_by_field_name("property")?, source))?
@@ -577,8 +602,8 @@ impl Reader<'_> {
                 (text(node.child_by_field_name("operator")?, source) == "+").then_some(())?;
                 Some(format!(
                     "{}{}",
-                    self.says(node.child_by_field_name("left")?, source)?,
-                    self.says(node.child_by_field_name("right")?, source)?
+                    self.says(node.child_by_field_name("left")?, source, given)?,
+                    self.says(node.child_by_field_name("right")?, source, given)?
                 ))
             }
             "template_string" => {
@@ -588,7 +613,7 @@ impl Reader<'_> {
                 for part in node.named_children(&mut cursor) {
                     if part.kind() == "template_substitution" {
                         out.push_str(&source[from..part.start_byte()]);
-                        out.push_str(&self.says(part.named_child(0)?, source)?);
+                        out.push_str(&self.says(part.named_child(0)?, source, given)?);
                         from = part.end_byte();
                     }
                 }
@@ -600,16 +625,16 @@ impl Reader<'_> {
     }
 
     /// The addresses an argument gives, each `None` when the code does not say it; no list when it is no address.
-    fn addresses(&self, node: Node, source: &str) -> Option<Vec<Prefix>> {
+    fn addresses(&self, node: Node, source: &str, given: &Given) -> Option<Vec<Prefix>> {
         if node.kind() == "array" {
             let mut cursor = node.walk();
             let each: Option<Vec<Prefix>> = node
                 .named_children(&mut cursor)
-                .map(|one| self.says(one, source).map(Some))
+                .map(|one| self.says(one, source, given).map(Some))
                 .collect();
             return each.filter(|each| !each.is_empty());
         }
-        if let Some(said) = self.says(node, source) {
+        if let Some(said) = self.says(node, source, given) {
             return Some(vec![Some(said)]);
         }
         let last = text(node, source).rsplit('.').next().unwrap_or("");
@@ -632,9 +657,10 @@ impl Reader<'_> {
         let mut events = Vec::new();
         let mut loose = Vec::new();
         for (file, source, tree) in &self.files {
+            let handed = Handed::of(tree.root_node(), source);
             walk(tree.root_node(), &mut |node| {
                 if node.kind() == "call_expression" {
-                    self.event(node, file, source, &mut events, &mut loose);
+                    self.event(node, file, source, &handed, &mut events, &mut loose);
                 }
             });
         }
@@ -642,11 +668,12 @@ impl Reader<'_> {
         (events, loose)
     }
 
-    fn event(
+    fn event<'t>(
         &self,
-        call: Node,
+        call: Node<'t>,
         file: &str,
         source: &str,
+        handed: &Handed<'t, '_>,
         events: &mut Vec<Event>,
         loose: &mut Vec<Written>,
     ) {
@@ -670,22 +697,76 @@ impl Reader<'_> {
         let args = arguments_of(arguments);
         let (base, given) = base_of(object, source);
         let on = self.on(base, file, source);
+        let times = match &on {
+            Some(_) => handed.times(self, call),
+            None => vec![Time::default()],
+        };
+        let args = &args[..];
+        for (n, time) in times.iter().enumerate() {
+            let written = Call {
+                call,
+                object,
+                property,
+                method,
+                args,
+                given,
+                on: on.as_ref(),
+            };
+            let mut once = Vec::new();
+            self.at_one_time(&written, time, file, source, events, &mut once);
+            // What is said of it is said once.
+            if n == 0 {
+                loose.extend(once);
+            }
+        }
+    }
+
+    fn at_one_time(
+        &self,
+        written: &Call,
+        time: &Time,
+        file: &str,
+        source: &str,
+        events: &mut Vec<Event>,
+        loose: &mut Vec<Written>,
+    ) {
+        let Call {
+            call,
+            object,
+            property,
+            method,
+            args,
+            given,
+            on,
+        } = *written;
+        let using = method == "use";
         let (paths, rest) = match given {
-            Some(route) if !using => (self.addresses(route, source), &args[..]),
+            Some(route) if !using => (self.addresses(route, source, &time.given), args),
             _ => match args.split_first() {
-                Some((first, rest)) => match self.addresses(*first, source) {
+                Some((first, rest)) => match self.addresses(*first, source, &time.given) {
                     Some(paths) => (Some(paths), rest),
-                    None if using => (Some(vec![Some(String::new())]), &args[..]),
+                    None if using => (Some(vec![Some(String::new())]), args),
                     None => (None, rest),
                 },
                 None => return,
             },
         };
         let leaves: Vec<Node> = rest.iter().flat_map(|a| in_lists(*a)).collect();
-        let is_check = |leaf: &Node| {
+        let known = |leaf: &Node| {
             is_sign_in(*leaf, source) && !(using && self.router(*leaf, file, source).is_some())
         };
-        let checks: Vec<Node> = leaves.iter().copied().filter(is_check).collect();
+        // By its looks alone, the last thing given to a route is what answers, and no check.
+        let looks_it = |n: usize, leaf: &Node| {
+            (using || n + 1 < leaves.len())
+                && looks_like_sign_in(*leaf, source)
+                && !(using && self.router(*leaf, file, source).is_some())
+        };
+        let checks: Vec<Node> = leaves
+            .iter()
+            .enumerate()
+            .filter(|(n, leaf)| known(leaf) || looks_it(*n, leaf))
+            .map(|(_, leaf)| *leaf)
+            .collect();
         let line = property.start_position().row + 1;
         let whole = object.end_byte()..call.end_byte();
         let mut guard = Guard::default();
@@ -714,7 +795,8 @@ impl Reader<'_> {
                 events.push(Event {
                     on: on.clone(),
                     file: file.to_owned(),
-                    at,
+                    at: time.at.iter().copied().chain([at]).collect(),
+                    written_at: at,
                     line,
                     path,
                     what,
@@ -744,7 +826,7 @@ impl Reader<'_> {
                 loose.extend(guard.written.iter().cloned());
                 continue;
             }
-            let last = leaves.last().is_some_and(is_check);
+            let last = leaves.last().is_some_and(known);
             let what = if last && matches!(method, "all" | "get") {
                 let star = path.as_deref().is_some_and(|p| without_star(p) != p);
                 keep(
@@ -804,6 +886,7 @@ impl Reader<'_> {
             .filter(|on| !self.made.contains_key(on))
             .collect();
         for (file, source, tree) in &self.files {
+            let handed = Handed::of(tree.root_node(), source);
             walk(tree.root_node(), &mut |node| {
                 if node.kind() != "call_expression" {
                     return;
@@ -827,11 +910,15 @@ impl Reader<'_> {
                 else {
                     return;
                 };
+                let times = handed.times(self, node);
+                let mut at = times.first().map(|t| t.at.clone()).unwrap_or_default();
+                at.push(node.start_byte());
                 for on in theirs.iter().filter(|on| on.0 == there && **on != given) {
                     events.push(Event {
                         on: given.clone(),
                         file: (*file).to_owned(),
-                        at: node.start_byte(),
+                        at: at.clone(),
+                        written_at: node.start_byte(),
                         line: node.start_position().row + 1,
                         path: Some(String::new()),
                         what: What::Mount(on.clone()),
@@ -969,19 +1056,35 @@ fn without_star(path: &str) -> String {
     if star { before } else { path }.to_owned()
 }
 
+/// The name of something given to a route, or of what is called to make it.
+fn name_of<'s>(node: Node, source: &'s str) -> Option<&'s str> {
+    let named = |n: &Node| matches!(n.kind(), "identifier" | "member_expression");
+    let called = match node.kind() {
+        "call_expression" => node.child_by_field_name("function").filter(named)?,
+        _ => Some(node).filter(named)?,
+    };
+    Some(text(called, source))
+}
+
+/// Whether something given to a route only looks like a sign-in check, by its name.
+fn looks_like_sign_in(node: Node, source: &str) -> bool {
+    let Some(name) = name_of(node, source) else {
+        return false;
+    };
+    match name.rsplit_once('.') {
+        // `passport.authenticate("google")` begins a sign-in, and `is_sign_in` knows the ways that do not.
+        Some((_, "authenticate")) => false,
+        Some((_, last)) => names::looks_like_one(last),
+        None => names::looks_like_one(name),
+    }
+}
+
 /// Whether something given to a route is a sign-in check, by its name.
 fn is_sign_in(node: Node, source: &str) -> bool {
-    let called = match node.kind() {
-        "identifier" | "member_expression" => node,
-        "call_expression" => match node.child_by_field_name("function") {
-            Some(function) if matches!(function.kind(), "identifier" | "member_expression") => {
-                function
-            }
-            _ => return false,
-        },
-        _ => return false,
+    let Some(name) = name_of(node, source) else {
+        return false;
     };
-    let written = text(called, source).to_lowercase().replace('_', "");
+    let written = name.to_lowercase().replace('_', "");
     let mut names = written.rsplit('.');
     let last = names.next().unwrap_or("");
     let before = names.next();
@@ -1014,7 +1117,7 @@ fn joined(prefix: &str, path: &str) -> String {
 }
 
 /// Whether `path` is under `prefix`, part by part.
-fn is_under(path: &str, prefix: &str, exact: bool) -> bool {
+pub(super) fn is_under(path: &str, prefix: &str, exact: bool) -> bool {
     let parts = |p: &str| -> Vec<String> {
         p.split('/')
             .filter(|p| !p.is_empty())
@@ -1037,7 +1140,7 @@ fn laid_out(reader: &Reader, events: &[Event], loose: Vec<Written>) -> Express {
     }
     for (on, all) in &mut by_router {
         // What another file writes on it comes after its own file's.
-        all.sort_by_key(|n| (events[*n].file != on.0, &events[*n].file, events[*n].at));
+        all.sort_by_key(|n| (events[*n].file != on.0, &events[*n].file, &events[*n].at));
     }
     let mounted: BTreeSet<&Name> = events
         .iter()
@@ -1055,7 +1158,7 @@ fn laid_out(reader: &Reader, events: &[Event], loose: Vec<Written>) -> Express {
             out.written.extend(guard.written.iter().cloned());
         }
     }
-    let mut groups: BTreeMap<usize, Group> = BTreeMap::new();
+    let mut groups: BTreeMap<Place, Group> = BTreeMap::new();
     for root in by_router.keys().filter(|on| !mounted.contains(**on)) {
         let last = root.1.rsplit('.').next().unwrap_or("").to_lowercase();
         let an_app = match reader.made.get(root) {
@@ -1099,21 +1202,22 @@ fn lay<'e>(
                 inside.pop();
             }
             What::Mount(_) => {}
-            _ => out.push(Laid { event, n: *n, path }),
+            _ => out.push(Laid { event, path }),
         }
     }
 }
 
 /// The pages with a check of their own in one app, and what each check on more than one page is in front of.
-fn in_front(line: &[Laid], pages: &mut Vec<OnRoute>, groups: &mut BTreeMap<usize, Group>) {
-    let mut before: Vec<(usize, &str, bool)> = Vec::new();
+fn in_front(line: &[Laid], pages: &mut Vec<OnRoute>, groups: &mut BTreeMap<Place, Group>) {
+    let mut before: Vec<(Place, &str, bool)> = Vec::new();
     for laid in line {
         let event = laid.event;
-        let behind: Vec<usize> = laid.path.as_ref().map_or_else(Vec::new, |path| {
+        let place = (event.file.clone(), event.written_at);
+        let behind: BTreeSet<Place> = laid.path.as_ref().map_or_else(BTreeSet::new, |path| {
             before
                 .iter()
                 .filter(|(_, prefix, exact)| is_under(path, prefix, *exact))
-                .map(|(n, _, _)| *n)
+                .map(|(place, _, _)| place.clone())
                 .collect()
         });
         match &event.what {
@@ -1129,8 +1233,8 @@ fn in_front(line: &[Laid], pages: &mut Vec<OnRoute>, groups: &mut BTreeMap<usize
                         .unwrap_or_default(),
                     guards: Vec::new(),
                 };
-                for n in &behind {
-                    if let Some(group) = groups.get_mut(n) {
+                for place in &behind {
+                    if let Some(group) = groups.get_mut(place) {
                         group.routes.push(route.clone());
                     }
                 }
@@ -1144,16 +1248,16 @@ fn in_front(line: &[Laid], pages: &mut Vec<OnRoute>, groups: &mut BTreeMap<usize
                 }
             }
             What::Check { guard, exact } => {
-                groups.entry(laid.n).or_insert_with(|| Group {
+                let group = groups.entry(place.clone()).or_insert_with(|| Group {
                     guard: guard.clone(),
                     file: event.file.clone(),
                     line: event.line,
-                    under: laid.path.clone(),
+                    places: Vec::new(),
                     routes: Vec::new(),
-                    behind: !behind.is_empty(),
                 });
+                group.places.push((laid.path.clone(), !behind.is_empty()));
                 if let Some(path) = &laid.path {
-                    before.push((laid.n, path, *exact));
+                    before.push((place, path, *exact));
                 }
             }
             What::Mount(_) => {}
@@ -1164,3 +1268,7 @@ fn in_front(line: &[Laid], pages: &mut Vec<OnRoute>, groups: &mut BTreeMap<usize
 #[cfg(test)]
 #[path = "express_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "express/more_tests.rs"]
+mod more_tests;
