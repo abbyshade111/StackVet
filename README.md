@@ -649,6 +649,10 @@ without write access to your code. What it found appears in three places: GitHub
 Security tab, and notes on the pull request's changed lines), a summary on the run's page, and the whole
 report folder kept with the run as an artifact.
 
+GitHub sorts what it shows into critical, high, medium, and low. Those are StackVet's own severities, for the things to fix.
+A finding the report lists apart, such as one in test code, is there too, as a plain error, warning, or note, unless the same
+rule also found a thing to fix. GitHub has one severity for each rule, so all of a rule's findings there show the highest.
+
 - **`@main` runs the newest `sv`, which changes with every merge here.** To stay on one release, use the Action at
   that release instead, as `abbyshade111/StackVet@v0.5.0`: it then runs that release's own image every time, and a
   report changes only when you move to a newer release. This starts with the release after v0.4.0, the first whose
