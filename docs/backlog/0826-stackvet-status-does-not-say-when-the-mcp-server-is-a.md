@@ -1,6 +1,6 @@
 # stackvet_status does not say when the MCP server is a different build from the sv on the computer
 
-**Status:** partly done: whether a build from main carries the commit or a -dev mark in its version (the owner's to choose)
+**Status:** partly done: a build from main names itself apart from a release, as the owner chose on 1 January 2027: not built
 
 Found 18 December 2026, at the owner's word, by the session building Watch Later (`/Users/abigail/watch-later`, a Flask and SQLite app behind Tailscale Serve; identity comes from the `Tailscale-User-Login` header, with no passwords or sessions, and an iOS Shortcut posts with a bearer token), the first real build with ConfigVet and AgentVet (backlogs 0818 and 0819), using Homebrew's `sv`, `av` and `cv` 0.4.0 (`f5cbf90`) and `sv`'s MCP container. Its evidence is in that app's folder (`stackvet.toml`, `cv-report/`, `.stackvet/build-loop.jsonl`). Checked against `main` at `80ec188b8` before filing; the line numbers are from that commit.
 
@@ -56,3 +56,5 @@ update step reads which image the settings name: a pull for the image with no ta
 and nothing for an image the person chose by hand (ADR-101, Later, 26 December 2026, the prompts). Tests:
 `crates/sv-cli/tests/setup_prompt_release_image.rs`. Not tried in any AI coding tool. What remains is the owner's:
 whether a build from `main` names itself apart from a release.
+
+**The owner's choice, 1 January 2027.** Shown every item that waited on a decision, with a recommendation for each, the owner answered "I agree with all". Here: a build from `main` names itself apart from a release, with a mark and its commit, such as `0.5.0-dev+904046d`, so that no two builds share one name. A release keeps its bare number.

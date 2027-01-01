@@ -20,3 +20,5 @@
    publishes, and is not code-owned itself. `tools/_shared.py` was made so on 25 December 2026 for a like reason. The
    owner's to decide.
    **Part status:** open
+
+**The owner's choice, 1 January 2027.** Shown every item that waited on a decision, with a recommendation for each, the owner answered "I agree with all". Here, for part 5: `tools/framework_pages.py` becomes code-owned, as `tools/_shared.py` was. A session on the owner's Mac opens the pull request.

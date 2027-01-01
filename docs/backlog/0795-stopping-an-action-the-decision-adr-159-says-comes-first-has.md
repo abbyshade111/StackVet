@@ -1,6 +1,6 @@
 # Stopping an action: the decision ADR-159 says comes first has not been written
 
-**Status:** on hold: the owner's word to start the decision, which ADR-159 says comes before any code
+**Status:** open
 
 Filed by the stock-take of 10 December 2026, at the owner's word ("go ahead with stock-take first"): each note in ADR-159 and in the design entry (`docs/design/0397-agentvet-a-companion-that-vets-the-agent-what-it-did-what-it.md`) that names something not built was checked against `main`, and what is still true is an item of its own.
 
@@ -17,3 +17,7 @@ now been tried on four real sessions, each of a few minutes.
 owner" (a guarded file, a host outside the task file, a destructive command, writing as the owner), what happens
 when `av` fails (let the action through, or hold it), how the owner answers when away, and how a try after a no is
 recorded. No code before that entry is accepted.
+
+**The owner's choice, 1 January 2027.** Shown every item that waited on a decision, with a recommendation for each, the owner answered "I agree with all". Here: the decision is to be written as a proposal, with no code, and put to the owner.
+
+**Order,** it comes after 1075.

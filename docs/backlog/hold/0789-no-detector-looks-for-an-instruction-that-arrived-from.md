@@ -14,3 +14,5 @@ what it answered.
 **A first step.** A proposal, since each way to see this reads something no record keeps today: the answer of a
 tool server through `av proxy`, or a tool's answers in the session's own file. Either is a new reading of text the
 owner has not consented to yet. **The owner is asked first.**
+
+**The owner's choice, 1 January 2027.** Shown every item that waited on a decision, with a recommendation for each, the owner answered "I agree with all". Here: it waits for the standing set of sessions, as before.

@@ -17,3 +17,5 @@
 **Record.** No record governs this by name; say so.
 
 **Checked against `main`, 20 October 2026** (the backlog clean-up): the fixed wait is unchanged (`MAIL_WAIT_SECONDS`, `crates/sv-run/src/docker.rs`, `fn mail`). Its condition can now be checked: backlog 0526 (done 15 October) added each check's timing to the report, so build this when a real report's timings show the mail wait's cost.
+
+**The owner's choice, 1 January 2027.** Shown every item that waited on a decision, with a recommendation for each, the owner answered "I agree with all". Here: it waits for a real report's timings, as before.

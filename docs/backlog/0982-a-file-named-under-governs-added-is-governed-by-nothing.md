@@ -16,3 +16,5 @@ moved them all into the lists. Nothing stops the next one.
 code-owned; `tools/adr_check.py` is). And consider the wider gap, which three reviews running have met (`home.rs`,
 `lasting.rs`, and these): a new source file, not a test, that no record governs could be named in the check's output, as
 a note and not a failure. Which of the two, and whether the note, is worth the owner's word.
+
+**The owner's choice, 1 January 2027.** Shown every item that waited on a decision, with a recommendation for each, the owner answered "I agree with all". Here, both: a `**Governs, added:**` line whose files are not on the record's list fails the check, and a new source file that no record governs is named as a note, never a failure.

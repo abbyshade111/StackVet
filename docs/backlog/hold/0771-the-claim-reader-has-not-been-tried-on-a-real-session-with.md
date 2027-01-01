@@ -56,3 +56,4 @@ Say what was tried and what was found, apart, as backlog 0718 did, and file what
 was found wrong and is an item of its own: a sentence that takes back an earlier claim is read as making it
 (backlog 0774).
 
+**The owner's choice, 1 January 2027.** Shown every item that waited on a decision, with a recommendation for each, the owner answered "I agree with all". Here: part 4 waits for the command-line tool or PowerShell, as before.

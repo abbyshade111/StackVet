@@ -8,3 +8,7 @@
 `records` and what setup step each needed, and how much of the app had to be read to write them.
 
 **It needs the owner's word** on each download: the app's code, and then its packages.
+
+**The owner's choice, 1 January 2027.** Shown every item that waited on a decision, with a recommendation for each, the owner answered "I agree with all". Here: it waits until owner checks are built (ADR-196), so that one download of each app tries both.
+
+**Order,** it comes after 1075.

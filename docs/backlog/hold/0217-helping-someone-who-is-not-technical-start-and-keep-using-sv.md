@@ -147,3 +147,5 @@ Windows: nothing above is tried there, and every part says so until the owner de
 **Part 3 finished 10 October 2026 by session securevibe-e2:** the MCP status tool, `stackvet_status`, listed first (ADR-066, Later, 10 October 2026). Every part the owner chose to build (1, 3, 5, 7) is built.
 
 **Checked against `main`, 20 October 2026** (the backlog clean-up): the setup prompt and `sv connect` were tried in Cursor and VS Code on 14 October (`docs/prompts/setup.md`), so the text above saying they were never tried is out of date; Windows is supported since the owner's decision of 9 October (backlog 0120), built in CI and installed with Scoop. Parts 4 and 8 wait on a trial and on the owner, not on a session.
+
+**The owner's choice, 1 January 2027.** Shown every item that waited on a decision, with a recommendation for each, the owner answered "I agree with all". Here: part 8, watching one person who is not technical set `sv` up, comes before any other item on hold. The owner arranges who and when.

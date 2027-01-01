@@ -18,3 +18,5 @@ these answers, with a record of its own if it is yes. **Held** until someone wit
 Mac, can run it; the small fixes that do not wait are the sibling item.
 
 **Checked against `main`, 20 October 2026** (the backlog clean-up): still nothing measured or built (`crates/sv-run/src/docker.rs` says `sv` does not run the app under Podman yet); its sibling 0519 is done. It waits for a Linux machine with Podman, or the owner's Mac with `podman machine`, to run the gateway knocks.
+
+**The owner's choice, 1 January 2027.** Shown every item that waited on a decision, with a recommendation for each, the owner answered "I agree with all". Here: it waits for a computer with Podman, as before.

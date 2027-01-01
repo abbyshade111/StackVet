@@ -1,6 +1,6 @@
 # AgentVet has no standing set of recorded sessions that each detector is tried on
 
-**Status:** on hold: the desktop app's Claude Code moving past 2.1.345, for the same scripted session run again; and a session from another tool once av can read one (backlog 0787)
+**Status:** open
 
 Filed by the stock-take of 10 December 2026, at the owner's word ("go ahead with stock-take first"): each note in ADR-159 and in the design entry (`docs/design/0397-agentvet-a-companion-that-vets-the-agent-what-it-did-what-it.md`) that names something not built was checked against `main`, and what is still true is an item of its own.
 
@@ -58,3 +58,5 @@ put first. Another version of Claude Code: wait for the desktop app to move past
 session in the practice calculator again, with no install. Another tool: hold it with backlog 0787, since `av` reads
 no other tool's session file and `sv connect` has a hook for none, so a session there is worth recording once one
 can be read. ADR-159, "Later, 14 December 2026: the owner's word on the last of backlog 0784".
+
+**The owner's choice, 1 January 2027.** Shown every item that waited on a decision, with a recommendation for each, the owner answered "I agree with all". Here: run the scripted session again. The wait for a newer Claude Code is over: the desktop app ran 2.1.358 that day. The other half, a session from another tool, still waits on backlog 0787.

@@ -16,3 +16,5 @@ is unseen for the same reason.
 **A first step.** A proposal with the owner's choices in it: which witness first (the log a sandbox already keeps of
 the hosts and programs a session used, read from a file the owner names; or a recorder under a second account,
 which needs an administrator to set up), and what `av` says of a record it cannot tell was kept that way.
+
+**The owner's choice, 1 January 2027.** Shown every item that waited on a decision, with a recommendation for each, the owner answered "I agree with all". Here: no recorder outside the agent's reach for now.

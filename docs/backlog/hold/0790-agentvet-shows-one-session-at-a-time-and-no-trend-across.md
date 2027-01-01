@@ -15,3 +15,5 @@ left behind". So there is nothing to count across sessions.
 **A first step.** A proposal for what `av` would keep after a report (counts by kind and by standing, the session's
 id, the tool's version, and no words), where, and for how long. What `av` writes and keeps is a decision. **The
 owner is asked first.** It says little until there are many sessions.
+
+**The owner's choice, 1 January 2027.** Shown every item that waited on a decision, with a recommendation for each, the owner answered "I agree with all". Here: it waits for many sessions to count, as before.
