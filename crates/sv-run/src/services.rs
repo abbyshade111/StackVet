@@ -3,6 +3,8 @@
 //! gone when the run ends. What the app is told of each is here, and what `env` may cite of it.
 
 use crate::docker::{MONGODB_IMAGE, MYSQL_IMAGE, PGVECTOR_IMAGE, POSTGRES_IMAGE, REDIS_IMAGE};
+use sv_frameworks::said;
+use sv_frameworks::told::{Part, Said};
 
 /// A database on `sv`'s list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -152,10 +154,20 @@ impl Service {
 }
 
 /// The names stackvet.toml may give, as a sentence lists them.
-pub fn names_listed() -> String {
-    let names = Service::ALL.map(|s| format!("`{}`", s.name()));
-    let (last, rest) = names.split_last().expect("the list is not empty");
-    format!("{}, and {last}", rest.join(", "))
+pub fn names_listed() -> Said {
+    let mut said = Said::default();
+    for (n, service) in Service::ALL.into_iter().enumerate() {
+        said.add(said![
+            match n {
+                0 => "`",
+                _ if n + 1 == Service::ALL.len() => "`, and `",
+                _ => "`, `",
+            },
+            service.name(),
+        ]);
+    }
+    said.push(Part::Ours("`"));
+    said
 }
 
 /// The databases `names` asks for, each once, in the list's own order; or the first name that is not on the list. One that

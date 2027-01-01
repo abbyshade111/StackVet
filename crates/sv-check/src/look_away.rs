@@ -14,6 +14,7 @@ use crate::secrets::SecretRules;
 use regex::Regex;
 use serde::Serialize;
 use std::sync::LazyLock;
+use sv_frameworks::told::Part;
 use sv_scan::files::Listing;
 
 /// What the app's code tells scanners to skip.
@@ -91,6 +92,18 @@ pub fn read(listing: &Listing, rules: &SecretRules) -> LookAway {
     out.comments
         .sort_by(|a, b| (&a.file, a.line).cmp(&(&b.file, b.line)));
     out
+}
+
+/// Every name `on_line` gives a scanner.
+const SCANNERS: &[&str] = &["Semgrep", "gosec", "Bandit", "Bandit or gosec", "CodeQL"];
+
+/// `scanner` for an AI coding tool's answer: our own word when it is one of ours, and the app's when it is not, since a
+/// saved report holds it as a string (ADR-197).
+pub fn named(scanner: String) -> Part {
+    match SCANNERS.iter().find(|ours| **ours == scanner) {
+        Some(ours) => Part::Ours(ours),
+        None => Part::App(scanner),
+    }
 }
 
 /// The scanner a comment on `line` speaks to, and what it says from its word on; `None` when the line has none.
@@ -183,3 +196,7 @@ fn brakeman_ignored(relative: &str, text: &str, rules: &SecretRules, out: &mut L
 #[cfg(test)]
 #[path = "look_away_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "look_away_named_tests.rs"]
+mod named_tests;

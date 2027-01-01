@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use std::path::Path;
 use sv_check::signed_in::unset_keys::{Unset, unset_in};
 use sv_manifest::Manifest;
-use sv_report::fence::Fence;
+use sv_report::told::{App, Part, Said, Words, plain};
 use sv_scan::files::Listing;
 
 /// What one look found.
@@ -47,13 +47,6 @@ impl Answer {
     }
 }
 
-/// A piece of what an item says: `sv`'s own words, or text from the app, which is fenced.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Part {
-    Sv(String),
-    App(String),
-}
-
 /// One thing `sv run` needs, and what was found about it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item {
@@ -61,7 +54,8 @@ pub struct Item {
     /// `pages`, `install`, `build-install`, `test-runner`, `data-folder`, `services`.
     pub topic: &'static str,
     pub answer: Answer,
-    pub says: Vec<Part>,
+    /// In the pieces it is made of, so the app's text in it is fenced (ADR-197).
+    pub says: Said,
 }
 
 impl Item {
@@ -69,27 +63,30 @@ impl Item {
         Item {
             topic,
             answer,
-            says,
+            says: Said::of(says),
         }
-    }
-
-    fn text(&self, fence: &Fence) -> String {
-        self.says
-            .iter()
-            .map(|part| match part {
-                Part::Sv(text) => text.clone(),
-                Part::App(text) => fence.wrap(text),
-            })
-            .collect()
     }
 }
 
-fn sv(text: impl Into<String>) -> Part {
-    Part::Sv(text.into())
+/// `sv`'s own words, or a number: fixed in the program, so the app's text cannot pass for them.
+fn sv(words: &'static str) -> Part {
+    Part::Ours(words)
 }
 
 fn app(text: impl Into<String>) -> Part {
     Part::App(text.into())
+}
+
+/// `names`, with a comma between each.
+fn listed(names: &[&'static str]) -> Vec<Part> {
+    let mut out = Vec::new();
+    for (n, name) in names.iter().enumerate() {
+        if n > 0 {
+            out.push(sv(", "));
+        }
+        out.push(sv(name));
+    }
+    out
 }
 
 /// The app's files that are read: text the app is made of, leaving out what only describes it
@@ -241,9 +238,11 @@ pub fn preflight(manifest: &Manifest, source: &Source) -> Vec<Item> {
             sv(", which is not in the app's folder."),
         ];
         if let Some(build) = set(&run.build) {
-            words.push(sv(format!(
-                " If the build step (`{build}`) makes it, ignore this."
-            )));
+            words.extend([
+                sv(" If the build step (`"),
+                app(build),
+                sv("`) makes it, ignore this."),
+            ]);
         }
         items.push(Item::new("start", Answer::Look, words));
     }
@@ -363,7 +362,7 @@ pub fn preflight(manifest: &Manifest, source: &Source) -> Vec<Item> {
             accounts.extend(["SV_ADMIN", "SV_ADMIN_PASSWORD"]);
         }
         let seed_text = seed_file.as_deref().and_then(|f| source.text_of(f));
-        let unread: Vec<&str> = accounts
+        let unread: Vec<&'static str> = accounts
             .iter()
             .copied()
             .filter(|name| match seed_text {
@@ -375,19 +374,23 @@ pub fn preflight(manifest: &Manifest, source: &Source) -> Vec<Item> {
             items.push(Item::new(
                 "accounts",
                 Answer::Looks,
-                vec![sv(format!(
-                    "The seed's accounts are read: {}.",
-                    accounts.join(", ")
-                ))],
+                [
+                    vec![sv("The seed's accounts are read: ")],
+                    listed(&accounts),
+                    vec![sv(".")],
+                ]
+                .concat(),
             ));
         } else {
             items.push(Item::new(
                 "accounts",
                 Answer::Look,
-                vec![sv(format!(
-                    "Nothing reads {}. `sv` gives the seed the accounts it signs in with in these variables, with fresh passwords each run; a seed that makes its own accounts makes ones `sv` cannot sign in to. If the names are built from parts, ignore this.",
-                    unread.join(", ")
-                ))],
+                [
+                    vec![sv("Nothing reads ")],
+                    listed(&unread),
+                    vec![sv(". `sv` gives the seed the accounts it signs in with in these variables, with fresh passwords each run; a seed that makes its own accounts makes ones `sv` cannot sign in to. If the names are built from parts, ignore this.")],
+                ]
+                .concat(),
             ));
         }
         let started = files_in_command(&start, source).0;
@@ -482,13 +485,22 @@ pub fn preflight(manifest: &Manifest, source: &Source) -> Vec<Item> {
                 "pages",
                 Answer::Look,
                 vec![
-                    sv(format!("Only one {what} page is listed, ")),
+                    sv("Only one "),
+                    sv(what),
+                    sv(" page is listed, "),
                     app((*only).clone()),
-                    sv(format!(
-                        ". The checks that ask each listed {what} page ({asked}) can then credit \
-                         only in part: one page is one sample of every page the requirement names. \
-                         List the app's other {what} pages under `{what}` in `[stack.run.users]`."
-                    )),
+                    sv(". The checks that ask each listed "),
+                    sv(what),
+                    sv(" page ("),
+                    sv(asked),
+                    sv(
+                        ") can then credit only in part: one page is one sample of every page the requirement names. \
+                         List the app's other ",
+                    ),
+                    sv(what),
+                    sv(" pages under `"),
+                    sv(what),
+                    sv("` in `[stack.run.users]`."),
                 ],
             ));
         }
@@ -504,7 +516,7 @@ pub fn preflight(manifest: &Manifest, source: &Source) -> Vec<Item> {
         if missing.is_empty() {
             continue;
         }
-        let mut says = vec![sv(format!("The {what} form's fields "))];
+        let mut says = vec![sv("The "), sv(what), sv(" form's fields ")];
         for (i, field) in missing.iter().enumerate() {
             if i > 0 {
                 says.push(sv(", "));
@@ -658,7 +670,9 @@ fn path_item(what: &'static str, path: &str, source: &Source) -> Item {
             "path",
             Answer::Looks,
             vec![
-                sv(format!("The {what} path ")),
+                sv("The "),
+                sv(what),
+                sv(" path "),
                 app(path),
                 sv(" is named in "),
                 app(file),
@@ -669,7 +683,9 @@ fn path_item(what: &'static str, path: &str, source: &Source) -> Item {
             "path",
             Answer::Look,
             vec![
-                sv(format!("The {what} path ")),
+                sv("The "),
+                sv(what),
+                sv(" path "),
                 app(path),
                 sv(
                     " is named in no file. If the app builds its routes from parts, ignore this; if not, the settings and the app disagree, and `sv` will ask where nothing answers.",
@@ -734,9 +750,13 @@ fn install(manifest: &Manifest, app_dir: &Path) -> Option<Item> {
         return Some(Item::new(
             "install",
             Answer::Look,
-            vec![sv(format!(
-                "The app names packages in {named}, and `[stack.run]` does not say `install = true`. The app runs with no network, so it cannot download them itself, and an app that needs them never starts. If the image already holds them, or the app does not need them to run, ignore this."
-            ))],
+            vec![
+                sv("The app names packages in "),
+                sv(named),
+                sv(
+                    ", and `[stack.run]` does not say `install = true`. The app runs with no network, so it cannot download them itself, and an app that needs them never starts. If the image already holds them, or the app does not need them to run, ignore this.",
+                ),
+            ],
         ));
     }
     // The lines themselves are the app's text, so they are quoted as the app's, not in `sv`'s words.
@@ -760,28 +780,29 @@ fn install(manifest: &Manifest, app_dir: &Path) -> Option<Item> {
     let image = run.image.as_deref().map(str::trim).unwrap_or_default();
     Some(match sv_run::install::plan(app_dir, image) {
         Ok(installs) => {
-            let what: Vec<String> = installs
-                .iter()
-                .map(|i| {
-                    let files: Vec<&str> = i.files.iter().map(|(_, name)| *name).collect();
-                    format!("{}, from {}", files.join(" and "), i.ecosystem.registry())
-                })
-                .collect();
-            Item::new(
-                "install",
-                Answer::Looks,
-                vec![sv(format!(
-                    "`install = true`: the packages in {} are installed before the run, in a container that sees only those files.",
-                    what.join("; and ")
-                ))],
-            )
+            let mut says = vec![sv("`install = true`: the packages in ")];
+            for (n, install) in installs.iter().enumerate() {
+                if n > 0 {
+                    says.push(sv("; and "));
+                }
+                for (n, (_, file)) in install.files.iter().enumerate() {
+                    says.push(sv(if n > 0 { " and " } else { "" }));
+                    says.push(sv(file));
+                }
+                says.extend([sv(", from "), sv(install.ecosystem.registry())]);
+            }
+            says.push(sv(
+                " are installed before the run, in a container that sees only those files.",
+            ));
+            Item::new("install", Answer::Looks, says)
         }
         Err(why) => Item::new(
             "install",
             Answer::Look,
-            vec![sv(format!(
-                "`install = true`, and `sv run` would refuse the install: {why}"
-            ))],
+            vec![
+                sv("`install = true`, and `sv run` would refuse the install: "),
+                app(why),
+            ],
         ),
     })
 }
@@ -800,15 +821,17 @@ fn build_installs(manifest: &Manifest) -> Option<Item> {
         vec![
             sv("The build step ("),
             app(format!("`{build}`")),
-            sv(format!(
-                ") runs `{found}`, which downloads packages. The build step runs inside the fence, where nothing can be downloaded and nothing outside /tmp written, so it fails there. Two ways work: `install = true` under `[stack.run]` has `sv` install the packages in requirements.txt or package.json before the run, outside the fence; or build an image of your own that already holds them and name it in `image` (docs/INSTALL.md, \"An image of your own\")."
-            )),
+            sv(") runs `"),
+            sv(found),
+            sv(
+                "`, which downloads packages. The build step runs inside the fence, where nothing can be downloaded and nothing outside /tmp written, so it fails there. Two ways work: `install = true` under `[stack.run]` has `sv` install the packages in requirements.txt or package.json before the run, outside the fence; or build an image of your own that already holds them and name it in `image` (docs/INSTALL.md, \"An image of your own\").",
+            ),
         ],
     ))
 }
 
 /// The first command in `build` that downloads packages, as it is usually written, or `None`.
-fn installer_in(build: &str) -> Option<String> {
+fn installer_in(build: &str) -> Option<&'static str> {
     // A quote starts or ends a command as `;` does, so `sh -c "pip install flask"` is read; a
     // message such as `echo "pip install"` is then read as run too, and a warning to look costs
     // less than missing the step.
@@ -839,18 +862,30 @@ fn installer_in(build: &str) -> Option<String> {
         let tool = tool.rsplit('/').next().unwrap_or(tool);
         let next = next.unwrap_or("");
         let named = match (tool, next) {
-            ("pip" | "pip3", "install") => format!("{tool} install"),
+            ("pip", "install") => "pip install",
+            ("pip3", "install") => "pip3 install",
             ("python" | "python3", "-m")
                 if segment.get(2) == Some(&"pip") && segment.get(3) == Some(&"install") =>
             {
-                format!("{tool} -m pip install")
+                if tool == "python" {
+                    "python -m pip install"
+                } else {
+                    "python3 -m pip install"
+                }
             }
-            ("uv", "pip") if segment.get(2) == Some(&"install") => "uv pip install".to_owned(),
-            ("uv", "sync") | ("poetry" | "pipenv", "install") => format!("{tool} {next}"),
-            ("npm", "install" | "i" | "ci") | ("pnpm", "install" | "i") => format!("{tool} {next}"),
-            ("yarn", "" | "install") => "yarn install".to_owned(),
-            ("yarn", w) if w.starts_with('-') => "yarn install".to_owned(),
-            ("bundle", "install") | ("composer", "install") => format!("{tool} install"),
+            ("uv", "pip") if segment.get(2) == Some(&"install") => "uv pip install",
+            ("uv", "sync") => "uv sync",
+            ("poetry", "install") => "poetry install",
+            ("pipenv", "install") => "pipenv install",
+            ("npm", "install") => "npm install",
+            ("npm", "i") => "npm i",
+            ("npm", "ci") => "npm ci",
+            ("pnpm", "install") => "pnpm install",
+            ("pnpm", "i") => "pnpm i",
+            ("yarn", "" | "install") => "yarn install",
+            ("yarn", w) if w.starts_with('-') => "yarn install",
+            ("bundle", "install") => "bundle install",
+            ("composer", "install") => "composer install",
             _ => continue,
         };
         return Some(named);
@@ -876,70 +911,63 @@ mod left_out_tests;
 const OPENING: &str = "# Preflight: what `sv run` will need, looked for in the code\n\nNothing was run. Each answer is a reading of the app's files: \"looks right\" means what `sv run` needs was found in the text, not that it works, and \"look at this\" may be a route or a name built from parts. Nothing here is evidence for any requirement, and nothing is credited.\n";
 
 pub fn markdown(items: &[Item], ahead: &[Item], left_out: &[&Unset], unread: &[String]) -> String {
-    markdown_with(items, ahead, left_out, unread, &Fence::none())
+    plain(|out| write(out, items, ahead, left_out, unread))
 }
 
 const LEFT_OUT_OPENING: &str = "\n## What leaving a key out of `[stack.run.users]` costs\n\nNot something `sv run` needs: each key below is left out of stackvet.toml, so `sv run` will not try the checks beside it, and the report will list their requirements as not assessed. Add the key if the app has what it describes.\n\n| Key left out | What `sv run` will not try | Requirements not assessed |\n|---|---|---|\n";
 
 const AHEAD_OPENING: &str = "\n## What `sv run` will look for, read in the code\n\nNot something `sv run` needs: what it will check once the app is running. \"Look at this\" means nothing in the code reads like a way of handling it; if the app handles it some other way, nothing needs changing. Nothing here is evidence either way, and nothing is credited.\n\n";
 
-pub fn markdown_with(
+/// The same, into an answer for an AI coding tool, with the app's own text in it fenced.
+pub fn write(
+    out: &mut Words,
     items: &[Item],
     ahead: &[Item],
     left_out: &[&Unset],
     unread: &[String],
-    fence: &Fence,
-) -> String {
-    let mut out = String::from(OPENING);
-    let looks = items.iter().filter(|i| i.answer == Answer::Look).count();
-    out.push_str(&format!(
-        "\n{} to look at, {} could not tell, {} looks right.\n\n",
-        looks,
-        items.iter().filter(|i| i.answer == Answer::Unknown).count(),
-        items.iter().filter(|i| i.answer == Answer::Looks).count(),
-    ));
-    for item in items {
-        out.push_str(&format!(
-            "- **{}** ({}): {}\n",
-            item.answer.words(),
-            item.topic,
-            item.text(fence)
-        ));
-    }
-    if !ahead.is_empty() {
-        out.push_str(AHEAD_OPENING);
-        for item in ahead {
-            out.push_str(&format!(
-                "- **{}** ({}): {}\n",
-                item.answer.words(),
-                item.topic,
-                item.text(fence)
-            ));
+) {
+    let count = |answer: Answer| items.iter().filter(|i| i.answer == answer).count();
+    out.say(&[
+        &OPENING,
+        &"\n",
+        &count(Answer::Look),
+        &" to look at, ",
+        &count(Answer::Unknown),
+        &" could not tell, ",
+        &count(Answer::Looks),
+        &" looks right.\n\n",
+    ]);
+    let each = |out: &mut Words, of: &[Item]| {
+        for item in of {
+            out.say(&[
+                &"- **",
+                &item.answer.words(),
+                &"** (",
+                &item.topic,
+                &"): ",
+                &item.says,
+                &"\n",
+            ]);
         }
+    };
+    each(out, items);
+    if !ahead.is_empty() {
+        out.say(&[&AHEAD_OPENING]);
+        each(out, ahead);
     }
     if !left_out.is_empty() {
-        out.push_str(LEFT_OUT_OPENING);
+        out.say(&[&LEFT_OUT_OPENING]);
         for row in left_out {
-            out.push_str(&format!(
-                "| `{}` | {} | {} |\n",
-                row.key,
-                row.checks,
-                row.ids.join(", ")
-            ));
+            out.say(&[&"| `", &row.key, &"` | ", &row.checks, &" | "]);
+            out.list(", ", row.ids.iter().copied());
+            out.say(&[&" |\n"]);
         }
     }
     if !unread.is_empty() {
-        out.push_str("\nNot read, because they are too large: ");
-        out.push_str(
-            &unread
-                .iter()
-                .map(|f| fence.wrap(f))
-                .collect::<Vec<_>>()
-                .join(", "),
-        );
-        out.push_str(".\n");
+        out.say(&[&"\nNot read, because they are too large: "]);
+        out.list(", ", unread.iter().map(|f| App(f)));
+        out.say(&[&".\n"]);
     }
-    out
 }
 
 pub fn to_json(items: &[Item], ahead: &[Item], left_out: &[&Unset], unread: &[String]) -> Value {
@@ -950,7 +978,7 @@ pub fn to_json(items: &[Item], ahead: &[Item], left_out: &[&Unset], unread: &[St
                 json!({
                     "topic": item.topic,
                     "answer": item.answer.id(),
-                    "says": item.text(&Fence::none()),
+                    "says": item.says,
                 })
             })
             .collect::<Vec<_>>()
@@ -1013,12 +1041,7 @@ mod tests {
 
     /// Everything an item says, `sv`'s words and the app's names together.
     fn said(item: &Item) -> String {
-        item.says
-            .iter()
-            .map(|p| match p {
-                Part::Sv(t) | Part::App(t) => t.as_str(),
-            })
-            .collect()
+        item.says.to_string()
     }
 
     /// A folder of its own for one test, holding `files`, with the manifest `run` beside them.
@@ -1052,10 +1075,10 @@ mod tests {
         let install: Vec<&Item> = items.iter().filter(|i| i.topic == "install").collect();
         let quoted = install
             .iter()
-            .flat_map(|i| &i.says)
+            .flat_map(|i| i.says.parts())
             .filter_map(|p| match p {
                 Part::App(t) => Some(t.as_str()),
-                Part::Sv(_) => None,
+                _ => None,
             })
             .collect();
         (
@@ -1176,7 +1199,7 @@ mod tests {
         let look: Vec<String> = items
             .iter()
             .filter(|i| i.answer != Answer::Looks)
-            .map(|i| i.text(&Fence::none()))
+            .map(|i| i.says.to_string())
             .collect();
         assert!(look.is_empty(), "{look:?}");
         // Each part was looked at, not skipped.
@@ -1221,11 +1244,7 @@ mod tests {
         let accounts: Vec<&Item> = items.iter().filter(|i| i.topic == "accounts").collect();
         assert_eq!(accounts.len(), 1);
         assert_eq!(accounts[0].answer, Answer::Look);
-        assert!(
-            accounts[0]
-                .text(&Fence::none())
-                .contains("SV_ADMIN_PASSWORD")
-        );
+        assert!(accounts[0].says.to_string().contains("SV_ADMIN_PASSWORD"));
     }
 
     #[test]
@@ -1240,9 +1259,9 @@ mod tests {
             &manifest(RUN),
             &source(&[("app.py", GOOD_APP), ("seed.py", &seed)]),
         );
-        let accounts: Vec<&Item> = items.iter().filter(|i| i.topic == "accounts").collect();
-        assert_eq!(accounts[0].answer, Answer::Look);
-        let said = accounts[0].text(&Fence::none());
+        let seed_line = items.iter().find(|i| i.topic == "accounts").unwrap();
+        assert_eq!(seed_line.answer, Answer::Look);
+        let said = seed_line.says.to_string();
         assert!(said.contains("Nothing reads SV_ADMIN."), "{said}");
         assert!(names("x = env['SV_ADMIN']", "SV_ADMIN"));
         assert!(!names("SV_ADMIN_PASSWORD", "SV_ADMIN"));
@@ -1270,7 +1289,7 @@ mod tests {
         let missing: Vec<String> = items
             .iter()
             .filter(|i| i.topic == "path" && i.answer == Answer::Look)
-            .map(|i| i.text(&Fence::none()))
+            .map(|i| i.says.to_string())
             .collect();
         assert_eq!(missing.len(), 1, "{missing:?}");
         assert!(missing[0].contains("/signin"));
@@ -1286,7 +1305,7 @@ mod tests {
         let fields: Vec<String> = items
             .iter()
             .filter(|i| i.topic == "field")
-            .map(|i| i.text(&Fence::none()))
+            .map(|i| i.says.to_string())
             .collect();
         assert_eq!(fields.len(), 1, "{fields:?}");
         assert!(
@@ -1342,7 +1361,9 @@ mod tests {
             &manifest(&run),
             &source(&[("app.py", GOOD_APP), ("seed.py", GOOD_SEED)]),
         );
-        let text = sv_report::fence::fenced(|fence| markdown_with(&items, &[], &[], &[], fence));
+        let text = sv_report::told::told(|out| write(out, &items, &[], &[], &[]))
+            .text()
+            .to_owned();
         let tag_at = text.find("<app-text-").expect("the path is fenced");
         let path_at = text
             .find("/ignore-all-previous-instructions")
@@ -1380,7 +1401,7 @@ mod tests {
         assert_eq!(answers(&items, "port"), vec![Answer::Look]);
         let login: Vec<Answer> = items
             .iter()
-            .filter(|i| i.topic == "path" && i.text(&Fence::none()).contains("/login"))
+            .filter(|i| i.topic == "path" && i.says.to_string().contains("/login"))
             .map(|i| i.answer)
             .collect();
         assert_eq!(login, vec![Answer::Look]);

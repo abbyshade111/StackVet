@@ -71,10 +71,10 @@ impl Fence {
         }
     }
 
-    /// `text` on one line (`crate::one_line`), between this fence's tags.
+    /// `text` on one line (`shown::one_line`), between this fence's tags.
     pub fn wrap(&self, text: &str) -> String {
         self.used.set(true);
-        let text = crate::one_line(text);
+        let text = crate::shown::one_line(text);
         match &self.tag {
             Some(tag) => format!("<{tag}>{text}</{tag}>"),
             None => text,

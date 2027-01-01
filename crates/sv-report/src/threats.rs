@@ -12,6 +12,8 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use sv_frameworks::said;
+use sv_frameworks::told::Said;
 use sv_frameworks::{Condition, ConditionContext};
 
 /// What the reviewer's table of ATLAS references says about itself.
@@ -526,17 +528,24 @@ pub fn stride_words(stride: &str) -> &'static str {
 }
 
 /// "30 threats: 2 found, 20 not verified, 5 checked in part, 3 cannot place."
-pub fn count_line(lines: &[ThreatLine]) -> String {
+pub fn count_line(lines: &[ThreatLine]) -> Said {
     let n = |s: ThreatStatus| lines.iter().filter(|l| l.status == s).count();
-    format!(
-        "{} threat{}: {} found, {} not verified, {} checked in part, {} cannot place.",
+    said![
         lines.len(),
-        if lines.len() == 1 { "" } else { "s" },
+        if lines.len() == 1 {
+            " threat: "
+        } else {
+            " threats: "
+        },
         n(ThreatStatus::Found),
+        " found, ",
         n(ThreatStatus::NotVerified),
+        " not verified, ",
         n(ThreatStatus::CheckedInPart),
-        n(ThreatStatus::CannotPlace)
-    )
+        " checked in part, ",
+        n(ThreatStatus::CannotPlace),
+        " cannot place.",
+    ]
 }
 
 /// The requirements under a threat, grouped by what is known about them, in words.

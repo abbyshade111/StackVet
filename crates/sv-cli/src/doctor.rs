@@ -19,6 +19,8 @@
 //! piece of `sv` it asks, which is the same piece the real run uses: the git guard (ADR-032), the
 //! manifest reader, the run plan, and Docker's own `docker info`.
 
+use sv_frameworks::said;
+use sv_report::told::{App, Said, Words, plain};
 use sv_run::CannotRun;
 
 mod hook;
@@ -47,31 +49,26 @@ impl State {
 pub struct Line {
     pub topic: &'static str,
     pub state: State,
-    pub said: String,
-    /// Whether `said` can quote the app's own text (its stackvet.toml, read or not), which the MCP
-    /// server fences as it fences every quote of the app (ADR-066).
-    pub quotes_app: bool,
+    /// In the pieces it is made of: the MCP server fences those that are the app's own text (ADR-066, ADR-197).
+    pub said: Said,
 }
 
-fn line(topic: &'static str, state: State, said: impl Into<String>) -> Line {
+fn line(topic: &'static str, state: State, said: impl Into<Said>) -> Line {
     Line {
         topic,
         state,
         said: said.into(),
-        // The two answers read from stackvet.toml quote it: its parse error, the image it names.
-        // The hook's answer quotes the program Claude Code's settings in the app's folder name (backlog 0818).
-        quotes_app: matches!(topic, "stackvet.toml" | "how to start the app" | "hook"),
     }
 }
 
 /// `sv --version`'s first line: this copy's version and the commit it was built from.
-pub fn version_line() -> String {
-    format!(
-        "sv {} (commit {})",
-        env!("SV_VERSION"),
-        env!("SV_GIT_COMMIT")
-    )
-}
+pub const VERSION_LINE: &str = concat!(
+    "sv ",
+    env!("SV_VERSION"),
+    " (commit ",
+    env!("SV_GIT_COMMIT"),
+    ")"
+);
 
 /// In the container, the version line is the image's own build, which need not be the one on the computer (backlog 0826).
 /// Said beside it, with how to tell a release from a build made between two (ADR-198).
@@ -82,7 +79,7 @@ pub const CONTAINER_BUILD: &str = " In StackVet's container this is the image's 
 /// What the answers depend on that is not the folder, given so a test can set each.
 pub struct Asked<'a> {
     /// `sv --version`'s first line.
-    pub version: &'a str,
+    pub version: &'static str,
     /// Where this copy reads its data, or why it found none.
     pub data: Result<std::path::PathBuf, String>,
     /// Whether `sv` is running inside a container (`/.dockerenv`).
@@ -106,25 +103,28 @@ pub fn answers(app_dir: &std::path::Path, asked: &Asked) -> Vec<Line> {
         Ok(dir) => line(
             "sv",
             State::Ready,
-            format!(
-                "This is {}, reading its data from {}. Whether a newer one is out is not \
-                 asked: `sv` opens no network connection to find out.{}",
+            said![
+                "This is ",
                 asked.version,
-                dir.display(),
+                ", reading its data from ",
+                dir.display().to_string(),
+                ". Whether a newer one is out is not asked: `sv` opens no network connection to find out.",
                 if asked.in_container {
                     CONTAINER_BUILD
                 } else {
                     ""
-                }
-            ),
+                },
+            ],
         ),
         Err(why) => line(
             "sv",
             State::NotReady,
-            format!(
-                "This is {}, and it found no data to read: {why}",
-                asked.version
-            ),
+            said![
+                "This is ",
+                asked.version,
+                ", and it found no data to read: ",
+                why.clone(),
+            ],
         ),
     });
 
@@ -132,16 +132,24 @@ pub fn answers(app_dir: &std::path::Path, asked: &Asked) -> Vec<Line> {
         Some(files) => line(
             "git",
             State::Ready,
-            format!(
-                "The folder is in git, with {} file{} in it so far.",
+            said![
+                "The folder is in git, with ",
                 files.len(),
-                if files.len() == 1 { "" } else { "s" }
-            ),
+                if files.len() == 1 {
+                    " file in it so far."
+                } else {
+                    " files in it so far."
+                },
+            ],
         ),
         None if let Some(why) = sv_check::git::not_asked(app_dir) => line(
             "git",
             State::NotReady,
-            format!("The folder is in git, and {why}. Checks that read its history say so."),
+            said![
+                "The folder is in git, and ",
+                why,
+                ". Checks that read its history say so.",
+            ],
         ),
         None => line(
             "git",
@@ -169,10 +177,9 @@ pub fn answers(app_dir: &std::path::Path, asked: &Asked) -> Vec<Line> {
         }
         Ok(Some(located)) => match sv_manifest::Manifest::load(&located.path) {
             Ok(manifest) => {
-                let mut said = "stackvet.toml is there and reads.".to_owned();
+                let mut said = said!["stackvet.toml is there and reads."];
                 if let Some(note) = located.note() {
-                    said.push(' ');
-                    said.push_str(&note);
+                    said.add(said![" ", note]);
                 }
                 lines.push(line("stackvet.toml", State::Ready, said));
                 Some(manifest)
@@ -181,7 +188,10 @@ pub fn answers(app_dir: &std::path::Path, asked: &Asked) -> Vec<Line> {
                 lines.push(line(
                     "stackvet.toml",
                     State::NotReady,
-                    format!("stackvet.toml is there and does not read: {e:#}"),
+                    said![
+                        "stackvet.toml is there and does not read: ",
+                        format!("{e:#}"),
+                    ],
                 ));
                 None
             }
@@ -201,7 +211,7 @@ pub fn answers(app_dir: &std::path::Path, asked: &Asked) -> Vec<Line> {
                 "stackvet.toml says how to start the app (`[stack.run]` names an image and a start \
                  command). Whether the app really starts that way is only known by starting it.",
             ),
-            Err(why) => line("how to start the app", State::NotReady, why.explain()),
+            Err(why) => line("how to start the app", State::NotReady, why.said()),
         },
     });
 
@@ -233,8 +243,8 @@ pub fn answers(app_dir: &std::path::Path, asked: &Asked) -> Vec<Line> {
                     unreachable: Some(_),
                     ..
                 },
-            ) => line("Docker", State::CannotTell, why.explain()),
-            Err(why) => line("Docker", State::NotReady, why.explain()),
+            ) => line("Docker", State::CannotTell, why.said()),
+            Err(why) => line("Docker", State::NotReady, why.said()),
         }
     });
     if asked.windows {
@@ -278,20 +288,22 @@ fn rules_for_the_tool(app_dir: &std::path::Path) -> Line {
         );
     }
     let plan = sv_check::tool_files::plan(app_dir);
-    let mut said = "AGENTS.md holds StackVet's rules for the AI coding tool.".to_owned();
+    let mut said = said!["AGENTS.md holds StackVet's rules for the AI coding tool."];
     let state = match &plan.claude {
         Some(sv_check::tool_files::Claude::Import { file, .. }) => {
-            said.push_str(&format!(
-                " But this project has {file}, which does not bring AGENTS.md in, so Claude Code \
-                 does not see the rules. `sv rules` adds the line that does."
-            ));
+            said.add(said![
+                " But this project has ",
+                *file,
+                ", which does not bring AGENTS.md in, so Claude Code does not see the rules. `sv rules` adds the line \
+                 that does.",
+            ]);
             State::NotReady
         }
         _ => State::Ready,
     };
     for note in &plan.notes {
-        said.push(' ');
-        said.push_str(note);
+        said.add(said![" "]);
+        said.add(note.clone());
     }
     line(TOPIC, state, said)
 }
@@ -335,19 +347,21 @@ fn ai_tools_list(app_dir: &std::path::Path) -> Option<Line> {
             line(
                 TOPIC,
                 State::Ready,
-                format!(
-                    "{AI_TOOLS_FILE} is there, which the rules for the AI tool ask it to read before using any AI tool."
-                ),
+                said![
+                    AI_TOOLS_FILE,
+                    " is there, which the rules for the AI tool ask it to read before using any AI tool.",
+                ],
             )
         } else {
             line(
                 TOPIC,
                 State::NotReady,
-                format!(
-                    "The rules for the AI tool say to use only the AI tools {AI_TOOLS_FILE} names, and to stop and ask \
-                 you when it is missing, which it is. Write it before the build starts: which AI tools may be used \
-                 on this app, and what kinds of data each may be given."
-                ),
+                said![
+                    "The rules for the AI tool say to use only the AI tools ",
+                    AI_TOOLS_FILE,
+                    " names, and to stop and ask you when it is missing, which it is. Write it before the build starts: \
+                     which AI tools may be used on this app, and what kinds of data each may be given.",
+                ],
             )
         },
     )
@@ -355,34 +369,30 @@ fn ai_tools_list(app_dir: &std::path::Path) -> Option<Line> {
 
 /// The answers as the terminal prints them.
 pub fn text(app_dir: &std::path::Path, lines: &[Line]) -> String {
-    text_quoting(&app_dir.display().to_string(), lines, &|t| t.to_owned())
+    plain(|out| write(out, &app_dir.display().to_string(), lines))
 }
 
-/// The answers, with each piece that can be the app's own text passed through `quote`: the folder's
-/// name and the answers that read stackvet.toml. The MCP server fences them there.
-pub fn text_quoting(folder: &str, lines: &[Line], quote: &dyn Fn(&str) -> String) -> String {
-    let mut out = format!(
-        "Is everything ready for {}? Nothing was written, and no network connection was opened.\n\n",
-        quote(folder)
-    );
+/// The same, into an answer for an AI coding tool, with the folder's name and each piece of the app's own text fenced.
+pub fn write(out: &mut Words, folder: &str, lines: &[Line]) {
+    out.say(&[
+        &"Is everything ready for ",
+        &App(folder),
+        &"? Nothing was written, and no network connection was opened.\n\n",
+    ]);
     for l in lines {
-        let said = if l.quotes_app {
-            quote(&l.said)
-        } else {
-            l.said.clone()
-        };
-        out.push_str(&format!("  {:<11}{}: {said}\n", l.state.word(), l.topic));
+        // In a column: a word shorter than the longest is followed by what it lacks.
+        let word = l.state.word();
+        let pad = &"           "[word.len()..];
+        out.say(&[&"  ", &word, &pad, &l.topic, &": ", &l.said, &"\n"]);
     }
-    let not_ready = lines.iter().filter(|l| l.state == State::NotReady).count();
-    out.push('\n');
-    out.push_str(&match not_ready {
-        0 => "Nothing above is missing. That says the setup is in place; it says nothing about \
-              whether the app is secure, which only a check and its report can speak to.\n"
-            .to_owned(),
-        1 => "1 thing above is not ready yet.\n".to_owned(),
-        n => format!("{n} things above are not ready yet.\n"),
-    });
-    out
+    match lines.iter().filter(|l| l.state == State::NotReady).count() {
+        0 => out.say(&[
+            &"\nNothing above is missing. That says the setup is in place; it says nothing about \
+              whether the app is secure, which only a check and its report can speak to.\n",
+        ]),
+        1 => out.say(&[&"\n1 thing above is not ready yet.\n"]),
+        n => out.say(&[&"\n", &n, &" things above are not ready yet.\n"]),
+    }
 }
 
 #[cfg(test)]

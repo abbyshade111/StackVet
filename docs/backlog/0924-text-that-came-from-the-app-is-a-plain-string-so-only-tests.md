@@ -7,7 +7,7 @@ yet use. Counted the same day on `main`, over program code only. Filed at the ow
 
 **What happens.** Text that came out of the app being checked (a file's name, a line of its code, a finding's
 words, a setting's value) may hold a sentence written to steer an AI coding tool. Before `sv mcp` or `cv mcp`
-hands such text to a tool, it is put inside a fence (`crates/sv-report/src/fence.rs`), and the tool is told that
+hands such text to a tool, it is put inside a fence (`crates/sv-frameworks/src/fence.rs`), and the tool is told that
 what is inside is the app's and not an instruction. Both the app's text and StackVet's own words are the same
 type, a plain string, so nothing but a test notices an answer that puts the app's text outside the fence. The
 fence is applied by hand at each place: about 40 calls, most in `crates/sv-cli/src/mcp/tools.rs`,
@@ -33,7 +33,7 @@ text bare does not compile. The same idea already guards keys here: a key can be
    the files it names come from the app.
    **Part status:** done, 2027-01-01
 3. **`sv mcp`,** a tool at a time.
-   **Part status:** open
+   **Part status:** done, 2027-01-01
 4. **Then ask where else it belongs:** a report a person reads is not fenced and need not be, but a brief or a
    prompt handed to an AI coding tool is (`crates/sv-cli/src/brief.rs`, `crates/sv-cli/src/plan.rs`).
    **Part status:** open
@@ -58,7 +58,13 @@ tool's findings reach. A script's opening comment names the library it is a copy
 Flask takes any text as a route's method. `stackvet_check` gave both as its own words. So did the names a log line logs, and
 the title and fix of a second finding on a line. All four go through the fence now.
 
-**For part 3.** The rest of `sv mcp` still fences by hand, so nothing but a test holds it.
-Its text is made by about 35 calls to the fence, most in `crates/sv-report/src/interview.rs`. Much of the rest is StackVet's
-own words read from `data/` while it runs (a requirement's text, a question, a brief), which are not written in the program,
-so it needs a piece that can be made only from `data/`.
+**Part 3,** the same day: every tool of `sv mcp`, its refusals, and its prompts. Most of what it says is StackVet's own words
+read from `data/` while it runs, so there is a piece for text the data folder holds letter for letter, and a few more like it
+(ADR-197, Later). Seven more places gave the app's text as StackVet's own, and are fenced now: the build command, two files'
+names, a folder's name, and why an install would be refused, in `stackvet_preflight`; and a cookie's name and an outside
+tool's rule, in `stackvet_check`.
+
+**For part 4.** `crates/sv-cli/src/brief.rs`, `crates/sv-cli/src/plan.rs`, and the prompts are already built from pieces, since the
+server gives them too. At a terminal they are written with no fence, as they always were. What is left is to decide which
+of the files a person hands to an AI coding tool should carry the tags, and to look for text that is handed over and is not
+built this way.

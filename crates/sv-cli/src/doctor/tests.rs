@@ -44,7 +44,7 @@ fn state(lines: &[Line], topic: &str) -> (State, String) {
         .iter()
         .find(|l| l.topic == topic)
         .unwrap_or_else(|| panic!("no answer about {topic}: {lines:?}"));
-    (l.state, l.said.clone())
+    (l.state, l.said.to_string())
 }
 
 fn docker_ok() -> Result<(), CannotRun> {

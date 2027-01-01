@@ -23,7 +23,9 @@ use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use sv_frameworks::applicability::{ApplicabilityConfig, requirement_ids_gated_on};
+use sv_frameworks::said;
 use sv_frameworks::{Condition, Frameworks};
+use sv_report::told::{App, Said, Shipped, Words, plain};
 
 /// One table and key in `stackvet.toml`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -151,7 +153,7 @@ pub struct PromptText {
     pub title: String,
     pub status: &'static str,
     /// Its status as every copy of it says it, with the builds it was shown on (`Prompt::status_sentence`).
-    pub said: String,
+    pub said: Said,
     pub text: String,
 }
 
@@ -168,7 +170,7 @@ pub struct RuleRef {
 pub struct SettingBlock {
     pub table: String,
     pub key: String,
-    pub lines: String,
+    pub lines: Said,
 }
 
 /// One feature's brief, for one app.
@@ -221,9 +223,9 @@ pub fn brought(
 
 /// The lines of the starter `stackvet.toml` that describe `key` in `table`: its own line and the
 /// indented ones under it. `None` when the starter file does not describe it.
-pub fn setting_lines(table: &str, key: &str) -> Option<String> {
+pub fn setting_lines(table: &str, key: &str) -> Option<Said> {
     let mut in_table = false;
-    let mut out: Vec<&str> = Vec::new();
+    let mut out: Vec<&'static str> = Vec::new();
     for line in sv_manifest::spec::STARTER_MANIFEST.lines() {
         let bare = line.trim_start_matches('#').trim();
         if bare.starts_with('[') {
@@ -251,7 +253,13 @@ pub fn setting_lines(table: &str, key: &str) -> Option<String> {
             break;
         }
     }
-    (!out.is_empty()).then(|| out.join("\n"))
+    (!out.is_empty()).then(|| {
+        let mut said = Said::default();
+        for (n, line) in out.into_iter().enumerate() {
+            said.add(said![if n > 0 { "\n" } else { "" }, line]);
+        }
+        said
+    })
 }
 
 /// The brief for one feature of an app, from its report.
@@ -507,166 +515,188 @@ pub fn to_json(brief: &Brief) -> Value {
     })
 }
 
-/// The brief as Markdown, with the app's own name put through `fence` for the AI coding tool.
-pub fn markdown_with(brief: &Brief, fence: &sv_report::fence::Fence) -> String {
-    let mut out = String::new();
-    let app = if brief.app.is_empty() {
-        "this app".to_owned()
-    } else {
-        fence.wrap(&brief.app)
-    };
-    if brief.waiting {
-        out.push_str(&format!(
-            "# Before building: {} (no stackvet.toml yet)\n\n",
-            brief.name
-        ));
-    } else {
-        out.push_str(&format!(
-            "# Before building: {} ({app}, level {})\n\n",
-            brief.name, brief.level
-        ));
-    }
-    out.push_str(
-        "What this feature will be held to, and what to decide, write, and give `sv run` while \
-         building it. A brief credits nothing: it says what will be checked, not what was built.\n\n",
-    );
+/// The brief as Markdown, for a person.
+pub fn markdown(brief: &Brief) -> String {
+    plain(|out| write(out, brief))
+}
 
-    out.push_str("## 1. The requirements it brings\n\n");
+/// The same, into an answer for the AI coding tool, with the app's own name fenced.
+pub fn write(out: &mut Words, brief: &Brief) {
+    let each = |out: &mut Words, of: &[Applies]| {
+        for r in of {
+            out.say(&[
+                &"- **",
+                &Shipped(&r.id),
+                &"** (level ",
+                &r.level,
+                &"): ",
+                &Shipped(&r.description),
+                &"\n",
+            ]);
+        }
+    };
+    out.say(&[&"# Before building: ", &Shipped(&brief.name)]);
     if brief.waiting {
-        out.push_str(
-            "There is no stackvet.toml yet, so which of these apply to this app, and at which \
+        out.say(&[&" (no stackvet.toml yet)\n\n"]);
+    } else {
+        out.say(&[&" ("]);
+        if brief.app.is_empty() {
+            out.say(&[&"this app"]);
+        } else {
+            out.say(&[&App(&brief.app)]);
+        }
+        out.say(&[&", level ", &brief.level, &")\n\n"]);
+    }
+    out.say(&[&"What this feature will be held to, and what to decide, write, and give `sv run` while \
+         building it. A brief credits nothing: it says what will be checked, not what was built.\n\n"]);
+
+    out.say(&[&"## 1. The requirements it brings\n\n"]);
+    if brief.waiting {
+        out.say(&[
+            &"There is no stackvet.toml yet, so which of these apply to this app, and at which \
              level, cannot be said: below is everything this feature can bring, at every level. \
              Write stackvet.toml (`stackvet_spec`, or `sv init`), then ask for this brief again: \
              it will say which apply, and the tests to write for them. Everything after this \
              section is the same for every app, and does not wait.\n\n",
-        );
-        for r in &brief.pending {
-            out.push_str(&format!(
-                "- **{}** (level {}): {}\n",
-                r.id, r.level, r.description
-            ));
-        }
+        ]);
+        each(out, &brief.pending);
     } else if brief.requirements.is_empty() {
-        out.push_str("None of this feature's requirements applies to this app as it stands.\n");
+        out.say(&[&"None of this feature's requirements applies to this app as it stands.\n"]);
     } else {
-        out.push_str("These apply to the app now:\n\n");
+        out.say(&[&"These apply to the app now:\n\n"]);
     }
-    for r in &brief.requirements {
-        out.push_str(&format!(
-            "- **{}** (level {}): {}\n",
-            r.id, r.level, r.description
-        ));
-    }
+    each(out, &brief.requirements);
     if !brief.waiting && !brief.pending.is_empty() {
-        out.push_str(&format!(
-            "\n### Once stackvet.toml says the app has it ({})\n\nstackvet.toml does not say \
-             yet that the app has this feature, so these do not apply now. They will as soon as it \
-             does, and the tests for them are written then (`sv plan` lists them):\n\n",
-            brief
-                .conditions
-                .iter()
-                .map(|c| format!("`{c}`"))
-                .collect::<Vec<_>>()
-                .join(" or ")
-        ));
-        for r in &brief.pending {
-            out.push_str(&format!(
-                "- **{}** (level {}): {}\n",
-                r.id, r.level, r.description
-            ));
+        out.say(&[&"\n### Once stackvet.toml says the app has it ("]);
+        for (n, condition) in brief.conditions.iter().enumerate() {
+            out.say(&[
+                &if n > 0 { " or `" } else { "`" },
+                &Shipped(condition),
+                &"`",
+            ]);
         }
+        out.say(&[
+            &")\n\nstackvet.toml does not say yet that the app has this feature, so these do not apply now. They will \
+              as soon as it does, and the tests for them are written then (`sv plan` lists them):\n\n",
+        ]);
+        each(out, &brief.pending);
     }
     if brief.not_applying > 0 {
-        out.push_str(&format!(
-            "\n{} more of this feature's requirements are above this app's level, or ruled out by \
-             its answers. `sv report` says which.\n",
-            brief.not_applying
-        ));
+        out.say(&[
+            &"\n",
+            &brief.not_applying,
+            &" more of this feature's requirements are above this app's level, or ruled out by its answers. `sv report` \
+              says which.\n",
+        ]);
     }
 
-    out.push_str("\n## 2. Decide first\n\n");
+    out.say(&[&"\n## 2. Decide first\n\n"]);
     if brief.prompts.is_empty() {
-        out.push_str(
-            "No design-time prompt is written for this feature yet; `sv plan` lists the ones for \
+        out.say(&[
+            &"No design-time prompt is written for this feature yet; `sv plan` lists the ones for \
              decisions every app makes.\n\n",
-        );
+        ]);
     }
     for p in &brief.prompts {
-        out.push_str(&format!(
-            "### {} (`{}`, {})\n\n{}\n\n{}\n\n",
-            p.title, p.id, p.status, p.said, p.text
-        ));
+        out.say(&[
+            &"### ",
+            &Shipped(&p.title),
+            &" (`",
+            &Shipped(&p.id),
+            &"`, ",
+            &p.status,
+            &")\n\n",
+            &p.said,
+            &"\n\n",
+            &Shipped(&p.text),
+            &"\n\n",
+        ]);
     }
 
-    out.push_str("## 3. Rules to code by\n\n");
+    out.say(&[&"## 3. Rules to code by\n\n"]);
     if !brief.coding_prompts.is_empty() {
-        out.push_str(
-            "### Prompts shown to work for this feature\n\nEach of these was given to an AI coding \
+        out.say(&[&"### Prompts shown to work for this feature\n\nEach of these was given to an AI coding \
              tool building an app, and `sv` found that the problem it is for went away. Follow them \
-             while you build this feature:\n\n",
-        );
+             while you build this feature:\n\n"]);
         for p in &brief.coding_prompts {
-            out.push_str(&format!("#### {} (`{}`)\n\n{}\n\n", p.title, p.id, p.said));
-            for line in p.text.lines() {
-                out.push_str(&format!("> {line}\n"));
-            }
-            out.push('\n');
+            out.say(&[
+                &"#### ",
+                &Shipped(&p.title),
+                &" (`",
+                &Shipped(&p.id),
+                &"`)\n\n",
+                &p.said,
+                &"\n\n",
+            ]);
+            sv_check::prompts::quoted(out, &p.text);
+            out.say(&[&"\n"]);
         }
-        out.push_str("### Rules\n\n");
+        out.say(&[&"### Rules\n\n"]);
     }
     if brief.rules.is_empty() {
-        out.push_str(
-            "No topic of the coding rules bears on this feature in particular; \
+        out.say(&[
+            &"No topic of the coding rules bears on this feature in particular; \
              `stackvet_guidance` (`sv rules`) gives the rules for all of the work.\n",
-        );
+        ]);
     }
     for r in &brief.rules {
-        out.push_str(&format!("- {} (`{}`)\n", r.rule, r.topic));
+        out.say(&[
+            &"- ",
+            &Shipped(&r.rule),
+            &" (`",
+            &Shipped(&r.topic),
+            &"`)\n",
+        ]);
     }
     // The brief is built from the report, not the app's package lists, so it points to where the
     // framework lines are given rather than reading the lists a second time (ADR-143).
-    out.push_str(
-        "\n`stackvet_guidance` (`sv rules`) also gives a few lines for each framework the app's \
+    out.say(&[
+        &"\n`stackvet_guidance` (`sv rules`) also gives a few lines for each framework the app's \
          package lists name, each with the check that looks for its mistake.\n",
-    );
+    ]);
 
-    out.push_str("\n## 4. Tests to write\n\n");
+    out.say(&[&"\n## 4. Tests to write\n\n"]);
     if brief.waiting {
-        out.push_str(
-            "Waiting for stackvet.toml: the tests to write are those for the requirements that \
+        out.say(&[
+            &"Waiting for stackvet.toml: the tests to write are those for the requirements that \
              apply, which it decides.\n",
-        );
+        ]);
     } else if brief.tests.is_empty() {
-        out.push_str("None: no requirement of this feature waits on a test.\n");
+        out.say(&[&"None: no requirement of this feature waits on a test.\n"]);
     } else {
-        out.push_str(
-            "Name a requirement in a test only where the test proves it: nothing here can check \
+        out.say(&[
+            &"Name a requirement in a test only where the test proves it: nothing here can check \
              that a test does what its name says, and a test naming one it does not show leaves \
              that requirement looking examined when nothing examined it.\n\n",
-        );
+        ]);
     }
     for t in &brief.tests {
-        out.push_str(&format!(
-            "- A test naming **{}** in its name or a comment: {}\n",
-            t.id, t.description
-        ));
+        out.say(&[
+            &"- A test naming **",
+            &Shipped(&t.id),
+            &"** in its name or a comment: ",
+            &Shipped(&t.description),
+            &"\n",
+        ]);
     }
 
-    out.push_str("\n## 5. What `sv run` needs in `stackvet.toml`\n\n");
+    out.say(&[&"\n## 5. What `sv run` needs in `stackvet.toml`\n\n"]);
     if !brief.settings.is_empty() {
-        out.push_str(
-            "Each is quoted as the specification writes it, commented out. Remove the `#` from the \
+        out.say(&[&"Each is quoted as the specification writes it, commented out. Remove the `#` from the \
              table's own header line (such as `[stack.run.users]`) as well as from each key: keys \
-             with no header of their own land in the table above them, and `sv` refuses the file.\n\n",
-        );
+             with no header of their own land in the table above them, and `sv` refuses the file.\n\n"]);
     }
     for s in &brief.settings {
-        out.push_str(&format!(
-            "In `[{}]`, `{}`:\n\n```toml\n{}\n```\n\n",
-            s.table, s.key, s.lines
-        ));
+        out.say(&[
+            &"In `[",
+            &Shipped(&s.table),
+            &"]`, `",
+            &Shipped(&s.key),
+            &"`:\n\n```toml\n",
+            &s.lines,
+            &"\n```\n\n",
+        ]);
     }
-    out
 }
 
 #[cfg(test)]

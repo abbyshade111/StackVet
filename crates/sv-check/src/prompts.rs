@@ -19,6 +19,7 @@ use anyhow::{Context, Result};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::Path;
+use sv_frameworks::told::{App, Part, Piece, Said, Shipped, Words, plain};
 
 /// The statuses in a report that no check and no document gave evidence for: a finding, nothing
 /// seen either way, or only the owner's or the AI coding tool's word (`sv_report::Status`). These
@@ -95,12 +96,18 @@ pub struct Builds {
 impl Builds {
     /// "on 10 builds with it and 10 without".
     pub fn words(self) -> String {
-        format!(
-            "on {} build{} with it and {} without",
-            self.with,
-            if self.with == 1 { "" } else { "s" },
-            self.without
-        )
+        Said::of(self.parts()).to_string()
+    }
+
+    fn parts(self) -> [Part; 6] {
+        [
+            Part::Ours("on "),
+            Part::Number(self.with as usize),
+            Part::Ours(if self.with == 1 { " build" } else { " builds" }),
+            Part::Ours(" with it and "),
+            Part::Number(self.without as usize),
+            Part::Ours(" without"),
+        ]
     }
 }
 
@@ -190,18 +197,41 @@ pub struct Prompt {
 impl Prompt {
     /// Its status in words, as every copy of it says it: "Shown to work, on 10 builds with it and 10
     /// without.", "Tried, not shown to work.", or "Not tried yet.".
-    pub fn status_sentence(&self) -> String {
-        let base = match self.status {
-            Status::Shown => match self.tested.as_ref().and_then(|t| t.builds) {
-                Some(builds) => format!("Shown to work, {}.", builds.words()),
-                None => "Shown to work.".to_owned(),
-            },
-            Status::NotShown => "Tried, not shown to work.".to_owned(),
-            Status::Untested => "Not tried yet.".to_owned(),
-        };
-        match self.delivered_sentence() {
-            Some(more) => format!("{base} {more}"),
-            None => base,
+    pub fn status_sentence(&self) -> Said {
+        let mut said = Said::default();
+        self.say_status(&mut said, false);
+        said
+    }
+
+    /// The same as the middle of a line: no capital to start it and no full stop to end it.
+    pub fn status_in_a_line(&self) -> Said {
+        let mut said = Said::default();
+        self.say_status(&mut said, true);
+        said
+    }
+
+    fn say_status(&self, said: &mut Said, in_a_line: bool) {
+        said.push(Part::Ours(match (self.status, in_a_line) {
+            (Status::Shown, false) => "Shown to work",
+            (Status::Shown, true) => "shown to work",
+            (Status::NotShown, false) => "Tried, not shown to work",
+            (Status::NotShown, true) => "tried, not shown to work",
+            (Status::Untested, false) => "Not tried yet",
+            (Status::Untested, true) => "not tried yet",
+        }));
+        if self.status == Status::Shown
+            && let Some(builds) = self.tested.as_ref().and_then(|t| t.builds)
+        {
+            said.push(Part::Ours(", "));
+            builds.parts().into_iter().for_each(|p| said.push(p));
+        }
+        let more = self.delivered();
+        if !more.is_empty() {
+            said.push(Part::Ours(". "));
+            more.into_iter().for_each(|p| said.push(p));
+        }
+        if !in_a_line {
+            said.push(Part::Ours("."));
         }
     }
 
@@ -209,49 +239,58 @@ impl Prompt {
     /// of a build, shown to work with Sonnet, no reading with Haiku; in its briefs and guidance, not
     /// shown to work with Sonnet and Haiku." A prompt shown to work with no such reading says it was
     /// not tried that way; any other says nothing more.
-    fn delivered_sentence(&self) -> Option<String> {
+    /// Without its full stop, and nothing when there is nothing to say.
+    fn delivered(&self) -> Vec<Part> {
         let readings = self
             .tested
             .as_ref()
             .map(|t| t.delivered.as_slice())
             .unwrap_or(&[]);
         if readings.is_empty() {
-            return (self.status == Status::Shown).then(|| {
-                "Given by `sv` rather than pasted into the request, it has not been tried."
-                    .to_owned()
-            });
+            return if self.status == Status::Shown {
+                vec![Part::Ours(
+                    "Given by `sv` rather than pasted into the request, it has not been tried",
+                )]
+            } else {
+                Vec::new()
+            };
         }
         let mut trials: Vec<Trial> = readings.iter().map(|r| r.trial).collect();
         trials.sort();
         trials.dedup();
-        let parts: Vec<String> = trials
-            .into_iter()
-            .map(|trial| {
-                let mut verdicts: Vec<Verdict> = readings
+        let mut parts = vec![Part::Ours(
+            "Given by `sv` rather than pasted into the request: ",
+        )];
+        for (n, trial) in trials.into_iter().enumerate() {
+            let mut verdicts: Vec<Verdict> = readings
+                .iter()
+                .filter(|r| r.trial == trial)
+                .map(|r| r.verdict)
+                .collect();
+            verdicts.sort();
+            verdicts.dedup();
+            if n > 0 {
+                parts.push(Part::Ours("; "));
+            }
+            parts.push(Part::Ours(trial.words()));
+            for verdict in verdicts {
+                parts.extend([
+                    Part::Ours(", "),
+                    Part::Ours(verdict.words()),
+                    Part::Ours(" with "),
+                ]);
+                let models = readings
                     .iter()
-                    .filter(|r| r.trial == trial)
-                    .map(|r| r.verdict)
-                    .collect();
-                verdicts.sort();
-                verdicts.dedup();
-                let said: Vec<String> = verdicts
-                    .into_iter()
-                    .map(|verdict| {
-                        let models: Vec<&str> = readings
-                            .iter()
-                            .filter(|r| r.trial == trial && r.verdict == verdict)
-                            .map(|r| r.model.as_str())
-                            .collect();
-                        format!("{} with {}", verdict.words(), models.join(" and "))
-                    })
-                    .collect();
-                format!("{}, {}", trial.words(), said.join(", "))
-            })
-            .collect();
-        Some(format!(
-            "Given by `sv` rather than pasted into the request: {}.",
-            parts.join("; ")
-        ))
+                    .filter(|r| r.trial == trial && r.verdict == verdict);
+                for (n, reading) in models.enumerate() {
+                    if n > 0 {
+                        parts.push(Part::Ours(" and "));
+                    }
+                    parts.push(Part::Shipped(reading.model.clone()));
+                }
+            }
+        }
+        parts
     }
 }
 
@@ -263,6 +302,9 @@ pub struct Prompts {
     pub credit: String,
     pub prompts: Vec<Prompt>,
 }
+
+/// What stands between the credits of two files.
+const CREDITS_APART: &str = "\n\n";
 
 impl Prompts {
     pub fn load(path: &Path) -> Result<Prompts> {
@@ -324,7 +366,7 @@ impl Prompts {
                 path.display()
             );
             if !all.credit.is_empty() {
-                all.credit.push_str("\n\n");
+                all.credit.push_str(CREDITS_APART);
             }
             all.credit.push_str(one.credit.trim());
             all.prompts.extend(one.prompts);
@@ -348,37 +390,55 @@ impl Prompts {
         chosen
     }
 
+    /// Each file's credit, which ends every copy of its prompts.
+    pub fn write_credit(&self, out: &mut Words) {
+        out.say(&[&"\n"]);
+        out.joined(&self.credit, CREDITS_APART);
+        out.say(&[&"\n"]);
+    }
+
     /// The prompts as Markdown, each saying whether it has been shown to work, ending with the credit.
     pub fn markdown(&self, chosen: &[&Prompt]) -> String {
-        let mut out = String::from("## Prompts for the AI coding tool\n\n");
-        out.push_str(
-            "Each asks the AI coding tool for something StackVet checks. A prompt is shown to work \
+        plain(|out| self.write(out, chosen))
+    }
+
+    /// The same, into an answer for an AI coding tool.
+    pub fn write(&self, out: &mut Words, chosen: &[&Prompt]) {
+        out.say(&[
+            &"## Prompts for the AI coding tool\n\n",
+            &"Each asks the AI coding tool for something StackVet checks. A prompt is shown to work \
              only when an app built with it passed its check and the same app built without it \
              failed; every other one says whether it was tried and not shown to work, or not tried yet. A prompt is an instruction, not \
              evidence: check the app afterwards, whichever you use.\n",
-        );
+        ]);
         for p in chosen {
-            out.push_str(&format!("\n### {}\n\n", p.title));
-            let result = p.tested.as_ref().map(|t| t.result.as_str()).unwrap_or("");
-            out.push_str(&match p.status {
-                Status::Untested => format!("**{}**\n\n", p.status_sentence()),
-                _ => format!("**{}** {result}\n\n", p.status_sentence()),
-            });
-            for line in p.prompt.lines() {
-                out.push_str(&format!("> {line}\n"));
+            out.say(&[
+                &"\n### ",
+                &Shipped(&p.title),
+                &"\n\n**",
+                &p.status_sentence(),
+                &"**",
+            ]);
+            if p.status != Status::Untested {
+                let result = p.tested.as_ref().map(|t| t.result.as_str()).unwrap_or("");
+                out.say(&[&" ", &Shipped(result)]);
             }
+            out.say(&[&"\n\n"]);
+            quoted(out, &p.prompt);
             if !p.requirements.is_empty() {
-                out.push_str(&format!("\nRequirements: {}.\n", p.requirements.join(", ")));
+                out.say(&[&"\nRequirements: "]);
+                out.list(", ", p.requirements.iter().map(|id| Shipped(id)));
+                out.say(&[&".\n"]);
             }
             if !p.sbd_controls.is_empty() {
-                out.push_str(&format!(
-                    "\nSecure by Design controls it helps you answer (you still answer each): {}.\n",
-                    p.sbd_controls.join(", ")
-                ));
+                out.say(&[
+                    &"\nSecure by Design controls it helps you answer (you still answer each): ",
+                ]);
+                out.list(", ", p.sbd_controls.iter().map(|id| Shipped(id)));
+                out.say(&[&".\n"]);
             }
         }
-        out.push_str(&format!("\n{}\n", self.credit));
-        out
+        self.write_credit(out);
     }
 
     /// The prompts for the requirements an app's report shows with no evidence, those shown to work
@@ -411,38 +471,60 @@ impl Prompts {
         gaps: &BTreeMap<String, String>,
         report: &str,
     ) -> String {
-        let mut out = String::from("## Prompts for what the app has not yet shown\n\n");
-        out.push_str(&format!(
-            "Read from {report}: {} of the app's requirements have no evidence yet (a finding, \
+        plain(|out| self.write_gaps(out, offered, gaps, &App(report)))
+    }
+
+    /// The same, into an answer for an AI coding tool.
+    pub fn write_gaps(
+        &self,
+        out: &mut Words,
+        offered: &[(&Prompt, Vec<String>)],
+        gaps: &BTreeMap<String, String>,
+        report: &dyn Piece,
+    ) {
+        out.say(&[
+            &"## Prompts for what the app has not yet shown\n\nRead from ",
+            report,
+            &": ",
+            &gaps.len(),
+            &" of the app's requirements have no evidence yet (a finding, \
              nothing shown, or only someone's word). Each prompt below asks the AI coding tool for \
              one or more of them. A prompt is an instruction, not evidence: make a new report \
              afterwards, and only what it then shows counts.\n",
-            gaps.len()
-        ));
+        ]);
         if offered.is_empty() {
-            out.push_str(
-                "\nNo prompt in the library targets any of them yet. `sv prompts` lists every prompt.\n",
-            );
-            return out;
+            out.say(&[
+                &"\nNo prompt in the library targets any of them yet. `sv prompts` lists every prompt.\n",
+            ]);
+            return;
         }
         for (p, ids) in offered {
-            out.push_str(&format!("\n### {}\n\n", p.title));
-            out.push_str(&format!("**{}**\n\n", p.status_sentence()));
-            out.push_str(&format!(
-                "For: {}.\n\n",
-                ids.iter()
-                    .map(|id| format!(
-                        "{id} ({})",
-                        status_words(gaps.get(id).map(String::as_str).unwrap_or(""))
-                    ))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ));
-            for line in p.prompt.lines() {
-                out.push_str(&format!("> {line}\n"));
+            out.say(&[
+                &"\n### ",
+                &Shipped(&p.title),
+                &"\n\n**",
+                &p.status_sentence(),
+                &"**\n\nFor: ",
+            ]);
+            for (n, id) in ids.iter().enumerate() {
+                out.say(&[
+                    &if n > 0 { ", " } else { "" },
+                    &Shipped(id),
+                    &" (",
+                    &status_words(gaps.get(id).map(String::as_str).unwrap_or("")),
+                    &")",
+                ]);
             }
+            out.say(&[&".\n\n"]);
+            quoted(out, &p.prompt);
         }
-        out.push_str(&format!("\n{}\n", self.credit));
-        out
+        self.write_credit(out);
+    }
+}
+
+/// A prompt's text, each line of it quoted as Markdown quotes.
+pub fn quoted(out: &mut Words, prompt: &str) {
+    for line in prompt.lines() {
+        out.say(&[&"> ", &Shipped(line), &"\n"]);
     }
 }

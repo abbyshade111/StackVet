@@ -392,9 +392,7 @@ pub fn measured_parts(report: &mut sv_report::Report) {
             .requirements
             .iter()
             .find(|r| r.id == id)
-            .map_or("not one this app is held to".to_owned(), |r| {
-                r.status.label().to_owned()
-            })
+            .map_or("not one this app is held to", |r| r.status.label())
     };
     let parts: BTreeMap<&str, Vec<sv_check::human::MeasuredBy>> = sv_check::human::MEASURED_PARTS
         .iter()
@@ -404,8 +402,8 @@ pub fn measured_parts(report: &mut sv_report::Report) {
                 parts
                     .iter()
                     .map(|(part, what)| sv_check::human::MeasuredBy {
-                        id: (*part).to_owned(),
-                        what: (*what).to_owned(),
+                        id: part,
+                        what,
                         status: verdict(part),
                     })
                     .collect(),

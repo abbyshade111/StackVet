@@ -23,6 +23,7 @@ use anyhow::Result;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::Path;
+use sv_frameworks::told::{Shipped, Words, plain};
 
 /// What an AI coding tool is told to do when StackVet is not connected: stop and say so. Without it the
 /// tool builds on, nothing is checked, and nothing tells the person (`docs/GAP-ANALYSIS.md`, 5.3).
@@ -128,12 +129,28 @@ impl CodingRules {
 
     /// The attribution, in one paragraph, the same wherever the rules go.
     pub fn credit(&self) -> String {
+        plain(|out| self.write_credit(out))
+    }
+
+    /// The same, into an answer for an AI coding tool.
+    pub fn write_credit(&self, out: &mut Words) {
         let a = &self.attribution;
-        format!(
-            "Adapted from [{}]({}), by {}, licensed under [{}]({}). {} This adapted text is shared \
+        out.say(&[
+            &"Adapted from [",
+            &Shipped(&a.title),
+            &"](",
+            &Shipped(&a.url),
+            &"), by ",
+            &Shipped(&a.authors),
+            &", licensed under [",
+            &Shipped(&a.license),
+            &"](",
+            &Shipped(&a.license_url),
+            &"). ",
+            &Shipped(&a.changes),
+            &" This adapted text is shared \
              under the same license; the license does not reach the app's own code.",
-            a.title, a.url, a.authors, a.license, a.license_url, a.changes
-        )
+        ]);
     }
 
     /// The rules as Markdown, grouped by topic, each ending with the requirements it cites.
@@ -150,36 +167,43 @@ impl CodingRules {
     }
 
     pub fn markdown(&self, rules: &[&Rule], withheld: usize) -> String {
-        let mut out = String::new();
-        out.push_str("## Security rules for the AI coding tool\n\n");
-        out.push_str(
-            "Follow these while you write or change this app. They come from OWASP guidance for \
+        plain(|out| self.write(out, rules, withheld))
+    }
+
+    /// The same, into an answer for an AI coding tool.
+    pub fn write(&self, out: &mut Words, rules: &[&Rule], withheld: usize) {
+        out.say(&[
+            &"## Security rules for the AI coding tool\n\n",
+            &"Follow these while you write or change this app. They come from OWASP guidance for \
              AI-assisted coding, and each names the requirement it comes from (the MCP tool \
              `stackvet_explain` gives a requirement's full text). They are instructions, not a check: following \
              them is not evidence that the app meets anything, and `sv` never reports it as such.\n\n",
-        );
+        ]);
         for Topic { id: topic, heading } in &self.topics {
             let in_topic: Vec<&&Rule> = rules.iter().filter(|r| &r.topic == topic).collect();
             if in_topic.is_empty() {
                 continue;
             }
-            out.push_str(&format!("### {heading}\n\n"));
+            out.say(&[&"### ", &Shipped(heading), &"\n\n"]);
             for rule in in_topic {
-                let cited: Vec<&str> = rule.cites.keys().map(String::as_str).collect();
-                out.push_str(&format!("- {} ({})\n", rule.rule, cited.join(", ")));
+                out.say(&[&"- ", &Shipped(&rule.rule), &" ("]);
+                out.list(", ", rule.cites.keys().map(|id| Shipped(id)));
+                out.say(&[&")\n"]);
             }
-            out.push('\n');
+            out.say(&[&"\n"]);
         }
         if withheld > 0 {
-            out.push_str(&format!(
-                "{withheld} more rule{} left out, because what {} about does not apply to this app \
-                 according to stackvet.toml.\n\n",
-                if withheld == 1 { " is" } else { "s are" },
-                if withheld == 1 { "it is" } else { "they are" }
-            ));
+            out.say(&[
+                &withheld,
+                &" more rule",
+                &if withheld == 1 { " is" } else { "s are" },
+                &" left out, because what ",
+                &if withheld == 1 { "it is" } else { "they are" },
+                &" about does not apply to this app according to stackvet.toml.\n\n",
+            ]);
         }
-        out.push_str(&format!("{}\n", self.credit()));
-        out
+        self.write_credit(out);
+        out.say(&[&"\n"]);
     }
 
     /// `existing` (an `AGENTS.md`, or nothing) with the rules section put in or replaced, between

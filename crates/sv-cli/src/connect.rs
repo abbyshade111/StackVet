@@ -823,7 +823,7 @@ fn where_it_goes_alone(args: &[String]) -> String {
             package(asked(args, "--tools")),
             VERSION,
             asked(args, "--newest"),
-            &crate::doctor::version_line(),
+            crate::doctor::VERSION_LINE,
         )
     } else {
         String::new()

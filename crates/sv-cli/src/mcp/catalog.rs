@@ -2,6 +2,9 @@
 //! output shape, the design-time prompts, the starter specification, and a requirement's text.
 
 use super::*;
+use sv_frameworks::said;
+use sv_report::fence::Fence;
+use sv_report::told::{Part, Said, Shipped, Words, told};
 
 /// The tools, each with the shape of its structured result where it has one.
 pub(super) fn tools() -> Value {
@@ -517,16 +520,22 @@ pub(super) fn design_prompts() -> Result<sv_check::prompts::Prompts, (i64, Strin
 /// What the person reads beside a prompt before choosing it: whether it has been shown to work, and
 /// which Secure by Design controls it helps them answer. Every copy of a prompt says this, so "not
 /// tested" and "shown" never read the same.
-pub(super) fn prompt_description(p: &sv_check::prompts::Prompt) -> String {
-    let status = p.status_sentence();
-    if p.sbd_controls.is_empty() {
-        status
-    } else {
-        format!(
-            "{status} Helps you answer Secure by Design {} (you still answer each).",
-            p.sbd_controls.join(", ")
-        )
+pub(super) fn prompt_description(p: &sv_check::prompts::Prompt) -> Said {
+    let mut said = p.status_sentence();
+    for (n, control) in p.sbd_controls.iter().enumerate() {
+        said.add(said![
+            if n > 0 {
+                ", "
+            } else {
+                " Helps you answer Secure by Design "
+            },
+            Part::Shipped(control.clone()),
+        ]);
     }
+    if !p.sbd_controls.is_empty() {
+        said.add(said![" (you still answer each)."]);
+    }
+    said
 }
 
 pub(super) fn prompt_list() -> Result<Value, (i64, String)> {
@@ -534,7 +543,7 @@ pub(super) fn prompt_list() -> Result<Value, (i64, String)> {
     let listed: Vec<Value> = prompts
         .prompts
         .iter()
-        .map(|p| json!({ "name": p.id, "title": p.title, "description": prompt_description(p) }))
+        .map(|p| json!({ "name": p.id, "title": p.title, "description": &*prompt_description(p) }))
         // After them, the one for reading the report (backlog 0217 part 5).
         .chain(std::iter::once(json!({
             "name": crate::report_prompt::ID,
@@ -563,15 +572,19 @@ pub(super) fn get_prompt(params: &Value) -> Result<Value, (i64, String)> {
         return Err((-32602, format!("there is no prompt called {name}")));
     };
     let description = prompt_description(p);
-    let text = format!(
-        "{}\n\n---\n{description} A prompt is an instruction, not evidence: check the app with \
-         StackVet afterwards, whichever prompt you use.\n\n{}",
-        p.prompt.trim_end(),
-        prompts.credit.trim()
-    );
+    let text = told(|out| {
+        out.say(&[
+            &Shipped(p.prompt.trim_end()),
+            &"\n\n---\n",
+            &description,
+            &" A prompt is an instruction, not evidence: check the app with StackVet afterwards, whichever prompt you \
+              use.\n\n",
+            &Shipped(prompts.credit.trim()),
+        ]);
+    });
     Ok(json!({
-        "description": description,
-        "messages": [{ "role": "user", "content": { "type": "text", "text": text } }],
+        "description": &*description,
+        "messages": [{ "role": "user", "content": { "type": "text", "text": text.text() } }],
     }))
 }
 
@@ -770,16 +783,15 @@ pub(super) const SPEC_SECTIONS: &[&str] = &["app", "manifest", "instructions", "
 /// structured result `parts` makes for it is not sent, so the tool declares no output shape.
 pub(super) fn spec(args: &Value) -> Result<Value> {
     let ask = crate::parts::ask(args, "stackvet_spec", SPEC_SECTIONS)?;
-    let whole = spec_text();
     let mut result = crate::parts::respond(
         &crate::parts::Answer {
             tool: "stackvet_spec",
             what: "spec",
-            sections: &|_| spec_sections(),
+            sections: &|fence| spec_sections(fence),
             first: &["app", "instructions", "prompts"],
             only_asked: &[],
             always: serde_json::Map::new(),
-            whole_text: &|_| whole.clone(),
+            whole_text: &|out| write_spec(out),
             whole_structured: Value::Null,
         },
         &ask,
@@ -791,60 +803,72 @@ pub(super) fn spec(args: &Value) -> Result<Value> {
 }
 
 /// The whole spec, as `sv init` prints it and the tool gave it before it came in parts.
+#[cfg(test)]
 pub(super) fn spec_text() -> String {
-    format!(
-        "{}\n{}{}",
-        sv_manifest::spec::STARTER_MANIFEST,
-        sv_manifest::spec::INSTRUCTIONS,
-        crate::prompts_at_start()
-    )
+    sv_report::told::plain(write_spec)
+}
+
+fn write_spec(out: &mut Words) {
+    out.say(&[
+        &sv_manifest::spec::STARTER_MANIFEST,
+        &"\n",
+        &sv_manifest::spec::INSTRUCTIONS,
+    ]);
+    crate::write_prompts_at_start(out);
 }
 
 /// The spec cut into sections that join to exactly [`spec_text`]: the start of the file through
 /// `[app]`, the rest of it a table to an item, how to fill it in a paragraph to an item, and the
 /// prompts one to an item.
-fn spec_sections() -> Vec<crate::parts::Section> {
+fn spec_sections(fence: &Fence) -> Vec<crate::parts::Section<'_>> {
     use crate::parts::{Item, Section};
-    /// `text` in items, a new one at each line `starts` says begins one.
-    fn cut(text: &str, starts: impl Fn(&str) -> bool) -> Vec<Item> {
-        let mut items: Vec<String> = Vec::new();
-        for line in text.split_inclusive('\n') {
-            match items.last_mut() {
-                Some(item) if !starts(line) => item.push_str(line),
-                _ => items.push(line.to_owned()),
-            }
-        }
-        items.into_iter().map(Item::text).collect()
-    }
-    let manifest = format!("{}\n", sv_manifest::spec::STARTER_MANIFEST);
+    let manifest = sv_manifest::spec::STARTER_MANIFEST;
     let at = manifest
         .find("\n[stack]\n")
         .map_or(manifest.len(), |i| i + 1);
     let mut app = Section::new(
+        fence,
         "app",
-        "The start of stackvet.toml, through what the app is".to_owned(),
+        said!["The start of stackvet.toml, through what the app is"],
         &[],
     );
-    app.lead = manifest[..at].to_owned();
+    app.lead.say(&[&&manifest[..at]]);
     let mut rest = Section::new(
+        fence,
         "manifest",
-        "The rest of stackvet.toml, a table at a time".to_owned(),
+        said!["The rest of stackvet.toml, a table at a time"],
         &[],
     );
-    rest.items = cut(&manifest[at..], |line| {
-        line.starts_with('[') || line.starts_with("# [")
-    });
+    // A new item at each line that begins a table.
+    let mut items: Vec<Words> = Vec::new();
+    for line in manifest[at..].split_inclusive('\n') {
+        if items.is_empty() || line.starts_with('[') || line.starts_with("# [") {
+            items.push(Words::new(fence));
+        }
+        if let Some(item) = items.last_mut() {
+            item.say(&[&line]);
+        }
+    }
+    match items.last_mut() {
+        Some(item) => item.say(&[&"\n"]),
+        None => app.lead.say(&[&"\n"]),
+    }
+    rest.items = items.into_iter().map(Item::text).collect();
     let mut instructions = Section::new(
+        fence,
         "instructions",
-        "How to fill stackvet.toml in".to_owned(),
+        said!["How to fill stackvet.toml in"],
         &[],
     );
     instructions.items = sv_manifest::spec::INSTRUCTIONS
         .split_inclusive("\n\n")
-        .map(|p| Item::text(p.to_owned()))
+        .map(|p| Item::text(Words::of(fence, &[&p])))
         .collect();
-    let mut prompts = Section::new("prompts", "The prompts shown to work".to_owned(), &[]);
-    prompts.items = cut(&crate::prompts_at_start(), |line| line.starts_with("### "));
+    let mut prompts = Section::new(fence, "prompts", said!["The prompts shown to work"], &[]);
+    prompts.items = crate::prompts_at_start_in(fence)
+        .into_iter()
+        .map(Item::text)
+        .collect();
     vec![app, rest, instructions, prompts]
 }
 
@@ -856,23 +880,6 @@ pub(super) fn explain(frameworks: &sv_frameworks::Frameworks, args: &Value) -> R
     let r = frameworks
         .get(id)
         .with_context(|| format!("{id} is not a requirement in any loaded framework"))?;
-    let mut text = format!(
-        "{id} ({}), level {}{}\n\n{}",
-        r.chapter_name,
-        r.level,
-        r.level_basis
-            .as_deref()
-            .map(|b| format!(" — {b}"))
-            .unwrap_or_default(),
-        r.description
-    );
-    if !r.counterparts.is_empty() {
-        text.push_str(&format!(
-            "\n\nASVS requirements that ask the same thing: {}. Evidence about them is shown \
-             beside this one as supporting, never as checking it.",
-            r.counterparts.join(", ")
-        ));
-    }
     // What could settle it, so the AI tool can answer "what would it take?" without the terminal (backlog 0426).
     let reach_path = sv_frameworks::data::file("reach.json");
     let reach = std::fs::read_to_string(&reach_path)
@@ -881,21 +888,41 @@ pub(super) fn explain(frameworks: &sv_frameworks::Frameworks, args: &Value) -> R
         .with_context(|| format!("reading {}", reach_path.display()))?;
     let could_settle =
         sv_report::could_settle_kinds(reach.requirements.get(id).map_or(&[][..], Vec::as_slice));
-    text.push_str(&format!(
-        "\n\nWhat could settle it: {could_settle}. That is what could, not a credit: a check settles it only by \
-         running and finding it met."
-    ));
-    Ok(json!({
-        "content": [{ "type": "text", "text": text }],
-        "structuredContent": {
+    let text = told(|out| {
+        out.say(&[
+            &Shipped(id),
+            &" (",
+            &Shipped(&r.chapter_name),
+            &"), level ",
+            &r.level,
+        ]);
+        if let Some(basis) = &r.level_basis {
+            out.say(&[&" — ", basis]);
+        }
+        out.say(&[&"\n\n", &Shipped(&r.description)]);
+        if !r.counterparts.is_empty() {
+            out.say(&[&"\n\nASVS requirements that ask the same thing: "]);
+            out.list(", ", r.counterparts.iter().map(|c| Shipped(c)));
+            out.say(&[
+                &". Evidence about them is shown beside this one as supporting, never as checking it.",
+            ]);
+        }
+        out.say(&[
+            &"\n\nWhat could settle it: ",
+            &could_settle,
+            &". That is what could, not a credit: a check settles it only by running and finding it met.",
+        ]);
+    });
+    Ok(crate::parts::result(
+        &text,
+        json!({
             "id": id,
             "chapter": r.chapter_name,
             "level": r.level,
             "levelBasis": r.level_basis,
             "description": r.description,
             "counterparts": r.counterparts,
-            "couldSettle": could_settle,
-        },
-        "isError": false,
-    }))
+            "couldSettle": &*could_settle,
+        }),
+    ))
 }

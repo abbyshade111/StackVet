@@ -40,12 +40,14 @@
 //! cannot be read as "none"; `part` in it says which pages it holds. A test joins every page of the club app's plan
 //! and check and holds them to the whole answer.
 //!
-//! **The app's text stays fenced in every part** (deep review R9): each answer is made with `fence::fenced`, so its
+//! **The app's text stays fenced in every part** (deep review R9): each answer is made with `told::told`, so its
 //! tags are named for that answer and appear nowhere in it, and it says first what they mean.
 
 use anyhow::{Result, bail};
 use serde_json::{Map, Value, json};
+use sv_frameworks::said;
 use sv_report::fence::Fence;
+use sv_report::told::{Said, Told, Words, told};
 
 /// The most one answer holds, in bytes: its text, and separately its structured result as compact JSON. See the
 /// module's documentation for why 40,000.
@@ -57,8 +59,9 @@ pub const ANSWER_BUDGET: usize = 40_000;
 pub const APP_TEXT_ROOM: usize = 1_000;
 
 /// Whether an answer given whole fits one answer: its text, and its structured result with room for `appText`.
-pub fn fits_whole(text: &str, structured: &Value) -> bool {
-    text.len() <= ANSWER_BUDGET && structured.to_string().len() + APP_TEXT_ROOM <= ANSWER_BUDGET
+pub fn fits_whole(text: &Told, structured: &Value) -> bool {
+    text.text().len() <= ANSWER_BUDGET
+        && structured.to_string().len() + APP_TEXT_ROOM <= ANSWER_BUDGET
 }
 
 /// The most the pages in one answer hold together, leaving the rest of [`ANSWER_BUDGET`] for what frames them: the
@@ -71,17 +74,17 @@ pub const PAGE_BUDGET: usize = 30_000;
 pub const PAGE: usize = 15_000;
 
 /// One line or a few of an answer, and the item of the structured result it shows, if any.
-pub struct Item {
-    pub text: String,
+pub struct Item<'f> {
+    pub text: Words<'f>,
     /// The structured result's list this item belongs in, and the item.
     pub data: Option<(&'static str, Value)>,
 }
 
-impl Item {
-    pub fn text(text: String) -> Item {
+impl<'f> Item<'f> {
+    pub fn text(text: Words<'f>) -> Item<'f> {
         Item { text, data: None }
     }
-    pub fn with(text: String, field: &'static str, data: Value) -> Item {
+    pub fn with(text: Words<'f>, field: &'static str, data: Value) -> Item<'f> {
         Item {
             text,
             data: Some((field, data)),
@@ -90,44 +93,49 @@ impl Item {
 }
 
 /// One section of an answer.
-pub struct Section {
+pub struct Section<'f> {
     /// The name `section` asks for it by.
     pub name: &'static str,
-    /// What it is, in `sv`'s own words: never the app's text, since the list of sections is not fenced.
-    pub title: String,
+    /// What it is, in `sv`'s own words: the list of sections and the structured result both name it.
+    pub title: Said,
     /// What opens it, on its first page.
-    pub lead: String,
-    pub items: Vec<Item>,
+    pub lead: Words<'f>,
+    pub items: Vec<Item<'f>>,
     /// The structured result's lists its items fill.
     pub fields: &'static [&'static str],
 }
 
-impl Section {
-    pub fn new(name: &'static str, title: String, fields: &'static [&'static str]) -> Section {
+impl<'f> Section<'f> {
+    /// A section of the answer `fence` is for.
+    pub fn new(
+        fence: &'f Fence,
+        name: &'static str,
+        title: Said,
+        fields: &'static [&'static str],
+    ) -> Section<'f> {
         Section {
             name,
             title,
-            lead: String::new(),
+            lead: Words::new(fence),
             items: Vec::new(),
             fields,
         }
     }
 
-    /// Its whole text, as the whole answer has it.
-    pub fn text(&self) -> String {
-        let mut out = self.lead.clone();
+    /// Adds its whole text, as the whole answer has it.
+    pub fn write(&self, out: &mut Words) {
+        out.say(&[&self.lead]);
         for item in &self.items {
-            out.push_str(&item.text);
+            out.say(&[&item.text]);
         }
-        out
     }
 
     /// The items on each page. The first page also holds the lead; a section with no items has one page.
     fn pages(&self) -> Vec<std::ops::Range<usize>> {
         let mut pages = Vec::new();
-        let (mut start, mut text, mut data) = (0, self.lead.len(), 0);
+        let (mut start, mut text, mut data) = (0, self.lead.text().len(), 0);
         for (n, item) in self.items.iter().enumerate() {
-            let (t, d) = (item.text.len(), item_bytes(item));
+            let (t, d) = (item.text.text().len(), item_bytes(item));
             if n > start && (text + t > PAGE || data + d > PAGE) {
                 pages.push(start..n);
                 (start, text, data) = (n, 0, 0);
@@ -150,8 +158,8 @@ fn fill(
     for (s, p) in order {
         let section = &sections[s];
         let items = &section.items[pages[s][p].clone()];
-        let lead = if p == 0 { section.lead.len() } else { 0 };
-        let t = lead + items.iter().map(|i| i.text.len()).sum::<usize>();
+        let lead = if p == 0 { section.lead.text().len() } else { 0 };
+        let t = lead + items.iter().map(|i| i.text.text().len()).sum::<usize>();
         let d: usize = items.iter().map(item_bytes).sum();
         if !units.is_empty() && (text + t > PAGE_BUDGET || data + d > PAGE_BUDGET) {
             break;
@@ -227,7 +235,7 @@ pub struct Answer<'a> {
     /// What the answer is, for the list of parts: "plan", "check" or "spec".
     pub what: &'static str,
     /// Its sections, in the order of the whole answer, made with the fence given.
-    pub sections: &'a dyn Fn(&Fence) -> Vec<Section>,
+    pub sections: &'a dyn for<'f> Fn(&'f Fence) -> Vec<Section<'f>>,
     /// The sections the first answer starts with, in that order; the rest follow in the whole answer's order.
     pub first: &'a [&'static str],
     /// Sections the first answer never holds, only names in its list of parts with how to ask for them.
@@ -235,30 +243,26 @@ pub struct Answer<'a> {
     /// The structured result's fields every part carries.
     pub always: Map<String, Value>,
     /// The whole answer, as it was before it came in parts.
-    pub whole_text: &'a dyn Fn(&Fence) -> String,
+    pub whole_text: &'a dyn Fn(&mut Words),
     pub whole_structured: Value,
 }
 
 /// The tool's result for what was asked.
 pub fn respond(answer: &Answer, ask: &Ask) -> Result<Value> {
-    let whole = || {
-        json!({
-            "content": [{ "type": "text", "text": sv_report::fence::fenced(answer.whole_text) }],
-            "structuredContent": answer.whole_structured.clone(),
-            "isError": false,
-        })
-    };
+    let whole = || told(|out| (answer.whole_text)(out));
+    let whole_result = |text: &Told| result(text, answer.whole_structured.clone());
     // The pages are worked out with a fence whose tags are as long as any answer's, so they come out the same
     // size in every answer: a tag's name is always the same length.
-    let measured = (answer.sections)(&Fence::for_draft(""));
+    let fence = Fence::for_draft("");
+    let measured = (answer.sections)(&fence);
     let pages: Vec<Vec<std::ops::Range<usize>>> = measured.iter().map(Section::pages).collect();
     let index = |name: &str| measured.iter().position(|s| s.name == name);
     let units: Vec<(usize, usize)> = match ask {
-        Ask::All => return Ok(whole()),
+        Ask::All => return Ok(whole_result(&whole())),
         Ask::First => {
-            let text = sv_report::fence::fenced(answer.whole_text);
+            let text = whole();
             if fits_whole(&text, &answer.whole_structured) {
-                return Ok(whole());
+                return Ok(whole_result(&text));
             }
             let mut order: Vec<usize> = answer.first.iter().filter_map(|n| index(n)).collect();
             let rest: Vec<usize> = (0..measured.len())
@@ -289,33 +293,33 @@ pub fn respond(answer: &Answer, ask: &Ask) -> Result<Value> {
         }
     };
 
-    let text = sv_report::fence::fenced(|fence| {
-        let sections = (answer.sections)(fence);
-        let mut out = String::new();
+    let text = told(|out| {
+        let sections = (answer.sections)(out.fence());
         for &(s, p) in &units {
             let section = &sections[s];
-            let mut body = if p == 0 {
-                section.lead.clone()
-            } else {
-                String::new()
-            };
+            let mut body = Words::new(out.fence());
+            if p == 0 {
+                body.say(&[&section.lead]);
+            }
             for item in &section.items[pages[s][p].clone()] {
-                body.push_str(&item.text);
+                body.say(&[&item.text]);
             }
             // A page with no text (an empty section, or one in the structured result only) is named in
             // the list of parts, not given a line of its own here.
-            if !body.is_empty() {
-                out.push_str(&format!(
-                    "{}{}, page {} of {}]\n{body}",
-                    MARK,
-                    section.name,
-                    p + 1,
-                    pages[s].len()
-                ));
+            if !body.text().is_empty() {
+                out.say(&[
+                    &MARK,
+                    &section.name,
+                    &", page ",
+                    &(p + 1),
+                    &" of ",
+                    &pages[s].len(),
+                    &"]\n",
+                    &body,
+                ]);
             }
         }
-        out.push_str(&list_of_parts(answer, &sections, &pages, &units));
-        out
+        list_of_parts(out, answer, &sections, &pages, &units);
     });
 
     let mut structured = answer.always.clone();
@@ -350,17 +354,24 @@ pub fn respond(answer: &Answer, ask: &Ask) -> Result<Value> {
                 "section": measured[s].name, "page": p + 1, "pages": pages[s].len(),
             })).collect::<Vec<_>>(),
             "sections": measured.iter().zip(&pages).map(|(s, p)| json!({
-                "section": s.name, "title": s.title, "pages": p.len(),
+                "section": s.name, "title": &*s.title, "pages": p.len(),
                 "fields": s.fields,
             })).collect::<Vec<_>>(),
-            "howToAsk": how_to_ask(answer),
+            "howToAsk": &*how_to_ask(answer),
         }),
     );
-    Ok(json!({
-        "content": [{ "type": "text", "text": text }],
-        "structuredContent": Value::Object(structured),
+    Ok(result(&text, Value::Object(structured)))
+}
+
+/// A tool's result: what it says, and the same as data. Every result of every tool is written here or in
+/// `mcp::protocol::tool_error`, and both take a `Told`, so no text reaches an AI coding tool that is not `sv`'s own or
+/// fenced (backlog 0924; ADR-197).
+pub fn result(text: &Told, structured: Value) -> Value {
+    json!({
+        "content": [{ "type": "text", "text": text.text() }],
+        "structuredContent": structured,
         "isError": false,
-    }))
+    })
 }
 
 /// What opens each page in an answer's text, before the section's name and the page.
@@ -369,37 +380,44 @@ pub const MARK: &str = "[part: ";
 /// What opens the list of parts at the end of an answer's text.
 pub const PARTS: &str = "[the parts of this answer]";
 
-fn how_to_ask(answer: &Answer) -> String {
-    format!(
-        "Call {} again{} with `section` set to a section's name, and `page` when it has more \
-         than one page (pages start at 1). `\"section\": \"all\"` gives the whole {} at once, which may be more \
-         than you can take in whole.",
+fn how_to_ask(answer: &Answer) -> Said {
+    said![
+        "Call ",
         answer.tool,
+        " again",
         // The spec is the same for every app; a plan and a check are of one.
         if answer.what == "spec" {
             ""
         } else {
             " for the same app"
         },
-        answer.what
-    )
+        " with `section` set to a section's name, and `page` when it has more \
+         than one page (pages start at 1). `\"section\": \"all\"` gives the whole ",
+        answer.what,
+        " at once, which may be more than you can take in whole.",
+    ]
 }
 
 fn list_of_parts(
+    out: &mut Words,
     answer: &Answer,
     sections: &[Section],
     pages: &[Vec<std::ops::Range<usize>>],
     units: &[(usize, usize)],
-) -> String {
-    let mut out = format!(
-        "\n{PARTS}\nThis {} is in parts so that each answer fits what an AI coding tool takes in whole, about \
-         {},{:03} characters. Nothing is left out: every part below is a piece of the whole {}. {}\n",
-        answer.what,
-        ANSWER_BUDGET / 1000,
-        ANSWER_BUDGET % 1000,
-        answer.what,
-        how_to_ask(answer)
-    );
+) {
+    const { assert!(ANSWER_BUDGET == 40_000, "the words below say 40,000") };
+    out.say(&[
+        &"\n",
+        &PARTS,
+        &"\nThis ",
+        &answer.what,
+        &" is in parts so that each answer fits what an AI coding tool takes in whole, about \
+         40,000 characters. Nothing is left out: every part below is a piece of the whole ",
+        &answer.what,
+        &". ",
+        &how_to_ask(answer),
+        &"\n",
+    ]);
     for (s, section) in sections.iter().enumerate() {
         let n = pages[s].len();
         let shown: Vec<usize> = units
@@ -407,53 +425,51 @@ fn list_of_parts(
             .filter(|(u, _)| *u == s)
             .map(|(_, p)| p + 1)
             .collect();
-        let no_text = section.lead.is_empty() && section.items.iter().all(|i| i.text.is_empty());
-        let mut line = format!("- `{}`: {}", section.name, section.title);
+        let no_text = section.lead.text().is_empty()
+            && section.items.iter().all(|i| i.text.text().is_empty());
+        out.say(&[&"- `", &section.name, &"`: ", &section.title]);
         if section.items.is_empty() && no_text {
-            line.push_str(", empty");
+            out.say(&[&", empty"]);
         } else if no_text {
-            line.push_str(", in the structured result only");
+            out.say(&[&", in the structured result only"]);
         }
-        line.push_str(&if n == 1 {
-            String::from(", 1 page")
-        } else {
-            format!(", {n} pages")
-        });
+        out.say(&[&", ", &n, &if n == 1 { " page" } else { " pages" }]);
         if shown.len() == n {
-            line.push_str(", shown here");
-        } else if !shown.is_empty() {
-            let (first, last) = (shown[0], shown[shown.len() - 1]);
-            let these = if first == last {
-                format!("page {first}")
+            out.say(&[&", shown here"]);
+        } else if let (Some(&first), Some(&last)) = (shown.first(), shown.last()) {
+            if first == last {
+                out.say(&[&", page ", &first, &" shown here"]);
             } else {
-                format!("pages {first} to {last}")
-            };
-            line.push_str(&format!(", {these} shown here"));
+                out.say(&[&", pages ", &first, &" to ", &last, &" shown here"]);
+            }
             if first > 1 {
-                line.push_str(&format!(
-                    "; earlier pages with {{\"section\": \"{}\", \"page\": 1}}",
-                    section.name
-                ));
+                out.say(&[
+                    &"; earlier pages with {\"section\": \"",
+                    &section.name,
+                    &"\", \"page\": 1}",
+                ]);
             }
             if last < n {
-                line.push_str(&format!(
-                    "; ask for the next with {{\"section\": \"{}\", \"page\": {}}}",
-                    section.name,
-                    last + 1
-                ));
+                out.say(&[
+                    &"; ask for the next with {\"section\": \"",
+                    &section.name,
+                    &"\", \"page\": ",
+                    &(last + 1),
+                    &"}",
+                ]);
             }
         } else if n == 1 {
-            line.push_str(&format!(": {{\"section\": \"{}\"}}", section.name));
+            out.say(&[&": {\"section\": \"", &section.name, &"\"}"]);
         } else {
-            line.push_str(&format!(
-                ": {{\"section\": \"{}\", \"page\": 1}} to {}",
-                section.name, n
-            ));
+            out.say(&[
+                &": {\"section\": \"",
+                &section.name,
+                &"\", \"page\": 1} to ",
+                &n,
+            ]);
         }
-        out.push_str(&line);
-        out.push('\n');
+        out.say(&[&"\n"]);
     }
-    out
 }
 
 #[cfg(test)]
@@ -464,31 +480,30 @@ mod tests {
     use super::*;
 
     /// A section `name` with `n` items of `size` bytes of text each, every one an item of `field`.
-    fn items(field: &'static str, n: usize, size: usize) -> Vec<Item> {
+    fn items<'f>(fence: &'f Fence, field: &'static str, n: usize, size: usize) -> Vec<Item<'f>> {
         (0..n)
             .map(|i| {
-                Item::with(
-                    format!("{:>width$}\n", i, width = size - 1),
-                    field,
-                    json!(i),
-                )
+                let blank: &'static str = " ".repeat(size - 2).leak();
+                let text = Words::of(fence, &[&blank, &(i % 10), &"\n"]);
+                assert_eq!(text.text().len(), size, "the setup");
+                Item::with(text, field, json!(i))
             })
             .collect()
     }
 
-    fn sections(_: &Fence) -> Vec<Section> {
+    fn sections(fence: &Fence) -> Vec<Section<'_>> {
         // Two lists in one section, the first filling more than a page, then a list nobody has items of.
-        let mut both = Section::new("both", "Two lists".to_owned(), &["first", "second"]);
-        both.lead = "## Both\n".to_owned();
-        both.items = items("first", 14, 2_000);
-        both.items.extend(items("second", 3, 2_000));
-        let mut empty = Section::new("empty", "Nothing".to_owned(), &["none"]);
-        empty.lead = "## Empty\n".to_owned();
+        let mut both = Section::new(fence, "both", "Two lists".into(), &["first", "second"]);
+        both.lead.say(&[&"## Both\n"]);
+        both.items = items(fence, "first", 14, 2_000);
+        both.items.extend(items(fence, "second", 3, 2_000));
+        let mut empty = Section::new(fence, "empty", "Nothing".into(), &["none"]);
+        empty.lead.say(&[&"## Empty\n"]);
         vec![both, empty]
     }
 
-    fn whole_text(fence: &Fence) -> String {
-        sections(fence).iter().map(Section::text).collect()
+    fn whole_text(out: &mut Words) {
+        sections(out.fence()).iter().for_each(|s| s.write(out));
     }
 
     fn answer() -> Answer<'static> {
@@ -584,10 +599,11 @@ mod tests {
 
     #[test]
     fn an_item_larger_than_a_page_has_a_page_of_its_own() {
-        let mut s = Section::new("big", String::new(), &["x"]);
-        s.items = items("x", 1, 10);
-        s.items.extend(items("x", 1, PAGE + 1));
-        s.items.extend(items("x", 1, 10));
+        let fence = Fence::none();
+        let mut s = Section::new(&fence, "big", said![], &["x"]);
+        s.items = items(&fence, "x", 1, 10);
+        s.items.extend(items(&fence, "x", 1, PAGE + 1));
+        s.items.extend(items(&fence, "x", 1, 10));
         assert_eq!(s.pages(), [0..1, 1..2, 2..3]);
     }
 

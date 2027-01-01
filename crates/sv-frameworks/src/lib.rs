@@ -22,6 +22,7 @@ pub mod condition;
 pub mod damage;
 pub mod data;
 pub mod deep_stack;
+pub mod fence;
 pub mod home;
 pub mod hostile;
 pub mod load;
@@ -30,10 +31,12 @@ pub mod paths;
 pub mod plain;
 pub mod scratch;
 pub mod served;
+pub mod shown;
 #[doc(hidden)]
 pub mod test_home;
 #[cfg(test)]
 mod test_home_hand_tests;
+pub mod told;
 
 pub use applicability::{ApplicabilityConfig, ConditionContext, VerificationClass};
 pub use condition::{Condition, Source};
