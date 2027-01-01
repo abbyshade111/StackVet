@@ -2,6 +2,7 @@
 //! from its tools' servers, the commands it ran, and the sentences it wrote.
 #![no_main]
 
+use av_record::http_messages::{Framing, Reading, read_head};
 use av_record::{
     build_loop, claims, hook_record, passthrough, prose, proxy_seen, tool_behavior, transcript,
 };
@@ -29,6 +30,7 @@ fuzz_target!(|data: &[u8]| {
             let _ = build_loop::summarize(text.as_bytes());
             let _ = build_loop::check_chain(text.as_bytes());
             let _ = passthrough::answered_in(&text);
+            http(text.as_bytes());
             for line in text.lines() {
                 let _ = passthrough::calls_in(line.as_bytes(), &RULES);
                 let _ = passthrough::answers_in(line.as_bytes());
@@ -44,3 +46,21 @@ fuzz_target!(|data: &[u8]| {
         });
     }
 });
+
+/// The text as a message `av proxy --to` passes on over HTTP, and as the body of one, in each way a body is framed.
+fn http(bytes: &[u8]) {
+    let read = |framing, events, body: &[u8]| {
+        let mut reading = Reading::new(framing, events);
+        body.chunks(7).for_each(|piece| reading.take(piece));
+        reading.end();
+    };
+    if let Ok((head, body)) = read_head(Vec::new(), &mut &*bytes) {
+        let _ = head.written(Some("localhost:1"));
+        let framing = Framing::of(&head, "POST", head.status());
+        read(framing, head.holds("text/event-stream"), &body);
+    }
+    for events in [false, true] {
+        read(Framing::ToTheEnd, events, bytes);
+        read(Framing::Chunked, events, bytes);
+    }
+}

@@ -100,6 +100,15 @@ fn answer_to(path: &str, body: &str) -> Vec<u8> {
         )
         .into_bytes();
     }
+    if path.ends_with("/picture") {
+        // One event on one line, longer than `av` reads, as a picture in an answer comes (backlog 1096).
+        let picture = "A".repeat(5 * 1024 * 1024);
+        return format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\ndata: \
+             {{\"jsonrpc\":\"2.0\",\"id\":13,\"result\":{{\"content\":[{{\"type\":\"image\",\"data\":\"{picture}\"}}]}}}}\n\n"
+        )
+        .into_bytes();
+    }
     json("{}")
 }
 
@@ -419,6 +428,28 @@ fn each_way_of_answering_is_written_down_as_it_was_answered() {
         seen,
         expected.map(|(t, a)| (t.to_owned(), a.to_owned())),
         "each call, as it was answered"
+    );
+}
+
+/// The report once said that the server never answered this call (backlog 1096).
+#[test]
+fn an_answer_longer_than_av_reads_passes_whole_and_is_not_written_down_as_no_answer() {
+    let root = folder("picture");
+    let (app, state) = (root.join("app"), root.join("state"));
+    std::fs::create_dir_all(&app).unwrap();
+    let (port, _) = tool_server();
+    let av = start(&app, &state, &format!("http://127.0.0.1:{port}/picture"));
+    let got = post(av.port, "/picture", "", &call(13, "draw", "{}"));
+    assert!(
+        got.len() > 5 * 1024 * 1024 && got.ends_with("}]}}\n\n"),
+        "{} bytes came",
+        got.len()
+    );
+    let written = calls(&app, &state);
+    assert_eq!(written.len(), 1, "{written:?}");
+    assert_eq!(
+        (written[0].0.as_str(), written[0].1.as_str()),
+        ("draw", "answered-elsewhere")
     );
 }
 
