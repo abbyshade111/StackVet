@@ -19,39 +19,48 @@ fn go(p: &[char], t: &[char]) -> bool {
         [] => t.is_empty(),
         // No folders, or any number of whole ones.
         ['*', '*', '/', rest @ ..] => {
-            go(rest, t) || (0..t.len()).any(|i| t[i] == '/' && go(rest, &t[i + 1..]))
+            go(rest, t)
+                || (t.iter().enumerate())
+                    .any(|(i, c)| *c == '/' && go(rest, t.get(i + 1..).unwrap_or_default()))
         }
-        ['*', '*', rest @ ..] => (0..=t.len()).any(|i| go(rest, &t[i..])),
-        ['*', rest @ ..] => (0..=t.len())
-            .take_while(|i| *i == 0 || t[i - 1] != '/')
-            .any(|i| go(rest, &t[i..])),
-        ['?', rest @ ..] => t.first().is_some_and(|c| *c != '/') && go(rest, &t[1..]),
+        ['*', '*', rest @ ..] => left_after(t, t.len()).any(|left| go(rest, left)),
+        // Any of the letters up to the next `/`.
+        ['*', rest @ ..] => {
+            let most = t.iter().position(|c| *c == '/').unwrap_or(t.len());
+            left_after(t, most).any(|left| go(rest, left))
+        }
+        ['?', rest @ ..] => matches!(t, [c, left @ ..] if *c != '/' && go(rest, left)),
         ['[', rest @ ..] => {
-            let Some(close) = rest.iter().skip(1).position(|c| *c == ']').map(|i| i + 1) else {
-                return t.first() == Some(&'[') && go(rest, &t[1..]);
+            let close = rest.iter().skip(1).position(|c| *c == ']').map(|i| i + 1);
+            let Some((set, [_, after @ ..])) = close.and_then(|at| rest.split_at_checked(at))
+            else {
+                return matches!(t, ['[', left @ ..] if go(rest, left));
             };
-            let (set, after) = (&rest[..close], &rest[close + 1..]);
-            let (negated, set) = match set.first() {
-                Some('!' | '^') => (true, &set[1..]),
+            let (negated, mut set) = match set {
+                ['!' | '^', set @ ..] => (true, set),
                 _ => (false, set),
             };
-            let Some(c) = t.first() else { return false };
+            let [c, left @ ..] = t else { return false };
             let mut inside = false;
-            let mut i = 0;
-            while i < set.len() {
-                if i + 2 < set.len() && set[i + 1] == '-' {
-                    inside |= set[i] <= *c && *c <= set[i + 2];
-                    i += 3;
+            while let [from, more @ ..] = set {
+                if let ['-', to, more @ ..] = more {
+                    inside |= from <= c && c <= to;
+                    set = more;
                 } else {
-                    inside |= set[i] == *c;
-                    i += 1;
+                    inside |= from == c;
+                    set = more;
                 }
             }
-            inside != negated && *c != '/' && go(after, &t[1..])
+            inside != negated && *c != '/' && go(after, left)
         }
-        ['\\', next, rest @ ..] => t.first() == Some(next) && go(rest, &t[1..]),
-        [c, rest @ ..] => t.first() == Some(c) && go(rest, &t[1..]),
+        ['\\', next, rest @ ..] => matches!(t, [c, left @ ..] if c == next && go(rest, left)),
+        [next, rest @ ..] => matches!(t, [c, left @ ..] if c == next && go(rest, left)),
     }
+}
+
+/// What is left of `t` after none of its letters, after one, and so on up to `most` of them.
+fn left_after(t: &[char], most: usize) -> impl Iterator<Item = &[char]> {
+    (0..=most).filter_map(|taken| t.get(taken..))
 }
 
 #[cfg(test)]

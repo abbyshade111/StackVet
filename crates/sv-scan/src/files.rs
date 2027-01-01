@@ -118,7 +118,8 @@ pub fn decode(bytes: Vec<u8>) -> Result<String, Unread> {
         Err(e) => e.into_bytes(),
     };
     let utf16 = |little: bool, from: usize| -> Result<String, Unread> {
-        let units = bytes[from..].chunks(2).map(|pair| match (pair, little) {
+        let units = bytes.get(from..).unwrap_or_default();
+        let units = units.chunks(2).map(|pair| match (pair, little) {
             ([a, b], true) => Ok(u16::from_le_bytes([*a, *b])),
             ([a, b], false) => Ok(u16::from_be_bytes([*a, *b])),
             _ => Err(Unread::NotText),
@@ -294,13 +295,14 @@ impl Entry {
             // Fill the piece up to `window`, or to the end of the file.
             while buf.len() < window && !at_end {
                 let want = window - buf.len();
-                let n = file
-                    .read(&mut chunk[..want])
+                let n = (file.by_ref())
+                    .take(want as u64)
+                    .read(&mut chunk)
                     .map_err(|_| Unread::Unreadable)?;
                 if n == 0 {
                     at_end = true;
                 } else {
-                    buf.extend_from_slice(&chunk[..n]);
+                    buf.extend_from_slice(chunk.get(..n).unwrap_or_default());
                 }
             }
             // Text up to the last whole character; a character cut by the window waits for the next.
@@ -309,7 +311,8 @@ impl Entry {
                 Err(e) if e.error_len().is_none() && !at_end => e.valid_up_to(),
                 Err(_) => return Err(Unread::NotText),
             };
-            let text = std::str::from_utf8(&buf[..valid]).expect("checked above");
+            let whole = buf.get(..valid).unwrap_or_default();
+            let text = std::str::from_utf8(whole).expect("checked above");
             let keep_to = text.floor_char_boundary(if at_end {
                 text.len()
             } else {
@@ -328,7 +331,7 @@ impl Entry {
             // comes before a match (a word boundary) sees the same character it would in the whole
             // file. The bytes after `keep_to` in this piece were its look-ahead.
             let cut = text.floor_char_boundary(keep_to.saturating_sub(overlap));
-            first_line += text[..cut].matches('\n').count();
+            first_line += crate::text::line_of(text, cut) - 1;
             carried = keep_to - cut;
             buf.drain(..cut);
         }
@@ -410,11 +413,10 @@ impl Listing {
         let mut counts: std::collections::BTreeMap<String, usize> =
             std::collections::BTreeMap::new();
         for file in tracked {
-            let parts: Vec<&str> = file.split('/').collect();
-            for end in 1..parts.len() {
-                let folder = parts[..end].join("/");
+            for (end, _) in file.match_indices('/') {
+                let folder = file.get(..end).unwrap_or_default().to_owned();
                 let left_out = *verdict.entry(folder.clone()).or_insert_with(|| {
-                    let name = parts[end - 1];
+                    let name = folder.rsplit('/').next().unwrap_or_default();
                     if EDITOR_DIRS.contains(&name) || name == crate::ecosystems::STATE_DIR {
                         return false;
                     }

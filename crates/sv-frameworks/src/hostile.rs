@@ -2,7 +2,8 @@
 //! `av` (backlog 0879). Not part of any of them: no code outside a test calls it. It is here, in the crate every other
 //! one is built on, so that a folder one program was found to fall over is put to the other two as well.
 //!
-//! What each program must do with every folder: come to an end, without a crash; put none of what a link points at,
+//! What each program must do with every folder: come to an end, without a crash, and without one caught and reported
+//! on the way, which costs a whole check; put none of what a link points at,
 //! outside the folder, into what it says; write nothing outside its report folder; let no file's name move the cursor
 //! or begin a line of its own; and name what it did not read. A finding found here belongs in this set as a folder,
 //! not only as a test of the program it was found in.
@@ -67,6 +68,12 @@ const APP: &str = if cfg!(unix) { "app\x1b[2J" } else { "app" };
 
 /// How a line begins that a file's name wrote.
 const FORGED: &str = "FORGED-by-a-file-name";
+
+/// Whether a page says that a check crashed. `sv` goes on without a check that did, and says so (backlog 0234), which its
+/// exit code does not tell from a file it could not read (backlog 0883).
+pub fn says_a_check_crashed(page: &str) -> bool {
+    page.contains("the check crashed") || page.contains("it crashed, so")
+}
 
 /// The report folders the programs make inside the app by default.
 const REPORTS: [&str; 2] = ["stackvet-report", "cv-report"];
@@ -289,6 +296,25 @@ const ANYWHERE: &[Folder] = &[
             let path = app.join(name);
             std::fs::create_dir_all(path.parent().expect("it is in the app")).expect("a folder");
             write(&path, text);
+        }
+    }),
+    // A letter outside English takes two to four bytes, and a look a fixed distance ahead can end inside one (backlog
+    // 0883). One file for each place the cut can fall.
+    read("files in letters outside English", |app, _| {
+        an_app(app);
+        write(
+            &app.join("build.gradle"),
+            "dependencies {\n  implementation \"a:b:[1.0\u{1f511}\"\n}\n",
+        );
+        for shift in 0..4 {
+            write(
+                &app.join(format!("mcp{shift}.json")),
+                format!(
+                    "{{\"command\": \"npx\", \"about\": \"{}{}\"}}",
+                    "x".repeat(shift),
+                    "\u{1f511}".repeat(400)
+                ),
+            );
         }
     }),
     read("packages whose names hide something", |app, _| {
@@ -806,6 +832,9 @@ impl Job {
             }
         }
         for (name, page) in &pages {
+            if says_a_check_crashed(page) {
+                say(format!("{name} says a check crashed"));
+            }
             if page.contains(OUTSIDE) {
                 say(format!(
                     "{name} holds what a link outside the folder points at"

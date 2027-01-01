@@ -101,22 +101,21 @@ fn python(contents: &str) -> Vec<String> {
 fn javascript(contents: &str) -> Vec<String> {
     let mut out = Vec::new();
     for marker in ["require(", "import(", "from ", "import "] {
-        let mut at = 0;
-        while let Some(found) = contents[at..].find(marker) {
-            let start = at + found + marker.len();
-            at = start;
-            let rest = contents[start..].trim_start();
-            let Some(quote) = rest
+        let mut rest = contents;
+        while let Some((_, after)) = rest.split_once(marker) {
+            rest = after;
+            let after = after.trim_start();
+            let Some(quote) = after
                 .chars()
                 .next()
                 .filter(|c| matches!(c, '\'' | '"' | '`'))
             else {
                 continue;
             };
-            let Some(end) = rest[1..].find(quote) else {
+            let Some((spec, _)) = (after.strip_prefix(quote)).and_then(|a| a.split_once(quote))
+            else {
                 continue;
             };
-            let spec = &rest[1..1 + end];
             if spec.is_empty() || spec.starts_with('.') || spec.starts_with('/') {
                 continue;
             }

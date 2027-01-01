@@ -244,11 +244,11 @@ fn from_composer(text: &str) -> Vec<String> {
 fn from_pom(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut rest = text;
-    while let Some(start) = rest.find("<artifactId>") {
-        rest = &rest[start + "<artifactId>".len()..];
-        if let Some(end) = rest.find("</artifactId>") {
-            out.push(rest[..end].trim().to_owned());
-            rest = &rest[end..];
+    while let Some((_, after)) = rest.split_once("<artifactId>") {
+        rest = after;
+        if let Some((name, after)) = rest.split_once("</artifactId>") {
+            out.push(name.trim().to_owned());
+            rest = after;
         } else {
             break;
         }

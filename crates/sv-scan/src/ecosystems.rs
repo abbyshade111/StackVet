@@ -624,8 +624,12 @@ pub fn fully_hash_pinned(text: &str) -> bool {
         // starts after any whitespace, a tab as well as a space (backlog 0448).
         let (requirement, rest) = line
             .char_indices()
-            .find(|&(at, c)| c.is_whitespace() && line[at + c.len_utf8()..].starts_with("--"))
-            .map_or((line, ""), |(at, _)| (&line[..at], &line[at..]));
+            .find(|&(at, c)| {
+                let after = line.get(at + c.len_utf8()..);
+                c.is_whitespace() && after.is_some_and(|a| a.starts_with("--"))
+            })
+            .and_then(|(at, _)| line.split_at_checked(at))
+            .unwrap_or((line, ""));
         let requirement: String = requirement
             .split(';')
             .next()
@@ -714,10 +718,10 @@ fn workspace_members(dir: &Path) -> Option<Vec<String>> {
 /// from `crate::glob`, the wildcard matcher for `.gitignore` lines and semgrep's `paths` (backlog 0456).
 fn glob_matches(pattern: &str, path: &str) -> bool {
     fn go(p: &[&str], s: &[&str]) -> bool {
-        match (p.first(), s.first()) {
-            (None, None) => true,
-            (Some(&"**"), _) => go(&p[1..], s) || (!s.is_empty() && go(p, &s[1..])),
-            (Some(pp), Some(ss)) => segment(pp, ss) && go(&p[1..], &s[1..]),
+        match (p, s) {
+            ([], []) => true,
+            (["**", more @ ..], _) => go(more, s) || matches!(s, [_, left @ ..] if go(p, left)),
+            ([pp, more @ ..], [ss, left @ ..]) => segment(pp, ss) && go(more, left),
             _ => false,
         }
     }
@@ -1051,6 +1055,10 @@ pub const OLD_SARIF_FILE: &str = "findings.sarif";
 /// Every name `sv` writes in a report folder: the marker, the lock, their old forms (a report folder
 /// from before the rename holds those), the record of the build loop, the SARIF file's old name, and
 /// the report files.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "worked out while sv is built, where a place past the end stops the build"
+)]
 pub const REPORT_FOLDER_NAMES: &[&str] = &{
     let mut names = [""; 7 + REPORT_FILES.len()];
     names[0] = REPORT_MARKER;

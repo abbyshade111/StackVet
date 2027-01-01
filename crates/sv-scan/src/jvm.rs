@@ -85,9 +85,10 @@ fn classify(version: &str, gradle: bool) -> Kind {
     }
     if v.starts_with(['[', '(']) || (gradle && v.starts_with(']')) {
         // `[1.2.3]` is Maven's and Gradle's way of saying exactly 1.2.3.
-        let inner = &v[1..v.len().saturating_sub(1)];
-        let closed = v.starts_with('[') && v.ends_with(']');
-        return if closed && !inner.contains(',') && !inner.is_empty() {
+        let exact = (v.strip_prefix('['))
+            .and_then(|rest| rest.strip_suffix(']'))
+            .is_some_and(|inner| !inner.contains(',') && !inner.is_empty());
+        return if exact {
             Kind::Exact
         } else {
             Kind::Floating(RANGE)
@@ -101,7 +102,7 @@ fn blank(text: &str, re: &Regex) -> String {
     let mut out = String::with_capacity(text.len());
     let mut last = 0;
     for m in re.find_iter(text) {
-        out.push_str(&text[last..m.start()]);
+        out.push_str(text.get(last..m.start()).unwrap_or_default());
         for c in m.as_str().chars() {
             if c == '\n' {
                 out.push('\n');
@@ -111,7 +112,7 @@ fn blank(text: &str, re: &Regex) -> String {
         }
         last = m.end();
     }
-    out.push_str(&text[last..]);
+    out.push_str(text.get(last..).unwrap_or_default());
     out
 }
 
@@ -180,9 +181,9 @@ const OWN_VERSION: &[&str] = &[
 /// The text of `<name>` inside `block`, and where it starts in `block`.
 fn tag<'a>(block: &'a str, name: &str) -> Option<(&'a str, usize)> {
     let open = format!("<{name}>");
-    let start = block.find(&open)? + open.len();
-    let end = start + block[start..].find(&format!("</{name}>"))?;
-    Some((block[start..end].trim(), start))
+    let (before, rest) = block.split_once(&open)?;
+    let (inside, _) = rest.split_once(&format!("</{name}>"))?;
+    Some((inside.trim(), before.len() + open.len()))
 }
 
 fn pom_properties(text: &str) -> BTreeMap<String, String> {
@@ -437,8 +438,8 @@ fn dependency_blocks(lines: &[&str]) -> Vec<(usize, usize)> {
     let mut open: Vec<(usize, i32)> = Vec::new();
     for (i, line) in lines.iter().enumerate() {
         let t = line.trim();
-        let starts = t.starts_with("dependencies")
-            && t["dependencies".len()..].trim_start().starts_with('{');
+        let starts =
+            (t.strip_prefix("dependencies")).is_some_and(|rest| rest.trim_start().starts_with('{'));
         if starts {
             open.push((i, depth));
         }
@@ -651,11 +652,11 @@ pub fn read_gradle(app_dir: &Path, manifest: &str) -> Option<Reading> {
     let mut reading = Reading::default();
     let mut seen = BTreeSet::new();
     for (start, end) in dependency_blocks(&lines) {
-        for i in start + 1..end {
+        for (i, line) in lines.iter().enumerate().take(end).skip(start + 1) {
             if !seen.insert(i) {
                 continue; // a line inside two blocks (buildscript's, say) is read once
             }
-            let line = lines[i].trim();
+            let line = line.trim();
             let at = (manifest, i + 1);
             let Some(decl) = DECLARATION
                 .captures(line)
@@ -775,7 +776,7 @@ pub fn read_gradle(app_dir: &Path, manifest: &str) -> Option<Reading> {
                 } else if let Some(q) = QUOTED.captures(arg) {
                     let written = q[1].split('@').next().unwrap_or_default();
                     let parts: Vec<&str> = written.split(':').collect();
-                    if parts.len() < 2 {
+                    let [group, name, more @ ..] = parts.as_slice() else {
                         reading.unsettled.push(VersionAt {
                             manifest: manifest.to_owned(),
                             line: i + 1,
@@ -784,11 +785,10 @@ pub fn read_gradle(app_dir: &Path, manifest: &str) -> Option<Reading> {
                             why: "a dependency written in a way `sv` does not read".to_owned(),
                         });
                         continue;
-                    }
+                    };
                     (
-                        format!("{}:{}", parts[0], parts[1]),
-                        parts
-                            .get(2)
+                        format!("{group}:{name}"),
+                        (more.first())
                             .filter(|v| !v.is_empty())
                             .map(|v| (*v).to_owned()),
                     )
@@ -822,7 +822,10 @@ pub fn read_gradle(app_dir: &Path, manifest: &str) -> Option<Reading> {
                     // `implementation("g:a") { version { strictly("1.2") } }` gives it below.
                     let rich = line
                         .ends_with('{')
-                        .then(|| lines[i + 1..end].iter().find_map(|l| RICH.captures(l)))
+                        .then(|| {
+                            let mut inside = lines.iter().take(end).skip(i + 1);
+                            inside.find_map(|l| RICH.captures(l))
+                        })
                         .flatten();
                     match rich {
                         Some(r) => judge(
@@ -1114,3 +1117,7 @@ mod tests {
         assert_eq!(summary(&r), (2, vec![], vec![]));
     }
 }
+
+#[cfg(test)]
+#[path = "jvm_half_written_tests.rs"]
+mod half_written_tests;
