@@ -1,0 +1,247 @@
+{
+  "_comment": "Two published lists of weaknesses, each kept as the CWE numbers its publisher puts under each heading, for `sv export --weaknesses` (ADR-193). A finding is under a heading when one of its CWE numbers is there, and never by judgment, so no number is added here that the publisher does not list. `stated` is a count the publisher gives (a list's headings, or a heading's numbers), and a test holds the lists to it. For a new edition, replace the whole list from the publisher's page and change its edition, address, and day. No requirement cites either list, and neither credits anything.",
+  "lists": [
+    {
+      "id": "owasp-top-10",
+      "name": "OWASP Top 10",
+      "edition": "2025",
+      "url": "https://top10.owasp.org/2025/",
+      "read_on": "2026-12-31",
+      "license": "The OWASP Top 10 is by the OWASP Top 10 team, copyright 2021-2025, under the Creative Commons Attribution 3.0 Unported License (https://creativecommons.org/licenses/by/3.0/), as its site says. StackVet keeps each category's name and its list of CWE numbers, and none of its text.",
+      "stated": 10,
+      "headings": [
+        {
+          "id": "A01",
+          "name": "Broken Access Control",
+          "url": "https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/",
+          "stated": 40,
+          "cwe": ["CWE-22", "CWE-23", "CWE-36", "CWE-59", "CWE-61", "CWE-65", "CWE-200", "CWE-201", "CWE-219", "CWE-276", "CWE-281", "CWE-282", "CWE-283", "CWE-284", "CWE-285", "CWE-352", "CWE-359", "CWE-377", "CWE-379", "CWE-402", "CWE-424", "CWE-425", "CWE-441", "CWE-497", "CWE-538", "CWE-540", "CWE-548", "CWE-552", "CWE-566", "CWE-601", "CWE-615", "CWE-639", "CWE-668", "CWE-732", "CWE-749", "CWE-862", "CWE-863", "CWE-918", "CWE-922", "CWE-1275"]
+        },
+        {
+          "id": "A02",
+          "name": "Security Misconfiguration",
+          "url": "https://top10.owasp.org/2025/A02_2025-Security_Misconfiguration/",
+          "stated": 16,
+          "cwe": ["CWE-5", "CWE-11", "CWE-13", "CWE-15", "CWE-16", "CWE-260", "CWE-315", "CWE-489", "CWE-526", "CWE-547", "CWE-611", "CWE-614", "CWE-776", "CWE-942", "CWE-1004", "CWE-1174"]
+        },
+        {
+          "id": "A03",
+          "name": "Software Supply Chain Failures",
+          "url": "https://top10.owasp.org/2025/A03_2025-Software_Supply_Chain_Failures/",
+          "stated": 6,
+          "cwe": ["CWE-447", "CWE-1035", "CWE-1104", "CWE-1329", "CWE-1357", "CWE-1395"]
+        },
+        {
+          "id": "A04",
+          "name": "Cryptographic Failures",
+          "url": "https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/",
+          "stated": 32,
+          "cwe": ["CWE-261", "CWE-296", "CWE-319", "CWE-320", "CWE-321", "CWE-322", "CWE-323", "CWE-324", "CWE-325", "CWE-326", "CWE-327", "CWE-328", "CWE-329", "CWE-330", "CWE-331", "CWE-332", "CWE-334", "CWE-335", "CWE-336", "CWE-337", "CWE-338", "CWE-340", "CWE-342", "CWE-347", "CWE-523", "CWE-757", "CWE-759", "CWE-760", "CWE-780", "CWE-916", "CWE-1240", "CWE-1241"]
+        },
+        {
+          "id": "A05",
+          "name": "Injection",
+          "url": "https://top10.owasp.org/2025/A05_2025-Injection/",
+          "stated": 37,
+          "cwe": ["CWE-20", "CWE-74", "CWE-76", "CWE-77", "CWE-78", "CWE-79", "CWE-80", "CWE-83", "CWE-86", "CWE-88", "CWE-89", "CWE-90", "CWE-91", "CWE-93", "CWE-94", "CWE-95", "CWE-96", "CWE-97", "CWE-98", "CWE-99", "CWE-103", "CWE-104", "CWE-112", "CWE-113", "CWE-114", "CWE-115", "CWE-116", "CWE-129", "CWE-159", "CWE-470", "CWE-493", "CWE-500", "CWE-564", "CWE-610", "CWE-643", "CWE-644", "CWE-917"]
+        },
+        {
+          "id": "A06",
+          "name": "Insecure Design",
+          "url": "https://top10.owasp.org/2025/A06_2025-Insecure_Design/",
+          "stated": 39,
+          "cwe": ["CWE-73", "CWE-183", "CWE-256", "CWE-266", "CWE-269", "CWE-286", "CWE-311", "CWE-312", "CWE-313", "CWE-316", "CWE-362", "CWE-382", "CWE-419", "CWE-434", "CWE-436", "CWE-444", "CWE-451", "CWE-454", "CWE-472", "CWE-501", "CWE-522", "CWE-525", "CWE-539", "CWE-598", "CWE-602", "CWE-628", "CWE-642", "CWE-646", "CWE-653", "CWE-656", "CWE-657", "CWE-676", "CWE-693", "CWE-799", "CWE-807", "CWE-841", "CWE-1021", "CWE-1022", "CWE-1125"]
+        },
+        {
+          "id": "A07",
+          "name": "Authentication Failures",
+          "url": "https://top10.owasp.org/2025/A07_2025-Authentication_Failures/",
+          "stated": 36,
+          "cwe": ["CWE-258", "CWE-259", "CWE-287", "CWE-288", "CWE-289", "CWE-290", "CWE-291", "CWE-293", "CWE-294", "CWE-295", "CWE-297", "CWE-298", "CWE-299", "CWE-300", "CWE-302", "CWE-303", "CWE-304", "CWE-305", "CWE-306", "CWE-307", "CWE-308", "CWE-309", "CWE-346", "CWE-350", "CWE-384", "CWE-521", "CWE-613", "CWE-620", "CWE-640", "CWE-798", "CWE-940", "CWE-941", "CWE-1390", "CWE-1391", "CWE-1392", "CWE-1393"]
+        },
+        {
+          "id": "A08",
+          "name": "Software or Data Integrity Failures",
+          "url": "https://top10.owasp.org/2025/A08_2025-Software_or_Data_Integrity_Failures/",
+          "stated": 14,
+          "cwe": ["CWE-345", "CWE-353", "CWE-426", "CWE-427", "CWE-494", "CWE-502", "CWE-506", "CWE-509", "CWE-565", "CWE-784", "CWE-829", "CWE-830", "CWE-915", "CWE-926"]
+        },
+        {
+          "id": "A09",
+          "name": "Security Logging & Alerting Failures",
+          "url": "https://top10.owasp.org/2025/A09_2025-Security_Logging_and_Alerting_Failures/",
+          "stated": 5,
+          "cwe": ["CWE-117", "CWE-221", "CWE-223", "CWE-532", "CWE-778"]
+        },
+        {
+          "id": "A10",
+          "name": "Mishandling of Exceptional Conditions",
+          "url": "https://top10.owasp.org/2025/A10_2025-Mishandling_of_Exceptional_Conditions/",
+          "stated": 24,
+          "cwe": ["CWE-209", "CWE-215", "CWE-234", "CWE-235", "CWE-248", "CWE-252", "CWE-274", "CWE-280", "CWE-369", "CWE-390", "CWE-391", "CWE-394", "CWE-396", "CWE-397", "CWE-460", "CWE-476", "CWE-478", "CWE-484", "CWE-550", "CWE-636", "CWE-703", "CWE-754", "CWE-755", "CWE-756"]
+        }
+      ]
+    },
+    {
+      "id": "cwe-top-25",
+      "name": "CWE Top 25 Most Dangerous Software Weaknesses",
+      "edition": "2026",
+      "url": "https://cwe.mitre.org/top25/archive/2026/2026_cwe_top25.html",
+      "read_on": "2026-12-31",
+      "license": "CWE is a trademark of The MITRE Corporation. Copyright 2006-2026, The MITRE Corporation. The MITRE Corporation grants a non-exclusive, royalty-free license to use CWE for research, development, and commercial purposes; any copy made for such purposes is authorized on the condition that it reproduces MITRE's copyright designation and this license (https://cwe.mitre.org/about/termsofuse.html).",
+      "stated": 25,
+      "headings": [
+        {
+          "id": "1",
+          "name": "Improper Neutralization of Input During Web Page Generation",
+          "url": "https://cwe.mitre.org/data/definitions/79.html",
+          "cwe": ["CWE-79"]
+        },
+        {
+          "id": "2",
+          "name": "Improper Neutralization of Special Elements used in an OS Command",
+          "url": "https://cwe.mitre.org/data/definitions/78.html",
+          "cwe": ["CWE-78"]
+        },
+        {
+          "id": "3",
+          "name": "Improper Neutralization of Special Elements used in an SQL Command",
+          "url": "https://cwe.mitre.org/data/definitions/89.html",
+          "cwe": ["CWE-89"]
+        },
+        {
+          "id": "4",
+          "name": "Missing Authentication for Critical Functionality",
+          "url": "https://cwe.mitre.org/data/definitions/306.html",
+          "cwe": ["CWE-306"]
+        },
+        {
+          "id": "5",
+          "name": "Improper Access Control",
+          "url": "https://cwe.mitre.org/data/definitions/284.html",
+          "cwe": ["CWE-284"]
+        },
+        {
+          "id": "6",
+          "name": "Improper Control of Generation of Code",
+          "url": "https://cwe.mitre.org/data/definitions/94.html",
+          "cwe": ["CWE-94"]
+        },
+        {
+          "id": "7",
+          "name": "Improper Limitation of a Pathname to a Restricted Directory",
+          "url": "https://cwe.mitre.org/data/definitions/22.html",
+          "cwe": ["CWE-22"]
+        },
+        {
+          "id": "8",
+          "name": "Deserialization of Untrusted Data",
+          "url": "https://cwe.mitre.org/data/definitions/502.html",
+          "cwe": ["CWE-502"]
+        },
+        {
+          "id": "9",
+          "name": "Use After Free",
+          "url": "https://cwe.mitre.org/data/definitions/416.html",
+          "cwe": ["CWE-416"]
+        },
+        {
+          "id": "10",
+          "name": "Missing Authorization",
+          "url": "https://cwe.mitre.org/data/definitions/862.html",
+          "cwe": ["CWE-862"]
+        },
+        {
+          "id": "11",
+          "name": "Improper Input Validation",
+          "url": "https://cwe.mitre.org/data/definitions/20.html",
+          "cwe": ["CWE-20"]
+        },
+        {
+          "id": "12",
+          "name": "Out-of-bounds Write",
+          "url": "https://cwe.mitre.org/data/definitions/787.html",
+          "cwe": ["CWE-787"]
+        },
+        {
+          "id": "13",
+          "name": "Server-Side Request Forgery",
+          "url": "https://cwe.mitre.org/data/definitions/918.html",
+          "cwe": ["CWE-918"]
+        },
+        {
+          "id": "14",
+          "name": "Improper Authentication",
+          "url": "https://cwe.mitre.org/data/definitions/287.html",
+          "cwe": ["CWE-287"]
+        },
+        {
+          "id": "15",
+          "name": "Unrestricted Upload of File with Dangerous Type",
+          "url": "https://cwe.mitre.org/data/definitions/434.html",
+          "cwe": ["CWE-434"]
+        },
+        {
+          "id": "16",
+          "name": "Heap-based Buffer Overflow",
+          "url": "https://cwe.mitre.org/data/definitions/122.html",
+          "cwe": ["CWE-122"]
+        },
+        {
+          "id": "17",
+          "name": "Authentication Bypass Using an Alternate Path or Channel",
+          "url": "https://cwe.mitre.org/data/definitions/288.html",
+          "cwe": ["CWE-288"]
+        },
+        {
+          "id": "18",
+          "name": "Improper Privilege Management",
+          "url": "https://cwe.mitre.org/data/definitions/269.html",
+          "cwe": ["CWE-269"]
+        },
+        {
+          "id": "19",
+          "name": "Stack-based Buffer Overflow",
+          "url": "https://cwe.mitre.org/data/definitions/121.html",
+          "cwe": ["CWE-121"]
+        },
+        {
+          "id": "20",
+          "name": "Out-of-bounds Read",
+          "url": "https://cwe.mitre.org/data/definitions/125.html",
+          "cwe": ["CWE-125"]
+        },
+        {
+          "id": "21",
+          "name": "Exposure of Sensitive Information to an Unauthorized Actor",
+          "url": "https://cwe.mitre.org/data/definitions/200.html",
+          "cwe": ["CWE-200"]
+        },
+        {
+          "id": "22",
+          "name": "Incorrect Authorization",
+          "url": "https://cwe.mitre.org/data/definitions/863.html",
+          "cwe": ["CWE-863"]
+        },
+        {
+          "id": "23",
+          "name": "Protection Mechanism Failure",
+          "url": "https://cwe.mitre.org/data/definitions/693.html",
+          "cwe": ["CWE-693"]
+        },
+        {
+          "id": "24",
+          "name": "Improper Neutralization of Special Elements used in a Command",
+          "url": "https://cwe.mitre.org/data/definitions/77.html",
+          "cwe": ["CWE-77"]
+        },
+        {
+          "id": "25",
+          "name": "Improper Control of Filename for Include/Require Statement in PHP Program",
+          "url": "https://cwe.mitre.org/data/definitions/98.html",
+          "cwe": ["CWE-98"]
+        }
+      ]
+    }
+  ]
+}

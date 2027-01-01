@@ -76,16 +76,35 @@ pub fn export(report_dir: &Path, app_dir: Option<&Path>) -> Result<String> {
     Ok(serde_json::to_string_pretty(&document).expect("a JSON value serializes") + "\n")
 }
 
-/// `sv export --oscal [FOLDER] [--out FILE]`: a report folder, or an app folder whose `stackvet-report` holds one, as
-/// OSCAL assessment results, printed or written to FILE. It reads the report and writes nothing else.
+/// What `sv export` writes a report as.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Format {
+    /// OSCAL assessment results.
+    Oscal,
+    /// The findings under the OWASP Top 10 and the CWE Top 25 (ADR-193).
+    Weaknesses,
+}
+
+/// `sv export --oscal | --weaknesses [FOLDER] [--out FILE]`: a report folder, or an app folder whose `stackvet-report`
+/// holds one, as OSCAL assessment results or as the page of weakness lists, printed or written to FILE. It reads the
+/// report and writes nothing else.
 pub fn command(args: &[String]) -> Result<()> {
-    let mut oscal = false;
+    let mut format = None;
     let mut out = None;
     let mut folder = None;
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
-            "--oscal" => oscal = true,
+            "--oscal" | "--weaknesses" => {
+                let asked = if arg == "--oscal" {
+                    Format::Oscal
+                } else {
+                    Format::Weaknesses
+                };
+                if format.replace(asked).is_some_and(|before| before != asked) {
+                    bail!("`sv export` writes one format at a time: give --oscal or --weaknesses");
+                }
+            }
             "--out" => {
                 out = Some(PathBuf::from(
                     it.next().context("--out needs the file to write")?,
@@ -96,11 +115,12 @@ pub fn command(args: &[String]) -> Result<()> {
             _ => bail!("`sv export` takes one folder"),
         }
     }
-    if !oscal {
+    let Some(format) = format else {
         bail!(
-            "`sv export` writes one format so far: give --oscal, for OSCAL assessment results (NIST's format)"
+            "say what to write: --oscal, for OSCAL assessment results (NIST's format), or --weaknesses, for the \
+             findings under the OWASP Top 10 and the CWE Top 25"
         );
-    }
+    };
     let given = folder.unwrap_or_else(|| PathBuf::from("."));
     // An app folder is read for its commit; a report folder alone does not say which app it is of.
     let (report_dir, app_dir) = if given.join("report.json").is_file() {
@@ -111,15 +131,27 @@ pub fn command(args: &[String]) -> Result<()> {
             Some(given),
         )
     };
-    let document = export(&report_dir, app_dir.as_deref())?;
+    let (document, what) = match format {
+        Format::Oscal => (
+            export(&report_dir, app_dir.as_deref())?,
+            "the OSCAL assessment results",
+        ),
+        Format::Weaknesses => (
+            crate::weaknesses::export(&report_dir)?,
+            "the page of weakness lists",
+        ),
+    };
     match out {
         Some(file) => {
             refuse_inside(&report_dir, &file)?;
             std::fs::write(&file, document)
                 .with_context(|| format!("writing {}", file.display()))?;
-            eprintln!("Wrote the OSCAL assessment results to {}.", file.display());
+            eprintln!("Wrote {what} to {}.", file.display());
         }
-        None => print!("{}", sv_report::visible_json(&document)),
+        None => match format {
+            Format::Oscal => print!("{}", sv_report::visible_json(&document)),
+            Format::Weaknesses => print!("{}", sv_report::visible(&document)),
+        },
     }
     Ok(())
 }
@@ -141,7 +173,7 @@ pub fn refuse_inside(report_dir: &Path, file: &Path) -> Result<()> {
     };
     if inside {
         bail!(
-            "{} is inside the report folder; write the OSCAL file somewhere else, because a report folder holds only \
+            "{} is inside the report folder; write the file somewhere else, because a report folder holds only \
              the files sv writes there",
             file.display()
         );

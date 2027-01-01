@@ -678,6 +678,13 @@ report folder kept with the run as an artifact.
 **On another service** (GitLab, Woodpecker, or any that runs a container), [`docs/PIPELINES.md`](docs/PIPELINES.md) has a
 script to copy, what to get right, and which file goes to which step of the NIST Risk Management Framework.
 
+### For somebody who asks about the OWASP Top 10
+
+`sv export --weaknesses [FOLDER] [--out FILE]` writes one page from a report `sv` wrote on this computer, with its findings
+under the OWASP Top 10 and the CWE Top 25. It is another way to read the same findings and grades nothing: an app cannot
+pass either list, and beside each category the page says how much of it `sv` looks for
+([ADR-193](docs/adr/ADR-193.md)).
+
 ### For a compliance pipeline: OSCAL
 
 If an organization asks for the results in NIST's format for security assessments (OSCAL), for an authorization to

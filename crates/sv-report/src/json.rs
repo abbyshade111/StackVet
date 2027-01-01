@@ -47,6 +47,13 @@ pub fn to_value(report: &Report) -> Value {
     let mut value = serde_json::to_value(report).expect("a report serializes");
     file_text(&mut value);
     only_you_by_id(&mut value);
+    // Which list of the reports each finding is in, which is worked out from the finding and is not a field of it
+    // (ADR-193). The other problems on its line (`also_on_this_line`) have none of their own: a line is listed once.
+    for (entry, finding) in
+        (value["findings"].as_array_mut().into_iter().flatten()).zip(&report.findings)
+    {
+        entry["listed"] = Value::from(crate::listed(finding));
+    }
     if let Value::Object(top) = &mut value {
         top.insert("report_format".to_owned(), Value::from(REPORT_FORMAT));
         // The checklist before going live, each line with the key `sv review` ticks it by (backlog 0604), so the tick

@@ -93,6 +93,8 @@ fn it_keeps_the_results_outside_the_app_and_says_what_changed_since_the_last() {
         "Example"
     );
     assert!(place.json("first/stackvet-oscal.json")["assessment-results"].is_object());
+    let lists = std::fs::read_to_string(place.root.join("first/weakness-lists.md")).unwrap();
+    assert!(lists.starts_with("# Weakness lists: Example\n"), "{lists}");
     assert!(
         !place.root.join("first/what-changed.json").exists(),
         "nothing to compare with"

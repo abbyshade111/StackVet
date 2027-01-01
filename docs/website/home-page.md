@@ -326,6 +326,8 @@ Both are new and have been tried far less than StackVet, so each page says what 
   license, most of them CC BY 4.0, CC0 1.0, MIT, or Apache 2.0 (the list is on osv.dev).
 - **MITRE ATLAS**, for the threats to apps that use AI, in the report's threat list. Apache License 2.0;
   StackVet keeps MITRE's copyright line with the technique names it holds.
+- **The OWASP Top 10**, whose categories and their weakness numbers `sv export --weaknesses` uses, under CC BY 3.0, and the
+  **CWE Top 25**, from MITRE, under the CWE terms of use. StackVet keeps both with their credit.
 - **FIRST's CVSS 4.0 calculator**, whose tables StackVet uses to score vulnerabilities, with its copyright notice
   and license kept.
 

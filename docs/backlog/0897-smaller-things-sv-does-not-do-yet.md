@@ -11,3 +11,5 @@ no view of a report by OWASP Top 10 or CWE Top 25; no checks of a mobile app's p
 and `install = true` for Python and Node only.
 
 **What to do.** Take them one at a time, each as an item of its own when started.
+
+**Done since, by 31 December 2026:** a script for a pipeline on any service, with a GitLab example (`docs/PIPELINES.md`, backlog 1000), and a view of a report by the OWASP Top 10 and the CWE Top 25 (backlog 1093).

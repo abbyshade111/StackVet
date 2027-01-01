@@ -19,3 +19,5 @@ on the owner's Mac, or the owner, for the code-owned script.
 25 December 2026). That lets a cloud session land a new check; it does not do what this item asks, and is one more
 place an id is written down until this item is built.
 
+**One more use for it, 31 December 2026.** `sv export --weaknesses` (ADR-193) says how much of the OWASP Top 10 and the CWE Top 25 `sv` looks for, and can count only the rules kept as data. A list that names each Rust check's CWE
+numbers beside its requirements would let it count them all.
