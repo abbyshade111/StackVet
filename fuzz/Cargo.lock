@@ -233,6 +233,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "cv-rules"
+version = "0.4.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sv-core",
+ "sv-frameworks",
+ "sv-scan",
+ "sv-yaml",
+ "toml",
+]
+
+[[package]]
 name = "digest"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -647,6 +660,7 @@ dependencies = [
  "libc",
  "serde_json",
  "sv-check",
+ "sv-core",
  "sv-frameworks",
  "sv-manifest",
  "sv-report",
@@ -678,10 +692,15 @@ dependencies = [
 name = "sv-fuzz"
 version = "0.0.0"
 dependencies = [
+ "av-record",
+ "cv-rules",
  "libfuzzer-sys",
  "sv-check",
  "sv-cli",
+ "sv-frameworks",
  "sv-manifest",
+ "sv-scan",
+ "sv-yaml",
 ]
 
 [[package]]

@@ -14,7 +14,7 @@ const NOT_A_COMMAND_SPLIT: [(&str, &str, &str); 2] = [
         "a package's name cut from the version and markers after it",
     ),
     (
-        "av-cli/src/proxy_http.rs",
+        "av-record/src/http_messages.rs",
         "let size = size.split(';').next().unwrap_or_default().trim();",
         "an HTTP chunk's size, cut from the extensions after it",
     ),

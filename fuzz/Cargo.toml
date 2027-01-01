@@ -12,9 +12,14 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
+av-record = { path = "../crates/av-record" }
+cv-rules = { path = "../crates/cv-rules" }
 sv-check = { path = "../crates/sv-check" }
 sv-cli = { path = "../crates/sv-cli" }
+sv-frameworks = { path = "../crates/sv-frameworks" }
 sv-manifest = { path = "../crates/sv-manifest" }
+sv-scan = { path = "../crates/sv-scan" }
+sv-yaml = { path = "../crates/sv-yaml" }
 
 [workspace]
 members = ["."]
@@ -43,6 +48,41 @@ bench = false
 [[bin]]
 name = "tool_reports"
 path = "fuzz_targets/tool_reports.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "yaml"
+path = "fuzz_targets/yaml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cv_files"
+path = "fuzz_targets/cv_files.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "scan_files"
+path = "fuzz_targets/scan_files.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "code"
+path = "fuzz_targets/code.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "av_records"
+path = "fuzz_targets/av_records.rs"
 test = false
 doc = false
 bench = false

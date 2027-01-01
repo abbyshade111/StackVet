@@ -1512,7 +1512,7 @@ fn proxy_lines(seen: &proxy_seen::Seen) -> Vec<String> {
                 0 => String::new(),
                 n => format!(
                     " {} answered some other way that av proxy does not match, as the protocol's oldest form of \
-                     HTTP answers: passed on, and not counted as answered or as never answered.",
+                     HTTP answers, or in an answer longer than it reads: passed on, and not counted as answered or as never answered.",
                     if n == 1 { "1 was".to_owned() } else { format!("{n} were") }
                 ),
             }

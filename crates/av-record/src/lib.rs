@@ -61,6 +61,7 @@ pub mod held;
 pub mod hidden_git;
 pub mod hook_before;
 pub mod hook_record;
+pub mod http_messages;
 pub mod kept_against;
 pub mod kept_claims;
 pub mod marks;
