@@ -603,6 +603,9 @@ fn leaves_the_network(address: &str) -> bool {
     !(host.ends_with(".localhost") || host.ends_with(".local") || host.ends_with(".internal"))
 }
 
+/// How far around a command or an address its settings are looked for, in bytes: the few lines an object literal spans.
+const NEARBY: usize = 400;
+
 /// Every plain-HTTP MCP link to another computer in one file's text, with its line.
 fn plain_mcp_links_in(text: &str) -> Vec<(usize, String)> {
     let mut out: Vec<(usize, String)> = Vec::new();
@@ -613,10 +616,7 @@ fn plain_mcp_links_in(text: &str) -> Vec<(usize, String)> {
     }
     for found in ADDRESS_GIVEN.captures_iter(text) {
         let address = found.get(1).expect("the address");
-        let before = text
-            .get(address.start().saturating_sub(400)..address.start())
-            .unwrap_or("")
-            .to_ascii_lowercase();
+        let before = sv_scan::text::just_before(text, address.start(), NEARBY).to_ascii_lowercase();
         if before.contains("mcp") {
             out.push((line_of(address.start()), address.as_str().to_owned()));
         }
@@ -865,9 +865,8 @@ fn launches_in(text: &str) -> Vec<(usize, Launch)> {
         let mut args: Vec<String> = found[2].split_whitespace().map(str::to_owned).collect();
         // The `args` list nearest the command, after it or, failing that, before it, within the same
         // few lines an object literal spans.
-        let after = &text[whole.end()..(whole.end() + 400).min(text.len())];
-        let before_start = whole.start().saturating_sub(400);
-        let before = text.get(before_start..whole.start()).unwrap_or("");
+        let after = sv_scan::text::just_after(text, whole.end(), NEARBY);
+        let before = sv_scan::text::just_before(text, whole.start(), NEARBY);
         let list = ARGS
             .captures(after)
             .or_else(|| ARGS.captures_iter(before).last())
@@ -1570,3 +1569,7 @@ mod script_elsewhere_tests;
 #[cfg(test)]
 #[path = "launch_containerfile_tests.rs"]
 mod containerfile_tests;
+
+#[cfg(test)]
+#[path = "launch_nearby_tests.rs"]
+mod nearby_tests;

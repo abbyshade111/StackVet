@@ -167,3 +167,22 @@ fn a_crashed_known_vulnerability_check_costs_itself_and_the_report_says_so() {
         "{json}"
     );
 }
+
+/// Every check of the app's files, each crashed in turn, is seen by the judge of the hostile folders, whose folders are
+/// there to find such a crash (backlog 0883): on the screen and in the report.
+#[test]
+fn a_check_that_crashes_is_seen_by_the_judge_of_the_hostile_folders() {
+    use sv_frameworks::hostile::says_a_check_crashed;
+    for check in ["scan_report", "secrets", "config", "code"] {
+        let (ran, out) = report(check, Some(check));
+        let said = String::from_utf8_lossy(&[ran.stderr, ran.stdout].concat()).into_owned();
+        assert!(says_a_check_crashed(&said), "{check}: {said}");
+        let json = std::fs::read_to_string(out.join("report.json")).unwrap();
+        assert!(says_a_check_crashed(&json), "{check}");
+    }
+    let (ran, out) = report("none", None);
+    let said = String::from_utf8_lossy(&[ran.stderr, ran.stdout].concat()).into_owned();
+    assert!(!says_a_check_crashed(&said), "{said}");
+    let json = std::fs::read_to_string(out.join("report.json")).unwrap();
+    assert!(!says_a_check_crashed(&json));
+}

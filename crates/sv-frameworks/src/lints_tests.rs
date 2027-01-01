@@ -50,10 +50,11 @@ fn every_crate_root_refuses_unwrap_and_its_kin_outside_tests() {
 
 /// The crates, and the files of others, that read text somebody else wrote and take nothing by its position in it
 /// (backlog 0883). Each was gone through place by place; one added here is another gone through, and none comes off.
-const NOTHING_BY_POSITION: [&str; 7] = [
+const NOTHING_BY_POSITION: [&str; 8] = [
     "cv-rules/src/lib.rs",
     "sv-core/src/lib.rs",
     "sv-manifest/src/lib.rs",
+    "sv-scan/src/lib.rs",
     "sv-yaml/src/lib.rs",
     "av-record/src/passthrough.rs",
     "av-record/src/proxy_seen.rs",
