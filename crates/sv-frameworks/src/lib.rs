@@ -19,6 +19,7 @@ const _: Option<&str> = option_env!("SV_CHECKOUT");
 
 pub mod applicability;
 pub mod condition;
+pub mod damage;
 pub mod data;
 pub mod deep_stack;
 pub mod home;
