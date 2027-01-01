@@ -1,6 +1,6 @@
 # A test of a deeply nested file fails when the computer is busy
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2027-01-01
 
 **Found,** on 31 December 2026, in a run of the whole suite for backlog 1074. `mcp::deep_file_tests::a_check_over_a_file_nested_nine_hundred_levels_deep_is_answered` failed, since the check did not finish within the 50 seconds the MCP server allows.
 
