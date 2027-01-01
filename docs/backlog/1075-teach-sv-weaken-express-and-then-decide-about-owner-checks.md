@@ -15,9 +15,8 @@
 
 **Built, 31 December 2026:** Express is read in JavaScript and TypeScript, checks on one page and on a group of pages are taken out and judged, and an app that an error stopped is no longer taken for one whose test failed. Tried on a stand-in for Express in a real container, not on a real app yet.
 
-**Left to do:**
+**First of what is left: try it on public Express apps nobody here wrote,** with the owner's word on each download, the code and then its packages. The rules for choosing were written down before any was looked at: two apps, from GitHub's own search by the topics `express` and `expressjs` in JavaScript and TypeScript, in
+order of stars; apps a person would run, with a license that allows it; tests of their own for the server's code; at least three `GET` routes with a sign-in check between the address and the handler, by whatever name; able to run in one container. By those, Tududi and Nexus Terminal come first. Write down what
+is expected before each run.
 
-1. **Try it on public Express apps nobody here wrote,** with the owner's word on each download, the code and then its packages. The rules for choosing were written down before any was looked at: two apps, from GitHub's own search by the topics `express` and `expressjs` in JavaScript and TypeScript, in
-   order of stars; apps a person would run, with a license that allows it; tests of their own for the server's code; at least three `GET` routes with a sign-in check between the address and the handler, by whatever name; able to run in one container. By those, Tududi and Nexus Terminal come first. Write down what
-   is expected before each run.
-2. **Then put the decision about owner checks to the owner,** with what those runs showed.
+**After that, put the decision about owner checks to the owner,** with what those runs showed.
