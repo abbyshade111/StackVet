@@ -13,6 +13,7 @@
 //! A folder counts only when it holds the OWASP frameworks.
 
 use crate::paths::Canonical;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
@@ -152,6 +153,70 @@ pub fn not_understood(path: &Path) -> String {
 pub fn file(name: &str) -> PathBuf {
     dir().unwrap_or_else(|_| built_from()).join(name)
 }
+
+/// Files in the data folder whose text is not StackVet's: names other people gave their packages.
+const NOT_OUR_WORDS: &[&str] = &["popular-packages.json"];
+
+/// Whether `text` is, letter for letter, something StackVet's own data says: a requirement, a question, a rule's title,
+/// a prompt, or one line of any of them (backlog 0924). Every string of every JSON file in the data folder counts, as
+/// written and with its line breaks and runs of spaces as one space. Nothing in the app's folder is read, so text an
+/// app wrote is told from ours by what it says, not by where somebody remembers it came from. With no data folder, or
+/// a file of it that cannot be read, its words are not ours, and are fenced.
+pub fn says(text: &str) -> bool {
+    static OURS: OnceLock<HashSet<Box<str>>> = OnceLock::new();
+    text.is_empty()
+        || OURS
+            .get_or_init(|| {
+                let mut ours = HashSet::new();
+                if let Ok(dir) = dir() {
+                    words_in(&dir, &mut ours);
+                }
+                ours
+            })
+            .contains(text)
+}
+
+/// Adds the strings of every JSON file at or below `dir` to `ours`.
+fn words_in(dir: &Path, ours: &mut HashSet<Box<str>>) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        let name = entry.file_name();
+        if path.is_dir() {
+            words_in(&path, ours);
+        } else if path.extension().is_some_and(|e| e == "json")
+            && !NOT_OUR_WORDS.iter().any(|not| name == *not)
+            && let Some(value) = crate::plain::read_to_string(&path)
+                .ok()
+                .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        {
+            strings_in(&value, ours);
+        }
+    }
+}
+
+fn strings_in(value: &serde_json::Value, ours: &mut HashSet<Box<str>>) {
+    use serde_json::Value;
+    let mut keep = |text: &str| {
+        ours.insert(text.into());
+        if text.contains(['\n', '\t']) || text.contains("  ") {
+            ours.insert(text.split_whitespace().collect::<Vec<_>>().join(" ").into());
+            ours.extend(text.lines().map(Box::from));
+        }
+    };
+    match value {
+        Value::String(text) => keep(text),
+        Value::Array(items) => items.iter().for_each(|v| strings_in(v, ours)),
+        Value::Object(fields) => {
+            fields.keys().for_each(|key| keep(key));
+            fields.values().for_each(|v| strings_in(v, ours));
+        }
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+#[path = "data_says_tests.rs"]
+mod says_tests;
 
 #[cfg(test)]
 #[path = "data_not_loaded_tests.rs"]

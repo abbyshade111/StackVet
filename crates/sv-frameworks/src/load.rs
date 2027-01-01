@@ -5,6 +5,8 @@
 //! requirements, with no section level; its ids carry two segments of family ("AC.4.1" → "AC.4"),
 //! which is why `chapter_id_of` special-cases them.
 
+use crate::said;
+use crate::told::{Part, Said};
 use anyhow::{Context, Result};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -102,7 +104,7 @@ pub struct RequirementInfo {
     pub section_id: Option<String>,
     /// Where the level came from, when it is not the framework's own: the Secure by Design checklist
     /// has no levels, so each of its controls says how it got one. `None` for ASVS and AISVS.
-    pub level_basis: Option<String>,
+    pub level_basis: Option<Said>,
     /// Requirements in another framework that ask the same thing, from the crosswalk. Evidence about
     /// one of these is shown beside this requirement as supporting, never as checking it.
     pub counterparts: Vec<String>,
@@ -184,10 +186,11 @@ impl Frameworks {
                 };
                 self.insert(&requirement, &chapter, None);
                 if let Some(info) = self.requirements.get_mut(&requirement.id) {
-                    info.level_basis = Some(format!(
-                        "level {}, set by sv from the checklist's severity; the checklist has no levels",
-                        requirement.level
-                    ));
+                    info.level_basis = Some(said![
+                        "level ",
+                        requirement.level,
+                        ", set by sv from the checklist's severity; the checklist has no levels",
+                    ]);
                 }
             }
         }
@@ -247,22 +250,29 @@ impl Frameworks {
             let info = self.requirements.get_mut(id).expect("checked above");
             let derived = info.level;
             info.counterparts = counterparts.keys().cloned().collect();
+            let shipped = |id: &str| Part::Shipped(id.to_owned());
             let (level, basis) = match lowest {
                 None => (
                     1,
-                    "shown at every level: nothing in ASVS asks the same thing, and the checklist has \
-                     no levels"
-                        .to_owned(),
+                    said![
+                        "shown at every level: nothing in ASVS asks the same thing, and the checklist has \
+                         no levels"
+                    ],
                 ),
-                Some((asvs_level, asvs)) if asvs_level <= derived => {
-                    (asvs_level, format!("level {asvs_level}, as {asvs}"))
-                }
+                Some((asvs_level, asvs)) if asvs_level <= derived => (
+                    asvs_level,
+                    said!["level ", asvs_level, ", as ", shipped(asvs)],
+                ),
                 Some((asvs_level, asvs)) => (
                     derived,
-                    format!(
-                        "level {derived}, from the checklist's severity; its ASVS counterpart {asvs} \
-                         is level {asvs_level}"
-                    ),
+                    said![
+                        "level ",
+                        derived,
+                        ", from the checklist's severity; its ASVS counterpart ",
+                        shipped(asvs),
+                        " is level ",
+                        asvs_level,
+                    ],
                 ),
             };
             info.level = level;

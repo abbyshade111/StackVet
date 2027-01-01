@@ -21,6 +21,8 @@
 
 use crate::{Report, Status};
 use sv_check::human::{Item, Route};
+use sv_frameworks::fence::Fence;
+use sv_frameworks::told::{App, Piece, Shipped, Words, plain};
 
 /// How the tool is told to ask. Kept apart from the questions so a test can hold each rule to it.
 pub const HOW_TO_ASK: &str = "\
@@ -62,62 +64,87 @@ How to ask them. These are for the person you are building this app with, not fo
 
 /// The questions for one app, as the AI coding tool is given them.
 pub fn text(report: &Report) -> String {
-    text_with(report, &crate::fence::Fence::none())
+    plain(|out| write(out, report))
 }
 
-/// The same, with the app's own text in it, its name and the lines of its code a question is about (backlog 0487),
-/// put through `fence`: the questions and how to ask them are `sv`'s own (deep review R9).
-pub fn text_with(report: &Report, fence: &crate::fence::Fence) -> String {
+/// The same, into an answer, with the app's own text in it, its name and the lines of its code a question is about
+/// (backlog 0487), fenced: the questions and how to ask them are `sv`'s own (deep review R9).
+pub fn write(out: &mut Words, report: &Report) {
+    let (lead, parts) = parts(report, out.fence());
+    out.say(&[&lead]);
+    for (_, part) in &parts {
+        out.say(&[part]);
+    }
+}
+
+/// The same in parts, so that an answer given a page at a time ends a page between two of them: what opens it, then
+/// each group's heading and each question, a question's part with the question.
+pub fn parts<'r, 'f>(
+    report: &'r Report,
+    fence: &'f Fence,
+) -> (Words<'f>, Vec<(Option<&'r Item>, Words<'f>)>) {
     let design: Vec<&Item> = of(report, Route::AnswerInTheManifest);
     let notes: Vec<&Item> = of(report, Route::WriteItDown);
     let by_hand: Vec<&Item> = of(report, Route::GoAndLook);
     let total = design.len() + notes.len() + by_hand.len();
 
-    let mut out = format!(
-        "QUESTIONS FOR THE OWNER of {}: {total} to ask.\n",
-        fence.wrap(&report.app_name)
+    let mut out = Words::of(
+        fence,
+        &[
+            &"QUESTIONS FOR THE OWNER of ",
+            &App(&report.app_name),
+            &": ",
+            &total,
+            &" to ask.\n",
+        ],
     );
+    let mut parts = Vec::new();
     if total == 0 {
-        out.push_str(
-            "\nThere is nothing to ask: every question that applies to this app has an answer from \
+        out.say(&[
+            &"\nThere is nothing to ask: every question that applies to this app has an answer from \
              the owner. That does not make the answers right, and the report still says how much \
              of the app nothing has checked.\n",
-        );
-        return out;
+        ]);
+        return (out, parts);
     }
-    out.push('\n');
-    out.push_str(HOW_TO_ASK);
-    out.push('\n');
+    out.say(&[&"\n", &HOW_TO_ASK, &"\n"]);
 
     if !design.is_empty() {
-        out.push_str(&format!(
-            "\n1. HOW THE APP IS BUILT ({}). Record each answer in stackvet.toml, in the `[design]` \
-             section, keyed by its id:\n   \"V8.3.1\" = {{ answer = \"yes\", where = \"server/auth.py\", \
-             by = \"owner\" }}\n   `answer` is yes, no, not-sure, or planned (decided, not built yet); \
+        let heading: &[&dyn Piece] = &[
+            &"\n1. HOW THE APP IS BUILT (",
+            &design.len(),
+            &"). Record each answer in stackvet.toml, in the `[design]` \
+             section, keyed by its id:\n   \"V8.3.1\" = { answer = \"yes\", where = \"server/auth.py\", \
+             by = \"owner\" }\n   `answer` is yes, no, not-sure, or planned (decided, not built yet); \
              `where` names the file that does it, or will, and is left out when there is none.\n",
-            design.len()
-        ));
+        ];
+        parts.push((None, Words::of(fence, heading)));
         for item in &design {
-            out.push_str(&question(item, fence));
+            let mut out = question(item, fence);
             if let Some(means) = &item.where_means {
-                out.push_str(&format!("   `where` names {means}.\n"));
+                out.say(&[&"   `where` names ", &Shipped(means), &".\n"]);
             }
             if status_of(report, &item.id) == Some(Status::Stated) {
-                out.push_str(
-                    "   Only you, the AI coding tool, have answered this so far. Tell the person \
+                out.say(&[
+                    &"   Only you, the AI coding tool, have answered this so far. Tell the person \
                      what you answered and why, and record their answer if they give one. Or \
                      suggest how they can see it for themselves, as a proposal beside your \
                      answer: confirmed = { by = \"ai-tool\", how = \"what to look at, and what it \
                      should show\" }. If they look and agree, they record it by running `sv review` \
                      in their own terminal; never run it for them.\n",
-                );
+                ]);
             }
+            parts.push((Some(*item), out));
         }
     }
 
     if !notes.is_empty() {
-        out.push_str(&format!(
-            "\n{}. WRITTEN DECISIONS ({}). These ask what the rules are, which only the person can \
+        let heading: &[&dyn Piece] = &[
+            &"\n",
+            &if design.is_empty() { 1usize } else { 2 },
+            &". WRITTEN DECISIONS (",
+            &notes.len(),
+            &"). These ask what the rules are, which only the person can \
              decide. Record each answer, in a sentence or two of the person's words (or from the \
              code, if they ask you to answer), with stackvet_record_answer and the question's id. \
              sv marks what it records `Written by: AI coding tool`, which the report counts for less, \
@@ -131,34 +158,36 @@ pub fn text_with(report: &Report, fence: &crate::fence::Fence) -> String {
              yours. Either way, write only under a question with nothing under it, or over an \
              answer marked `Written by: AI coding tool`: any other answer may be the person's own \
              words, so ask them instead of changing it.\n",
-            if design.is_empty() { 1 } else { 2 },
-            notes.len()
-        ));
+        ];
+        parts.push((None, Words::of(fence, heading)));
         for item in &notes {
-            out.push_str(&question(item, fence));
+            parts.push((Some(*item), question(item, fence)));
         }
     }
 
     if !by_hand.is_empty() {
-        out.push_str(&format!(
-            "\n{}. CHECKS TO MAKE BY HAND ({}). Walk the person through each one, and help with the \
+        let heading: &[&dyn Piece] = &[
+            &"\n",
+            &(1 + usize::from(!design.is_empty()) + usize::from(!notes.is_empty())),
+            &". CHECKS TO MAKE BY HAND (",
+            &by_hand.len(),
+            &"). Walk the person through each one, and help with the \
              part that is in the code. Then record what happened in stackvet.toml, in the \
-             `[checked-by-hand]` section, keyed by its id:\n   \"V12.2.2\" = {{ result = \"done\", on = \
+             `[checked-by-hand]` section, keyed by its id:\n   \"V12.2.2\" = { result = \"done\", on = \
              \"2026-09-26\", by = \"owner\", how = \"Opened the live site; the padlock shows a \
-             trusted certificate.\" }}\n   `result` is done, problem, or not-yet; `on` is the day; \
+             trusted certificate.\" }\n   `result` is done, problem, or not-yet; `on` is the day; \
              `how` is one sentence of what was done and seen, in the person's words, and is \
              required. A check you made yourself, reading the code, is by = \"ai-tool\"; to propose \
-             that the person make it too, add confirmed = {{ by = \"ai-tool\", how = \"what to look \
-             at\" }} beside it, and they record it by running `sv review` in their own terminal. A problem is \
+             that the person make it too, add confirmed = { by = \"ai-tool\", how = \"what to look \
+             at\" } beside it, and they record it by running `sv review` in their own terminal. A problem is \
              worth recording: the report lists it as something to fix.\n",
-            1 + usize::from(!design.is_empty()) + usize::from(!notes.is_empty()),
-            by_hand.len()
-        ));
+        ];
+        parts.push((None, Words::of(fence, heading)));
         for item in &by_hand {
-            out.push_str(&question(item, fence));
+            parts.push((Some(*item), question(item, fence)));
         }
     }
-    out
+    (out, parts)
 }
 
 fn of(report: &Report, route: Route) -> Vec<&Item> {
@@ -177,268 +206,250 @@ fn status_of(report: &Report, id: &str) -> Option<Status> {
         .map(|r| r.status)
 }
 
-fn question(item: &Item, fence: &crate::fence::Fence) -> String {
+fn question<'f>(item: &Item, fence: &'f Fence) -> Words<'f> {
     // The plain question is what to ask (backlog 0427). The standard's words stay in the structured
     // result's `how` and in the report, rather than doubling every question in a text that is paged.
-    let mut out = format!(
-        "\n - {}: {}\n   Ask: {}\n",
-        item.id,
-        item.title,
-        one_line(item.plain.as_deref().unwrap_or(&item.how))
-    );
+    let mut out = Words::new(fence);
+    out.say(&[
+        &"\n - ",
+        &Shipped(&item.id),
+        &": ",
+        &Shipped(&item.title),
+        &"\n   Ask: ",
+        &Shipped(&one_line(item.plain.as_deref().unwrap_or(&item.how))),
+        &"\n",
+    ]);
     if let Some(look) = &item.where_to_look {
-        out.push_str(&format!("   Where to look: {}\n", one_line(look)));
+        out.say(&[&"   Where to look: ", &Shipped(&one_line(look)), &"\n"]);
     }
-    out.push_str(&rests_on(item, fence));
-    out.push_str(&in_the_packages(item, fence));
+    rests_on(&mut out, item);
+    in_the_packages(&mut out, item);
     if let Some(why) = &item.why_not_checked {
-        out.push_str(&format!(
-            "   Why StackVet cannot check it: {}\n",
-            one_line(why)
-        ));
+        out.say(&[
+            &"   Why StackVet cannot check it: ",
+            &Shipped(&one_line(why)),
+            &"\n",
+        ]);
     }
-    out.push_str(&routes(item, fence));
-    out.push_str(&outbound(item, fence));
-    out.push_str(&pathways(item, fence));
-    out.push_str(&personal_fields(item, fence));
-    out.push_str(&crypto(item, fence));
+    routes(&mut out, item);
+    outbound(&mut out, item);
+    pathways(&mut out, item);
+    personal_fields(&mut out, item);
+    crypto(&mut out, item);
     if let Some(token) = &item.token_audience {
-        out.push_str(&format!(
-            "   {}\n",
-            token.audience_said(|name| fence.wrap(name))
-        ));
+        out.say(&[&"   ", &token.audience_said(), &"\n"]);
     }
-    out.push_str(&measured(item));
+    measured(&mut out, item);
     out
 }
 
-/// The draft cryptographic inventory (backlog 0494), each piece of the app's text through `fence`, with the sentence
-/// that says it is where to look and not evidence.
 /// The checks that measure parts of a hand check's requirement, with this report's verdict on each (backlog 0610).
-/// `sv`'s own words and the report's own verdicts, so nothing here goes through the fence.
-fn measured(item: &Item) -> String {
+fn measured(out: &mut Words, item: &Item) {
     if item.measured_by.is_empty() {
-        return String::new();
+        return;
     }
-    let mut out = format!("   {}\n", sv_check::human::MEASURED_SAY);
+    out.say(&[&"   ", &sv_check::human::MEASURED_SAY, &"\n"]);
     for part in &item.measured_by {
-        out.push_str(&format!(
-            "     {}, {}: {}\n",
-            part.id, part.what, part.status
-        ));
+        out.say(&[
+            &"     ",
+            &part.id,
+            &", ",
+            &part.what,
+            &": ",
+            &part.status,
+            &"\n",
+        ]);
     }
-    out
 }
 
-fn crypto(item: &Item, fence: &crate::fence::Fence) -> String {
+/// One thing found in the app's code: what it is, its file, and its line.
+fn place(out: &mut Words, what: &str, file: &str, line: usize) {
+    out.say(&[
+        &"     ",
+        &App(what),
+        &" (",
+        &App(file),
+        &", line ",
+        &line,
+        &")",
+    ]);
+}
+
+fn and_more(out: &mut Words, more: usize) {
+    if more > 0 {
+        out.say(&[&"     And ", &more, &" more, not shown.\n"]);
+    }
+}
+
+/// The draft cryptographic inventory (backlog 0494), with the sentence that says it is where to look and not evidence.
+fn crypto(out: &mut Words, item: &Item) {
     let Some(found) = &item.crypto else {
-        return String::new();
+        return;
     };
-    let mut out = format!("   {}\n", sv_check::crypto_inventory::INVENTORY_SAYS);
-    for place in found.uses.iter().chain(&found.settings) {
-        out.push_str(&format!(
-            "     {} ({}, line {})\n",
-            fence.wrap(&place.what),
-            fence.wrap(&place.file),
-            place.line
-        ));
+    out.say(&[&"   ", &sv_check::crypto_inventory::INVENTORY_SAYS, &"\n"]);
+    for at in found.uses.iter().chain(&found.settings) {
+        place(out, &at.what, &at.file, at.line);
+        out.say(&[&"\n"]);
     }
     for file in &found.key_files {
-        out.push_str(&format!(
-            "     a key or certificate file, {} (not opened)\n",
-            fence.wrap(file)
-        ));
+        out.say(&[
+            &"     a key or certificate file, ",
+            &App(file),
+            &" (not opened)\n",
+        ]);
     }
     if !found.libraries.is_empty() {
-        out.push_str(&format!(
-            "     cryptography libraries among the packages: {}\n",
-            found
-                .libraries
-                .iter()
-                .map(|l| fence.wrap(l))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ));
+        out.say(&[&"     cryptography libraries among the packages: "]);
+        out.list(", ", found.libraries.iter().map(|l| App(l)));
+        out.say(&[&"\n"]);
     }
-    if found.more > 0 {
-        out.push_str(&format!("     And {} more, not shown.\n", found.more));
-    }
-    out
+    and_more(out, found.more);
 }
 
-/// The fields the app's schema shows that look like personal data (backlog 0497), each piece of the app's text through
-/// `fence`, with the sentence that says they are where to look and not evidence.
-fn personal_fields(item: &Item, fence: &crate::fence::Fence) -> String {
+/// The fields the app's schema shows that look like personal data (backlog 0497), with the sentence that says they are
+/// where to look and not evidence.
+fn personal_fields(out: &mut Words, item: &Item) {
     let Some(found) = &item.personal_fields else {
-        return String::new();
+        return;
     };
-    let mut out = String::new();
     if !found.fields.is_empty() {
-        out.push_str(&format!("   {}\n", sv_check::personal_fields::FIELDS_SAY));
+        out.say(&[&"   ", &sv_check::personal_fields::FIELDS_SAY, &"\n"]);
     }
     for field in &found.fields {
-        out.push_str(&format!(
-            "     {} ({}, line {})\n",
-            fence.wrap(&field.name()),
-            fence.wrap(&field.file),
-            field.line
-        ));
+        place(out, &field.name(), &field.file, field.line);
+        out.say(&[&"\n"]);
     }
-    if found.more > 0 {
-        out.push_str(&format!("     And {} more, not shown.\n", found.more));
-    }
+    and_more(out, found.more);
     if let Some(token) = &found.token {
-        out.push_str(&format!("   {}\n", fence.wrap(&token.said())));
+        out.say(&[&"   ", &App(&token.said()), &"\n"]);
     }
-    out
 }
 
-/// The ways into the app the code shows (backlog 0491), each piece of the app's text through `fence`, with the sentence
-/// that says they are where to look and not evidence.
-fn pathways(item: &Item, fence: &crate::fence::Fence) -> String {
+/// The ways into the app the code shows (backlog 0491), with the sentence that says they are where to look and not
+/// evidence.
+fn pathways(out: &mut Words, item: &Item) {
     let Some(found) = &item.pathways else {
-        return String::new();
+        return;
     };
-    let mut out = format!("   {}\n", sv_check::sign_in_paths::PATHWAYS_SAY);
+    out.say(&[&"   ", &sv_check::sign_in_paths::PATHWAYS_SAY, &"\n"]);
     for way in &found.ways {
-        out.push_str(&format!(
-            "     {} ({}, line {})\n",
-            fence.wrap(&way.what),
-            fence.wrap(&way.file),
-            way.line
-        ));
+        place(out, &way.what, &way.file, way.line);
+        out.say(&[&"\n"]);
     }
-    if found.more > 0 {
-        out.push_str(&format!("     And {} more, not shown.\n", found.more));
-    }
-    out
+    and_more(out, found.more);
 }
 
-/// The outbound rules the folder's infrastructure files set (backlog 0496), each piece of the app's text through
-/// `fence`, with the sentence that says they are where to look and not evidence.
-fn outbound(item: &Item, fence: &crate::fence::Fence) -> String {
-    use sv_check::outbound_rules::RULES_SAY;
+/// The outbound rules the folder's infrastructure files set (backlog 0496), with the sentence that says they are where
+/// to look and not evidence.
+fn outbound(out: &mut Words, item: &Item) {
     let Some(found) = &item.outbound else {
-        return String::new();
+        return;
     };
-    let mut out = format!("   {RULES_SAY}\n");
+    out.say(&[&"   ", &sv_check::outbound_rules::RULES_SAY, &"\n"]);
     for r in &found.rules {
-        out.push_str(&format!(
-            "     {} ({}, line {}){}\n",
-            fence.wrap(&r.what),
-            fence.wrap(&r.file),
-            r.line,
-            if r.open_to_all {
+        place(out, &r.what, &r.file, r.line);
+        out.say(&[
+            &if r.open_to_all {
                 ": it lets the app reach everywhere"
             } else {
                 ""
-            }
-        ));
+            },
+            &"\n",
+        ]);
     }
-    if found.more > 0 {
-        out.push_str(&format!("     And {} more, not shown.\n", found.more));
-    }
-    out
+    and_more(out, found.more);
 }
 
-/// The app's routes and what is written on each (backlog 0493), each piece of the app's text through `fence`, with
-/// the sentence that says they are where to look and not evidence.
-fn routes(item: &Item, fence: &crate::fence::Fence) -> String {
+/// The app's routes and what is written on each (backlog 0493), with the sentence that says they are where to look and
+/// not evidence.
+fn routes(out: &mut Words, item: &Item) {
     use sv_check::route_guards::{NONE_FOUND, ROUTES_SAY};
     let Some(table) = &item.routes else {
-        return String::new();
+        return;
     };
-    let mut out = format!("   {ROUTES_SAY}\n");
+    out.say(&[&"   ", &ROUTES_SAY, &"\n"]);
     for r in &table.routes {
-        let guards = if r.guards.is_empty() {
-            NONE_FOUND.to_owned()
-        } else {
-            r.guards
-                .iter()
-                .map(|g| fence.wrap(g))
-                .collect::<Vec<_>>()
-                .join(", ")
-        };
-        out.push_str(&format!(
-            "     {} {} ({}, line {}): {guards}\n",
+        out.say(&[
+            &"     ",
             // Flask takes any text as a method, so one that is not a method is the app's own words (backlog 0924).
-            if r.method_is_one() {
-                r.method.clone()
-            } else {
-                fence.wrap(&r.method)
-            },
-            fence.wrap(&r.path),
-            fence.wrap(&r.file),
-            r.line
-        ));
+            &r.method_said(),
+            &" ",
+            &App(&r.path),
+            &" (",
+            &App(&r.file),
+            &", line ",
+            &r.line,
+            &"): ",
+        ]);
+        if r.guards.is_empty() {
+            out.say(&[&NONE_FOUND]);
+        } else {
+            out.list(", ", r.guards.iter().map(|g| App(g)));
+        }
+        out.say(&[&"\n"]);
     }
     if table.more > 0 {
-        out.push_str(&format!(
-            "     And {} more {}, not shown.\n",
-            table.more,
-            if table.more == 1 { "route" } else { "routes" }
-        ));
+        out.say(&[
+            &"     And ",
+            &table.more,
+            &if table.more == 1 {
+                " more route, not shown.\n"
+            } else {
+                " more routes, not shown.\n"
+            },
+        ]);
     }
-    out
 }
 
-/// The packages of the app's a question is about (backlog 0490), each name through `fence`, with what the report says
-/// of them and the sentence that they are where to look and not evidence.
-fn in_the_packages(item: &Item, fence: &crate::fence::Fence) -> String {
+/// The packages of the app's a question is about (backlog 0490), with what the report says of them and the sentence
+/// that they are where to look and not evidence.
+fn in_the_packages(out: &mut Words, item: &Item) {
     let Some(found) = &item.in_the_packages else {
-        return String::new();
+        return;
     };
+    out.say(&[&"   In the packages, ", &Shipped(&found.finds), &": "]);
+    let says = one_line(&found.says);
     // None of them (backlog 0609): `says` is the locator's own sentence for that, and nothing was found by its name.
     if found.packages.is_empty() {
-        return format!(
-            "   In the packages, {}: none. {}\n",
-            found.finds,
-            one_line(&found.says)
-        );
+        out.say(&[&"none. ", &Shipped(&says), &"\n"]);
+        return;
     }
-    let packages: Vec<String> = found.packages.iter().map(|p| fence.wrap(p)).collect();
-    format!(
-        "   In the packages, {}: {}. {} {}\n",
-        found.finds,
-        packages.join(", "),
-        one_line(&found.says),
-        sv_check::human::PACKAGES_SAY
-    )
+    out.list(", ", found.packages.iter().map(|p| App(p)));
+    out.say(&[
+        &". ",
+        &Shipped(&says),
+        &" ",
+        &sv_check::human::PACKAGES_SAY,
+        &"\n",
+    ]);
 }
 
-/// The lines of the app's code a question is about (backlog 0487), each piece of the app's text through `fence`, and
-/// the sentence that says they are where to look and not evidence.
-fn rests_on(item: &Item, fence: &crate::fence::Fence) -> String {
+/// The lines of the app's code a question is about (backlog 0487), and the sentence that says they are where to look
+/// and not evidence.
+fn rests_on(out: &mut Words, item: &Item) {
     let Some(rests_on) = &item.rests_on else {
-        return String::new();
+        return;
     };
-    let mut out = format!(
-        "   In the code, {}. {}\n",
-        rests_on.finds,
-        sv_check::human::POINTERS_SAY
-    );
+    out.say(&[&"   In the code, "]);
+    out.joined(&rests_on.finds, "; ");
+    out.say(&[&". ", &sv_check::human::POINTERS_SAY, &"\n"]);
     for place in &rests_on.places {
-        out.push_str(&format!(
-            "     {}, line {}:\n",
-            fence.wrap(&place.file),
-            place.line
-        ));
+        out.say(&[&"     ", &App(&place.file), &", line ", &place.line, &":\n"]);
         for (n, text) in &place.lines {
-            out.push_str(&format!("       {n} | {}\n", fence.wrap(text)));
+            out.say(&[&"       ", n, &" | ", &App(text), &"\n"]);
         }
     }
     if rests_on.more > 0 {
-        out.push_str(&format!(
-            "     And {} more {} like these, not shown.\n",
-            rests_on.more,
-            if rests_on.more == 1 {
-                "place"
+        out.say(&[
+            &"     And ",
+            &rests_on.more,
+            &if rests_on.more == 1 {
+                " more place like these, not shown.\n"
             } else {
-                "places"
-            }
-        ));
+                " more places like these, not shown.\n"
+            },
+        ]);
     }
-    out
 }
 
 fn one_line(text: &str) -> String {

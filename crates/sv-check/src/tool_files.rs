@@ -11,13 +11,15 @@
 //! as unknown, never as covered.
 
 use std::path::Path;
+use sv_frameworks::said;
+use sv_frameworks::told::Said;
 
 /// What `sv rules` should do with Claude Code's file, and what it should tell the person.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Plan {
     pub claude: Option<Claude>,
     /// One sentence for each tool that will still not see the rules, or whose file `sv` left alone.
-    pub notes: Vec<String>,
+    pub notes: Vec<Said>,
 }
 
 /// The `CLAUDE.md` the app already has, relative to its folder, and what to do with it.
@@ -77,19 +79,27 @@ pub fn plan(app_dir: &Path) -> Plan {
         if !folder.is_empty() && is_link(&app_dir.join(folder)) {
             if path.exists() {
                 has_claude_file = true;
-                plan.notes.push(format!(
-                    "Claude Code: {folder} is a link to somewhere else, so `sv rules` does not write \
-                     into {file}; add the line `{import}` to it yourself."
-                ));
+                plan.notes.push(said![
+                    "Claude Code: ",
+                    folder,
+                    " is a link to somewhere else, so `sv rules` does not write into ",
+                    file,
+                    "; add the line `",
+                    import,
+                    "` to it yourself.",
+                ]);
             }
             continue;
         }
         if is_link(&path) {
-            plan.notes.push(format!(
-                "Claude Code: {file} is a link, so `sv rules` does not write into it. If it points at \
-                 AGENTS.md, Claude Code reads the rules through it; if not, add the line `{import}` \
-                 to the file it points at."
-            ));
+            plan.notes.push(said![
+                "Claude Code: ",
+                file,
+                " is a link, so `sv rules` does not write into it. If it points at AGENTS.md, Claude Code reads the \
+                 rules through it; if not, add the line `",
+                import,
+                "` to the file it points at.",
+            ]);
             has_claude_file = true;
             break;
         }
@@ -99,11 +109,15 @@ pub fn plan(app_dir: &Path) -> Plan {
             // There, and not read. Until 25 December 2026 this was taken as no such file, so nothing was said
             // and the note about CLAUDE.local.md below could say the project has no CLAUDE.md (backlog 0876).
             Err(e) => {
-                plan.notes.push(format!(
-                    "Claude Code: {file} is here and `sv` could not read it ({}), so `sv rules` does not write \
-                     into it. If it does not bring in AGENTS.md already, add the line `{import}` to it yourself.",
-                    sv_frameworks::plain::refusal(&e).unwrap_or_else(|| e.to_string())
-                ));
+                plan.notes.push(said![
+                    "Claude Code: ",
+                    file,
+                    " is here and `sv` could not read it (",
+                    sv_frameworks::plain::refusal(&e).unwrap_or_else(|| e.to_string()),
+                    "), so `sv rules` does not write into it. If it does not bring in AGENTS.md already, add the line `",
+                    import,
+                    "` to it yourself.",
+                ]);
                 has_claude_file = true;
                 break;
             }
@@ -121,14 +135,14 @@ pub fn plan(app_dir: &Path) -> Plan {
             "Claude Code: this project has a CLAUDE.local.md and no CLAUDE.md, so Claude Code reads \
              CLAUDE.local.md instead of AGENTS.md. `sv` does not write into your own CLAUDE.local.md; \
              add the line `@AGENTS.md` to it to bring the rules in."
-                .to_owned(),
+                .into(),
         );
     }
     if app_dir.join("AGENTS.override.md").is_file() {
         plan.notes.push(
             "Codex: AGENTS.override.md is in the same folder, and Codex reads it instead of AGENTS.md, \
              so it does not see the rules."
-                .to_owned(),
+                .into(),
         );
     }
     if let Ok(config) = sv_frameworks::plain::read_to_string(app_dir.join(".aider.conf.yml"))
@@ -137,14 +151,14 @@ pub fn plan(app_dir: &Path) -> Plan {
         plan.notes.push(
             "Aider: it reads AGENTS.md only when told to. Add `read: AGENTS.md` to .aider.conf.yml, \
              or start it with `aider --read AGENTS.md`."
-                .to_owned(),
+                .into(),
         );
     }
     if app_dir.join(".clinerules").exists() {
         plan.notes.push(
             "Cline: this project has .clinerules, and Cline's documentation does not say whether it \
              then reads AGENTS.md too. Check Cline's Rules panel for AGENTS.md."
-                .to_owned(),
+                .into(),
         );
     }
     plan

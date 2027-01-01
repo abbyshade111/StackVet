@@ -15,6 +15,8 @@
 
 use regex::Regex;
 use std::sync::LazyLock;
+use sv_frameworks::said;
+use sv_frameworks::told::{Part, Said};
 
 /// The most fields a question shows; the rest are counted.
 pub const MOST_FIELDS: usize = 30;
@@ -136,20 +138,26 @@ impl TokenFields {
     /// What the token says it is for, for the V9.2.4 question (backlog 0500), each name through `wrap`, since the app
     /// wrote it: the services its `aud` field names, or that it names none. Where to look, not an answer: whether the
     /// key that signs it signs for anything else is the owner's to say.
-    pub fn audience_said(&self, wrap: impl Fn(&str) -> String) -> String {
+    pub fn audience_said(&self) -> Said {
+        let mut said = said![
+            "When StackVet signed in, the app's own token, carried in ",
+            self.carried.clone(),
+        ];
         if self.audience.is_empty() {
-            return format!(
-                "When StackVet signed in, the app's own token, carried in {}, had no `aud` field: nothing in it says which \
-                 service it is for.",
-                self.carried
-            );
+            said.push(Part::Ours(
+                ", had no `aud` field: nothing in it says which service it is for.",
+            ));
+            return said;
         }
-        let names: Vec<String> = self.audience.iter().map(|n| wrap(n)).collect();
-        format!(
-            "When StackVet signed in, the app's own token, carried in {}, said in its `aud` field that it is for {}.",
-            self.carried,
-            names.join(", ")
-        )
+        said.push(Part::Ours(", said in its `aud` field that it is for "));
+        for (n, name) in self.audience.iter().enumerate() {
+            if n > 0 {
+                said.push(Part::Ours(", "));
+            }
+            said.push(Part::App(name.clone()));
+        }
+        said.push(Part::Ours("."));
+        said
     }
 
     /// The sentence the reports show, with the fields that look like personal data marked.

@@ -17,6 +17,8 @@ use anyhow::{Result, bail};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use sv_check::secrets::SecretScan;
+use sv_frameworks::said;
+use sv_report::told::Said;
 
 // ------------------------------------------------------------------------------------------------ SHA-256
 
@@ -157,7 +159,7 @@ pub struct Plan {
     /// Paths relative to the app folder, in a stable order.
     pub include: Vec<String>,
     /// Paths relative to the app folder, with the reason each stays out.
-    pub left_out: Vec<(String, String)>,
+    pub left_out: Vec<(String, Said)>,
 }
 
 /// Files that are safe to include even though the credential scan could not read them as text: images, fonts and
@@ -320,30 +322,41 @@ pub fn plan(app_dir: &Path, scan: &SecretScan) -> Plan {
         if let Some(count) = flagged.get(rel.as_str()) {
             plan.left_out.push((
                 rel,
-                format!(
-                    "the credential scan found {count} thing{} that look{} like a secret in it",
-                    if *count == 1 { "" } else { "s" },
-                    if *count == 1 { "s" } else { "" }
-                ),
+                said![
+                    "the credential scan found ",
+                    *count,
+                    if *count == 1 {
+                        " thing that looks like a secret in it"
+                    } else {
+                        " things that look like a secret in it"
+                    },
+                ],
             ));
         } else if let Some(reason) = left_out_by_name(&rel) {
-            plan.left_out.push((rel, reason.to_owned()));
+            plan.left_out.push((rel, reason.into()));
         } else if written_out_database_password(app_dir, &rel) {
             plan.left_out.push((
                 rel,
-                "it is a database configuration with a password written in it".to_owned(),
+                "it is a database configuration with a password written in it".into(),
             ));
         } else if let Some(what) = no_written_text.get(rel.as_str()) {
             if HARMLESS_BINARY.contains(&extension.as_str()) {
                 plan.include.push(rel);
             } else {
-                plan.left_out.push((rel, format!("it is {what}, so the credential scan did not read it, and nothing here can say it holds no secret")));
+                plan.left_out.push((rel, said!["it is ", (*what).to_owned(), ", so the credential scan did not read it, and nothing here can say it holds no secret"]));
             }
         } else if let Some(why) = unread.get(rel.as_str()) {
             if HARMLESS_BINARY.contains(&extension.as_str()) && *why == "not a text file" {
                 plan.include.push(rel);
             } else {
-                plan.left_out.push((rel, format!("the credential scan could not read it ({why}), so nothing here can say it holds no secret")));
+                plan.left_out.push((
+                    rel,
+                    said![
+                        "the credential scan could not read it (",
+                        (*why).to_owned(),
+                        "), so nothing here can say it holds no secret"
+                    ],
+                ));
             }
         } else {
             plan.include.push(rel);
@@ -391,17 +404,17 @@ fn walk(root: &Path, dir: &Path, files: &mut Vec<String>, plan: &mut Plan) {
                 rel,
                 "its name has a backslash, or characters that are not text, which another system \
                  would read as a path"
-                    .to_owned(),
+                    .into(),
             ));
         } else if meta.file_type().is_symlink() {
             plan.left_out.push((
                 rel,
-                "it is a link, and a link can lead outside the app folder".to_owned(),
+                "it is a link, and a link can lead outside the app folder".into(),
             ));
         } else if meta.is_dir() {
             match skipped_folder(&path) {
                 Some("") => {} // installed packages, build output, version control: never part of the app itself
-                Some(reason) => plan.left_out.push((format!("{rel}/"), reason.to_owned())),
+                Some(reason) => plan.left_out.push((format!("{rel}/"), reason.into())),
                 None => walk(root, &path, files, plan),
             }
         } else if meta.is_file() {
@@ -410,7 +423,7 @@ fn walk(root: &Path, dir: &Path, files: &mut Vec<String>, plan: &mut Plan) {
             plan.left_out.push((
                 rel,
                 "it is not an ordinary file (a named pipe, a socket, or a device), so it was not read"
-                    .to_owned(),
+                    .into(),
             ));
         }
     }

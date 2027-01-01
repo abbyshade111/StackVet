@@ -102,7 +102,7 @@ pub fn utc_time(seconds: u64) -> String {
 
 /// Refuses a path that is a link, whatever it points to, saying so in the owner's terms and saying
 /// what to do instead.
-pub fn refuse_link(path: &Path, what_to_do: &str) -> Result<()> {
+pub fn refuse_link(path: &Path, what_to_do: &'static str) -> Result<()> {
     if let Ok(meta) = std::fs::symlink_metadata(path)
         && meta.file_type().is_symlink()
     {
@@ -121,26 +121,31 @@ pub fn refuse_link(path: &Path, what_to_do: &str) -> Result<()> {
 /// went wrong as the app's text, since it quotes the app as often as not, and writes the next step
 /// outside the fence as `sv`'s own words, which an AI coding tool reading a fenced instruction as
 /// information did not act on (`docs/GAP-ANALYSIS.md`, 5.3). At a terminal the two read as one, as
-/// before. `next` is `sv`'s words only: nothing of the app's goes in it.
+/// before. `next` is `sv`'s words only, in pieces that are fixed in the program, so nothing of the app's can go in it.
 #[derive(Debug)]
 pub struct Remedy {
     pub problem: String,
-    pub next: String,
+    pub next: Vec<&'static str>,
 }
 
 impl Remedy {
     /// The error that carries `problem` and `next`.
-    pub fn error(problem: impl Into<String>, next: impl Into<String>) -> anyhow::Error {
+    pub fn error(problem: impl Into<String>, next: &'static str) -> anyhow::Error {
+        Remedy::error_in_pieces(problem, vec![next])
+    }
+
+    /// The same, with `next` in several pieces.
+    pub fn error_in_pieces(problem: impl Into<String>, next: Vec<&'static str>) -> anyhow::Error {
         anyhow::Error::new(Remedy {
             problem: problem.into(),
-            next: next.into(),
+            next,
         })
     }
 }
 
 impl std::fmt::Display for Remedy {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} {}", self.problem, self.next)
+        write!(f, "{} {}", self.problem, self.next.concat())
     }
 }
 

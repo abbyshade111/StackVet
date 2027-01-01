@@ -19,26 +19,27 @@ enum From {
     Node,
 }
 
-/// The package a known test runner is installed as, and where it comes from.
-fn package_of(program: &str) -> Option<(&'static str, From)> {
+/// A known test runner's name, the package it is installed as, and where that comes from.
+fn package_of(program: &str) -> Option<(&'static str, &'static str, From)> {
     Some(match program {
-        "pytest" | "py.test" => ("pytest", From::Python),
-        "nose2" => ("nose2", From::Python),
-        "tox" => ("tox", From::Python),
-        "behave" => ("behave", From::Python),
-        "jest" => ("jest", From::Node),
-        "vitest" => ("vitest", From::Node),
-        "mocha" => ("mocha", From::Node),
-        "ava" => ("ava", From::Node),
-        "jasmine" => ("jasmine", From::Node),
-        "cypress" => ("cypress", From::Node),
-        "playwright" => ("@playwright/test", From::Node),
+        "pytest" => ("pytest", "pytest", From::Python),
+        "py.test" => ("py.test", "pytest", From::Python),
+        "nose2" => ("nose2", "nose2", From::Python),
+        "tox" => ("tox", "tox", From::Python),
+        "behave" => ("behave", "behave", From::Python),
+        "jest" => ("jest", "jest", From::Node),
+        "vitest" => ("vitest", "vitest", From::Node),
+        "mocha" => ("mocha", "mocha", From::Node),
+        "ava" => ("ava", "ava", From::Node),
+        "jasmine" => ("jasmine", "jasmine", From::Node),
+        "cypress" => ("cypress", "cypress", From::Node),
+        "playwright" => ("playwright", "@playwright/test", From::Node),
         _ => return None,
     })
 }
 
 /// The test runner `test` starts, as `(program, package, where from)`, or `None` when it is not one this knows.
-fn runner(test: &str, app_dir: &Path, depth: u8) -> Option<(String, &'static str, From)> {
+fn runner(test: &str, app_dir: &Path, depth: u8) -> Option<(&'static str, &'static str, From)> {
     // The first command only: `pytest -q && echo done` runs pytest.
     let first = test.split(['&', ';', '|']).next().unwrap_or(test);
     let words: Vec<&str> = first
@@ -65,8 +66,7 @@ fn runner(test: &str, app_dir: &Path, depth: u8) -> Option<(String, &'static str
         }
         other => other.to_owned(),
     };
-    let (package, from) = package_of(&program)?;
-    Some((program, package, from))
+    package_of(&program)
 }
 
 /// A requirement line's package name, compared as pip compares them: case and `-`, `_`, `.` alike.
@@ -123,31 +123,47 @@ pub(super) fn item(manifest: &Manifest, app_dir: &Path) -> Option<Item> {
         return Some(Item::new(
             "test-runner",
             Answer::Looks,
-            vec![sv(format!(
-                "The test command runs `{program}`, and {file}, which `install = true` installs, names `{package}`."
-            ))],
+            vec![
+                sv("The test command runs `"),
+                sv(program),
+                sv("`, and "),
+                sv(file),
+                sv(", which `install = true` installs, names `"),
+                sv(package),
+                sv("`."),
+            ],
         ));
     }
-    let mut says = vec![sv(format!(
-        "The test command runs `{program}`, and {file}, the file `install = true` installs from, does not name `{package}`."
-    ))];
+    let mut says = vec![
+        sv("The test command runs `"),
+        sv(program),
+        sv("`, and "),
+        sv(file),
+        sv(", the file `install = true` installs from, does not name `"),
+        sv(package),
+        sv("`."),
+    ];
     // The likeliest place for it: a second requirements file the install step does not read.
     if from == From::Python
         && let Some((other, line)) = other_requirements(app_dir, package)
     {
-        says.push(sv(format!(
-            " It is in {other}, which the install does not read: "
-        )));
+        says.push(sv(" It is in "));
+        says.push(app(other));
+        says.push(sv(", which the install does not read: "));
         says.push(app(format!("`{line}`")));
         says.push(sv("."));
     }
-    says.push(sv(format!(
-        " Add it to {file}{}, or the tests stop at once with \"{program}: not found\" and count as failed. If the image `[stack.run]` names already has it, ignore this.",
-        match from {
+    says.extend([
+        sv(" Add it to "),
+        sv(file),
+        sv(match from {
             From::Python => " with an exact version",
             From::Node => " (in devDependencies)",
-        }
-    )));
+        }),
+        sv(", or the tests stop at once with \""),
+        sv(program),
+        sv(": not found\" and count as failed. If the image `[stack.run]` names already has it, ignore this."),
+    ]);
     Some(Item::new("test-runner", Answer::Look, says))
 }
 

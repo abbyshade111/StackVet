@@ -7,6 +7,7 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
+use sv_frameworks::told::{Part, Said};
 
 /// A dependency name, and the manifest that declared it, so a finding can point at a real file.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -16,13 +17,25 @@ pub struct Declared {
     pub name: String,
 }
 
+/// Why a file could not be read, in the standard library's words for the usual reasons.
+fn reason(kind: std::io::ErrorKind) -> &'static str {
+    use std::io::ErrorKind;
+    match kind {
+        ErrorKind::InvalidData => "invalid data",
+        ErrorKind::PermissionDenied => "permission denied",
+        ErrorKind::NotFound => "entity not found",
+        _ => "it could not be opened",
+    }
+}
+
 /// A package list `sv` found and could not read, and why (backlog 0226, part 1, item 11). The packages
 /// it names are unknown, so a technology known only by its package can read as not used; the report
 /// says so beside the answer (`ScanReport::unread_manifests`).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Unread {
     pub manifest: String,
-    pub why: String,
+    /// In `sv`'s own words, never the file's.
+    pub why: Said,
     /// The language whose packages it lists, by `ecosystems`' name for it ("Python", "npm"): an npm list
     /// unread leaves npm's packages unknown, never Python's (backlog 0579).
     pub ecosystem: String,
@@ -37,23 +50,29 @@ pub fn unread_in(listing: &super::files::Listing) -> Vec<Unread> {
     let mut out = BTreeSet::new();
     for eco in super::ecosystems::detect_in(listing) {
         let why = match sv_frameworks::plain::read_to_string(app_dir.join(&eco.manifest)) {
-            Err(e) => Some(format!("it could not be read as text ({})", e.kind())),
+            Err(e) => Some(Said::of([
+                Part::Ours("it could not be read as text ("),
+                Part::Ours(reason(e.kind())),
+                Part::Ours(")"),
+            ])),
             Ok(text) => match super::ecosystems::file_name(&eco.manifest) {
                 "package.json" | "composer.json" => {
                     serde_json::from_str::<serde_json::Value>(&text)
                         .err()
                         .map(|e| {
-                            format!(
-                                "it is not valid JSON (line {}, column {})",
-                                e.line(),
-                                e.column()
-                            )
+                            Said::of([
+                                Part::Ours("it is not valid JSON (line "),
+                                Part::Number(e.line()),
+                                Part::Ours(", column "),
+                                Part::Number(e.column()),
+                                Part::Ours(")"),
+                            ])
                         })
                 }
                 "Pipfile" => text
                     .parse::<toml::Table>()
                     .err()
-                    .map(|_| "it is not valid TOML".to_owned()),
+                    .map(|_| Said::of([Part::Ours("it is not valid TOML")])),
                 _ => None,
             },
         };
@@ -74,7 +93,7 @@ pub fn unread_in(listing: &super::files::Listing) -> Vec<Unread> {
         {
             out.insert(Unread {
                 manifest: catalog.path,
-                why: catalog.why.to_owned(),
+                why: Said::of([Part::Ours(catalog.why)]),
                 ecosystem: eco.name.clone(),
             });
         }

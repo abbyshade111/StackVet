@@ -1014,7 +1014,7 @@ fn the_prompts_shown_to_work_are_where_every_builder_starts_and_no_others() {
             // With how many builds it was shown on (gap analysis 4.6).
             if is_shown {
                 assert!(
-                    said.contains(&p.status_sentence())
+                    said.contains(&*p.status_sentence())
                         && p.status_sentence().contains(" with it and "),
                     "{place}: {} without its count of builds",
                     p.id
@@ -4909,7 +4909,7 @@ fn the_sections_offered_are_the_sections_answered() {
     assert_eq!(names(check_sections(&report, &none, true)), CHECK_SECTIONS);
     let plan = crate::plan_for(&app, &report).unwrap();
     assert_eq!(
-        names(crate::plan::sections_with(&plan, &none)),
+        names(crate::plan::sections(&plan, &none)),
         crate::plan::SECTIONS
     );
     for first in CHECK_FIRST {

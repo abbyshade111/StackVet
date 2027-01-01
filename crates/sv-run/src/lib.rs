@@ -54,6 +54,8 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use sv_frameworks::paths::Canonical;
+use sv_frameworks::said;
+use sv_frameworks::told::Said;
 use sv_manifest::Manifest;
 
 pub mod cleanup;
@@ -172,24 +174,36 @@ impl CannotRun {
         }
     }
 
-    /// Plain language, for the reports and the terminal.
-    pub fn explain(&self) -> String {
+    /// `explain` in the pieces it is made of, for an AI coding tool's answer (ADR-197). What to do when Docker cannot be
+    /// used is `sv`'s own words, and is kept apart from what Docker said; any other reason quotes the app or Docker as
+    /// often as not, and goes whole as text that is not `sv`'s.
+    pub fn said(&self) -> Said {
         match self {
             CannotRun::NoBackend {
                 unreachable: Some(socket),
                 ..
-            } => format!(
-                "Docker is installed but this shell cannot reach it (permission denied on {socket}). Everything \
-                 that needs the app running is reported as not assessed — not as passing, and not as failing. An AI \
-                 coding tool's sandbox keeps its commands from Docker: run `sv doctor` outside the tool's sandbox or \
-                 in your own terminal, and run this again there."
-            ),
-            CannotRun::NoBackend { checked, .. } => format!(
-                "No container backend on this computer ({checked}). Everything that needs the app \
-                 running is reported as not assessed — not as passing, and not as failing. To have \
-                 it checked, get Docker running with Linux containers (Docker Desktop, or \
-                 `colima start` on a Mac), then run this again; `sv doctor` shows what it finds."
-            ),
+            } => said![
+                "Docker is installed but this shell cannot reach it (permission denied on ",
+                socket.clone(),
+                "). Everything that needs the app running is reported as not assessed — not as passing, and not as \
+                 failing. An AI coding tool's sandbox keeps its commands from Docker: run `sv doctor` outside the tool's \
+                 sandbox or in your own terminal, and run this again there.",
+            ],
+            CannotRun::NoBackend { checked, .. } => said![
+                "No container backend on this computer (",
+                checked.clone(),
+                "). Everything that needs the app running is reported as not assessed — not as passing, and not as \
+                 failing. To have it checked, get Docker running with Linux containers (Docker Desktop, or `colima start` \
+                 on a Mac), then run this again; `sv doctor` shows what it finds.",
+            ],
+            other => other.explain().into(),
+        }
+    }
+
+    /// Plain language, for the reports and the terminal.
+    pub fn explain(&self) -> String {
+        match self {
+            CannotRun::NoBackend { .. } => self.said().to_string(),
             CannotRun::NoRunCommand { missing } => format!(
                 "stackvet.toml does not say how to run this app ({} not set under `[stack.run]`), \
                  so everything that needs it running is reported as not assessed.",
@@ -950,6 +964,8 @@ fn run_env(
     Ok(out)
 }
 
+#[cfg(test)]
+mod cannot_run_pieces_tests;
 #[cfg(test)]
 #[path = "env_tests.rs"]
 mod env_tests;

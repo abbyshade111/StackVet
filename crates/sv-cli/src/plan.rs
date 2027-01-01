@@ -11,8 +11,12 @@
 //! Nothing, as evidence. A plan says what the app will be held to and what to build so it can be
 //! checked; it says nothing about what was built, so no requirement changes status because of it.
 
+use crate::parts::{Item, Section};
 use serde_json::{Value, json};
+use sv_frameworks::said;
 use sv_manifest::Manifest;
+use sv_report::fence::Fence;
+use sv_report::told::{App, Piece, Said, Shipped, Words, plain};
 
 /// One thing the app must give `sv run`, in `stackvet.toml`, so a check of the running app can be
 /// made rather than reported as not assessed.
@@ -35,7 +39,9 @@ pub struct PromptRef {
     pub title: String,
     pub status: &'static str,
     /// Its status as every copy of it says it, with the builds it was shown on.
-    pub said: String,
+    pub said: Said,
+    /// The same as the middle of a line.
+    pub said_in_a_line: Said,
 }
 
 /// A requirement that will apply.
@@ -263,6 +269,7 @@ pub fn from_report(
             title: p.title.clone(),
             status: status_word(p.status),
             said: p.status_sentence(),
+            said_in_a_line: p.status_in_a_line(),
         })
         .collect();
     let threats = report
@@ -353,18 +360,17 @@ pub fn to_json(plan: &Plan) -> Value {
     })
 }
 
-/// The plan as Markdown, for a person or the AI coding tool.
+/// The plan as Markdown, for a person.
 pub fn markdown(plan: &Plan) -> String {
-    markdown_with(plan, &sv_report::fence::Fence::none())
+    plain(|out| write(out, plan))
 }
 
-/// The same, with the app's own text, its name and the threats its brief raises (which name the
-/// parts of the app it describes), put through `fence`, for the AI coding tool (deep review R9).
-pub fn markdown_with(plan: &Plan, fence: &sv_report::fence::Fence) -> String {
-    sections_with(plan, fence)
-        .iter()
-        .map(crate::parts::Section::text)
-        .collect()
+/// The same, into an answer for the AI coding tool, with the app's own text, its name and the threats its brief raises
+/// (which name the parts of the app it describes), fenced (deep review R9).
+pub fn write(out: &mut Words, plan: &Plan) {
+    for section in sections(plan, out.fence()) {
+        section.write(out);
+    }
 }
 
 /// The names of the plan's sections, in the order of the whole plan, for `stackvet_plan`'s `section`.
@@ -390,178 +396,204 @@ pub const FIRST: &[&str] = &[
 
 /// The plan in its sections, each line with the item of the structured plan it shows: the whole plan is
 /// these joined, and `stackvet_plan` gives them in parts (`crate::parts`).
-pub fn sections_with(plan: &Plan, fence: &sv_report::fence::Fence) -> Vec<crate::parts::Section> {
-    use crate::parts::{Item, Section};
-    // The name comes from the app's folder, so its line breaks and invisible characters are
-    // written as escapes, as everywhere else text from the app reaches the AI coding tool.
-    let name = if plan.app.is_empty() {
-        "this app".to_owned()
-    } else {
-        fence.wrap(&plan.app)
-    };
+pub fn sections<'f>(plan: &Plan, fence: &'f Fence) -> Vec<Section<'f>> {
+    let words = |pieces: &[&dyn Piece]| Words::of(fence, pieces);
     let mut summary = Section::new(
+        fence,
         "summary",
-        "What the plan is, and the app's level".to_owned(),
+        said!["What the plan is, and the app's level"],
         &[],
     );
-    summary.lead = format!(
-        "# A plan for {name}, at ASVS level {}\n\n\
+    summary.lead.say(&[&"# A plan for "]);
+    if plan.app.is_empty() {
+        summary.lead.say(&[&"this app"]);
+    } else {
+        summary.lead.say(&[&App(&plan.app)]);
+    }
+    summary.lead.say(&[
+        &", at ASVS level ",
+        &plan.level,
+        &"\n\n\
          This is a plan, not a check. It says what the app will be held to, what to decide before \
          each feature, and what to build so `sv` can check the app running. It credits nothing: \
          nothing here says a requirement is met. Run `sv report` once there is code.\n",
-        plan.level
-    );
+    ]);
 
     let mut requirements = Section::new(
+        fence,
         "requirements",
-        format!(
-            "The requirements that will apply ({})",
-            plan.requirements.len()
-        ),
+        said![
+            "The requirements that will apply (",
+            plan.requirements.len(),
+            ")"
+        ],
         &["requirements"],
     );
-    requirements.lead = format!(
-        "\n## 1. The requirements that will apply ({})\n\n",
-        plan.requirements.len()
-    );
+    requirements.lead.say(&[
+        &"\n## 1. The requirements that will apply (",
+        &plan.requirements.len(),
+        &")\n\n",
+    ]);
     let mut chapter = "";
     for r in &plan.requirements {
-        let mut text = String::new();
+        let mut text = Words::new(fence);
         if r.chapter != chapter {
             chapter = &r.chapter;
-            text.push_str(&format!("\n**{chapter}**\n\n"));
+            text.say(&[&"\n**", &Shipped(chapter), &"**\n\n"]);
         }
-        text.push_str(&format!(
-            "- {} (level {}): {}\n",
-            r.id, r.level, r.description
-        ));
+        text.say(&[
+            &"- ",
+            &Shipped(&r.id),
+            &" (level ",
+            &r.level,
+            &"): ",
+            &Shipped(&r.description),
+            &"\n",
+        ]);
         requirements
             .items
             .push(Item::with(text, "requirements", requirement_json(r)));
     }
 
     let mut decide = Section::new(
+        fence,
         "decide",
-        format!(
-            "Decide before you build: {} design-time prompts and {} questions only the person can answer",
+        said![
+            "Decide before you build: ",
             plan.prompts.len(),
-            plan.decisions.len()
-        ),
+            " design-time prompts and ",
+            plan.decisions.len(),
+            " questions only the person can answer",
+        ],
         &["prompts", "decisions"],
     );
-    decide.lead = "\n## 2. Decide before you build\n\n".to_owned();
+    decide.lead.say(&[&"\n## 2. Decide before you build\n\n"]);
     if plan.prompts.is_empty() && plan.decisions.is_empty() {
         decide
             .lead
-            .push_str("Nothing to decide that the brief has not already settled.\n");
+            .say(&[&"Nothing to decide that the brief has not already settled.\n"]);
     }
     for (n, p) in plan.prompts.iter().enumerate() {
-        let mut text = String::new();
+        let mut text = Words::new(fence);
         if n == 0 {
-            text.push_str(
-                "Work through each of these with the AI coding tool before writing the feature it is \
+            text.say(&[
+                &"Work through each of these with the AI coding tool before writing the feature it is \
                  about (`sv prompts` prints them):\n\n",
-            );
+            ]);
         }
         // "Shown to work, on 1 build with it and 2 without." as the middle of the line.
-        let said = p.said.trim_end_matches('.');
-        let mark = match said.chars().next() {
-            Some(first) => format!("{}{}", first.to_lowercase(), &said[first.len_utf8()..]),
-            None => String::new(),
-        };
-        text.push_str(&format!("- {} (`{}`, {mark})\n", p.title, p.id));
+        text.say(&[
+            &"- ",
+            &Shipped(&p.title),
+            &" (`",
+            &Shipped(&p.id),
+            &"`, ",
+            &p.said_in_a_line,
+            &")\n",
+        ]);
         decide
             .items
             .push(Item::with(text, "prompts", prompt_json(p)));
     }
     for (n, d) in plan.decisions.iter().enumerate() {
-        let mut text = String::new();
+        let mut text = Words::new(fence);
         if n == 0 {
-            text.push_str(
-                "\nQuestions only you can answer, in `security-notes.md` or `stackvet.toml` \
+            text.say(&[
+                &"\nQuestions only you can answer, in `security-notes.md` or `stackvet.toml` \
                  (`sv questions` asks them one at a time):\n\n",
-            );
+            ]);
         }
-        text.push_str(&format!("- {}: {}\n", d.id, d.title));
+        text.say(&[&"- ", &Shipped(&d.id), &": ", &Shipped(&d.title), &"\n"]);
         decide
             .items
             .push(Item::with(text, "decisions", decision_json(d)));
     }
 
     let mut tests = Section::new(
+        fence,
         "tests",
-        format!(
-            "The tests worth writing, named by requirement id ({})",
-            plan.tests.len()
-        ),
+        said![
+            "The tests worth writing, named by requirement id (",
+            plan.tests.len(),
+            ")"
+        ],
         &["tests"],
     );
-    tests.lead = format!(
-        "\n## 3. The tests worth writing ({})\n\n\
+    tests.lead.say(&[
+        &"\n## 3. The tests worth writing (",
+        &plan.tests.len(),
+        &")\n\n\
          Name each test with its requirement's id, such as `test_V8_2_1_a_member_cannot_read_another_\
          members_note`. Once written and passing, a test so named counts as *checked*, the highest \
          tier `sv` gives. Lowest level first:\n\n",
-        plan.tests.len()
-    );
+    ]);
     for t in &plan.tests {
-        tests.items.push(Item::with(
-            format!("- {} (level {}): {}\n", t.id, t.level, t.description),
-            "tests",
-            test_json(t),
-        ));
+        let text = words(&[
+            &"- ",
+            &Shipped(&t.id),
+            &" (level ",
+            &t.level,
+            &"): ",
+            &Shipped(&t.description),
+            &"\n",
+        ]);
+        tests.items.push(Item::with(text, "tests", test_json(t)));
     }
 
     let mut run = Section::new(
+        fence,
         "run",
-        format!(
-            "What the app must give `sv run` in stackvet.toml so it can be tested running ({})",
-            plan.run.len()
-        ),
+        said![
+            "What the app must give `sv run` in stackvet.toml so it can be tested running (",
+            plan.run.len(),
+            ")"
+        ],
         &["run"],
     );
-    run.lead = "\n## 4. What the app must give `sv run`\n\n\
+    run.lead.say(&[&"\n## 4. What the app must give `sv run`\n\n\
                 So that `sv report --run` can test the app running, rather than reporting those checks as \
                 not assessed. Each goes in `stackvet.toml`; `sv init`, or the `stackvet_spec` tool, \
-                describes each one.\n\n"
-        .to_owned();
+                describes each one.\n\n"]);
     for n in &plan.run {
-        run.items.push(Item::with(
-            format!(
-                "- {} `{}`{}: {}\n",
-                n.table,
-                n.key,
-                if n.given { " (given)" } else { "" },
-                n.why
-            ),
-            "run",
-            run_json(n),
-        ));
+        let text = words(&[
+            &"- ",
+            &n.table,
+            &" `",
+            &n.key,
+            &if n.given { "` (given): " } else { "`: " },
+            &n.why,
+            &"\n",
+        ]);
+        run.items.push(Item::with(text, "run", run_json(n)));
     }
 
     let mut threats = Section::new(
+        fence,
         "threats",
-        format!("The threats the brief raises ({})", plan.threats.len()),
+        said!["The threats the brief raises (", plan.threats.len(), ")"],
         &["threats"],
     );
-    threats.lead = format!(
-        "\n## 5. The threats the brief raises ({})\n\n",
-        plan.threats.len()
-    );
+    threats.lead.say(&[
+        &"\n## 5. The threats the brief raises (",
+        &plan.threats.len(),
+        &")\n\n",
+    ]);
     for t in &plan.threats {
-        threats.items.push(Item::with(
-            format!(
-                "- {}: {}{}\n",
-                t.id,
-                fence.wrap(&t.description),
-                if t.status == "cannot-place" {
-                    " (whether it applies depends on a question not yet answered)"
-                } else {
-                    ""
-                }
-            ),
-            "threats",
-            threat_json(t),
-        ));
+        let text = words(&[
+            &"- ",
+            &Shipped(&t.id),
+            &": ",
+            &App(&t.description),
+            &if t.status == "cannot-place" {
+                " (whether it applies depends on a question not yet answered)"
+            } else {
+                ""
+            },
+            &"\n",
+        ]);
+        threats
+            .items
+            .push(Item::with(text, "threats", threat_json(t)));
     }
     vec![summary, requirements, decide, tests, run, threats]
 }

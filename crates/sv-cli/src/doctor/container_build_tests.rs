@@ -24,6 +24,7 @@ fn sv_line(in_container: bool) -> String {
     .find(|l| l.topic == "sv")
     .expect("an sv line")
     .said
+    .to_string()
 }
 
 #[test]

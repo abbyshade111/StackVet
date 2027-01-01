@@ -26,6 +26,7 @@ use anyhow::{Result, ensure};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use sv_frameworks::told::{Known, Shipped, Words, plain};
 use sv_scan::deps::{Declared, Unread};
 
 #[derive(Debug, Clone, Deserialize)]
@@ -187,52 +188,76 @@ impl StackGuidance {
     /// which frameworks were looked for, and any package list that could not be read, so a silence is
     /// never taken for "no framework".
     pub fn markdown(&self, found: &[Found<'_>], unread: &[Unread]) -> String {
-        let mut out = String::from("## Lines for the frameworks this app uses\n\n");
+        plain(|out| self.write(out, found, unread))
+    }
+
+    /// The same, into an answer for an AI coding tool.
+    pub fn write(&self, out: &mut Words, found: &[Found<'_>], unread: &[Unread]) {
+        out.say(&[&"## Lines for the frameworks this app uses\n\n"]);
         if found.is_empty() {
-            let names: Vec<&str> = self.frameworks.iter().map(|f| f.name.as_str()).collect();
-            out.push_str(&format!(
-                "None of the frameworks `sv` has lines for ({}) is named in the app's package lists.\n\n",
-                names.join(", ")
-            ));
+            out.say(&[&"None of the frameworks `sv` has lines for ("]);
+            out.list(", ", self.frameworks.iter().map(|f| Shipped(&f.name)));
+            out.say(&[&") is named in the app's package lists.\n\n"]);
         } else {
-            out.push_str(
-                "`sv` found these frameworks in the app's package lists. Each line names the `sv` check \
+            out.say(&[
+                &"`sv` found these frameworks in the app's package lists. Each line names the `sv` check \
                  that looks for the mistake it guards against, and the requirements that check cites. \
                  Like the rules above, they are instructions, not a check.\n\n",
-            );
+            ]);
             for Found {
                 framework,
                 manifests,
             } in found
             {
-                out.push_str(&format!(
-                    "### {} (named in {})\n\n",
-                    framework.name,
-                    manifests.join(", ")
-                ));
+                out.say(&[&"### ", &Shipped(&framework.name), &" (named in "]);
+                out.list(", ", manifests.iter().map(|m| package_list(m)));
+                out.say(&[&")\n\n"]);
                 for line in &framework.lines {
-                    let checks: Vec<String> =
-                        line.checks.iter().map(|c| format!("`{c}`")).collect();
-                    out.push_str(&format!(
-                        "- {} (checked by {}; {})\n",
-                        line.line,
-                        checks.join(", "),
-                        line.cites.join(", ")
-                    ));
+                    out.say(&[&"- ", &Shipped(&line.line), &" (checked by "]);
+                    for (n, check) in line.checks.iter().enumerate() {
+                        out.say(&[&if n > 0 { ", `" } else { "`" }, &Shipped(check), &"`"]);
+                    }
+                    out.say(&[&"; "]);
+                    out.list(", ", line.cites.iter().map(|id| Shipped(id)));
+                    out.say(&[&")\n"]);
                 }
-                out.push('\n');
+                out.say(&[&"\n"]);
             }
         }
-        // By file name, as above; the reason is `sv`'s own words, never the file's.
         for list in unread {
-            out.push_str(&format!(
-                "`sv` could not read a {} ({}), so a framework named only there is not seen.\n\n",
-                sv_scan::ecosystems::file_name(&list.manifest),
-                list.why
-            ));
+            out.say(&[
+                &"`sv` could not read a ",
+                &package_list(sv_scan::ecosystems::file_name(&list.manifest)),
+                &" (",
+                &list.why,
+                &"), so a framework named only there is not seen.\n\n",
+            ]);
         }
-        out.push_str(&format!("{}\n", self.credit));
-        out
+        out.say(&[&Shipped(&self.credit), &"\n"]);
+    }
+}
+
+/// The file names of the package lists `sv` reads for frameworks, and of the version catalog beside a Gradle build.
+const PACKAGE_LISTS: &[&str] = &[
+    "package.json",
+    "requirements.txt",
+    "Pipfile",
+    "pyproject.toml",
+    "Cargo.toml",
+    "go.mod",
+    "Gemfile",
+    "composer.json",
+    "pom.xml",
+    "build.gradle",
+    "build.gradle.kts",
+    "libs.versions.toml",
+];
+
+/// A package list's file name, as ours when it is one of the names `sv` looks for.
+fn package_list(name: &str) -> Known<'_> {
+    Known {
+        text: name,
+        known: PACKAGE_LISTS.iter().copied().find(|known| *known == name),
     }
 }
 

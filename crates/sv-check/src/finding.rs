@@ -306,20 +306,9 @@ pub fn one_per_line(findings: Vec<Finding>) -> Vec<Finding> {
 /// `sv`'s own, not of the tools, so a tool added to `data/adapters.json` and missed here is treated
 /// as a tool: its words are not preferred over `sv`'s, which is the safe way to be wrong.
 pub fn is_svs_own(rule_id: &str) -> bool {
-    const OWN: &[&str] = &[
-        "secrets.",
-        "ast.",
-        "config.",
-        "probe.",
-        "live.",
-        "design.",
-        "hand.",
-        "decisions.",
-        "advisory.",
-        "sbom.",
-        "tests.",
-    ];
-    OWN.iter().any(|p| rule_id.starts_with(p))
+    sv_frameworks::told::OWN_RULES
+        .iter()
+        .any(|p| rule_id.starts_with(p))
 }
 
 /// A title that says what the finding is about, after the rule's own words: `<title>: <subject>`.

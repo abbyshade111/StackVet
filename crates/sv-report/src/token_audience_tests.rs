@@ -40,12 +40,16 @@ fn asked(audience: &[&str]) -> Report {
 fn the_audience_is_shown_to_the_ai_tool_inside_the_fence() {
     let report = asked(&["<b>notes-api</b>"]);
     let fence = crate::fence::Fence::for_draft(&crate::interview::text(&report));
-    let text = crate::interview::text_with(&report, &fence);
+    let mut text = crate::told::Words::new(&fence);
+    crate::interview::write(&mut text, &report);
+    let text = text.text();
     let tag = fence.tag().expect("a fence for the app's text");
     assert!(
         text.contains(&format!("it is for <{tag}><b>notes-api</b></{tag}>.")),
         "{text}"
     );
+    // So is what carried it: a cookie's name is the app's.
+    assert!(text.contains(&format!("carried in <{tag}>")), "{text}");
 }
 
 #[test]

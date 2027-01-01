@@ -2,7 +2,6 @@
 //! installs, as in the three-tool trial's app, and is quiet or content when it is.
 
 use super::*;
-use sv_report::fence::Fence;
 
 /// An app folder with these files, and the preflight's answer about its test runner.
 fn said(test: &str, install: bool, files: &[(&str, &str)]) -> Option<(Answer, String)> {
@@ -28,7 +27,7 @@ fn said(test: &str, install: bool, files: &[(&str, &str)]) -> Option<(Answer, St
     assert_eq!(manifest.stack.run.install, Some(install));
     let found = item(&manifest, &dir).map(|item| {
         assert_eq!(item.topic, "test-runner");
-        (item.answer, item.text(&Fence::none()))
+        (item.answer, item.says.to_string())
     });
     let _ = std::fs::remove_dir_all(&dir);
     found

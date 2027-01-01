@@ -25,6 +25,8 @@ use sv_frameworks::Condition;
 use sv_frameworks::Frameworks;
 use sv_frameworks::applicability::{ApplicabilityConfig, bucket};
 use sv_manifest::Manifest;
+use sv_report::fence::Fence;
+use sv_report::told::{App, Said, Shipped, Words};
 use sv_run::RunPlan;
 use sv_scan::{Evidence, Signatures};
 
@@ -1323,8 +1325,20 @@ pub mod seen;
 /// the builder starts did better than the same prompt fetched mid-build, every time. Read from
 /// `data/prompts.json`, so the list cannot drift from the library; empty if it cannot be read.
 pub fn prompts_at_start() -> String {
+    sv_report::told::plain(write_prompts_at_start)
+}
+
+/// The same, into an answer for an AI coding tool.
+pub fn write_prompts_at_start(out: &mut Words) {
+    for part in prompts_at_start_in(out.fence()) {
+        out.say(&[&part]);
+    }
+}
+
+/// The same in parts: what opens them, then each prompt.
+pub fn prompts_at_start_in(fence: &Fence) -> Vec<Words<'_>> {
     let Ok(library) = coding_prompts() else {
-        return String::new();
+        return Vec::new();
     };
     let shown: Vec<_> = library
         .prompts
@@ -1332,23 +1346,30 @@ pub fn prompts_at_start() -> String {
         .filter(|p| p.status == sv_check::prompts::Status::Shown)
         .collect();
     if shown.is_empty() {
-        return String::new();
+        return Vec::new();
     }
-    let mut out = String::from(
-        "\n## Prompts shown to work\n\nEach of these was given to an AI coding tool building an app, \
+    let opening: &'static str = "\n## Prompts shown to work\n\nEach of these was given to an AI coding tool building an app, \
          and `sv` found that the problem it is for went away (docs/PROMPTS.md). Follow them while you \
-         build, as you follow the rest of these instructions:\n",
-    );
-    for p in shown {
-        out.push_str(&format!(
-            "\n### {} (`{}`)\n\n{}\n\n{}\n",
-            p.title,
-            p.id,
-            p.status_sentence(),
-            p.prompt
+         build, as you follow the rest of these instructions:\n\n";
+    let mut parts = vec![Words::of(fence, &[&opening])];
+    let last = shown.len() - 1;
+    for (n, p) in shown.into_iter().enumerate() {
+        parts.push(Words::of(
+            fence,
+            &[
+                &"### ",
+                &Shipped(&p.title),
+                &" (`",
+                &Shipped(&p.id),
+                &"`)\n\n",
+                &p.status_sentence(),
+                &"\n\n",
+                &Shipped(&p.prompt),
+                &if n == last { "\n" } else { "\n\n" },
+            ],
         ));
     }
-    out
+    parts
 }
 
 /// The coding prompts shown to work that no feature's brief gives, because none of their
@@ -1408,16 +1429,18 @@ pub fn coding_rules_for(app_dir: &Path) -> Result<RulesForApp> {
     let guidance =
         sv_check::stack_guidance::StackGuidance::load(&stack_guidance_path(), &ast_rules)?;
     let listing = sv_scan::files::Listing::of(app_dir);
-    let found = guidance.found(&sv_scan::deps::read_in(&listing));
+    let declared = sv_scan::deps::read_in(&listing);
+    let found = guidance.found(&declared);
     let frameworks = found.iter().map(|f| f.framework.id.clone()).collect();
-    let stacks = guidance.markdown(&found, &sv_scan::deps::unread_in(&listing));
     Ok(RulesForApp {
         filtered: excluded.is_some(),
         rules,
         given,
         withheld,
         frameworks,
-        stacks,
+        guidance,
+        declared,
+        unread: sv_scan::deps::unread_in(&listing),
     })
 }
 
@@ -1426,13 +1449,27 @@ pub fn stack_guidance_path() -> PathBuf {
 }
 
 /// The library's prompts for one requirement, or all of them, as Markdown, and the ones chosen.
-///
-/// An id that is not a requirement is refused, so a mistyped one is never answered "no prompt for
-/// it" as if the library had been searched for it.
 pub fn prompts_for(
     frameworks: &Frameworks,
     requirement: Option<&str>,
 ) -> Result<(sv_check::prompts::Prompts, Vec<String>, String)> {
+    let (prompts, ids) = prompts_chosen(frameworks, requirement)?;
+    let chosen = prompts.select(requirement);
+    let text = sv_report::told::plain(|out| match requirement {
+        Some(id) => write_prompts_for(out, &prompts, id, &chosen),
+        None => prompts.write(out, &chosen),
+    });
+    Ok((prompts, ids, text))
+}
+
+/// The library, and the ids of its prompts for one requirement, or of all of them.
+///
+/// An id that is not a requirement is refused, so a mistyped one is never answered "no prompt for
+/// it" as if the library had been searched for it.
+pub fn prompts_chosen(
+    frameworks: &Frameworks,
+    requirement: Option<&str>,
+) -> Result<(sv_check::prompts::Prompts, Vec<String>)> {
     if let Some(id) = requirement {
         anyhow::ensure!(
             frameworks.get(id).is_some(),
@@ -1441,15 +1478,30 @@ pub fn prompts_for(
     }
     let paths = prompts_paths();
     let prompts = sv_check::prompts::Prompts::load_all(&[&paths[0], &paths[1]])?;
-    let chosen = prompts.select(requirement);
-    let ids = chosen.iter().map(|p| p.id.clone()).collect();
-    let text = match (requirement, chosen.is_empty()) {
-        (Some(id), true) => {
-            format!("No prompt in the library targets {id} yet. `sv prompts` lists all of them.\n")
-        }
-        _ => prompts.markdown(&chosen),
-    };
-    Ok((prompts, ids, text))
+    let ids = prompts
+        .select(requirement)
+        .iter()
+        .map(|p| p.id.clone())
+        .collect();
+    Ok((prompts, ids))
+}
+
+/// The prompts `chosen` for `requirement`, into an answer, or that the library has none for it.
+pub fn write_prompts_for(
+    out: &mut Words,
+    prompts: &sv_check::prompts::Prompts,
+    requirement: &str,
+    chosen: &[&sv_check::prompts::Prompt],
+) {
+    if chosen.is_empty() {
+        out.say(&[
+            &"No prompt in the library targets ",
+            &Shipped(requirement),
+            &" yet. `sv prompts` lists all of them.\n",
+        ]);
+    } else {
+        prompts.write(out, chosen);
+    }
 }
 
 /// The prompts for the requirements an app's last report shows with no evidence (the owner's
@@ -1568,7 +1620,7 @@ pub fn write_bundle(
             // A video past what is read of one file, or a file that turned into something else since it was listed:
             // left out by name, where it used to end the whole bundle (backlog 0986).
             Err(e) => match sv_frameworks::plain::refusal(&e) {
-                Some(why) => plan.left_out.push((rel, why)),
+                Some(why) => plan.left_out.push((rel, why.into())),
                 None => return Err(e).with_context(|| format!("reading {rel}")),
             },
         }
@@ -1701,26 +1753,37 @@ pub struct RulesForApp {
     pub filtered: bool,
     /// The ids of the frameworks the app's package lists name (ADR-143).
     pub frameworks: Vec<String>,
-    /// The lines for those frameworks, as Markdown, given after the rules for the whole app.
-    pub stacks: String,
+    /// What the lines for those frameworks are written from, given after the rules for the whole app.
+    guidance: sv_check::stack_guidance::StackGuidance,
+    declared: Vec<sv_scan::deps::Declared>,
+    unread: Vec<sv_scan::deps::Unread>,
 }
 
 impl RulesForApp {
     pub fn markdown(&self, topic: Option<&str>) -> String {
+        sv_report::told::plain(|out| self.write(out, topic))
+    }
+
+    /// The same, into an answer for an AI coding tool.
+    pub fn write(&self, out: &mut Words, topic: Option<&str>) {
         let given: Vec<&sv_check::coding_rules::Rule> = self
             .rules
             .rules
             .iter()
             .filter(|r| self.given.contains(&r.id) && topic.is_none_or(|t| r.topic == t))
             .collect();
-        match topic {
-            Some(_) => self.rules.markdown(&given, 0),
-            None => format!(
-                "{}\n{}",
-                self.rules.markdown(&given, self.withheld),
-                self.stacks
-            ),
+        let withheld = if topic.is_some() { 0 } else { self.withheld };
+        self.rules.write(out, &given, withheld);
+        if topic.is_none() {
+            out.say(&[&"\n"]);
+            self.write_stacks(out);
         }
+    }
+
+    /// The lines for the frameworks the app uses.
+    fn write_stacks(&self, out: &mut Words) {
+        let found = self.guidance.found(&self.declared);
+        self.guidance.write(out, &found, &self.unread);
     }
 
     /// Every rule given, as `sv rules` writes them into `AGENTS.md`.
@@ -1734,7 +1797,7 @@ impl RulesForApp {
         format!(
             "{}\n{}",
             self.rules.agents_markdown(&given, self.withheld),
-            self.stacks
+            sv_report::told::plain(|out| self.write_stacks(out))
         )
     }
 }
@@ -1875,52 +1938,53 @@ pub struct BundleOutcome {
     pub kilobytes: usize,
     pub files: usize,
     pub included: usize,
-    pub left_out: Vec<(String, String)>,
+    pub left_out: Vec<(String, Said)>,
     pub categories: Vec<String>,
 }
 
 impl BundleOutcome {
     /// What is said to the person, on the screen and in the AI tool alike.
     pub fn summary(&self) -> String {
-        self.summary_with(&sv_report::fence::Fence::none())
+        sv_report::told::plain(|out| self.write_summary(out))
     }
 
-    /// The same, with the app's own text (the zip's path, the files left out, what stackvet.toml
-    /// says the app holds) put through `fence`, for the AI coding tool (deep review R9).
-    pub fn summary_with(&self, fence: &sv_report::fence::Fence) -> String {
-        let mut text = format!(
-            "Wrote {} ({} files, {} KB).\n  {} of the app's files, the report, and a SHA-256 for every file in BUNDLE.json.\n",
-            fence.wrap(&self.zip.display().to_string()),
-            self.files,
-            self.kilobytes,
-            self.included
-        );
+    /// The same, into an answer for the AI coding tool, with the app's own text (the zip's path, the files left out, what
+    /// stackvet.toml says the app holds) fenced (deep review R9).
+    pub fn write_summary(&self, out: &mut Words) {
+        out.say(&[
+            &"Wrote ",
+            &App(&self.zip.display().to_string()),
+            &" (",
+            &self.files,
+            &" files, ",
+            &self.kilobytes,
+            &" KB).\n  ",
+            &self.included,
+            &" of the app's files, the report, and a SHA-256 for every file in BUNDLE.json.\n",
+        ]);
         if self.left_out.is_empty() {
-            text.push_str("Nothing was left out.\n");
+            out.say(&[&"Nothing was left out.\n"]);
         } else {
-            text.push_str(&format!(
-                "\nLeft out on purpose, so the zip carries no secret ({}):\n",
-                self.left_out.len()
-            ));
+            out.say(&[
+                &"\nLeft out on purpose, so the zip carries no secret (",
+                &self.left_out.len(),
+                &"):\n",
+            ]);
             for (path, reason) in &self.left_out {
-                text.push_str(&format!(
-                    "  {}: {}\n",
-                    fence.wrap(path),
-                    sv_report::one_line(reason)
-                ));
+                out.say(&[&"  ", &App(path), &": ", reason, &"\n"]);
             }
         }
         if !self.categories.is_empty() {
-            text.push_str(&format!(
-                "\nstackvet.toml says this app holds: {}. Those are not left out: sv cannot tell which files hold them.\n",
-                fence.wrap(&self.categories.join(", "))
-            ));
+            out.say(&[
+                &"\nstackvet.toml says this app holds: ",
+                &App(&self.categories.join(", ")),
+                &". Those are not left out: sv cannot tell which files hold them.\n",
+            ]);
         }
-        text.push_str(
-            "\nsv cannot tell which files hold data about your app's people. It leaves out the database files it \
-             recognizes by name, and nothing else: look through the zip before you hand it on.",
-        );
-        text
+        out.say(&[
+            &"\nsv cannot tell which files hold data about your app's people. It leaves out the database files it \
+              recognizes by name, and nothing else: look through the zip before you hand it on.",
+        ]);
     }
 }
 

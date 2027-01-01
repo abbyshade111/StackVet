@@ -1305,9 +1305,9 @@ fn measured(item: &sv_check::human::Item) -> String {
     for part in &item.measured_by {
         b.push_str(&format!(
             "<li>{}, {}: {}</li>\n",
-            escape(&part.id),
-            escape(&part.what),
-            escape(&part.status)
+            escape(part.id),
+            escape(part.what),
+            escape(part.status)
         ));
     }
     b.push_str("</ul>\n");

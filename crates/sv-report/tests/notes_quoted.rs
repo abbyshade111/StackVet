@@ -2,7 +2,8 @@
 //! can fence it, and read the same as before when nothing is done to it.
 
 use sv_check::finding::{Confidence, Finding, Location, Outranked, Severity};
-use sv_report::{finding_notes, finding_notes_quoting};
+use sv_report::told::Words;
+use sv_report::{fence::Fence, finding_notes, finding_notes_said};
 
 /// A finding of `rule`, with a title and a fix.
 fn finding(rule: &str) -> Finding {
@@ -47,7 +48,15 @@ fn every_piece_that_is_not_ours_is_handed_over() {
     ];
     f.also_reported_by = vec!["bandit.another-rule".to_owned(), "ast.sql-built".to_owned()];
 
-    let marked = finding_notes_quoting(&f, &|text| format!("[[{text}]]")).join("\n");
+    let fence = Fence::for_draft("");
+    let tag = fence.tag().unwrap();
+    let marked = finding_notes_said(&f)
+        .iter()
+        .map(|note| Words::of(&fence, &[note]).text().to_owned())
+        .collect::<Vec<_>>()
+        .join("\n")
+        .replace(&format!("</{tag}>"), "]]")
+        .replace(&format!("<{tag}>"), "[[");
     for piece in [
         "[[app_says_this_id]]",
         "[[the library the app says 1.2.3]]",
