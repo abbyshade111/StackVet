@@ -2,6 +2,7 @@
 # Copies the starting inputs for each fuzzing target from what the repository already holds, into
 # fuzz/corpus/<target>/, which is not committed (ADR-077). Nothing is downloaded. Run from the
 # repository's top folder: `sh fuzz/seed.sh`, then `cd fuzz && cargo +nightly fuzz run <target>`.
+# The targets that read an app's files have theirs from `fuzz/examples/seed.rs`.
 set -eu
 top=$(pwd)
 corpus="$top/fuzz/corpus"

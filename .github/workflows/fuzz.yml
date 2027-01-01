@@ -1,7 +1,8 @@
 # The readers of untrusted input fuzzed (ADR-077): the MCP server's input, an app's stackvet.toml, the
-# lockfiles and test reports an app ships, and the reports outside tools write. Each target is fed
-# inputs mutated by the million for five minutes, from starting inputs the repository already holds
-# (fuzz/seed.sh); nothing is downloaded but the toolchain and cargo-fuzz.
+# lockfiles and test reports an app ships, the reports outside tools write, the files `sv` and `cv` read
+# of an app, its code, its YAML, and the records `av` reads of an AI coding tool's work. Each target is
+# fed inputs mutated by the million for ten minutes, from starting inputs the repository already holds
+# (fuzz/seed.sh, and fuzz/examples/seed.rs); nothing is downloaded but the toolchain and cargo-fuzz.
 #
 # Weekly and by hand, not on each pull request: it tests main, and a few minutes a target on every pull
 # request would cost more than the readers change. It is not a required check. A crash fails the job and
@@ -29,7 +30,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [mcp_line, manifest, lockfiles, tool_reports]
+        # `address` also looks for misuse of memory, and is ten times slower. The targets that read an
+        # app's files have `none`: Rust rules that misuse out for `sv`'s own code, and a crash is found
+        # without it. `crates/sv-cli/tests/fuzz_targets.rs` holds this list to the targets there are.
+        include:
+          - { target: mcp_line, sanitizer: address }
+          - { target: manifest, sanitizer: address }
+          - { target: lockfiles, sanitizer: address }
+          - { target: tool_reports, sanitizer: address }
+          - { target: yaml, sanitizer: none }
+          - { target: cv_files, sanitizer: none }
+          - { target: scan_files, sanitizer: none }
+          - { target: code, sanitizer: none }
+          - { target: av_records, sanitizer: none }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,11 +55,15 @@ jobs:
         run: cargo +nightly install cargo-fuzz --locked --version 0.13.2
 
       - name: Seed the starting inputs from the repository
-        run: sh fuzz/seed.sh
+        run: |
+          sh fuzz/seed.sh
+          cargo +nightly run --locked --manifest-path fuzz/Cargo.toml --example seed
 
-      - name: Fuzz ${{ matrix.target }} for five minutes
+      - name: Fuzz ${{ matrix.target }} for ten minutes
         working-directory: fuzz
-        run: cargo +nightly fuzz run ${{ matrix.target }} corpus/${{ matrix.target }} -- -max_total_time=300 -rss_limit_mb=4096
+        run: >-
+          cargo +nightly fuzz run --sanitizer ${{ matrix.sanitizer }} ${{ matrix.target }} corpus/${{ matrix.target }} --
+          -fork=4 -max_total_time=600 -rss_limit_mb=4096 -timeout=60 -dict=readers.dict
 
       - name: Keep the input that crashed it
         if: failure()
