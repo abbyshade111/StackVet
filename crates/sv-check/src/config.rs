@@ -180,7 +180,7 @@ pub(crate) fn is_secret_file(name: &str) -> bool {
 /// The files in `SECRET_FILES` whose job is not always a credential: npm's, the Python package index's, and the
 /// netrc's settings, which hold one only when a line says so (backlog 0614). Each is read before it is reported; the
 /// rest go by their name, since holding a credential is all they are for.
-const CREDENTIAL_WHEN_A_LINE_SAYS: &[&str] = &[".npmrc", ".pypirc", ".netrc"];
+pub(crate) const CREDENTIAL_WHEN_A_LINE_SAYS: &[&str] = &[".npmrc", ".pypirc", ".netrc"];
 
 /// What a committed file named like a secrets file holds, as far as `sv` read it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -200,7 +200,7 @@ enum Held {
 /// The first line of a settings file named `name` that holds a credential: its number, the setting, and the value.
 /// A value that is only a reference to the environment (`${NPM_TOKEN}`) is not one: it names where the credential
 /// is kept, outside the file.
-fn credential_line(name: &str, text: &str) -> Option<(usize, String, String)> {
+pub(crate) fn credential_line(name: &str, text: &str) -> Option<(usize, String, String)> {
     let real = |value: &str| {
         let v = value.trim().trim_matches(['"', '\'']);
         !v.is_empty()

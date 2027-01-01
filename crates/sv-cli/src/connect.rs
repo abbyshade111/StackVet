@@ -434,7 +434,7 @@ pub fn hook_block(program: &Path, folder: &Path) -> Value {
 }
 
 /// A path as one word of a shell command: in single quotes, a quote inside it closed, escaped, and opened again.
-fn shell_word(word: &str) -> String {
+pub(crate) fn shell_word(word: &str) -> String {
     format!("'{}'", word.replace('\'', r"'\''"))
 }
 

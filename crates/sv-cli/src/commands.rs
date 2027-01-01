@@ -119,6 +119,13 @@ pub(crate) const COMMANDS: &[Command] = &[
         help: "  sv check [PATH] [--fail-on WHAT] [--baseline DIR]\n                     credentials left in the code, what the rules that read the code find,\n                     and how it is set up: a narrower scan than `sv report` (or\n                     stackvet_check), saying nothing about requirements; it reads\n                     stackvet.toml when it is there only to stop on one it cannot read\n                     --fail-on also fails for attention[:SEVERITY] (a finding at SEVERITY\n                     or worse: critical, high, medium, low (the default), or info),\n                     not-assessed (also a symbolic link not followed, or an entry that is not an\n                     ordinary file), or any (both), several separated by commas\n                     --baseline DIR, an older report folder: attention fails only for a\n                     finding that report did not hold; every finding is still listed\n                     exit status: 0 finished; 1 needs attention (only with --fail-on);\n                     2 not assessed: a check could not run, or no file of the app was read;\n                     3 sv itself failed (no such folder, an option it does not know, a\n                     stackvet.toml it cannot read)\n",
     },
     Command {
+        name: "staged",
+        word: Some("PATH"),
+        flags: &["--hook"],
+        valued: &[],
+        help: "  sv staged [PATH] [--hook]\n                     before a commit: look for keys in the lines it would add, as they\n                     are after `git add` and not as the files are now; it says nothing\n                     about requirements, and a key already committed is `sv check`'s\n                     --hook prints the git hook that asks this before each commit, and\n                     says how to put it in place; it writes nothing itself\n                     exit status: 0 no key found, and all of it was looked at; 1 a key;\n                     2 something could not be looked at, and is named; 3 sv itself failed\n",
+    },
+    Command {
         name: "sbom",
         word: Some("PATH"),
         flags: &["--crypto", "--models", "--services"],

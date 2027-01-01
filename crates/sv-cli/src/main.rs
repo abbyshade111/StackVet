@@ -238,6 +238,7 @@ fn run() -> Result<i32> {
         "run" => cmd_run(rest),
         "weaken" => cmd_weaken(rest),
         "check" => cmd_check(rest),
+        "staged" => sv_cli::staged::command(rest),
         "sbom" => finished(cmd_sbom(rest)),
         "audit" => cmd_audit(rest),
         "report" => cmd_report(rest),

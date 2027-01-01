@@ -48,6 +48,9 @@ pub struct Added {
     pub text: String,
     /// The number of each line of `text` in the file as that commit left it; 0 for a line put between.
     pub numbers: Vec<usize>,
+    /// Lines added that are not in `text`, or not whole: one that holds a zero byte, as a picture's do, and one longer
+    /// than `Limits::line`. Somebody who says a file was looked at has to say this too (backlog 1095).
+    pub passed_over: usize,
 }
 
 impl Added {
@@ -112,6 +115,47 @@ pub fn added_lines(
     read.ok().filter(|r| r.cut || ended.success())
 }
 
+/// Hands `each` the lines the next commit would add to each file `wanted` says yes to, named from the repository's top:
+/// the whole commit, whichever of its folders `app_dir` is. `None` when git could not say, whatever was handed on before.
+///
+/// Read from git's own copy of what was added with `git add` (`--cached`), never from the files on disk, which may have
+/// changed since. Git says which list of files that is: `git commit -a` gives a hook a temporary one, in
+/// `GIT_INDEX_FILE`, which git here is started with as `sv` was. What a repository's own settings could leave out or
+/// dress up is asked for by name, as in `added_lines`. Of a file given another name, only the changed lines are added.
+pub fn staged_lines(
+    app_dir: &Path,
+    limits: Limits,
+    wanted: &dyn Fn(&str) -> bool,
+    each: &mut dyn FnMut(&Added),
+) -> Option<Read> {
+    let mut asked = git(app_dir)
+        .arg("--no-replace-objects")
+        .args([
+            "diff",
+            "--cached",
+            "--no-relative",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-color",
+            "--submodule=short",
+            "--find-renames",
+            "--diff-filter=ACMRT",
+            "--patch",
+            "--unified=0",
+            "--inter-hunk-context=0",
+            "--text",
+            "--dst-prefix=b/",
+            "--output-indicator-new=+",
+            // No file says the order: one a repository names and does not have ends git (`diff.orderFile`).
+            "-O/dev/null",
+        ])
+        .read()?;
+    let out = asked.as_it_comes()?;
+    let read = read(BufReader::with_capacity(1 << 16, out), limits, wanted, each);
+    let ended = asked.end(!matches!(read, Ok(Read { cut: false, .. })))?;
+    read.ok().filter(|r| r.cut || ended.success())
+}
+
 fn read(
     mut out: impl BufRead,
     limits: Limits,
@@ -128,10 +172,11 @@ fn read(
     let (mut next, mut in_changes, mut is_wanted) = (0, false, false);
     let mut line = Vec::new();
     let mut hand_on = |added: &mut Added| {
-        if !added.text.is_empty() {
+        if !added.text.is_empty() || added.passed_over > 0 {
             each(added);
             added.text.clear();
             added.numbers.clear();
+            added.passed_over = 0;
         }
     };
     loop {
@@ -176,6 +221,13 @@ fn read(
             if is_wanted && !of_file.contains(&0) {
                 added.push(next, &String::from_utf8_lossy(of_file));
                 text += of_file.len();
+            }
+            // `took` counts the line break, which the last line of all may lack, so a line exactly at the limit that
+            // does is counted as cut: too much said, never too little.
+            if is_wanted
+                && (of_file.contains(&0) || (line.len() == limits.line && took > line.len()))
+            {
+                added.passed_over += 1;
             }
             next += 1;
         }
