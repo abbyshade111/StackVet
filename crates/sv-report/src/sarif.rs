@@ -15,10 +15,11 @@ pub fn render(report: &Report) -> String {
     let false_alarms = false_alarms(&report.set_aside);
     // Each problem a result of its own, as the tools that read SARIF expect: one gathered into
     // another on its line (`one_per_line`) is listed again beside it, under its own rule.
-    let every: Vec<&sv_check::Finding> = crate::each_problem(&report.findings)
+    let counted: Vec<&sv_check::Finding> = crate::each_problem(&report.findings).collect();
+    let every: Vec<&sv_check::Finding> = (counted.iter().copied())
         .chain(false_alarms.iter().map(|s| &s.finding))
         .collect();
-    let rules = rule_entries(&every);
+    let rules = rule_entries(&every, &counted);
 
     let results: Vec<Value> = every
         .iter()
@@ -131,7 +132,7 @@ pub fn findings(
         "executionSuccessful": true,
         "toolExecutionNotifications": notifications,
     });
-    let document = document(driver, rule_entries(&every), invocation, results);
+    let document = document(driver, rule_entries(&every, counted), invocation, results);
     serde_json::to_string_pretty(&document).expect("a JSON value serializes")
 }
 
@@ -163,8 +164,9 @@ fn document(driver: &Driver, rules: Vec<Value>, invocation: Value, results: Vec<
     })
 }
 
-/// Each rule's entry, once, in the order of their ids.
-fn rule_entries(every: &[&sv_check::Finding]) -> Vec<Value> {
+/// Each rule's entry, once, in the order of their ids. `counted` are the findings of `every` still counted, which alone
+/// say how severe a rule is.
+fn rule_entries(every: &[&sv_check::Finding], counted: &[&sv_check::Finding]) -> Vec<Value> {
     let mut seen: Vec<&str> = every.iter().map(|f| f.rule_id.as_str()).collect();
     seen.sort_unstable();
     seen.dedup();
@@ -172,7 +174,17 @@ fn rule_entries(every: &[&sv_check::Finding]) -> Vec<Value> {
         .map(|id| {
             let of_rule: Vec<&sv_check::Finding> =
                 every.iter().copied().filter(|f| f.rule_id == id).collect();
-            rule_entry(id, &of_rule)
+            let mut entry = rule_entry(id, &of_rule);
+            if let Some((severity, score)) =
+                severity_score(counted.iter().copied().filter(|f| f.rule_id == id))
+            {
+                entry["properties"]["security-severity"] = json!(score);
+                entry["properties"]["severityBasis"] = json!(format!(
+                    "StackVet's own severity, {}, as a number for the tools that sort by one. It is not a CVSS score.",
+                    severity.name()
+                ));
+            }
+            entry
         })
         .collect()
 }
@@ -414,7 +426,7 @@ fn rule_entry(id: &str, findings: &[&sv_check::Finding]) -> Value {
         "fullDescription": { "text": full },
         "help": { "text": help },
         "properties": {
-            "tags": union(|f| &f.cwe),
+            "tags": tags(&union(|f| &f.cwe)),
             "requirements": union(|f| &f.requirement_ids),
         }
     });
@@ -423,6 +435,38 @@ fn rule_entry(id: &str, findings: &[&sv_check::Finding]) -> Value {
         entry["helpUri"] = json!(uri);
     }
     entry
+}
+
+/// A rule's severity as the number GitHub and GitLab sort by, with the severity it stands for (ADR-194). They read it
+/// from the rule and not from the result, so a rule has one: the highest among the things to fix it found. `None` when
+/// there are none, as when all it found is listed apart or was set aside as a false alarm, so that critical and high
+/// mean there what they mean in the report.
+///
+/// The number is text, as GitHub asks. Each is well inside its band, because the edges are read differently: GitHub's
+/// page says critical is over 9.0, and its site calls 9.0 critical.
+fn severity_score<'a>(
+    counted: impl Iterator<Item = &'a sv_check::Finding>,
+) -> Option<(sv_check::Severity, &'static str)> {
+    use sv_check::Severity;
+    counted
+        .filter(|f| crate::listed(f) == "to-fix")
+        .filter_map(|f| match f.severity {
+            Severity::Critical => Some((Severity::Critical, "9.5")),
+            Severity::High => Some((Severity::High, "8.0")),
+            Severity::Medium => Some((Severity::Medium, "5.5")),
+            Severity::Low => Some((Severity::Low, "2.0")),
+            Severity::Info => None,
+        })
+        // The numbers are one digit, a point, and one digit, so as text they are in the order of the numbers.
+        .max_by_key(|(_, score)| *score)
+}
+
+/// A rule's tags: `security`, then its CWE numbers, which GitHub's page names as the weaknesses written this way too
+/// (`CWE-89`), not only as CodeQL writes them. In that order, because GitHub keeps the first ten and drops the rest.
+fn tags<'a>(cwe: &[&'a str]) -> Vec<&'a str> {
+    std::iter::once("security")
+        .chain(cwe.iter().copied())
+        .collect()
 }
 
 /// What every one of a rule's titles says before the `: ` that begins its subject, when each has one and all say the
@@ -435,13 +479,15 @@ fn said_before_the_subject<'a>(findings: &[&'a sv_check::Finding]) -> Option<&'a
 
 #[cfg(test)]
 mod named_tests;
+#[cfg(test)]
+mod severity_tests;
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{Counts, Report};
 
-    fn empty_report(gaps: Vec<crate::Gap>) -> Report {
+    pub(super) fn empty_report(gaps: Vec<crate::Gap>) -> Report {
         Report {
             level_why: None,
             baseline: None,
@@ -789,7 +835,7 @@ mod tests {
         assert_eq!(probe["help"]["text"], "Ask for a sign-in.");
         assert_eq!(
             probe["properties"]["tags"],
-            serde_json::json!(["CWE-306", "CWE-89"]),
+            serde_json::json!(["security", "CWE-306", "CWE-89"]),
             "every weakness the rule's findings name"
         );
 

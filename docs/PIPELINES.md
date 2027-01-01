@@ -68,6 +68,9 @@ stackvet:
 
 GitLab keeps only files inside the checkout, so they are copied there after StackVet has finished.
 
+On its Ultimate tier, GitLab can also list the findings with its own, from `stackvet.sarif` ([its page](https://docs.gitlab.com/user/application_security/detect/sarif/), read on 31 December 2026; not tried here). It takes a severity from the
+same number as GitHub. Where StackVet gives none, as for a finding in test code, that page says it goes by the finding's level, so such a finding can be listed there as high. The report says which findings are things to fix.
+
 **Woodpecker**
 
 ```yaml
