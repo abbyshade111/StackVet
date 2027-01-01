@@ -461,20 +461,11 @@ fn severity_score<'a>(
         .max_by_key(|(_, score)| *score)
 }
 
-/// A rule's tags: `security`, then its CWE numbers as CodeQL writes them (`external/cwe/cwe-089`), then as they are
-/// written everywhere else (`CWE-89`). In that order, because GitHub keeps the first ten and drops the rest.
-fn tags(cwe: &[&str]) -> Vec<String> {
-    let as_codeql_writes_it = |cwe: &&str| {
-        let number = cwe.strip_prefix("CWE-")?;
-        let number = number
-            .split(|c: char| !c.is_ascii_digit())
-            .next()
-            .filter(|digits| !digits.is_empty())?;
-        Some(format!("external/cwe/cwe-{number:0>3}"))
-    };
-    std::iter::once("security".to_owned())
-        .chain(cwe.iter().filter_map(as_codeql_writes_it))
-        .chain(cwe.iter().map(|&cwe| cwe.to_owned()))
+/// A rule's tags: `security`, then its CWE numbers, which GitHub's page names as the weaknesses written this way too
+/// (`CWE-89`), not only as CodeQL writes them. In that order, because GitHub keeps the first ten and drops the rest.
+fn tags<'a>(cwe: &[&'a str]) -> Vec<&'a str> {
+    std::iter::once("security")
+        .chain(cwe.iter().copied())
         .collect()
 }
 
@@ -844,13 +835,7 @@ mod tests {
         assert_eq!(probe["help"]["text"], "Ask for a sign-in.");
         assert_eq!(
             probe["properties"]["tags"],
-            serde_json::json!([
-                "security",
-                "external/cwe/cwe-306",
-                "external/cwe/cwe-089",
-                "CWE-306",
-                "CWE-89"
-            ]),
+            serde_json::json!(["security", "CWE-306", "CWE-89"]),
             "every weakness the rule's findings name"
         );
 

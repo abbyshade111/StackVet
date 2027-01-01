@@ -180,49 +180,15 @@ fn in_a_report_each_rule_has_its_own_severity() {
     );
 }
 
+/// `security` first, because GitHub keeps a rule's first ten tags and drops the rest.
 #[test]
-fn a_rule_is_tagged_as_security_and_with_its_weaknesses_in_both_forms() {
+fn a_rule_is_tagged_as_security_first_and_then_with_its_weaknesses() {
     let of = |cwe: &[&str]| {
         properties(&[finding("a", Severity::High, "app.py", cwe)], &[])["tags"].clone()
     };
     assert_eq!(
         of(&["CWE-89", "CWE-1204"]),
-        serde_json::json!([
-            "security",
-            "external/cwe/cwe-1204",
-            "external/cwe/cwe-089",
-            "CWE-1204",
-            "CWE-89"
-        ])
+        serde_json::json!(["security", "CWE-1204", "CWE-89"])
     );
     assert_eq!(of(&[]), serde_json::json!(["security"]));
-    // A tool's tag that says more than the number, and one with no number to write.
-    assert_eq!(
-        of(&["CWE-79: Cross-site Scripting"]),
-        serde_json::json!([
-            "security",
-            "external/cwe/cwe-079",
-            "CWE-79: Cross-site Scripting"
-        ])
-    );
-    assert_eq!(
-        of(&["CWE-other"]),
-        serde_json::json!(["security", "CWE-other"])
-    );
-}
-
-/// GitHub keeps a rule's first ten tags and drops the rest, so what it reads has to come first.
-#[test]
-fn with_more_tags_than_github_keeps_the_ones_it_reads_come_first() {
-    let many: Vec<String> = (101..110).map(|n| format!("CWE-{n}")).collect();
-    let many: Vec<&str> = many.iter().map(String::as_str).collect();
-    let of = properties(&[finding("a", Severity::High, "app.py", &many)], &[]);
-    let tags = of["tags"].as_array().unwrap();
-    assert!(tags.len() > 10, "the setup: {tags:?}");
-    let kept: Vec<&str> = tags[..10].iter().map(|t| t.as_str().unwrap()).collect();
-    assert_eq!(kept[0], "security");
-    assert!(
-        kept[1..].iter().all(|t| t.starts_with("external/cwe/cwe-")),
-        "{kept:?}"
-    );
 }
