@@ -2803,6 +2803,8 @@ mod own_helper_tests;
 
 #[cfg(test)]
 mod fixed_functions_tests;
+#[cfg(test)]
+mod fixed_scopes_tests;
 
 /// The names a destination is given by, as a keyword argument: Starlette's and FastAPI's `url`, Flask's and
 /// Werkzeug's `location`, Django's `redirect_to`, and `to` (backlog 0601).

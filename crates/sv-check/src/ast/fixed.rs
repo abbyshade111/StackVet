@@ -3,6 +3,9 @@
 
 use super::*;
 
+mod scopes;
+pub(super) use scopes::Scopes;
+
 /// Node kinds that are a value written in the source, with nothing substituted into them.
 ///
 /// A template string is only a literal when nothing is interpolated, which is exactly the distinction
@@ -487,7 +490,7 @@ pub(super) fn has_interpolation(node: tree_sitter::Node, source: &[u8]) -> bool 
 /// Read for Python, JavaScript, TypeScript, and Go. Other languages get no fixed names, which only
 /// keeps the rules as they were.
 #[derive(Debug, Default)]
-pub(crate) struct Fixed {
+pub(crate) struct Fixed<'t> {
     pub(super) names: BTreeSet<String>,
     pub(super) tables: BTreeSet<String>,
     /// Names every binding of which is a value read back from the app's database (`row =
@@ -504,13 +507,18 @@ pub(crate) struct Fixed {
     /// How deep `local` is in judging one name by another, so a name defined by itself
     /// (`sort = sort + ""`) ends instead of going round for ever.
     pub(super) depth: std::cell::Cell<u8>,
+    /// The same for `fixed_list`, one list judged by another.
+    lists: std::cell::Cell<u8>,
     /// Backlog 0525: Python functions at the top of the module whose one `return` gives fixed text and which nothing
     /// else in the file binds, so `executescript(_database_schema())` is the schema it returns.
     pub(super) functions: BTreeSet<String>,
+    /// A Python file's functions, lambdas, and classes, and what was already found out about the names in them.
+    scopes: Scopes<'t>,
 }
 
 /// One binding of a name: the value it was given, when the code says, and whether it sits at the top
 /// of the module.
+#[derive(Debug)]
 pub(super) struct Binding<'a> {
     pub(super) value: Option<tree_sitter::Node<'a>>,
     pub(super) top: bool,
@@ -518,14 +526,17 @@ pub(super) struct Binding<'a> {
     pub(super) over: Option<tree_sitter::Node<'a>>,
 }
 
-impl Fixed {
-    pub(crate) fn of(root: tree_sitter::Node, source: &[u8]) -> Fixed {
+impl<'t> Fixed<'t> {
+    pub(crate) fn of(root: tree_sitter::Node<'t>, source: &[u8]) -> Fixed<'t> {
         let mut bindings: BTreeMap<String, Vec<Binding>> = BTreeMap::new();
         collect_bindings(root, source, &mut bindings);
         let mut fixed = Fixed {
             python: root.kind() == "module",
             ..Fixed::default()
         };
+        if fixed.python {
+            fixed.scopes = Scopes::of(root);
+        }
         // A name may stand for another (`SQL = BASE + " WHERE id = ?"`), so this runs until nothing
         // more is found; each round adds at least one name or stops.
         loop {
@@ -542,11 +553,13 @@ impl Fixed {
                         if keys_are_fixed(value, source, &fixed) {
                             fixed.keyed.insert(name.clone());
                         }
+                        fixed.scopes.forget();
                         found = true;
                     }
                 } else if is_literal(value, source, &fixed) || (only.top && is_constant_name(name))
                 {
                     fixed.names.insert(name.clone());
+                    fixed.scopes.forget();
                     found = true;
                 }
             }
@@ -556,6 +569,7 @@ impl Fixed {
         }
         if fixed.python {
             fixed.functions = fixed_functions(root, source, &bindings, &fixed);
+            fixed.scopes.forget();
         }
         // Names read back from the database, and what is built from them alone, the same way.
         loop {
@@ -676,22 +690,23 @@ impl Fixed {
     /// assignment. Anything that may bind it unseen (`global`, `nonlocal`, `with ... as`, an import,
     /// an exception's name) makes it not fixed.
     fn local(&self, node: tree_sitter::Node, source: &[u8]) -> Option<bool> {
-        let function = enclosing_function(node)?;
         let name = node.utf8_text(source).ok()?;
-        let mut bindings: BTreeMap<String, Vec<Binding>> = BTreeMap::new();
-        collect_bindings(function, source, &mut bindings);
-        let binds = bindings.get(name)?;
-        if binds_unseen(function, name, source) {
+        // A name the parser put in where the code has none.
+        if name.is_empty() {
             return Some(false);
         }
-        if self.depth.get() >= 8 {
+        let at = self.scopes.function_around(node)?;
+        let binds = self.scopes.bindings(at, source).get(name)?;
+        if self.scopes.binds_unseen(at, name, source) || self.depth.get() >= DEEPEST {
             return Some(false);
         }
         self.depth.set(self.depth.get() + 1);
         // A list, a set, or a dictionary can be changed after it is bound (`clauses.append(x)`,
         // handed to a function), so one binding to fixed items says nothing on its own: a list is
         // judged by everything done to it (`fixed_list`), and the others are not fixed here.
-        let fixed = self.guarded(function, node, name, source)
+        let fixed = self
+            .guarded_from(at, name, source)
+            .is_some_and(|end| end <= node.start_byte())
             || match binds.as_slice() {
                 [only] => only.value.is_some_and(|value| match value.kind() {
                     "list" => self.fixed_list(node, source),
@@ -700,7 +715,10 @@ impl Fixed {
                     | "list_comprehension"
                     | "set_comprehension"
                     | "dictionary_comprehension" => false,
-                    _ => is_literal(value, source, self),
+                    _ => self
+                        .scopes
+                        .values
+                        .once(self.asked(at, name), || is_literal(value, source, self)),
                 }),
                 _ => false,
             };
@@ -708,25 +726,28 @@ impl Fixed {
         Some(fixed)
     }
 
-    /// Whether a statement of the function's own body, before `node`, is `if name not in FIXED:` with
-    /// no `elif` or `else` and a block that always leaves (its last statement a `return`, a `raise`,
+    /// What an answer about a name rests on: the function it is in, its spelling, and how deep the judging already is.
+    fn asked(&self, at: usize, name: &str) -> scopes::Asked {
+        (at, name.to_owned(), self.depth.get(), self.lists.get())
+    }
+
+    /// Where in the file a guard on the name first ends, when the function has one: a use after that is one of a fixed
+    /// list. A guard is a statement of the function's own body, `if name not in FIXED:`, with no `elif` or `else` and a block that always leaves (its last statement a `return`, a `raise`,
     /// or a call to `abort`), and nothing after that statement binds the name again. `FIXED` is a
     /// list, tuple or set of fixed text, a name for one, or a table whose keys are all fixed.
-    fn guarded(
-        &self,
-        function: tree_sitter::Node,
-        node: tree_sitter::Node,
-        name: &str,
-        source: &[u8],
-    ) -> bool {
-        let Some(body) = function.child_by_field_name("body") else {
-            return false;
-        };
+    fn guarded_from(&self, at: usize, name: &str, source: &[u8]) -> Option<usize> {
+        self.scopes.guards.once(self.asked(at, name), || {
+            self.first_guard(self.scopes.node(at), name, source)
+        })
+    }
+
+    fn first_guard(&self, function: tree_sitter::Node, name: &str, source: &[u8]) -> Option<usize> {
+        let body = function.child_by_field_name("body")?;
         let text = |n: tree_sitter::Node| n.utf8_text(source).unwrap_or("");
         let mut cursor = body.walk();
         let statements: Vec<_> = body.named_children(&mut cursor).collect();
-        statements.iter().enumerate().any(|(i, guard)| {
-            if guard.kind() != "if_statement" || guard.end_byte() > node.start_byte() {
+        let guards = |(i, guard): &(usize, &tree_sitter::Node)| {
+            if guard.kind() != "if_statement" {
                 return false;
             }
             let mut c = guard.walk();
@@ -773,13 +794,18 @@ impl Fixed {
                         .is_some_and(|call| called_name(call, source) == Some("abort")),
                     _ => false,
                 });
-            let bound_after = statements[i + 1..].iter().any(|later| {
+            let bound_after = statements[*i + 1..].iter().any(|later| {
                 let mut after: BTreeMap<String, Vec<Binding>> = BTreeMap::new();
                 collect_bindings(*later, source, &mut after);
                 after.contains_key(name)
             });
             list_fixed && leaves && !bound_after
-        })
+        };
+        statements
+            .iter()
+            .enumerate()
+            .find(guards)
+            .map(|(_, guard)| guard.end_byte())
     }
 
     /// Backlog 215: whether a Python name is a list of fixed text in the function it is used in:
@@ -790,33 +816,42 @@ impl Fixed {
         if !self.python || node.kind() != "identifier" {
             return false;
         }
-        let Some(function) = enclosing_function(node) else {
-            return false;
-        };
         let Ok(name) = node.utf8_text(source) else {
             return false;
         };
-        let mut bindings: BTreeMap<String, Vec<Binding>> = BTreeMap::new();
-        collect_bindings(function, source, &mut bindings);
-        let Some([only]) = bindings.get(name).map(Vec::as_slice) else {
+        let Some(at) = self.scopes.function_around(node) else {
             return false;
         };
-        let Some(value) = only.value else {
-            return false;
-        };
-        if value.kind() != "list"
-            || !is_literal(value, source, self)
-            || binds_unseen(function, name, source)
-        {
+        // A list grown with itself (`x.append(",".join(x))`) is asked about again while it is being judged, and once
+        // went round until `sv` ran out of memory for it and stopped (backlog 1088).
+        if self.lists.get() >= DEEPEST {
             return false;
         }
+        self.lists.set(self.lists.get() + 1);
+        let changes = self.scopes.lists.once(self.asked(at, name), || {
+            self.uses_that_may_change(at, name, source)
+        });
+        self.lists.set(self.lists.get() - 1);
+        // The use being judged may be any: what reaches the call is the list as it stands there.
+        changes.is_some_and(|uses| uses.iter().all(|start| *start == node.start_byte()))
+    }
+
+    /// Where a name bound once, to a list of fixed items, is used in a way that could make it anything else: two such
+    /// places at most, which is as good as all of them. `None` when it is no such list.
+    fn uses_that_may_change(&self, at: usize, name: &str, source: &[u8]) -> Option<Vec<usize>> {
+        let [only] = self.scopes.bindings(at, source).get(name)?.as_slice() else {
+            return None;
+        };
+        let value = only.value?;
+        if value.kind() != "list"
+            || !is_literal(value, source, self)
+            || self.scopes.binds_unseen(at, name, source)
+        {
+            return None;
+        }
         let mut uses = Vec::new();
-        identifiers_named(function, name, source, &mut uses);
-        uses.into_iter().all(|use_| {
-            // The use being judged: what reaches the call is the list as it stands there.
-            if use_ == node {
-                return true;
-            }
+        identifiers_named(self.scopes.node(at), name, source, &mut uses);
+        let harmless = |use_: tree_sitter::Node| {
             let parent = use_.parent();
             // Its one binding, `name = [...]`.
             if parent.is_some_and(|p| {
@@ -852,22 +887,19 @@ impl Fixed {
                         .collect();
                     !args.is_empty() && args.into_iter().all(|a| is_literal(a, source, self))
                 })
-        })
+        };
+        Some(
+            uses.into_iter()
+                .filter(|use_| !harmless(*use_))
+                .map(|use_| use_.start_byte())
+                .take(2)
+                .collect(),
+        )
     }
 }
 
-/// The Python function a node sits in, directly: a lambda or a class in between is a scope of its
-/// own, and gives none.
-pub(super) fn enclosing_function(node: tree_sitter::Node) -> Option<tree_sitter::Node> {
-    let mut current = node.parent()?;
-    loop {
-        match current.kind() {
-            "function_definition" => return Some(current),
-            "lambda" | "class_definition" | "module" => return None,
-            _ => current = current.parent()?,
-        }
-    }
-}
+/// How many names deep one name is judged by another, and one list by another, before the answer is "not fixed".
+const DEEPEST: u8 = 8;
 
 /// Every identifier under `node` spelled `name`.
 pub(super) fn identifiers_named<'a>(
