@@ -25,4 +25,6 @@ is expected before each run.
 
 **Put right because of it, 31 December 2026:** an address handed to a function is followed, a check whose name only looks like one is tried, and a group at two addresses is named by the one that has a page to ask for (ADR-190, Later).
 
-**Left:** start both apps, which needs the owner's word on their packages; then try Express apps that were not looked at while building; then the decision about owner checks.
+**Run, 1 January 2027:** Tududi. Two of its twelve checks gave a real answer, both on a group of pages: a test notices one, and none notices the other (ADR-190, Later).
+
+**Left:** the decision about owner checks, with these results in front of the owner; then Nexus Terminal, whose packages need the owner's word, and Express apps that were not looked at while building.
