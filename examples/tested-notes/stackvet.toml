@@ -4,6 +4,8 @@ manifest-version = 1
 # `sv report ./examples/tested-notes --run` starts this behind the fence, runs the suite, and
 # reports V1.2.4 as tested by the app's own test — naming the file and line so anybody can look.
 # That is its own status, below an automated check of `sv`'s (ADR-050).
+# It writes no test report, so the report also says that `sv` does not know which of its tests ran.
+# `examples/partly-passing` writes one.
 
 [app]
 name = "Tested notes"

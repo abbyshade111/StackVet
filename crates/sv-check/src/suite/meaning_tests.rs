@@ -10,9 +10,10 @@ fn reported(text: &str, (id, requirement): (&str, &str)) -> bool {
         text: text.into(),
         file: "tests/test_app.py".into(),
         line: 1,
+        in_the_report: Default::default(),
     }];
     let describe = |_: &str| Some(requirement.to_owned());
-    let (verified, findings) = credit(&tests, SuiteOutcome::Passed, &describe);
+    let (verified, findings) = credit(&tests, SuiteOutcome::Passed { cases: None }, &describe);
     // The setup: the test was read and credited, so the quiet below means something.
     assert_eq!(verified.len(), 1, "{text}");
     !findings.is_empty()

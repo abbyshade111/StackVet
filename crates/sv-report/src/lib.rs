@@ -1748,8 +1748,8 @@ pub enum RunStatus {
         /// Whether it was asked more as signed-in users.
         signed_in: bool,
         /// Its own tests: `passed`, `failed`, `stopped` (for taking too long), `could-not-write` (stopped on the app's
-        /// read-only folder), `database-stopped` (a database it needs had stopped by the end of them, or before them), or
-        /// `not-declared`.
+        /// read-only folder), `database-stopped` (a database it needs had stopped by the end of them, or before them),
+        /// `none-passed` (the command ended well and its report names no test that passed), or `not-declared`.
         tests: String,
         /// When a database `sv` started beside it had stopped, in words, when one had (backlog 1050).
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -1812,6 +1812,10 @@ impl RunStatus {
                     }
                     "database-stopped" => {
                         "Its own tests credit nothing, since a database it needs had stopped."
+                    }
+                    "none-passed" => {
+                        "Its test command ended well, and the report it wrote names no test that passed, so its own \
+                         tests credit nothing."
                     }
                     _ => "stackvet.toml declares no test command, so its own tests were not run.",
                 };

@@ -1158,6 +1158,10 @@ pub(crate) fn random_hex(bytes: usize) -> String {
     buf.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// What `TestResult::report_note` says when the app's settings name no report at all.
+pub const NO_REPORT_DECLARED: &str = "stackvet.toml declares no test-report, so only the exit code is known and a suite with \
+    one failing test credits nothing";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TestResult {
     pub exit_code: i32,

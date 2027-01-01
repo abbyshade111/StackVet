@@ -1280,8 +1280,7 @@ impl DockerBackend {
                 (None, _) => (
                     None,
                     Some(
-                        "stackvet.toml declares no test-report, so only the exit code is known and a suite with one failing test credits nothing"
-                            .to_owned(),
+                        crate::NO_REPORT_DECLARED.to_owned(),
                     ),
                 ),
                 (Some(path), Some(false)) => (
