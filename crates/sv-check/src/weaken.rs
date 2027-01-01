@@ -12,7 +12,9 @@
 //! - **The stranger was refused before, and was not refused after:** the page opened, or it crashed. Refused all the same,
 //!   and something else may guard it too, or the page sends everybody on: the tests cannot be blamed for noticing nothing.
 //! - **Everything else answered as before:** the health page, and every other page asked for. A removal that broke the app
-//!   would turn the tests red too, and that is not noticing.
+//!   would turn the tests red too, and that is not noticing. For a check on a group of pages, those pages may change, and
+//!   only from refused to something else (backlog 1075).
+//! - **The app was still there at the end.** One an error stopped cannot start its tests, which looks like a failed one.
 //! - **A test noticed** only when one that passed both times failed, by name when the report gives names, and never when
 //!   every test failed or fewer ran.
 
@@ -231,22 +233,71 @@ impl Before {
             Some(Page::Crashed) => WithoutIt::Crashed,
             Some(Page::Refused) => return Verdict::CouldNotTell(Unclear::StillRefused),
             Some(Page::Other(404 | 410)) => return Verdict::CouldNotTell(Unclear::NoSuchPage),
+            Some(Page::Silent)
+                if self.others_changed(after, &|other| other == address)
+                    == Some(Unclear::Stopped) =>
+            {
+                return Verdict::CouldNotTell(Unclear::Stopped);
+            }
             _ => return Verdict::CouldNotTell(Unclear::AnsweredOtherwise),
         };
-        let others = self
+        if let Some(why) = self.others_changed(after, &|other| other == address) {
+            return Verdict::CouldNotTell(why);
+        }
+        self.tests(to_a_stranger, &after.tests)
+    }
+
+    /// What the copy without the check on a group of pages shows. `pages` is each one's address, and how it is named to
+    /// the person.
+    pub fn compare_group(&self, pages: &[(String, String)], after: &Seen) -> Verdict {
+        let mut group = OfAGroup::default();
+        for (address, named) in pages {
+            if self.page(address) != Some(&Page::Refused) {
+                continue;
+            }
+            group.asked += 1;
+            match after.pages.get(address) {
+                Some(Page::Opened) if !after.no_record_shown.contains(address) => {
+                    group.opened.push(named.clone());
+                }
+                Some(Page::Crashed) => group.crashed.push(named.clone()),
+                Some(Page::Refused) => group.refused += 1,
+                _ => {}
+            }
+        }
+        if group.asked == 0 {
+            return Verdict::CouldNotTell(Unclear::NotRefusedBefore);
+        }
+        // One that did not refuse a stranger before had nothing to lose, so a change in it is the app's breaking.
+        let may_change = |other: &str| {
+            self.page(other) == Some(&Page::Refused)
+                && !matches!(after.pages.get(other), None | Some(Page::Silent))
+                && pages.iter().any(|(address, _)| address == other)
+        };
+        if let Some(why) = self.others_changed(after, &may_change) {
+            return Verdict::CouldNotTell(why);
+        }
+        if group.opened.is_empty() && group.crashed.is_empty() {
+            return Verdict::CouldNotTell(Unclear::NoneOfTheGroup(group.asked));
+        }
+        self.tests(WithoutIt::Group(group), &after.tests)
+    }
+
+    /// Whether a page other than those that may change was answered in another way, or not at all.
+    fn others_changed(&self, after: &Seen, may_change: &dyn Fn(&str) -> bool) -> Option<Unclear> {
+        let changed: Vec<Option<&Page>> = self
             .seen
             .pages
             .keys()
-            .filter(|other| *other != address)
-            .filter(|other| {
-                self.page(other)
-                    .is_some_and(|page| after.pages.get(*other) != Some(page))
-            })
-            .count();
-        if others > 0 {
-            return Verdict::CouldNotTell(Unclear::OthersChanged(others));
+            .filter(|other| !may_change(other))
+            .filter_map(|other| Some((self.page(other)?, after.pages.get(other))))
+            .filter(|(before, now)| *now != Some(*before))
+            .map(|(_, now)| now)
+            .collect();
+        if changed.contains(&Some(&Page::Silent)) {
+            return Some(Unclear::Stopped);
         }
-        self.tests(to_a_stranger, &after.tests)
+        (!changed.is_empty()).then_some(Unclear::OthersChanged(changed.len()))
     }
 
     fn tests(&self, to_a_stranger: WithoutIt, after: &Tests) -> Verdict {
@@ -285,10 +336,72 @@ impl Before {
 }
 
 /// What a stranger got with the check gone.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WithoutIt {
     Opened,
     Crashed,
+    /// The check was on a group of pages.
+    Group(OfAGroup),
+}
+
+/// What became of the pages of a group that had turned a stranger away.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OfAGroup {
+    pub asked: usize,
+    pub opened: Vec<String>,
+    pub crashed: Vec<String>,
+    /// Still turned away, so something else guards them.
+    pub refused: usize,
+}
+
+impl OfAGroup {
+    fn said(&self, cleaned: &dyn Fn(&str) -> String) -> String {
+        let count = |n: usize| {
+            if n == 1 {
+                "1 page".to_owned()
+            } else {
+                format!("{n} pages")
+            }
+        };
+        let some = |pages: &[String]| {
+            let named: Vec<String> = pages.iter().take(3).map(|p| cleaned(p)).collect();
+            let more = pages.len() - named.len();
+            let more = if more > 0 {
+                format!(", and {more} more")
+            } else {
+                String::new()
+            };
+            format!("({}{more})", named.join(", "))
+        };
+        let mut said = format!(
+            "This one check stands in front of a group of pages, and sv asked for {} of them. With it gone, ",
+            self.asked
+        );
+        let mut parts = Vec::new();
+        if !self.opened.is_empty() {
+            parts.push(format!(
+                "anybody could open {} {}",
+                count(self.opened.len()),
+                some(&self.opened)
+            ));
+        }
+        if !self.crashed.is_empty() {
+            parts.push(format!(
+                "{} crashed instead of asking for a sign-in {}",
+                count(self.crashed.len()),
+                some(&self.crashed)
+            ));
+        }
+        if self.refused > 0 {
+            parts.push(format!(
+                "{} still turned a stranger away, so something else guards {} too",
+                count(self.refused),
+                if self.refused == 1 { "it" } else { "them" }
+            ));
+        }
+        said.push_str(&parts.join("; "));
+        said
+    }
 }
 
 /// What taking one check out showed.
@@ -313,6 +426,10 @@ pub enum Unclear {
     NoSuchPage,
     /// It opened, and read the same for a record that is not there.
     NoRecordShown,
+    /// None of the pages of a group that were asked for opened or crashed; how many there were.
+    NoneOfTheGroup(usize),
+    /// The app no longer answered.
+    Stopped,
     /// So many other pages answered differently too.
     OthersChanged(usize),
     FewerTests,
@@ -330,10 +447,14 @@ impl Verdict {
         cleaned: &dyn Fn(&str) -> String,
     ) -> (&'static str, String) {
         let gone = |how: &WithoutIt| match how {
-            WithoutIt::Opened => "With the sign-in check gone, anybody could open this page",
+            WithoutIt::Opened => {
+                "With the sign-in check gone, anybody could open this page".to_owned()
+            }
             WithoutIt::Crashed => {
                 "With the sign-in check gone, this page crashed instead of asking for a sign-in"
+                    .to_owned()
             }
+            WithoutIt::Group(group) => group.said(cleaned),
         };
         match self {
             Verdict::Noticed(how, names) => {
@@ -358,10 +479,20 @@ impl Verdict {
                     None => "your tests still passed".to_owned(),
                 };
                 let leaked = match how {
+                    WithoutIt::Group(group) if !group.opened.is_empty() => "",
                     WithoutIt::Opened => "",
-                    WithoutIt::Crashed => {
+                    WithoutIt::Crashed | WithoutIt::Group(_) => {
                         " Nothing was shown to a stranger, but no test protects this check."
                     }
+                };
+                // One page is enough: the check is the same for all of them.
+                let address = match how {
+                    WithoutIt::Group(group) => group
+                        .opened
+                        .first()
+                        .or(group.crashed.first())
+                        .map_or_else(|| address.to_owned(), |page| cleaned(page)),
+                    _ => address.to_owned(),
                 };
                 (
                     "no test noticed",
@@ -401,6 +532,19 @@ impl Unclear {
                                        that sv made up. So it showed nothing of the record it was asked for: that one \
                                        may not be there, or something else may be guarding it."
                 .to_owned(),
+            Unclear::NoneOfTheGroup(n) => format!(
+                "With this check gone, {} it stands in front of neither opened nor crashed. Something else may guard {} \
+                 too.",
+                if *n == 1 {
+                    "the one page sv asked for that".to_owned()
+                } else {
+                    format!("the {n} pages sv asked for that")
+                },
+                if *n == 1 { "it" } else { "them" }
+            ),
+            Unclear::Stopped => "With the sign-in check gone, the app stopped answering altogether, so your tests could \
+                                 say nothing about the check. An error the app does not catch can do that."
+                .to_owned(),
             Unclear::AnsweredOtherwise => {
                 "With the sign-in check gone, the page neither opened nor refused, so what the tests did says nothing \
                  about the check."
@@ -430,3 +574,7 @@ mod tests;
 #[cfg(test)]
 #[path = "weaken_records_tests.rs"]
 mod records_tests;
+
+#[cfg(test)]
+#[path = "weaken_groups_tests.rs"]
+mod groups_tests;

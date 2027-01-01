@@ -112,6 +112,8 @@ fn the_setup_step_goes_with_every_start_and_the_made_up_records_are_asked_for_la
                 "/order/{made-up:ORDER}",
                 "/note/987654/edit",
                 "/order/{made-up:ORDER}",
+                // The health page once more, to see that the app is still there.
+                "/",
             ]
         );
     }
@@ -127,7 +129,10 @@ fn with_no_records_a_start_is_what_it_was_and_the_lines_to_add_are_said() {
     let (_, said, starts) = weakened("none", "seed = \"python seed.py\"\n");
     assert_eq!(starts.len(), 3, "{said}");
     for (setup, asked) in &starts {
-        assert_eq!((setup, &asked[1..]), (&None, &["/all".to_owned()][..]));
+        assert_eq!(
+            (setup, &asked[1..]),
+            (&None, &["/all".to_owned(), "/".to_owned()][..])
+        );
     }
     assert!(
         said.contains("Ask your AI coding tool: \"In stackvet.toml, add to `records`")
@@ -245,7 +250,8 @@ fn a_page_past_the_most_asked_for_is_said_to_have_been_left_out() {
         .collect();
     let found = in_files(&[("app.py".to_owned(), many.clone())], &[]);
     assert_eq!(found.checks.len(), super::MOST_ASKED + 1, "the setup");
-    assert_eq!(questions("/", &found.checks).len(), super::MOST_ASKED + 1);
+    // The health page is asked for first and last.
+    assert_eq!(questions("/", &found.checks).len(), super::MOST_ASKED + 2);
     let (_, said, _) = weakened_app("many", &many, "");
     let last = format!("/p{} (", super::MOST_ASKED);
     assert!(

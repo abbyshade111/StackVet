@@ -174,7 +174,8 @@ pub fn weaken(
             say,
             format!(
                 "sv found no sign-in check it can take out. It reads `@login_required` and the like on Flask and Django \
-             pages, not a check inside a page's own code, or one on every page at once.{}{}",
+             pages, and `requireAuth` and the like on Express pages, on one page or a group of them. It does not read a \
+             check inside a page's own code, or one on every page at once in Flask or Django.{}{}",
                 passed_over(&found),
                 records_said(&found)
             ),
@@ -186,16 +187,16 @@ pub fn weaken(
     plan.setup = found
         .checks
         .iter()
-        .any(|c| c.made_up.is_some())
+        .any(|c| c.pages().iter().any(|(_, made_up)| made_up.is_some()))
         .then(|| run.setup().map(str::to_owned))
         .flatten();
     let asked = questions(&plan.health_path, &found.checks);
 
     say(&format!(
         "Your app's folder is not changed: sv works on a copy, and removes it afterward.\n\n\
-         sv found {} with a sign-in check it can take out.{}{}\n\n\
+         sv found {} it can take out.{}{}\n\n\
          First, the copy as it is, twice, to see that your tests pass and answer the same both times…",
-        counted(found.checks.len(), "page", "pages"),
+        checks_found(&found.checks),
         passed_over(&found),
         records_said(&found),
     ));
@@ -222,17 +223,25 @@ pub fn weaken(
     };
 
     // Only a page a stranger is turned away from, both times, has anything to lose.
-    let (refused, open): (Vec<&SignInCheck>, Vec<&SignInCheck>) = found
-        .checks
-        .iter()
-        .partition(|c| before.page(&c.address) == Some(&Page::Refused));
+    let (refused, open): (Vec<&SignInCheck>, Vec<&SignInCheck>) =
+        found.checks.iter().partition(|c| {
+            c.pages()
+                .iter()
+                .any(|(address, _)| before.page(address) == Some(&Page::Refused))
+        });
     let trying = &refused[..refused.len().min(most)];
+    let (one, many) = if trying.iter().any(|c| c.group.is_some()) {
+        ("check", "checks")
+    } else {
+        ("page", "pages")
+    };
     if !open.is_empty() {
         say(&format!(
             "\nNot tried, because a stranger was not turned away from them to begin with, or was answered two ways:\n{}",
             open.iter()
                 .map(|c| {
                     let answered = match before.page(&c.address) {
+                        _ if c.group.is_some() => "none of the pages behind it that sv asked for turned a stranger away",
                         Some(Page::Opened) if before.showed_no_record(&c.address) => {
                             "it opened, and read the same for a record that sv made up: this one may not be there"
                         }
@@ -266,10 +275,10 @@ pub fn weaken(
             .passed()
             .map_or(String::new(), |n| format!(" ({n} of them)")),
         if trying.len() == refused.len() {
-            counted(trying.len(), "page", "pages")
+            counted(trying.len(), one, many)
         } else {
             format!(
-                "the first {} of {} pages (`--most {}` tries them all)",
+                "the first {} of {} {many} (`--most {}` tries them all)",
                 trying.len(),
                 refused.len(),
                 refused.len()
@@ -284,7 +293,21 @@ pub fn weaken(
         let verdict = copy.without(check, || {
             start(&plan, &asked).map_or_else(
                 |why| Verdict::CouldNotTell(Unclear::DidNotRun(why)),
-                |after| before.compare(&check.address, &after),
+                |after| match &check.group {
+                    Some(pages) => {
+                        let named = |p: &removable::GroupPage| {
+                            let named = if p.address.contains("{seed:") {
+                                &p.path
+                            } else {
+                                &p.address
+                            };
+                            (p.address.clone(), named.clone())
+                        };
+                        let pages: Vec<(String, String)> = pages.iter().map(named).collect();
+                        before.compare_group(&pages, &after)
+                    }
+                    None => before.compare(&check.address, &after),
+                },
             )
         })?;
         // What a start cut short came to is no result.
@@ -309,7 +332,7 @@ pub fn weaken(
         "\n{} tried: a test failed for {}, no test noticed {}, and sv could not tell for {}.\n\
          This says what your tests did in these runs. It counts toward no requirement, and a test that failed is not proof \
          that a page is well tested.",
-        counted(trying.len(), "page", "pages"),
+        counted(trying.len(), one, many),
         told - unnoticed,
         unnoticed,
         trying.len() - told
@@ -321,9 +344,38 @@ pub fn weaken(
     })
 }
 
-/// A page as it is named to the person. An address with a value that is new at every start says less than the path the code
+/// How many checks can be taken out, those on one page and those on a group of them.
+fn checks_found(checks: &[SignInCheck]) -> String {
+    let groups = checks.iter().filter(|c| c.group.is_some()).count();
+    let single = checks.len() - groups;
+    let pages = format!(
+        "{} with a sign-in check of {} own",
+        counted(single, "page", "pages"),
+        if single == 1 { "its" } else { "their" }
+    );
+    match (single, groups) {
+        (_, 0) => format!("{} with a sign-in check", counted(single, "page", "pages")),
+        (0, _) => format!(
+            "{} on a group of pages that",
+            counted(groups, "sign-in check", "sign-in checks")
+        ),
+        _ => format!(
+            "{} on a group of pages, and {pages}, that",
+            counted(groups, "sign-in check", "sign-in checks")
+        ),
+    }
+}
+
+/// A page as it is named to the person, or the pages of a group. An address with a value that is new at every start says less than the path the code
 /// writes.
 fn shown(check: &SignInCheck) -> String {
+    if check.group.is_some() {
+        return if check.path.trim_matches('/').is_empty() {
+            "Pages of the whole app".to_owned()
+        } else {
+            format!("Pages under {}", clean(&check.path))
+        };
+    }
     clean(if check.address.contains("{seed:") {
         &check.path
     } else {
@@ -337,14 +389,14 @@ fn not_assessed(say: &mut dyn FnMut(&str), why: String) -> Result<i32> {
 }
 
 /// The questions of every start, as somebody not signed in: the health page, each page found, and then, for each page about
-/// one record, the same page twice at a record that is not there. The same ones every time, so that nothing differs between
-/// two starts but the check taken out.
+/// one record, the same page twice at a record that is not there. Last of all the health page again, whose second answer is
+/// the one kept, since an app that a page's error stopped cannot start its tests either (backlog 1075). The same ones every
+/// time, so that nothing differs between two starts but the check taken out.
 fn questions(health: &str, checks: &[SignInCheck]) -> Vec<ProbeRequest> {
     let mut pages: Vec<(&str, Option<&str>)> = vec![(health, None)];
-    for check in checks {
-        if !pages.iter().any(|(address, _)| *address == check.address) && pages.len() <= MOST_ASKED
-        {
-            pages.push((&check.address, check.made_up.as_deref()));
+    for (address, made_up) in checks.iter().flat_map(SignInCheck::pages) {
+        if !pages.iter().any(|(had, _)| *had == address) && pages.len() <= MOST_ASKED {
+            pages.push((address, made_up));
         }
     }
     let question = |id: String, path: &str| ProbeRequest {
@@ -370,6 +422,7 @@ fn questions(health: &str, checks: &[SignInCheck]) -> Vec<ProbeRequest> {
             ))
         }));
     }
+    out.push(question("weaken:still-there".to_owned(), health));
     out
 }
 
@@ -474,6 +527,11 @@ fn passed_over(found: &Found) -> String {
             "has a check sv cannot take out as a piece of its own",
             "have a check sv cannot take out as a piece of its own",
         ),
+        (
+            of(Why::NoPageToAsk),
+            "is a check on a group of pages, none of which sv can ask for",
+            "are checks on a group of pages, none of which sv can ask for",
+        ),
     ]
     .into_iter()
     .filter(|(n, _, _)| *n > 0)
@@ -501,7 +559,7 @@ fn passed_over(found: &Found) -> String {
         let names: Vec<String> = found.unread.iter().take(3).map(|f| clean(f)).collect();
         said.push_str(&format!(
             " It could not read {}, and looked for no check there: {}{}.",
-            counted(found.unread.len(), "Python file", "Python files"),
+            counted(found.unread.len(), "file of code", "files of code"),
             names.join(", "),
             if found.unread.len() > names.len() {
                 ", and others"
@@ -667,3 +725,7 @@ mod tests;
 #[cfg(test)]
 #[path = "weaken_records_tests.rs"]
 mod records_tests;
+
+#[cfg(test)]
+#[path = "weaken_express_tests.rs"]
+mod express_tests;

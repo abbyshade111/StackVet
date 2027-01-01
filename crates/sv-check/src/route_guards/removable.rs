@@ -9,6 +9,8 @@
 //!   `add_url_rule(..., view_func=...)`, or by a helper of the app's own that is called the same way.
 //! - Django: `@login_required` and `@method_decorator(login_required, name="dispatch")` on a view, `LoginRequiredMixin`
 //!   among the classes a view is built on, and `login_required(...)` around it in `urls.py`.
+//! - Express: `requireAuth` between a route's address and its handler, and one on a whole group of pages,
+//!   `router.use(requireAuth)` (`express`; backlog 1075).
 //!
 //! **A name is only where to look.** A check called `login_required` may check nothing, and one with a name of its own is
 //! not found. Neither can mislead: `sv weaken` asks for the page as a stranger before and after, and says nothing of a page
@@ -25,6 +27,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use tree_sitter::Node;
 
 mod blueprints;
+mod express;
 pub mod records;
 
 /// What a sign-in check is called, in lower case and without underscores.
@@ -64,6 +67,7 @@ pub struct Written {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignInCheck {
     /// What to ask for with a plain `GET`. One about a record may cite a value the setup step prints (`records`).
+    /// For a check on a group of pages, what their addresses begin with.
     pub address: String,
     /// The page's path as the code writes it.
     pub path: String,
@@ -73,8 +77,23 @@ pub struct SignInCheck {
     pub file: String,
     pub line: usize,
     pub written: Vec<Written>,
+    /// For a check on a group of pages, those to ask for.
+    pub group: Option<Vec<GroupPage>>,
     edits: Vec<Edit>,
+    /// Whether another check is in front of it, so that taking this one out may well show nothing.
+    behind: bool,
 }
+
+/// A page behind a check on a group of them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupPage {
+    pub address: String,
+    pub path: String,
+    pub made_up: Option<String>,
+}
+
+/// The most pages of one group asked for, so that one large group leaves room for the others.
+const MOST_OF_A_GROUP: usize = 20;
 
 /// Why a page with a sign-in check is not one to try.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -87,6 +106,8 @@ pub enum Why {
     AddressNotKnown,
     /// More than one view has the name the route gives, or the check does not come out as a piece of its own.
     NotCleanly,
+    /// It is on a group of pages, and none of them is one to ask for.
+    NoPageToAsk,
 }
 
 /// A page passed over.
@@ -109,13 +130,24 @@ pub struct Found {
     pub kinds_unnamed: Vec<String>,
     /// The lines of `records` that no page begins like.
     pub records_unused: Vec<String>,
-    /// The Python files that could not be read, so whatever checks they hold were not looked for.
+    /// The files of code that could not be read, so whatever checks they hold were not looked for.
     pub unread: Vec<String>,
 }
 
 impl SignInCheck {
+    /// The pages to ask for: the address of each, and the same at a record that is not there.
+    pub fn pages(&self) -> Vec<(&str, Option<&str>)> {
+        match &self.group {
+            Some(pages) => pages
+                .iter()
+                .map(|p| (p.address.as_str(), p.made_up.as_deref()))
+                .collect(),
+            None => vec![(&self.address, self.made_up.as_deref())],
+        }
+    }
+
     /// The files this check is written in, each with its text once the check is gone. `read` gives a file as it is now.
-    /// `None` when a file is not what it was when the check was found, or no longer reads as Python without it.
+    /// `None` when a file is not what it was when the check was found, or no longer reads as code without it.
     pub fn taken_out(
         &self,
         read: &dyn Fn(&str) -> Option<String>,
@@ -141,20 +173,23 @@ impl SignInCheck {
                 format!("{}{}", &now[..edit.start], &now[end..]),
             );
         }
-        let reads = |text: &str| {
-            super::wider::parse("python", text).is_some_and(|t| !t.root_node().has_error())
+        let reads = |file: &str, text: &str| {
+            super::wider::parse(express::key(file).unwrap_or("python"), text)
+                .is_some_and(|t| !t.root_node().has_error())
         };
-        (!out.is_empty() && out.values().all(|text| reads(text))).then_some(out)
+        (!out.is_empty() && out.iter().all(|(file, text)| reads(file, text))).then_some(out)
     }
 }
 
-/// The sign-in checks in the app's own Python, not counting test code.
+/// The sign-in checks in the app's own Python, JavaScript, and TypeScript, not counting test code.
 /// A page about one record is one to try when `records` names a record it begins like.
 pub fn find(listing: &sv_scan::files::Listing, records: &[records::Record]) -> Found {
     let mut files = Vec::new();
     let mut unread = Vec::new();
     for entry in listing.app_files() {
-        if entry.language != Some("python") || listing.is_test_code(&entry.relative) {
+        if !matches!(entry.language, Some("python" | "javascript" | "typescript"))
+            || listing.is_test_code(&entry.relative)
+        {
             continue;
         }
         match entry.read_text() {
@@ -170,10 +205,17 @@ pub fn find(listing: &sv_scan::files::Listing, records: &[records::Record]) -> F
 
 /// `find`, in files given with their text.
 pub fn in_files(files: &[(String, String)], records: &[records::Record]) -> Found {
-    let views = views(files);
-    let imports = blueprints::Imports::of(files);
-    let mut found = flask(files, &views, &imports);
-    found.extend(django(files, &views, &imports));
+    let python: Vec<(String, String)> = files
+        .iter()
+        .filter(|(file, _)| express::key(file).is_none())
+        .cloned()
+        .collect();
+    let views = views(&python);
+    let imports = blueprints::Imports::of(&python);
+    let mut found = flask(&python, &views, &imports);
+    found.extend(django(&python, &views, &imports));
+    let express = express::read(files);
+    found.extend(express.pages);
     found.sort_by(|a, b| (&a.route.file, a.route.line).cmp(&(&b.route.file, b.route.line)));
     let on_a_page: BTreeSet<(&str, usize)> = found
         .iter()
@@ -181,11 +223,13 @@ pub fn in_files(files: &[(String, String)], records: &[records::Record]) -> Foun
             On::One(guard) => &guard.written,
             On::Several(written) => written,
         })
+        .chain(express.groups.iter().flat_map(|g| &g.guard.written))
         .map(|w| (w.file.as_str(), w.line))
         .collect();
     let mut out = Found {
-        on_no_page: written_anywhere(files)
+        on_no_page: written_anywhere(&python)
             .into_iter()
+            .chain(express.written.iter().cloned())
             .filter(|w| !on_a_page.contains(&(w.file.as_str(), w.line)))
             .collect(),
         ..Found::default()
@@ -193,6 +237,12 @@ pub fn in_files(files: &[(String, String)], records: &[records::Record]) -> Foun
     let mut not_cleanly: Vec<PassedOver> = Vec::new();
     // The pages with a part to fill in that no record fills, with what would take each one's check out.
     let mut to_fill_in: Vec<(PassedOver, Option<String>, &[Edit])> = Vec::new();
+    let read = |name: &str| {
+        files
+            .iter()
+            .find(|(file, _)| file == name)
+            .map(|(_, source)| source.clone())
+    };
     for page in &found {
         let route = &page.route;
         let over = |why| PassedOver {
@@ -241,13 +291,9 @@ pub fn in_files(files: &[(String, String)], records: &[records::Record]) -> Foun
             file: route.file.clone(),
             line: route.line,
             written: guard.written.clone(),
+            group: None,
             edits: guard.edits.clone(),
-        };
-        let read = |name: &str| {
-            files
-                .iter()
-                .find(|(file, _)| file == name)
-                .map(|(_, source)| source.clone())
+            behind: page.behind,
         };
         if check.taken_out(&read).is_some() {
             out.checks.push(check);
@@ -270,19 +316,102 @@ pub fn in_files(files: &[(String, String)], records: &[records::Record]) -> Foun
         }
         out.passed_over.push(over);
     }
+    for group in &express.groups {
+        match on_a_group(group, records, &read) {
+            // One given to two addresses is tried at the first.
+            Ok(check) if out.checks.iter().any(|c| c.edits == check.edits) => {}
+            Ok(check) => out.checks.push(check),
+            Err(over) => {
+                // A line for each kind of record in it would give it pages to ask for.
+                if over.why == Why::NoPageToAsk {
+                    for kind in group.routes.iter().filter_map(|r| records::kind(&r.path)) {
+                        if !out.kinds_unnamed.contains(&kind) {
+                            out.kinds_unnamed.push(kind);
+                        }
+                    }
+                }
+                out.passed_over.push(over);
+            }
+        }
+    }
+    // First the checks on most pages, and last those another check is in front of.
+    out.checks.sort_by(|a, b| {
+        let key = |c: &SignInCheck| (c.behind, c.group.is_none(), c.file.clone(), c.line);
+        key(a).cmp(&key(b))
+    });
     out.passed_over
         .sort_by(|a, b| (&a.file, a.line).cmp(&(&b.file, b.line)));
     out.passed_over.extend(not_cleanly);
     out.records_unused = records
         .iter()
         .filter(|record| {
-            !found.iter().any(|page| {
-                records::at_a_record(&page.route.path, std::slice::from_ref(record)).is_some()
-            })
+            !found
+                .iter()
+                .map(|page| &page.route)
+                .chain(express.groups.iter().flat_map(|g| &g.routes))
+                .any(|route| {
+                    records::at_a_record(&route.path, std::slice::from_ref(record)).is_some()
+                })
         })
         .map(|record| record.written.clone())
         .collect();
     out
+}
+
+/// The check on a group of pages, with those of them a plain `GET` can ask for; or why it is passed over.
+fn on_a_group(
+    group: &express::Group,
+    records: &[records::Record],
+    read: &dyn Fn(&str) -> Option<String>,
+) -> Result<SignInCheck, PassedOver> {
+    let under = group.under.clone().unwrap_or_default();
+    let over = |why| PassedOver {
+        path: super::shown_path(&under),
+        file: group.file.clone(),
+        line: group.line,
+        why,
+    };
+    if group.under.is_none() {
+        return Err(over(Why::AddressNotKnown));
+    }
+    let mut pages: Vec<GroupPage> = Vec::new();
+    for route in &group.routes {
+        let asked = match crate::unasked_routes::plain_address(route, &[&route.method]) {
+            Some(address) => Some((address, None)),
+            None if matches!(route.method.as_str(), "GET" | "ANY") => {
+                records::at_a_record(&route.path, records).map(|at| (at.address, Some(at.made_up)))
+            }
+            None => None,
+        };
+        if let Some((address, made_up)) = asked
+            && pages.len() < MOST_OF_A_GROUP
+            && !pages.iter().any(|p| p.address == address)
+        {
+            pages.push(GroupPage {
+                address,
+                path: super::shown_path(&route.path),
+                made_up,
+            });
+        }
+    }
+    if pages.is_empty() {
+        return Err(over(Why::NoPageToAsk));
+    }
+    let check = SignInCheck {
+        address: under.clone(),
+        path: super::shown_path(&under),
+        made_up: None,
+        file: group.file.clone(),
+        line: group.line,
+        written: group.guard.written.clone(),
+        group: Some(pages),
+        edits: group.guard.edits.clone(),
+        behind: group.behind,
+    };
+    if check.taken_out(read).is_none() {
+        return Err(over(Why::NotCleanly));
+    }
+    Ok(check)
 }
 
 /// Every sign-in check written on a function or a class, wherever it is.
@@ -469,6 +598,8 @@ struct OnRoute {
     route: RouteLine,
     guard: On,
     address_known: bool,
+    /// Whether a check on a group of pages is in front of this one too.
+    behind: bool,
 }
 
 /// Functions under a route decorator with a sign-in check on them, and views given their address by a call.
@@ -510,6 +641,7 @@ fn flask(
                         route,
                         guard,
                         address_known,
+                        behind: false,
                     });
                 }
                 return;
@@ -548,6 +680,7 @@ fn flask(
                     route,
                     guard: On::One(guard.clone()),
                     address_known,
+                    behind: false,
                 });
             }
         });
@@ -834,6 +967,7 @@ fn django(
             },
             guard,
             address_known: true,
+            behind: false,
         })
         .collect()
 }

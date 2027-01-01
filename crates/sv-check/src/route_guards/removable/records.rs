@@ -82,11 +82,12 @@ enum Part {
     ToFillIn(Regex),
 }
 
-/// The parts of a path as Flask and Django write one, `None` for one that says more than this reads: a regular
+/// The parts of a path as Flask, Django, and Express write one, `None` for one that says more than this reads: a regular
 /// expression, or a part that takes slashes too.
 fn parts(path: &str) -> Option<Vec<Part>> {
-    static TO_FILL_IN: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"<([^<>]*)>").expect("a fixed pattern"));
+    static TO_FILL_IN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"<([^<>]*)>|:[A-Za-z_][A-Za-z0-9_]*(\([^()]*\))?").expect("a fixed pattern")
+    });
     path.split('/')
         .filter(|p| !p.is_empty())
         .map(|written| {
@@ -100,7 +101,15 @@ fn parts(path: &str) -> Option<Vec<Part>> {
                 }
                 pattern.push_str(&regex::escape(words));
                 // `<int:id>`, `<int(min=1):id>`, and `<id>`, which takes any text.
-                let kind = found[1].split_once(':').map_or("", |(kind, _)| kind);
+                // Express's `:id`, and `:id(\\d+)`, with its backslash written twice as in a string.
+                let kind = match (found.get(1), found.get(2)) {
+                    (Some(inside), _) => inside.as_str().split_once(':').map_or("", |(kind, _)| kind),
+                    (None, Some(only)) => match only.as_str() {
+                        r"(\\d+)" | r"(\d+)" | "([0-9]+)" => "int",
+                        _ => "",
+                    },
+                    (None, None) => "",
+                };
                 pattern.push_str(match kind.split('(').next().unwrap_or("").trim() {
                     "path" => return None,
                     "int" => r"[0-9]+",
