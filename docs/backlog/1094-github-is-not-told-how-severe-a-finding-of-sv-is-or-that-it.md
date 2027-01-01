@@ -1,6 +1,6 @@
 # GitHub is not told how severe a finding of sv is, or that it is about security
 
-**Status:** open
+**Status:** claimed by user-and-rmf, 31 December 2026
 
 **Found,** by reading, on 31 December 2026, while looking into backlog 1093.
 
