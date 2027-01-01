@@ -68,3 +68,44 @@ fn a_change_with_no_release_or_a_stale_one_is_caught() {
     let (wrong, _) = problems("Since 9 December 2026 (first in sv 0.9.0) one.", "0.4.0");
     assert_eq!(wrong.len(), 1, "{wrong:?}");
 }
+
+#[test]
+fn between_releases_the_next_one_is_not_named_as_out_and_an_old_one_not_as_the_newest() {
+    let after = |release: &str| {
+        format!(
+            "Since 9 December 2026 (after sv {release}: in a copy built from `main`, in no release yet) one."
+        )
+    };
+    let first = |release: &str| format!("Since 9 December 2026 (first in sv {release}) one.");
+    let wrong = |text: &str, current: &str| {
+        let (wrong, dated) = problems(text, current);
+        assert_eq!(dated, 1, "the setup: one date is read in {text}");
+        wrong
+    };
+    for (text, current) in [
+        (after("0.4.0"), "0.5.0-dev"),
+        (after("0.4.3"), "0.5.0-dev"),
+        (after("0.5.1"), "0.5.2-dev"),
+        (after("0.9.0"), "1.0.0-dev"),
+        (first("0.4.0"), "0.5.0-dev"),
+        (first("0.3.1"), "0.5.0-dev"),
+    ] {
+        assert!(wrong(&text, current).is_empty(), "{text} at {current}");
+    }
+    for (text, current, says) in [
+        (first("0.5.0"), "0.5.0-dev", "not released yet"),
+        (first("0.6.0"), "0.5.0-dev", "past the version"),
+        (after("0.3.1"), "0.5.0-dev", "not the newest release"),
+        (after("0.5.0"), "0.5.0-dev", "not the newest release"),
+        (after("0.5.0"), "0.5.2-dev", "not the newest release"),
+        (after("1.0.0"), "1.0.0-dev", "not the newest release"),
+        // The mark is off, so that release is being cut, as before.
+        (after("0.4.0"), "0.5.0", "a release after it is being cut"),
+    ] {
+        let wrong = wrong(&text, current);
+        assert!(
+            wrong.len() == 1 && wrong[0].contains(says),
+            "{text} at {current}: {wrong:?}"
+        );
+    }
+}

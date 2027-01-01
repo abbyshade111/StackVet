@@ -155,7 +155,7 @@ fn write_crash_file() {
         .unwrap_or(0);
     let text = format!(
         "version: {}\ncommand: {command}\nplace: {place}\n",
-        env!("CARGO_PKG_VERSION")
+        env!("SV_VERSION")
     );
     let _ = std::fs::write(folder.join(format!("crash-{secs}.txt")), text);
 }
@@ -2932,7 +2932,7 @@ fn keep_unfinished(
     let mut run = sv_report::dashboard::Run::unfinished(
         &report_lock::run_record(started, b""),
         sv_report::MadeBy {
-            version: env!("CARGO_PKG_VERSION").to_owned(),
+            version: env!("SV_VERSION").to_owned(),
             commit: env!("SV_GIT_COMMIT").to_owned(),
             uncommitted_changes: option_env!("SV_GIT_DIRTY").is_some(),
         }

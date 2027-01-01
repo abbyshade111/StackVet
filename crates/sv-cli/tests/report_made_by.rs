@@ -42,23 +42,18 @@ fn every_form_of_the_report_names_the_version_and_commit_sv_version_names() {
     let read = |name: &str| std::fs::read_to_string(out.join(name)).unwrap();
 
     let json: Value = serde_json::from_str(&read("report.json")).unwrap();
-    assert_eq!(
-        json["sv"]["version"],
-        env!("CARGO_PKG_VERSION"),
-        "{}",
-        json["sv"]
-    );
+    assert_eq!(json["sv"]["version"], env!("SV_VERSION"), "{}", json["sv"]);
     assert_eq!(json["sv"]["commit"], commit.as_str(), "{}", json["sv"]);
 
     let sarif: Value = serde_json::from_str(&read("stackvet.sarif")).unwrap();
     let driver = &sarif["runs"][0]["tool"]["driver"];
-    assert_eq!(driver["version"], env!("CARGO_PKG_VERSION"), "{driver}");
+    assert_eq!(driver["version"], env!("SV_VERSION"), "{driver}");
     assert_eq!(driver["properties"]["commit"], commit.as_str(), "{driver}");
 
     // The page and the Markdown give the commit cut short, as a person reads it.
     let short: String = commit.chars().take(12).collect();
     let html = read("report.html");
-    assert!(html.contains(&short) && html.contains(env!("CARGO_PKG_VERSION")));
+    assert!(html.contains(&short) && html.contains(env!("SV_VERSION")));
     let markdown = std::fs::read_dir(&out)
         .unwrap()
         .flatten()

@@ -40,6 +40,36 @@ fn major_minor(version: &str) -> (u32, u32) {
     (parts.next().unwrap_or(0), parts.next().unwrap_or(0))
 }
 
+/// The oldest release whose report is not stale, by its first two numbers, for the version in `Cargo.toml`: that version
+/// itself when it is a release's, and the release before it when it has the mark of a build made between two (ADR-198).
+/// The same rule is `oldest_fresh` in `tools/website.py`.
+fn oldest_fresh(ours: &str) -> (u32, u32) {
+    let Some(next) = ours.strip_suffix("-dev") else {
+        return major_minor(ours);
+    };
+    match (major_minor(next), next.ends_with(".0")) {
+        ((major, 0), true) => (major.saturating_sub(1), 0),
+        ((major, minor), true) => (major, minor - 1),
+        (same, false) => same,
+    }
+}
+
+#[test]
+fn between_releases_the_last_releases_report_is_still_fresh_and_an_older_one_is_not() {
+    for (ours, oldest) in [
+        ("0.4.0", (0, 4)),
+        ("0.5.0", (0, 5)),
+        ("0.5.0-dev", (0, 4)),
+        ("0.5.1-dev", (0, 5)),
+        ("0.10.0-dev", (0, 9)),
+        ("1.0.0-dev", (0, 0)),
+    ] {
+        assert_eq!(oldest_fresh(ours), oldest, "{ours}");
+    }
+    assert!(major_minor("0.3.1") < oldest_fresh("0.5.0-dev"));
+    assert!(major_minor("0.5.0-dev+904046d") >= oldest_fresh("0.5.0-dev"));
+}
+
 #[test]
 fn every_file_the_table_lists_is_there_and_linked() {
     let page = read("docs/website/reports-page.md");
@@ -80,7 +110,7 @@ fn the_example_was_made_by_this_release_or_a_later_one() {
         .and_then(|rest| rest.split_whitespace().next())
         .expect("the example report says which sv made it");
     assert!(
-        major_minor(by) >= major_minor(&ours),
+        major_minor(by) >= oldest_fresh(&ours),
         "the example report was made by sv {by}, older than this workspace's {ours}. Make it again, from the \
          repository's top folder, with sv built from this commit: {}",
         remake(&page)

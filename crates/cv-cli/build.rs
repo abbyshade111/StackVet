@@ -21,6 +21,20 @@ fn given_commit() -> Option<String> {
         .then(|| given.to_ascii_lowercase())
 }
 
+/// What this build calls itself (ADR-198): `Cargo.toml`'s version, and, when that has the mark of a build made between
+/// releases, the commit's first seven characters after it (`0.5.0-dev+904046d`). A release has no mark and keeps its
+/// bare number. With no commit to be had the mark stands alone: none is made up.
+pub fn named(version: &str, commit: &str) -> String {
+    match commit.get(..7) {
+        Some(short)
+            if version.ends_with("-dev") && commit.chars().all(|c| c.is_ascii_hexdigit()) =>
+        {
+            format!("{version}+{short}")
+        }
+        _ => version.to_owned(),
+    }
+}
+
 fn main() {
     println!("cargo:rerun-if-env-changed=SV_GIT_COMMIT");
     // Another checkout sharing this target folder is at a commit of its own (`.cargo/config.toml`, backlog 1004).
@@ -29,6 +43,10 @@ fn main() {
         .or_else(|| git(&["rev-parse", "HEAD"]))
         .unwrap_or_else(|| "unknown".to_owned());
     println!("cargo:rustc-env=CV_GIT_COMMIT={commit}");
+    println!(
+        "cargo:rustc-env=CV_VERSION={}",
+        named(env!("CARGO_PKG_VERSION"), &commit)
+    );
     // Run again when the checkout moves: the HEAD file changes on a switch, and the branch's own file on a commit.
     if let Some(head) = git(&["rev-parse", "--git-path", "HEAD"]) {
         println!("cargo:rerun-if-changed={head}");

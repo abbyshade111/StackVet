@@ -137,7 +137,7 @@ fn a_version_can_be_held_to_by_its_commit() {
     let said = String::from_utf8_lossy(&out.stdout);
     let first = said.lines().next().unwrap_or_default();
     let commit = first
-        .strip_prefix(&format!("sv {} (commit ", env!("CARGO_PKG_VERSION")))
+        .strip_prefix(&format!("sv {} (commit ", env!("SV_VERSION")))
         .and_then(|rest| rest.strip_suffix(')'))
         .unwrap_or_else(|| panic!("not the line the guide shows: {first}"));
     assert!(

@@ -145,4 +145,9 @@ fn cv_version_names_the_commit_it_was_built_from() {
         commit == "unknown" || (commit.len() >= 7 && commit.chars().all(|c| c.is_ascii_hexdigit())),
         "{stdout}"
     );
+    // And the whole name of the build before it (ADR-198), which `sv`'s own test holds its build script to.
+    assert!(
+        stdout.starts_with(concat!("cv ", env!("CV_VERSION"), " (commit ")),
+        "{stdout}"
+    );
 }

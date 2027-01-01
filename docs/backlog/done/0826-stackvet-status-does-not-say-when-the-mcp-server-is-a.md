@@ -1,6 +1,6 @@
 # stackvet_status does not say when the MCP server is a different build from the sv on the computer
 
-**Status:** claimed by user-and-rmf, 1 January 2027
+**Status:** done, 1 January 2027
 
 Found 18 December 2026, at the owner's word, by the session building Watch Later (`/Users/abigail/watch-later`, a Flask and SQLite app behind Tailscale Serve; identity comes from the `Tailscale-User-Login` header, with no passwords or sessions, and an iOS Shortcut posts with a bearer token), the first real build with ConfigVet and AgentVet (backlogs 0818 and 0819), using Homebrew's `sv`, `av` and `cv` 0.4.0 (`f5cbf90`) and `sv`'s MCP container. Its evidence is in that app's folder (`stackvet.toml`, `cv-report/`, `.stackvet/build-loop.jsonl`). Checked against `main` at `80ec188b8` before filing; the line numbers are from that commit.
 
@@ -58,3 +58,8 @@ and nothing for an image the person chose by hand (ADR-101, Later, 26 December 2
 whether a build from `main` names itself apart from a release.
 
 **The owner's choice, 1 January 2027.** Shown every item that waited on a decision, with a recommendation for each, the owner answered "I agree with all". Here: a build from `main` names itself apart from a release, with a mark and its commit, such as `0.5.0-dev+904046d`, so that no two builds share one name. A release keeps its bare number.
+
+**Built, 1 January 2027: the rest.** The version in `Cargo.toml` ends in `-dev` between releases, and each of the three programs adds its commit when it is built, so a build of `main` is now `0.5.0-dev+904046d` in `--version`, every report, each list of
+parts, the OSCAL export, and what the MCP servers call themselves (ADR-198). The mark is in `Cargo.toml` and not put on by the workflow, because a release's image is the one `main` built for that commit, given a second tag: a mark from the workflow would have
+been on the release's own image. Before an image is published, `tools/release_number.py` asks GitHub whether a release already has its number at another commit. `stackvet_status` and `sv connect --docker` say how to tell the two kinds of build apart. Found on
+the way: the list of packages gave `sv` no version at all, and does now. Tests: `crates/sv-cli/tests/build_name.rs`. Not tried: a release made this way.

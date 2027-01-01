@@ -337,7 +337,7 @@ fn run_cloudflare(zone: &str, options: &Options) -> u8 {
         .unwrap_or_else(|| PathBuf::from(sv_frameworks::names::LIVE_REPORT_DIR));
     let report = serde_json::json!({
         "tool": "cv",
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": env!("CV_VERSION"),
         "commit": env!("CV_GIT_COMMIT"),
         "live": {
             "account": reading.account(),
@@ -528,7 +528,7 @@ fn write_report(
 ) -> Result<PathBuf, String> {
     let report = serde_json::json!({
         "tool": "cv",
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": env!("CV_VERSION"),
         "commit": env!("CV_GIT_COMMIT"),
         "live": {
             "account": reading.account(),

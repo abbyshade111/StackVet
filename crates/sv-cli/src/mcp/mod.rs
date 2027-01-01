@@ -692,7 +692,7 @@ impl Server {
         };
         result["resultType"] = json!("complete");
         result["_meta"] = json!({
-            SERVER_INFO_META: { "name": sv_frameworks::names::MCP_SERVER, "version": env!("CARGO_PKG_VERSION") },
+            SERVER_INFO_META: { "name": sv_frameworks::names::MCP_SERVER, "version": env!("SV_VERSION") },
         });
         ok_reply(id, result)
     }
@@ -848,7 +848,7 @@ impl Server {
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .clone(),
-                sv: Some(env!("CARGO_PKG_VERSION").to_owned()),
+                sv: Some(env!("SV_VERSION").to_owned()),
                 off: false,
                 fingerprints_cut: fingerprints.as_ref().is_some_and(|(_, cut)| *cut),
                 fingerprints: fingerprints.map(|(list, _)| list),
@@ -919,7 +919,7 @@ impl Server {
                 "resources": { "listChanged": false },
                 "prompts": { "listChanged": false },
             },
-            "serverInfo": { "name": sv_frameworks::names::MCP_SERVER, "version": env!("CARGO_PKG_VERSION") },
+            "serverInfo": { "name": sv_frameworks::names::MCP_SERVER, "version": env!("SV_VERSION") },
             "instructions": self.instructions(),
         })
     }

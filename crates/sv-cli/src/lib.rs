@@ -1607,7 +1607,7 @@ pub fn write_bundle(
     );
     let listing = bundle::listing(
         &bundle::Made {
-            sv_version: env!("CARGO_PKG_VERSION"),
+            sv_version: env!("SV_VERSION"),
             commit: env!("SV_GIT_COMMIT"),
             made_at: &made_at,
             command,

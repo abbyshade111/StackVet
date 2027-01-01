@@ -52,7 +52,7 @@ fn each_call_says_how_it_ended_and_which_tool_and_sv_it_was() {
     assert_eq!(lines[0]["tool"], "stackvet_check");
     assert_eq!(lines[0]["outcome"], "ok");
     assert_eq!(lines[0]["client"], "Claude Code 2.1.0");
-    assert_eq!(lines[0]["sv"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(lines[0]["sv"], env!("SV_VERSION"));
     assert_eq!(lines[1]["tool"], "stackvet_record_answer");
     assert_eq!(lines[1]["outcome"], "failed");
     assert_eq!(lines[2]["tool"], "unknown");
@@ -75,7 +75,7 @@ fn each_call_says_how_it_ended_and_which_tool_and_sv_it_was() {
         "{said}"
     );
     assert!(
-        said.contains(&format!("answered by sv {}", env!("CARGO_PKG_VERSION"))),
+        said.contains(&format!("answered by sv {}", env!("SV_VERSION"))),
         "{said}"
     );
     std::fs::remove_dir_all(&root).ok();

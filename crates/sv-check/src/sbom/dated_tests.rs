@@ -16,6 +16,7 @@ fn of_commit(changed: Option<Option<bool>>) -> Made {
             name: "a".repeat(40),
             changed,
         }),
+        sv: "0.5.0-dev+904046d".into(),
     }
 }
 

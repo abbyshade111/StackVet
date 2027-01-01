@@ -50,6 +50,11 @@ fn a_whole_session_over_stdio() {
     let ids: Vec<i64> = replies.iter().map(|r| r["id"].as_i64().unwrap()).collect();
     assert_eq!(ids, [1, 2, 3, 4]);
     assert_eq!(replies[0]["result"]["serverInfo"]["name"], "stackvet");
+    // The whole name of the build, its commit with it (ADR-198).
+    assert_eq!(
+        replies[0]["result"]["serverInfo"]["version"],
+        env!("SV_VERSION")
+    );
     // What the tool is told to have the person run names this very `sv` by its full path, so it
     // works at a terminal whether or not `sv` was ever put on the search path (the owner's first
     // build met `command not found`). A path holding a space is quoted, as a shell needs; the build

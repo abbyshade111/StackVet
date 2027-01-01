@@ -7,6 +7,7 @@ fn made(commit: Option<Commit>) -> Made {
         at: "2026-12-28T21:14:03Z".into(),
         serial: serial([0xff; 16]),
         commit,
+        sv: "0.5.0-dev+904046d".into(),
     }
 }
 

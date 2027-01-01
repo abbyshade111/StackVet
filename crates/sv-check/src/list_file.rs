@@ -18,6 +18,8 @@ pub struct Made {
     pub serial: String,
     /// The commit checked out, when the app is a git checkout.
     pub commit: Option<Commit>,
+    /// What the `sv` that made it calls itself (ADR-198).
+    pub sv: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,7 +30,7 @@ pub struct Commit {
 }
 
 impl Made {
-    pub fn new(at: String, app_dir: &Path) -> Result<Made, getrandom::Error> {
+    pub fn new(at: String, app_dir: &Path, sv: &str) -> Result<Made, getrandom::Error> {
         let mut bytes = [0u8; 16];
         getrandom::fill(&mut bytes)?;
         let commit =
@@ -37,6 +39,7 @@ impl Made {
             at,
             serial: serial(bytes),
             commit,
+            sv: sv.to_owned(),
         })
     }
 }
@@ -121,7 +124,7 @@ impl ListFile<'_> {
 
     pub fn write(self) -> Value {
         let tool = json!({
-            "type": "application", "group": "StackVet", "name": "sv", "version": env!("CARGO_PKG_VERSION"),
+            "type": "application", "group": "StackVet", "name": "sv", "version": self.made.sv,
         });
         let mut properties = vec![
             property("stackvet:what-this-is", self.what_this_is),

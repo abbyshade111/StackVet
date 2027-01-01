@@ -210,7 +210,7 @@ pub fn sarif(gathered: &[groups::Gathered], not_looked_at: &[String], app: &Path
         "runs": [{
             "tool": { "driver": {
                 "name": "av",
-                "version": env!("CARGO_PKG_VERSION"),
+                "version": env!("AV_VERSION"),
                 "informationUri": "https://github.com/abbyshade111/StackVet",
                 "properties": { "commit": env!("AV_GIT_COMMIT") },
                 "rules": rules,
