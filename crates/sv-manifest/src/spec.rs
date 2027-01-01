@@ -649,8 +649,8 @@ switches off a requirement the code says applies.
       def test_V1_2_4_search_uses_bound_parameters():   # or: # covers V1.2.4
           ...
 
-  `sv` reads those ids back and, when the whole suite passes (or, with a test report, for each test
-  the report says passed), reports that requirement as tested by the app's own tests, naming the file and line so anybody can go and look.
+  `sv` reads those ids back and, for each test the test report says passed (or, with no test report, when
+  the whole suite passes), reports that requirement as tested by the app's own tests, naming the file and line so anybody can go and look.
   That is a status of its own, below a check of `sv`'s, never checked. Only an id in a code file counts,
   and a requirement about documentation, deployment or design is never credited by a test. Ids may be written
   with underscores or dots; `V1.2.4` and `V1_2_4` are the same requirement.
@@ -681,7 +681,9 @@ switches off a requirement the code says applies.
 
   It matters more than it sounds. Without a report `sv` sees one exit code, so a suite with a
   single failing test credits nothing at all — not even the forty tests that passed and named a
-  requirement. With one, those still count.
+  requirement. With one, those still count. And when every test passes, `sv` cannot tell without a report
+  which tests ran: one that was skipped counts too, with a note that says so. With one, only the tests it
+  says passed count, and the report lists the requirements that were named and not counted.
 
   Write it under `/sv-reports`. Your app's own folder is mounted read-only while it runs, because
   `sv` reads code and does not let the code it is checking rewrite itself mid-check, so that is the

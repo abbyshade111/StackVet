@@ -57,14 +57,17 @@ pub fn parse(text: &str) -> Result<Vec<TestCase>, Unreadable> {
 /// A result line is `ok` or `not ok`, a number, and a description, with an optional `# SKIP` or
 /// `# TODO` directive; neither directive is a pass, since a skipped test did not run and a TODO test
 /// is not yet expected to work. A subtest is indented four spaces under the test it belongs to
-/// (TAP 14, and `node --test`), and is read as a case of its own. A YAML block after a result (`---`
+/// (TAP 14, and `node --test`), and is read as a case of its own. The test it belongs to passed only when every test in it
+/// did: `node --test` says `ok` of a group whose every test was skipped (backlog 1100). A YAML block after a result (`---`
 /// to `...`) is skipped whole, as are comments and pragmas.
 ///
 /// Refused: a `Bail out!`, which means the run stopped early; a top level with no plan, or a plan
 /// whose count differs from the results at its level, which means the report is not the whole run;
 /// a version other than 13 or 14; and any line that is none of these.
 fn tap(text: &str) -> Result<Vec<TestCase>, Unreadable> {
-    let mut out = Vec::new();
+    let mut out: Vec<TestCase> = Vec::new();
+    // How deep each case in `out` stands, for the one it belongs to, which comes after it.
+    let mut depths: Vec<usize> = Vec::new();
     // For each indentation level in use: the plan's count, if one was seen, and the results so far.
     let mut levels: Vec<(usize, Option<usize>, usize)> = Vec::new();
     let mut in_yaml: Option<usize> = None;
@@ -162,11 +165,14 @@ fn tap(text: &str) -> Result<Vec<TestCase>, Unreadable> {
                 d.starts_with("SKIP") || d.starts_with("TODO")
             })
             .unwrap_or(false);
+        let inside = depths.iter().rev().take_while(|d| **d > level).count();
+        let all_inside_passed = out[out.len() - inside..].iter().all(|c| c.passed);
+        depths.push(level);
         out.push(TestCase {
             name: description,
             classname: String::new(),
-            passed: passed && !directed,
-            skipped: directed,
+            passed: passed && !directed && all_inside_passed,
+            skipped: directed || (passed && !all_inside_passed),
         });
     }
     if in_yaml.is_some() {

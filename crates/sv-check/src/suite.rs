@@ -13,8 +13,9 @@
 //!
 //! Three things have to hold before a single requirement is credited:
 //!
-//! 1. **The suite ran and passed.** A failing suite says nothing about any requirement in it — not
-//!    even the tests that passed, because `sv` sees one exit code and not which tests it came from.
+//! 1. **The test ran and passed.** The runner's own report says which did, and then only those count (backlog 1100).
+//!    With no report there is one exit code: a suite that failed credits nothing, and one that passed credits every test
+//!    that names a requirement, with a note that nobody knows which of them ran (the owner's choice, 1 January 2027).
 //! 2. **The id is a real requirement.** An id that resolves to nothing is a typo, and crediting it
 //!    would put a green line against a requirement that does not exist.
 //! 3. **The id appears in a test file.** A requirement named in a comment in the application code is
@@ -34,6 +35,9 @@ use std::path::Path;
 
 /// How many of a failing suite's last lines are kept for the report.
 pub const FAILING_OUTPUT_LINES: usize = 30;
+
+pub mod named;
+pub use named::{Fared, InTheReport};
 
 /// The rule that says a test named for a requirement shares no words with it. Information only: see
 /// `Finding::withholds_credit`.
@@ -108,6 +112,15 @@ pub struct NamedTest {
     pub text: String,
     pub file: String,
     pub line: usize,
+    /// What finds the test this line belongs to in a runner's report.
+    pub in_the_report: InTheReport,
+}
+
+impl NamedTest {
+    /// How the test this line belongs to came out, by the runner's report.
+    pub fn fared(&self, cases: &[TestCase]) -> Fared {
+        self.in_the_report.fared(cases)
+    }
 }
 
 /// Whether a path is somewhere tests live.
@@ -163,14 +176,22 @@ pub fn tests_naming_requirements_in(
     known: &BTreeSet<&str>,
 ) -> Vec<NamedTest> {
     let mut out = Vec::new();
-    for entry in listing.code_files() {
-        if !looks_like_a_test_path(&entry.relative) {
-            continue;
-        }
+    let test_files: Vec<_> = listing
+        .code_files()
+        .filter(|entry| looks_like_a_test_path(&entry.relative))
+        .collect();
+    let stems = std::sync::Arc::new(
+        test_files
+            .iter()
+            .map(|entry| named::stem(&entry.relative).to_owned())
+            .collect::<BTreeSet<String>>(),
+    );
+    for entry in test_files {
         let Ok(source) = entry.read_text() else {
             continue;
         };
-        for (index, line) in source.lines().enumerate() {
+        let lines: Vec<&str> = source.lines().collect();
+        for (index, line) in lines.iter().enumerate() {
             let ids: Vec<String> = requirement_ids_in(line)
                 .into_iter()
                 .filter(|id| known.contains(id.as_str()))
@@ -183,6 +204,11 @@ pub fn tests_naming_requirements_in(
                 text: line.trim().chars().take(160).collect(),
                 file: entry.relative.clone(),
                 line: index + 1,
+                in_the_report: InTheReport {
+                    names: named::of_line(&lines, index),
+                    stem: named::stem(&entry.relative).to_owned(),
+                    stems: stems.clone(),
+                },
             });
         }
     }
@@ -309,85 +335,7 @@ fn looks_like_a_test_declaration(line: &str) -> bool {
         || lower.contains("function test")
 }
 
-/// The name a test runner would report this declaration under, if one can be read off it.
-///
-/// Only used to line a source line up with a case in the runner's own report, and only ever to
-/// *add* credit. A line whose name cannot be read, or which the runner named differently, is simply
-/// not matched and not credited — which is where things stood before the report was read at all.
-pub fn declared_test_name(line: &str) -> Option<String> {
-    declared_test(line).map(|(name, _)| name)
-}
-
-/// The name a test is declared with, and whether it is an identifier (`def test_x(`, `func TestX(`)
-/// rather than a title in quotes (`it('…')`), which runners report inside longer names.
-fn declared_test(line: &str) -> Option<(String, bool)> {
-    let text = line.trim();
-    // `def test_x(`, `func TestX(`, `fn test_x(`, `public void testX(`, `sub test_x {`.
-    for keyword in ["def ", "func ", "fn ", "sub ", "void "] {
-        if let Some(at) = text.find(keyword) {
-            let rest = &text[at + keyword.len()..];
-            let name: String = rest
-                .chars()
-                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-                .collect();
-            if !name.is_empty() {
-                return Some((name, true));
-            }
-        }
-    }
-    // `it('…')`, `test("…")`, `describe('…')`: the runner reports the string, not an identifier.
-    for keyword in ["it(", "test(", "describe("] {
-        if let Some(at) = text.find(keyword) {
-            let rest = &text[at + keyword.len()..];
-            let quote = rest.chars().next()?;
-            if quote == '\'' || quote == '"' || quote == '`' {
-                let name: String = rest[1..].chars().take_while(|c| *c != quote).collect();
-                if !name.is_empty() {
-                    return Some((name, false));
-                }
-            }
-        }
-    }
-    None
-}
-
-/// Whether a case the runner reported is, or is part of, the test declared as `declared`.
-///
-/// Runners report a test by more than its own name. pytest adds a parameter (`test_x[1]`) and Go a
-/// subtest (`TestX/empty`). jest and Mocha put the `describe` titles first, with a space
-/// (`search binds its parameters`), and Vitest with ` > `. A `describe` title is first in the names
-/// of the tests inside it. So a title is matched as a whole part of the name, set off by spaces,
-/// and an identifier as the name with a parameter or subtest after it.
-fn reports(declared: &str, identifier: bool, case: &str) -> bool {
-    if case == declared {
-        return true;
-    }
-    if identifier {
-        return case.starts_with(&format!("{declared}["))
-            || case.starts_with(&format!("{declared}/"));
-    }
-    // Vitest's ` > ` is set off by spaces too.
-    case.ends_with(&format!(" {declared}"))
-        || case.starts_with(&format!("{declared} "))
-        || case.contains(&format!(" {declared} "))
-}
-
-/// Whether the runner's report shows the test declared on `line` passed: at least one case is it,
-/// and every case that could be it passed. A failing or skipped case that could be the same test is
-/// enough to credit nothing, so a wider match can only ever take credit away, never add it wrongly:
-/// two tests named alike in different classes, one failing, credit neither.
-fn reported_passing(line: &str, cases: &[TestCase]) -> bool {
-    let Some((declared, identifier)) = declared_test(line) else {
-        return false;
-    };
-    let mut matched = cases
-        .iter()
-        .filter(|c| reports(&declared, identifier, &c.name))
-        .peekable();
-    matched.peek().is_some() && matched.all(|c| c.passed)
-}
-
-/// The cases a failed suite's own report gives, read in whichever form it is in
+/// The cases a suite's own report gives, read in whichever form it is in
 /// (`test_report::parse`): `None` when the suite wrote no report, a refusal when it could not be read.
 pub fn reported_cases(
     report: Option<&str>,
@@ -399,8 +347,9 @@ pub fn reported_cases(
 #[must_use = "what a suite came to is worked out to be reported"]
 #[derive(Debug, Clone, Copy)]
 pub enum SuiteOutcome<'a> {
-    /// Every test passed. One exit code is enough to credit everything that named a requirement.
-    Passed,
+    /// The command ended well. `cases` as for a failed one: with them only the tests they say passed count, and with
+    /// none every test that named a requirement does, since the exit code is all there is.
+    Passed { cases: Option<&'a [TestCase]> },
     /// It did not pass. `cases` are the runner's own report of each case and whether it came
     /// through, when there was a report and it could be read; `None` when there was not.
     Failed { cases: Option<&'a [TestCase]> },
@@ -408,12 +357,10 @@ pub enum SuiteOutcome<'a> {
 
 /// Turns passing tests into evidence, and says where a test and its requirement share no words.
 ///
-/// The outcome is not a courtesy parameter. A failing suite used to credit nothing at all, because
-/// one exit code does not say which tests it came from. A runner's own report does say, so a suite
-/// that mostly passed is now worth what it really established — but only ever *more* than before,
-/// never less: when the suite passed outright the report is not consulted, and when it failed a
-/// test is credited only if the report names it and says it passed. Anything unmatched stays
-/// uncredited, which is exactly where it stood before any of this.
+/// When the runner's own report could be read, a test is credited only if the report names it and every case that could be
+/// it passed, whether the suite passed or not. Until 1 January 2027 a suite that passed credited every test in the code
+/// that named a requirement, so one that was skipped, and a file the command never ran, counted too (backlog 1100). With no
+/// report that still stands, and each credit says so.
 ///
 /// A requirement is credited **once per file**, however many lines in that file name it. A test that
 /// says `V1.2.1` in its name and again in its docstring is one test, and counting the lines would
@@ -426,11 +373,12 @@ pub fn credit(
     describe: &dyn Fn(&str) -> Option<String>,
 ) -> (Vec<Verified>, Vec<Finding>) {
     let tests: Vec<&NamedTest> = match outcome {
-        SuiteOutcome::Passed => tests.iter().collect(),
+        SuiteOutcome::Passed { cases: None } => tests.iter().collect(),
         SuiteOutcome::Failed { cases: None } => return (Vec::new(), Vec::new()),
-        SuiteOutcome::Failed { cases: Some(cases) } => tests
+        SuiteOutcome::Passed { cases: Some(cases) }
+        | SuiteOutcome::Failed { cases: Some(cases) } => tests
             .iter()
-            .filter(|t| reported_passing(&t.text, cases))
+            .filter(|t| t.fared(cases) == Fared::Passed)
             .collect(),
     };
     if tests.is_empty() {
@@ -468,8 +416,13 @@ pub fn credit(
             CHECK_ID,
             &borrowed,
             match outcome {
-                SuiteOutcome::Passed => format!(
-                    "the app's own test at {}:{}, in a suite that passed",
+                SuiteOutcome::Passed { cases: None } => format!(
+                    "the app's own test at {}:{}, in a suite that passed, with no report to say \
+                     whether this test ran",
+                    test.file, test.line
+                ),
+                SuiteOutcome::Passed { cases: Some(_) } => format!(
+                    "the app's own test at {}:{}, which the test runner reported as passing",
                     test.file, test.line
                 ),
                 // The distinction matters to a reader: the suite did not pass, and this particular
@@ -824,13 +777,14 @@ mod tests {
             text: "def test_V1_2_1_search_uses_bound_parameters():".into(),
             file: "tests/test_search.py".into(),
             line: 12,
+            in_the_report: Default::default(),
         }];
         let describe =
             |_: &str| Some("Verify that the application uses parameterised queries".to_owned());
         let (verified, findings) = credit(&tests, SuiteOutcome::Failed { cases: None }, &describe);
         assert!(verified.is_empty() && findings.is_empty());
 
-        let (verified, _) = credit(&tests, SuiteOutcome::Passed, &describe);
+        let (verified, _) = credit(&tests, SuiteOutcome::Passed { cases: None }, &describe);
         assert_eq!(verified.len(), 1);
         assert_eq!(verified[0].requirement_ids, vec!["V1.2.1".to_string()]);
         assert!(
@@ -850,11 +804,12 @@ mod tests {
             text: "def test_the_homepage_renders():".into(),
             file: "tests/test_pages.py".into(),
             line: 3,
+            in_the_report: Default::default(),
         }];
         let describe = |_: &str| {
             Some("Verify that the application uses parameterised database queries".to_owned())
         };
-        let (verified, findings) = credit(&tests, SuiteOutcome::Passed, &describe);
+        let (verified, findings) = credit(&tests, SuiteOutcome::Passed { cases: None }, &describe);
         assert_eq!(verified.len(), 1, "the credit stands");
         assert_eq!(findings.len(), 1, "and the mismatch is reported");
         assert_eq!(findings[0].severity, Severity::Info);
@@ -878,11 +833,12 @@ mod tests {
             text: "def test_V1_2_1_search_uses_parameterised_queries():".into(),
             file: "tests/test_search.py".into(),
             line: 9,
+            in_the_report: Default::default(),
         }];
         let describe = |_: &str| {
             Some("Verify that the application uses parameterised database queries".to_owned())
         };
-        let (_, findings) = credit(&tests, SuiteOutcome::Passed, &describe);
+        let (_, findings) = credit(&tests, SuiteOutcome::Passed { cases: None }, &describe);
         assert!(findings.is_empty(), "{findings:?}");
     }
 
@@ -891,12 +847,13 @@ mod tests {
         // The docstring under a test repeats the id — that is one test, not two, and counting the
         // lines reported it twice and then complained that the docstring did not match the
         // requirement. The declaration is the line a reader wants to be sent to.
-        let tests = vec![
+        let tests =
+            vec![
             NamedTest {
                 requirement_ids: vec!["V1.2.1".into()],
                 text: "def test_V1_2_1_search_uses_parameterised_queries(self):".into(),
                 file: "tests/test_search.py".into(),
-                line: 12,
+                line: 12, in_the_report: Default::default(),
             },
             NamedTest {
                 requirement_ids: vec!["V1.2.1".into()],
@@ -904,13 +861,13 @@ mod tests {
                     "\"\"\"The id in the name is what lets `sv` credit this test to V1.2.1.\"\"\""
                         .into(),
                 file: "tests/test_search.py".into(),
-                line: 13,
+                line: 13, in_the_report: Default::default(),
             },
         ];
         let describe = |_: &str| {
             Some("Verify that the application uses parameterised database queries".to_owned())
         };
-        let (verified, findings) = credit(&tests, SuiteOutcome::Passed, &describe);
+        let (verified, findings) = credit(&tests, SuiteOutcome::Passed { cases: None }, &describe);
         assert_eq!(verified.len(), 1, "{verified:?}");
         assert!(
             verified[0].scope.contains("tests/test_search.py:12"),
@@ -930,16 +887,18 @@ mod tests {
                 text: "def test_V1_2_1_search(self):".into(),
                 file: "tests/test_search.py".into(),
                 line: 4,
+                in_the_report: Default::default(),
             },
             NamedTest {
                 requirement_ids: vec!["V1.2.1".into()],
                 text: "def test_V1_2_1_search(self):".into(),
                 file: "tests/test_reports.py".into(),
                 line: 9,
+                in_the_report: Default::default(),
             },
         ];
         let describe = |_: &str| None;
-        let (verified, _) = credit(&tests, SuiteOutcome::Passed, &describe);
+        let (verified, _) = credit(&tests, SuiteOutcome::Passed { cases: None }, &describe);
         assert_eq!(verified.len(), 2, "{verified:?}");
     }
 
@@ -953,11 +912,12 @@ mod tests {
             text: "# covers V1.2.1".into(),
             file: "tests/test_search.py".into(),
             line: 11,
+            in_the_report: Default::default(),
         }];
         let describe = |_: &str| {
             Some("Verify that the application uses parameterised database queries".to_owned())
         };
-        let (verified, findings) = credit(&tests, SuiteOutcome::Passed, &describe);
+        let (verified, findings) = credit(&tests, SuiteOutcome::Passed { cases: None }, &describe);
         assert_eq!(verified.len(), 1);
         assert!(findings.is_empty(), "{findings:?}");
     }
@@ -971,9 +931,10 @@ mod tests {
             text: "def test_passwords_are_hashed():".into(),
             file: "tests/test_auth.py".into(),
             line: 4,
+            in_the_report: Default::default(),
         }];
         let describe = |_: &str| Some("Verify that each password is hashed".to_owned());
-        let (_, findings) = credit(&tests, SuiteOutcome::Passed, &describe);
+        let (_, findings) = credit(&tests, SuiteOutcome::Passed { cases: None }, &describe);
         assert!(findings.is_empty(), "{findings:?}");
     }
 }

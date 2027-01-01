@@ -2,6 +2,7 @@
 //! `running_app` handed it to `own_tests`: with the function returning nothing, every test passed. Each test here fails
 //! with its arm's work taken out.
 
+use super::own_tests::own_tests;
 use super::*;
 
 /// An app folder with one test that names a requirement, the way `sv init` asks for it.
@@ -21,7 +22,7 @@ fn app(name: &str) -> (sv_frameworks::scratch::Scratch, sv_scan::files::Listing)
     (dir, listing)
 }
 
-fn result(exit_code: i32, stopped: bool) -> sv_run::TestResult {
+pub(super) fn result(exit_code: i32, stopped: bool) -> sv_run::TestResult {
     sv_run::TestResult {
         exit_code,
         output: if exit_code == 0 {
@@ -70,7 +71,9 @@ fn a_suite_that_passed_credits_the_requirement_its_test_names() {
         output.is_none(),
         "a suite that passed has no failing output"
     );
-    assert!(gaps.is_empty(), "{gaps:?}");
+    // Nothing says which tests ran, and the report says so (backlog 1100).
+    assert_eq!(gaps.len(), 1, "{gaps:?}");
+    assert_eq!(gaps[0].what, "which of the app's own tests ran");
     assert_ne!(
         examined,
         sv_report::Examined::not_run("tests.", "stubbed"),

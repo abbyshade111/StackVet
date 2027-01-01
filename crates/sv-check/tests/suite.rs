@@ -11,7 +11,7 @@ use scratch::Scratch;
 use std::collections::BTreeSet;
 use std::path::Path;
 use sv_check::junit::TestCase;
-use sv_check::suite::{SuiteOutcome, credit, declared_test_name, tests_naming_requirements};
+use sv_check::suite::{SuiteOutcome, credit, tests_naming_requirements};
 
 fn scratch(name: &str) -> Scratch {
     Scratch::new(&format!("suite-{name}"))
@@ -182,7 +182,7 @@ fn only_the_test_that_disagrees_is_reported() {
         ),
         _ => None,
     };
-    let (verified, findings) = credit(&found, SuiteOutcome::Passed, &describe);
+    let (verified, findings) = credit(&found, SuiteOutcome::Passed { cases: None }, &describe);
     assert_eq!(verified.len(), 2, "both are still credited: {verified:?}");
     assert_eq!(findings.len(), 1, "{findings:?}");
     assert_eq!(findings[0].requirement_ids, vec!["V1.2.2".to_string()]);
@@ -238,7 +238,7 @@ fn a_docstring_repeating_the_id_does_not_credit_the_test_twice() {
     let describe = |_: &str| {
         Some("Verify that the application uses parameterised database queries".to_owned())
     };
-    let (verified, findings) = credit(&found, SuiteOutcome::Passed, &describe);
+    let (verified, findings) = credit(&found, SuiteOutcome::Passed { cases: None }, &describe);
     assert_eq!(verified.len(), 1, "{verified:?}");
     assert!(
         verified[0].scope.contains("tests/test_search.py:1"),
@@ -285,10 +285,9 @@ fn a_failing_suite_credits_the_tests_its_runner_says_passed() {
 }
 
 #[test]
-fn reading_the_report_can_only_ever_add_credit() {
-    // The property the whole design rests on. Whatever the report says, a suite that passed credits
-    // exactly what it credited before — the report is not even consulted — so this can never take
-    // away a claim that used to be made.
+fn without_a_report_a_suite_that_passed_credits_what_it_names_and_an_empty_one_adds_nothing() {
+    // For a suite that failed, and for one that passed and wrote no report. A suite that passed and wrote one credits
+    // only what its report names, which takes credit away on purpose (backlog 1100; `suite_passed_report.rs`).
     let root = scratch("monotone");
     write(
         &root,
@@ -298,7 +297,7 @@ fn reading_the_report_can_only_ever_add_credit() {
     let found = tests_naming_requirements(&root, &known());
     let describe = |_: &str| None;
 
-    let (whole_suite, _) = credit(&found, SuiteOutcome::Passed, &describe);
+    let (whole_suite, _) = credit(&found, SuiteOutcome::Passed { cases: None }, &describe);
     let nothing_passed = cases(&[], &[]);
     let (with_empty_report, _) = credit(
         &found,
@@ -556,26 +555,4 @@ fn tests_reported_in_tap_go_json_and_jest_json_are_credited_as_junit_ones_are() 
 
 fn describe_nothing() -> impl Fn(&str) -> Option<String> {
     |_: &str| None
-}
-
-#[test]
-fn the_names_a_runner_would_report() {
-    for (line, expected) in [
-        ("def test_V1_2_4_search(self):", Some("test_V1_2_4_search")),
-        ("func TestV1_2_4(t *testing.T) {", Some("TestV1_2_4")),
-        ("    fn test_v1_2_4() {", Some("test_v1_2_4")),
-        (
-            "public void testSearchIsBound() {",
-            Some("testSearchIsBound"),
-        ),
-        (
-            "it('binds its parameters', () => {",
-            Some("binds its parameters"),
-        ),
-        ("test(\"binds\", async () => {", Some("binds")),
-        ("# covers V1.2.4", None),
-        ("assert response.status == 200", None),
-    ] {
-        assert_eq!(declared_test_name(line).as_deref(), expected, "{line}");
-    }
 }
