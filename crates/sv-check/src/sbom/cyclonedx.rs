@@ -52,6 +52,8 @@ pub(super) struct Metadata {
 pub(super) struct Tool {
     pub(super) vendor: &'static str,
     pub(super) name: &'static str,
+    /// What the `sv` that made the list calls itself (ADR-198).
+    pub(super) version: String,
 }
 
 #[derive(Serialize)]
@@ -134,6 +136,7 @@ pub fn to_cyclonedx(sbom: &Sbom, runs_on: &RunsOn, made: &Made) -> CycloneDx {
             tools: vec![Tool {
                 vendor: "StackVet",
                 name: "sv",
+                version: made.sv.clone(),
             }],
             component: Subject {
                 kind: "application",

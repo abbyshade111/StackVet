@@ -430,7 +430,7 @@ fn main() -> ExitCode {
             // With the commit it was built from, as `sv --version` says its own (backlog 0724, part 2).
             println!(
                 "av {} (commit {})",
-                env!("CARGO_PKG_VERSION"),
+                env!("AV_VERSION"),
                 env!("AV_GIT_COMMIT")
             );
             ExitCode::from(MADE)
@@ -2141,7 +2141,7 @@ fn page(read: &Read, folder: &Path) -> String {
 
 fn json(read: &Read) -> serde_json::Value {
     serde_json::json!({
-        "av": env!("CARGO_PKG_VERSION"),
+        "av": env!("AV_VERSION"),
         "commit": env!("AV_GIT_COMMIT"),
         "envelope": match &read.envelope {
             envelope::Read::NotThere => serde_json::json!({ "read": "not-there" }),

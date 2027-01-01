@@ -541,7 +541,7 @@ fn the_listing_names_the_commit_sv_was_built_from() {
     }
     assert_eq!(
         made.listing["made-by"],
-        format!("sv {}", env!("CARGO_PKG_VERSION"))
+        format!("sv {}", env!("SV_VERSION"))
     );
 }
 

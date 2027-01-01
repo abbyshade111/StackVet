@@ -116,7 +116,7 @@ fn made_by(p: &Pages) -> String {
     format!(
         "Written by `{}` (ConfigVet) {}, commit {}.",
         p.command,
-        env!("CARGO_PKG_VERSION"),
+        env!("CV_VERSION"),
         env!("CV_GIT_COMMIT")
     )
 }

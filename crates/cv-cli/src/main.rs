@@ -222,7 +222,7 @@ fn on_a_deep_stack() -> ExitCode {
             // With the commit it was built from, as `sv --version` and `av --version` say theirs (backlog 0738).
             println!(
                 "cv {} (commit {})",
-                env!("CARGO_PKG_VERSION"),
+                env!("CV_VERSION"),
                 env!("CV_GIT_COMMIT")
             );
             ExitCode::from(CLEAN)
@@ -1069,7 +1069,7 @@ fn write_report(
     let mut report = serde_json::json!({
         "report_format": REPORT_FORMAT,
         "tool": "cv",
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": env!("CV_VERSION"),
         "commit": env!("CV_GIT_COMMIT"),
         "examined": examined(checked, tools),
         "checked": checked,
@@ -1107,7 +1107,7 @@ fn write_report(
         .collect();
     let driver = sv_report::sarif::Driver {
         name: "cv",
-        version: env!("CARGO_PKG_VERSION"),
+        version: env!("CV_VERSION"),
         commit: env!("CV_GIT_COMMIT"),
     };
     let unexamined = not_examined(checked, tools);

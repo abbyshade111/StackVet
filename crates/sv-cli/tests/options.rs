@@ -216,7 +216,7 @@ fn the_version_names_the_build_and_its_commit() {
             data.starts_with("data: ") && data.ends_with("data"),
             "sv {flag}: {all}"
         );
-        let expected_start = format!("sv {} (commit ", env!("CARGO_PKG_VERSION"));
+        let expected_start = format!("sv {} (commit ", env!("SV_VERSION"));
         let commit = said
             .strip_prefix(&expected_start)
             .and_then(|rest| rest.strip_suffix(')'))

@@ -59,7 +59,7 @@ fn told(out: &Output) -> String {
 fn the_settings_and_the_line_beside_them_name_the_image_this_version_gives() {
     let dir = folder("own");
     let out = sv(&dir, &DOCKER);
-    let version = env!("CARGO_PKG_VERSION");
+    let version = env!("SV_VERSION");
     let expected = sv_cli::connect::image_for(version, false);
     assert_eq!(image_in(&out), expected);
     let told = told(&out);

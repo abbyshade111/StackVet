@@ -64,17 +64,17 @@ fn line(topic: &'static str, state: State, said: impl Into<Said>) -> Line {
 /// `sv --version`'s first line: this copy's version and the commit it was built from.
 pub const VERSION_LINE: &str = concat!(
     "sv ",
-    env!("CARGO_PKG_VERSION"),
+    env!("SV_VERSION"),
     " (commit ",
     env!("SV_GIT_COMMIT"),
     ")"
 );
 
-/// In the container, the version line is the image's: built from StackVet's newest code, so a release and this build
-/// can share a version number and differ (backlog 0826). Said beside it, so the number is not read as that release.
-pub const CONTAINER_BUILD: &str = " In StackVet's container this is the image's own build, made from StackVet's \
-                                   newest code: its version number can be one a release also has without being that \
-                                   release, and the commit is what tells them apart.";
+/// In the container, the version line is the image's own build, which need not be the one on the computer (backlog 0826).
+/// Said beside it, with how to tell a release from a build made between two (ADR-198).
+pub const CONTAINER_BUILD: &str = " In StackVet's container this is the image's own build, which can differ from an sv \
+                                   on your computer. A version with -dev in it was made from StackVet's newest code \
+                                   between two releases, and what follows the + is its commit. A release has neither.";
 
 /// What the answers depend on that is not the folder, given so a test can set each.
 pub struct Asked<'a> {

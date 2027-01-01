@@ -154,7 +154,7 @@ fn prompt_three_fetches_the_image_the_settings_start_before_the_tools_first_star
         true,
     );
     let told = told(&out);
-    let image = sv_cli::connect::image_for(env!("CARGO_PKG_VERSION"), false);
+    let image = sv_cli::connect::image_for(env!("SV_VERSION"), false);
     assert!(
         told.contains(&format!("These settings start {image}")),
         "{told}"
@@ -164,7 +164,7 @@ fn prompt_three_fetches_the_image_the_settings_start_before_the_tools_first_star
         "{told}"
     );
     // For a release's image, it also says what to do when Docker cannot find it, which the step has the tool pass on.
-    if sv_cli::connect::release_tag(env!("CARGO_PKG_VERSION")).is_some() {
+    if sv_cli::connect::release_tag(env!("SV_VERSION")).is_some() {
         assert!(told.contains("If Docker cannot find"), "{told}");
         assert!(told.contains("--newest"), "{told}");
     }
@@ -252,7 +252,7 @@ fn prompt_six_updates_the_image_the_settings_name_in_the_way_that_image_is_updat
         .filter_map(serde_json::Value::as_str)
         .filter(|a| sv_cli::connect::is_image(a))
         .collect();
-    let image = sv_cli::connect::image_for(env!("CARGO_PKG_VERSION"), false);
+    let image = sv_cli::connect::image_for(env!("SV_VERSION"), false);
     assert_eq!(images, [image.as_str()], "{server}");
     assert!(
         told.contains(&format!("These settings start {image}")),

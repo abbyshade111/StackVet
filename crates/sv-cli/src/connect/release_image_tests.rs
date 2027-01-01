@@ -175,7 +175,7 @@ fn beside_a_releases_image_the_line_says_which_release_and_what_to_do_when_docke
 }
 
 #[test]
-fn beside_the_image_with_no_tag_the_line_says_what_it_said_before() {
+fn beside_the_image_with_no_tag_the_line_says_it_can_be_a_later_build() {
     for (version, newest) in [("0.4.0", false), ("0.4.0", true), ("0.5.0", true)] {
         let said = plain(&image_said(
             IMAGE,
@@ -188,8 +188,8 @@ fn beside_the_image_with_no_tag_the_line_says_what_it_said_before() {
                 "These settings start {IMAGE} with no tag: the newest copy already on your computer"
             ),
             &format!("Run `docker pull {IMAGE}` first, and again whenever you update"),
-            "not from the release that printed this (sv 0.0.0 (commit abc1234))",
-            "`sv --version` in it names its commit",
+            "it can be a later build than the one that printed this (sv 0.0.0 (commit abc1234))",
+            "`sv --version` in it says which it is",
         ] {
             assert!(said.contains(part), "{version} {newest}: {part}\n{said}");
         }

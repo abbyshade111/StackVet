@@ -64,6 +64,10 @@ jobs:
           version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
           echo "Cargo.toml says $version; the tag is $TAG"
           [ "$TAG" = "v$version" ] || { echo "::error::the tag $TAG is not v$version, the version in Cargo.toml"; exit 1; }
+          # A release has a bare number; -dev marks a build made between two (ADR-198).
+          case "$version" in
+            *-dev*) echo "::error::$version is the version of builds made between releases. Take -dev off in Cargo.toml first, and tag that commit."; exit 1 ;;
+          esac
 
       - name: Build sv, cv, and av
         run: cargo build --release --locked -p sv-cli -p cv-cli -p av-cli

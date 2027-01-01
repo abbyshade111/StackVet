@@ -246,7 +246,7 @@ source files, and in two tests:
 | [ADR-195](ADR-195.md) | `sv` looks for keys in what a commit would add, and prints the git hook that asks it (31 December 2026) |
 | [ADR-196](ADR-196.md) | `sv weaken` asks for one person's record as another person, and takes the owner check off one page at a time (1 January 2027) |
 | [ADR-197](ADR-197.md) | What an AI coding tool is told is built from words written in the program and fenced text, and nothing else compiles (1 January 2027) |
-| [ADR-198](ADR-198.md) | A build made between releases says so in its version, and names its commit there (proposed, 1 January 2027) |
+| [ADR-198](ADR-198.md) | A build made between releases says so in its version, and names its commit there (1 January 2027) |
 
 ## Names in the records
 

@@ -19,6 +19,7 @@ fn list(dir: &Scratch, given: &[ModelEntry]) -> Value {
         at: "2026-12-28T21:14:03Z".into(),
         serial: "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79".into(),
         commit: None,
+        sv: "0.5.0-dev+904046d".into(),
     };
     read(&Listing::of(dir), &[], given).to_cyclonedx(None, &made)
 }

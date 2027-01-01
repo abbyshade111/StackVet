@@ -265,16 +265,27 @@ def with_configvet_counts(text, c):
 MOST_DAYS_OLD = 30
 
 
+def oldest_fresh(ours):
+    """The oldest release, by its first two numbers, whose report is not stale for a workspace at `ours`: `ours` itself
+    when it is a release's number, and the release before it when it ends in -dev, which marks a build made between two
+    (ADR-198). The same rule is `oldest_fresh` in crates/sv-cli/tests/website_example_report.rs."""
+    major, minor, patch = (int(x) for x in ours.removesuffix("-dev").split("."))
+    if not ours.endswith("-dev") or patch:
+        return major, minor
+    return (major, minor - 1) if minor else (max(major - 1, 0), 0)
+
+
 def stale(where, report, ours, today):
     """Why a report the site shows is stale, if it is (backlog 0702): made more than MOST_DAYS_OLD days before `today`,
     or by an `sv` older in its major or minor number than `ours`, read from its "Produced by" line. Only ever a
     warning: the site still builds, and the weekly run says so where a person will see it."""
-    m = re.search(r"Produced by `sv` (\d+)\.(\d+)\.\d+ \(commit [0-9a-f]+\) on (\d{4})-(\d{2})-(\d{2})", report)
+    m = re.search(r"Produced by `sv` (\d+)\.(\d+)\.\d+(?:-dev(?:\+[0-9a-f]+)?)? \(commit [0-9a-f]+\) on "
+                  r"(\d{4})-(\d{2})-(\d{2})", report)
     if not m:
         return [f"{where} has no \"Produced by\" line, so how old it is cannot be told"]
     said = []
     made_by = (int(m[1]), int(m[2]))
-    if made_by < tuple(int(x) for x in ours.split(".")[:2]):
+    if made_by < oldest_fresh(ours):
         said.append(f"{where} was made by sv {m[1]}.{m[2]}, older than this workspace's {ours}")
     age = (today - datetime.date(int(m[3]), int(m[4]), int(m[5]))).days
     if age > MOST_DAYS_OLD:
@@ -903,6 +914,12 @@ def self_test():
     assert stale("r", line, "0.4.0", day) == ["r was made by sv 0.3, older than this workspace's 0.4.0"]
     assert stale("r", line, "0.3.9", day) == [], "a patch release does not make a report stale"
     assert stale("r", line, "1.0.0", day + datetime.timedelta(40))[0].startswith("r was made by sv 0.3")
+    # Between releases the last one's report is still fresh, and a report by a build made then can be read (ADR-198).
+    assert stale("r", line, "0.4.0-dev", day) == [] and stale("r", line, "0.3.1-dev", day) == []
+    assert stale("r", line, "0.5.0-dev", day) == ["r was made by sv 0.3, older than this workspace's 0.5.0-dev"]
+    between = line.replace("0.3.0 ", "0.5.0-dev+7cb7878 ")
+    assert stale("r", between, "0.5.0-dev", day) == [] and stale("r", between, "0.5.0", day) == []
+    assert stale("r", between, "0.6.0", day) == ["r was made by sv 0.5, older than this workspace's 0.6.0"]
     assert stale("r", "no such line", "0.3.0", day) == ['r has no "Produced by" line, so how old it is cannot be told']
     print("website self-test: ok")
 

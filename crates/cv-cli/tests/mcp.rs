@@ -68,6 +68,11 @@ fn a_session_is_answered_one_json_message_a_line_and_nothing_else_is_on_standard
     // Four requests carried an id; the notification is not answered.
     assert_eq!(lines.len(), 4, "{out}");
     assert_eq!(lines[0]["result"]["serverInfo"]["name"], "configvet");
+    // The whole name of the build, its commit with it (ADR-198).
+    assert_eq!(
+        lines[0]["result"]["serverInfo"]["version"],
+        env!("CV_VERSION")
+    );
     assert_eq!(lines[1]["result"]["tools"][0]["name"], "configvet_check");
     let checked = &lines[2]["result"];
     assert_eq!(checked["isError"], false, "{checked}");

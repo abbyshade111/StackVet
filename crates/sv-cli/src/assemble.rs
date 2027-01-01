@@ -3062,7 +3062,7 @@ fn put_together(scene: &Scene, gathered: Gathered) -> Result<sv_report::Report> 
         // clock was read once, when the run began, so the pages agree with `run_record`.
         generated: Some(run_record.describe()),
         made_by: sv_report::MadeBy {
-            version: env!("CARGO_PKG_VERSION").to_owned(),
+            version: env!("SV_VERSION").to_owned(),
             commit: env!("SV_GIT_COMMIT").to_owned(),
             uncommitted_changes: option_env!("SV_GIT_DIRTY").is_some(),
         },

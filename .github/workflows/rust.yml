@@ -735,6 +735,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: The number is not a release's already
+        # A build with a release's bare number that is not the release would share its name (ADR-198): main's version
+        # ends in -dev from the pull request after a release to the next one. Asked before anything is pushed.
+        run: python3 -I tools/release_number.py ${{ github.sha }}
+
       - name: Fetch the images that were tested
         # `image`'s for amd64 and `image-arm64`'s for arm64, into one folder: their files have different names.
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

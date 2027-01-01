@@ -16,6 +16,6 @@ pub fn now(app_dir: &Path) -> Result<Made> {
 
 /// For a list written with a report, at the report's own time: `at`, as `2026-12-29T18:02:11Z`.
 pub fn at(app_dir: &Path, at: String) -> Result<Made> {
-    Made::new(at, app_dir)
+    Made::new(at, app_dir, env!("SV_VERSION"))
         .map_err(|e| anyhow::anyhow!("could not make the list's serial number: {e}"))
 }

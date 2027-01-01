@@ -6,7 +6,9 @@ members = ["crates/sv-frameworks", "crates/sv-manifest", "crates/sv-scan", "crat
 exclude = ["fuzz", "examples/rust-notes"]
 
 [workspace.package]
-version = "0.4.0"
+# Ends in -dev between releases, and each program adds its commit to that. Only the commit that is to be a release has
+# the bare number, and the pull request after it puts the next number and the mark here (docs/adr/ADR-198.md).
+version = "0.5.0-dev"
 edition = "2024"
 license = "MIT"
 

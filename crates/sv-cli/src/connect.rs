@@ -287,7 +287,7 @@ pub fn is_image(word: &str) -> bool {
 }
 
 /// This `sv`'s own version, as its releases are numbered.
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+const VERSION: &str = env!("SV_VERSION");
 
 /// What the line beside the settings says of the image they start (backlog 0826), for an `sv` of `version` whose
 /// `--version` line is `built`.
@@ -309,8 +309,8 @@ fn image_said(image: &str, version: &str, newest: bool, built: &str) -> String {
         _ => format!(
             " These settings start {image} with no tag: the newest copy already on your computer, which Docker \
              does not refresh by itself. Run `docker pull {image}` first, and again whenever you update. The \
-             image is built from StackVet's newest code, not from the release that printed this ({built}), so after a \
-             pull it can be a later build with the same version number: `sv --version` in it names its commit."
+             image is built from StackVet's newest code, so after a pull it can be a later build than the one that \
+             printed this ({built}): `sv --version` in it says which it is."
         ),
     }
 }

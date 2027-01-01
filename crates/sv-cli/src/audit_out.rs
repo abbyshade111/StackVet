@@ -23,7 +23,7 @@ pub fn value(app_dir: &Path, part: crate::assemble::AdvisoryPart) -> Value {
         "kind": KIND,
         "report_format": sv_report::json::REPORT_FORMAT,
         "sv": sv_report::MadeBy {
-            version: env!("CARGO_PKG_VERSION").to_owned(),
+            version: env!("SV_VERSION").to_owned(),
             commit: env!("SV_GIT_COMMIT").to_owned(),
             uncommitted_changes: option_env!("SV_GIT_DIRTY").is_some(),
         },

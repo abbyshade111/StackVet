@@ -95,7 +95,7 @@ fn settle_by(
                  misspelled, or come from another version of `cv`. This is not a sign the finding was fixed.",
                 entry.rule,
                 entry.file,
-                env!("CARGO_PKG_VERSION")
+                env!("CV_VERSION")
             ));
         } else if own && entry.verdict == COUNTS {
             out.not_counted.push(format!(
