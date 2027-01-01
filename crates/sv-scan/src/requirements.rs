@@ -18,11 +18,12 @@ fn is_comment_line(line: &str) -> bool {
 /// `line` with its comment cut off: from the first `#` that starts the line or follows white space,
 /// together with the white space before it.
 fn without_comment(line: &str) -> &str {
-    let bytes = line.as_bytes();
-    for (at, &b) in bytes.iter().enumerate() {
-        if b == b'#' && (at == 0 || bytes[at - 1].is_ascii_whitespace()) {
-            return line[..at].trim_end();
+    let mut after_space = true;
+    for (at, b) in line.bytes().enumerate() {
+        if b == b'#' && after_space {
+            return line.get(..at).unwrap_or(line).trim_end();
         }
+        after_space = b.is_ascii_whitespace();
     }
     line
 }

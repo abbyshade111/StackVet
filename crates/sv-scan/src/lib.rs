@@ -20,7 +20,10 @@
         clippy::unwrap_used,
         clippy::dbg_macro,
         clippy::todo,
-        clippy::unimplemented
+        clippy::unimplemented,
+        // Nothing is taken by its position in a text or a list, where a file cut short stops the program (0883).
+        clippy::indexing_slicing,
+        clippy::string_slice
     )
 )]
 // No `unsafe` in this crate, and none can be added without taking this line out (backlog 0925).
@@ -327,20 +330,23 @@ pub fn scan_listing_app(
         };
         // Lowercased only while a signature not yet found has patterns for this language (backlog 0369): once each
         // is found, or for a language none speaks to, no copy of the file is made.
-        let wanted = |i: usize| hits[i].is_none() && lowered[i].contains_key(language);
-        if !(0..signatures.signatures.len()).any(wanted) {
+        let wanted = (hits.iter().zip(&lowered))
+            .any(|(hit, patterns)| hit.is_none() && patterns.contains_key(language));
+        if !wanted {
             continue;
         }
         let haystack = contents.to_lowercase();
-        for (i, sig) in signatures.signatures.iter().enumerate() {
-            if hits[i].is_some() {
-                continue;
-            }
-            let Some(patterns) = lowered[i].get(language) else {
+        let each = signatures.signatures.iter().zip(&lowered);
+        for ((sig, lowered), hit) in each.zip(hits.iter_mut()) {
+            let (None, Some(lowered), Some(written)) =
+                (&hit, lowered.get(language), sig.source.get(language))
+            else {
                 continue;
             };
-            if let Some(at) = patterns.iter().position(|p| haystack.contains(p.as_str())) {
-                hits[i] = Some((sig.source[language][at].clone(), entry.relative.clone()));
+            // The pattern is kept as written, beside its lowercased form, which is the one looked for.
+            let found = (lowered.iter().zip(written)).find(|(p, _)| haystack.contains(p.as_str()));
+            if let Some((_, written)) = found {
+                *hit = Some((written.clone(), entry.relative.clone()));
             }
         }
     }
@@ -351,14 +357,15 @@ pub fn scan_listing_app(
         .filter(|entry| ours(&entry.relative) && dockerfiles::shows_one(entry))
         .map(|entry| entry.relative.as_str())
         .min();
-    for (i, sig) in signatures.signatures.iter().enumerate() {
+    let hits = source_hits.iter().zip(&test_hits);
+    for (sig, (source, test)) in signatures.signatures.iter().zip(hits) {
         report.answers.push(evaluate(
             sig.condition,
             sig,
             &report,
             &Hits {
-                source: source_hits[i].as_ref(),
-                test: test_hits[i].as_ref(),
+                source: source.as_ref(),
+                test: test.as_ref(),
                 imports: &imports,
                 dockerfile,
             },
@@ -724,9 +731,8 @@ fn package_matches(ecosystem: &str, signature: &str, declared: &str) -> bool {
     let declared = declared.to_lowercase();
     let path = match declared.rsplit_once('/') {
         Some((head, tail))
-            if tail.len() > 1
-                && tail.starts_with('v')
-                && tail[1..].chars().all(|c| c.is_ascii_digit()) =>
+            if (tail.strip_prefix('v'))
+                .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())) =>
         {
             head
         }

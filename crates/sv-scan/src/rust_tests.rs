@@ -44,13 +44,13 @@ fn split_top(text: &str) -> Vec<&str> {
             '(' => depth += 1,
             ')' => depth = depth.saturating_sub(1),
             ',' if depth == 0 => {
-                out.push(&text[start..i]);
+                out.push(text.get(start..i).unwrap_or_default());
                 start = i + 1;
             }
             _ => {}
         }
     }
-    out.push(&text[start..]);
+    out.push(text.get(start..).unwrap_or_default());
     out
 }
 
@@ -61,12 +61,11 @@ fn top_level(source: &str) -> String {
     let mut out = String::with_capacity(source.len());
     let (mut i, mut depth) = (0usize, 0usize);
     let blank = |c: char| if c == '\n' { '\n' } else { ' ' };
-    while i < chars.len() {
-        let c = chars[i];
+    while let Some(&c) = chars.get(i) {
         let next = chars.get(i + 1).copied();
         // A comment, to its end.
         if c == '/' && next == Some('/') {
-            while i < chars.len() && chars[i] != '\n' {
+            while chars.get(i).is_some_and(|&c| c != '\n') {
                 out.push(' ');
                 i += 1;
             }
@@ -74,12 +73,12 @@ fn top_level(source: &str) -> String {
         }
         if c == '/' && next == Some('*') {
             let mut nesting = 0usize;
-            while i < chars.len() {
-                if chars[i] == '/' && chars.get(i + 1) == Some(&'*') {
+            while let Some(&c) = chars.get(i) {
+                if c == '/' && chars.get(i + 1) == Some(&'*') {
                     nesting += 1;
                     out.push_str("  ");
                     i += 2;
-                } else if chars[i] == '*' && chars.get(i + 1) == Some(&'/') {
+                } else if c == '*' && chars.get(i + 1) == Some(&'/') {
                     nesting -= 1;
                     out.push_str("  ");
                     i += 2;
@@ -87,7 +86,7 @@ fn top_level(source: &str) -> String {
                         break;
                     }
                 } else {
-                    out.push(blank(chars[i]));
+                    out.push(blank(c));
                     i += 1;
                 }
             }
@@ -95,22 +94,20 @@ fn top_level(source: &str) -> String {
         }
         // A string, raw or not, to its end: kept at the top level, blanked inside braces, its braces never counted.
         let raw_hashes = (c == 'r' && matches!(next, Some('"') | Some('#')))
-            .then(|| chars[i + 1..].iter().take_while(|&&h| h == '#').count())
+            .then(|| chars.iter().skip(i + 1).take_while(|&&h| h == '#').count())
             .filter(|&n| chars.get(i + 1 + n) == Some(&'"'));
         if c == '"' || raw_hashes.is_some() {
             let hashes = raw_hashes.unwrap_or(0);
             let open = if raw_hashes.is_some() { 2 + hashes } else { 1 };
             let start = i;
             i += open;
-            while i < chars.len() {
-                if raw_hashes.is_none() && chars[i] == '\\' {
+            while let Some(&c) = chars.get(i) {
+                if raw_hashes.is_none() && c == '\\' {
                     i += 2;
                     continue;
                 }
-                if chars[i] == '"'
-                    && chars[i + 1..]
-                        .iter()
-                        .take(hashes)
+                if c == '"'
+                    && (chars.iter().skip(i + 1).take(hashes))
                         .filter(|&&h| h == '#')
                         .count()
                         == hashes
@@ -120,8 +117,7 @@ fn top_level(source: &str) -> String {
                 }
                 i += 1;
             }
-            let end = i.min(chars.len());
-            for &ch in &chars[start..end] {
+            for &ch in chars.iter().take(i).skip(start) {
                 out.push(if depth == 0 { ch } else { blank(ch) });
             }
             continue;
@@ -129,8 +125,7 @@ fn top_level(source: &str) -> String {
         // A character literal (`'{'`), not a lifetime (`'a`): its brace is not counted.
         if c == '\'' {
             let len = if next == Some('\\') {
-                chars[i + 2..]
-                    .iter()
+                (chars.iter().skip(i + 2))
                     .position(|&ch| ch == '\'')
                     .map(|p| p + 3)
             } else if chars.get(i + 2) == Some(&'\'') {
