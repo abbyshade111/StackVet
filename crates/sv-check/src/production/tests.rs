@@ -321,13 +321,17 @@ fn plain_http_is_credited_only_for_a_connection_refused_and_asked_on_port_80() {
             .iter()
             .any(|v| v.check_id == PLAIN_HTTP_SERVED.rule_id)
     };
-    assert!(credited(failure(
-        "Failed to connect to example.test port 80 after 3 ms: Connection refused"
-    )));
-    assert!(credited(failure(
-        "Failed to connect to example.test port 80 after 3 ms: Couldn't connect to server"
-    )));
+    assert!(credited(Answer {
+        failure: Some(Failure::Refused {
+            words: "Couldn't connect to server".to_owned(),
+            at: vec!["203.0.113.7".parse().unwrap()],
+            not_tried: Vec::new(),
+        }),
+        ..failure("")
+    }));
     for why in [
+        // curl says this of a port that refused and of one it could not reach (backlog 1102).
+        "Failed to connect to example.test port 80 after 3 ms: Couldn't connect to server",
         "Empty reply from server",
         "Connection timed out after 15000 milliseconds",
         "Operation timed out after 15001 milliseconds with 0 bytes received",

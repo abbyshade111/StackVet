@@ -179,7 +179,7 @@ fn no_damaged_record_crashes_av() {
         done(transcript::read_helper(&record, &root, &rules, "a1"));
         done(proxy_seen::read(&record, None));
         done(hook_record::read(&record, None));
-        done(hook_record::tip_in(text.as_bytes()));
+        done(hook_record::end_in(text.as_bytes()));
         done(build_loop::summarize(text.as_bytes()));
         done(build_loop::check_chain(text.as_bytes()));
         done(claims::record_at(&record));

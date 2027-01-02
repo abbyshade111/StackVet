@@ -134,7 +134,15 @@ pub fn still_passes(app: &Path, kind: Kind, at: &Head) -> Option<bool> {
             match crate::hook_record::read(&path, Some(&tip)).earlier {
                 Some(Earlier::Kept { .. }) => Some(true),
                 Some(Earlier::NotKept { .. }) => Some(false),
-                None => None,
+                // None of these is said of a record read against a checkpoint.
+                Some(
+                    Earlier::Gone { .. }
+                    | Earlier::NoReport
+                    | Earlier::NoRecord
+                    | Earlier::NoEnd
+                    | Earlier::NotShown { .. },
+                )
+                | None => None,
             }
         }
     }

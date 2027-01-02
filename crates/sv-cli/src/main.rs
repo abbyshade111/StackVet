@@ -3092,9 +3092,7 @@ fn report_command(
         codeql_results.as_deref(),
     );
     // Read before this report replaces it: where the last report's hook record ended (backlog 0566).
-    let earlier_tip = hook_record
-        .then(|| sv_cli::hook_record::earlier_tip(&out_dir))
-        .flatten();
+    let last_report = hook_record.then(|| sv_cli::hook_record::last_report(&out_dir));
     let report_folder::ReportFolder {
         report, written, ..
     } = report_folder::write_report_folder(
@@ -3135,11 +3133,8 @@ fn report_command(
             if let Some(record) = report.run_record.as_mut() {
                 record.options = Some(options.clone());
             }
-            if hook_record {
-                report.hook_record = Some(sv_cli::hook_record::read_for(
-                    &app_dir,
-                    earlier_tip.as_ref(),
-                ));
+            if let Some(last) = &last_report {
+                report.hook_record = Some(sv_cli::hook_record::read_since(&app_dir, last));
             }
             if let Some(b) = &baseline {
                 b.same_app(&report.app_name)?;

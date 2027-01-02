@@ -1292,10 +1292,58 @@ pub mod hook_record {
     pub use av_record::hook_record::*;
     use std::path::Path;
 
-    /// The tip the last report in `folder` kept, when `sv` can show it wrote that report and it read a record.
-    pub fn earlier_tip(folder: &Path) -> Option<sv_report::hook::Tip> {
-        let bytes = crate::report_seal::proven_report(folder).ok()?;
-        tip_in(&bytes)
+    use sv_report::hook::{Earlier, HookSeen};
+
+    /// What the report folder holds of the last report's hook record, read before this report replaces it. Each way of
+    /// having no end to look back to is said in the report (backlog 1103).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum LastReport {
+        /// The folder holds no report.
+        None,
+        /// It holds one `sv` cannot show it wrote, and why.
+        NotShown(String),
+        /// What it kept of the record it read.
+        Kept(KeptEnd),
+    }
+
+    /// The last report in `folder`, as far as the hook record goes.
+    pub fn last_report(folder: &Path) -> LastReport {
+        let none = sv_scan::ecosystems::report_marker_in(folder).is_none()
+            && std::fs::symlink_metadata(folder.join("report.json")).is_err();
+        if none {
+            return LastReport::None;
+        }
+        match crate::report_seal::proven_report(folder) {
+            Ok(bytes) => LastReport::Kept(end_in(&bytes)),
+            Err(why) => LastReport::NotShown(why),
+        }
+    }
+
+    /// The record of the app at `app_dir`, for a report the person asked to read it for, read against the last report.
+    pub fn read_since(app_dir: &Path, last: &LastReport) -> HookSeen {
+        let tip = match last {
+            LastReport::Kept(KeptEnd::At(tip)) => Some(tip),
+            _ => None,
+        };
+        since(read_for(app_dir, tip), last)
+    }
+
+    /// `seen`, saying what became of looking back to `last`.
+    pub(crate) fn since(mut seen: HookSeen, last: &LastReport) -> HookSeen {
+        let unread = seen.not_read.is_some();
+        seen.earlier = match last {
+            LastReport::Kept(KeptEnd::At(tip)) if unread => {
+                Some(Earlier::Gone { lines: tip.lines })
+            }
+            LastReport::Kept(KeptEnd::At(_)) => seen.earlier,
+            // With no record there is nothing to look back in.
+            _ if unread => None,
+            LastReport::None => Some(Earlier::NoReport),
+            LastReport::Kept(KeptEnd::NoEnd) => Some(Earlier::NoEnd),
+            LastReport::Kept(KeptEnd::NoRecord) => Some(Earlier::NoRecord),
+            LastReport::NotShown(why) => Some(Earlier::NotShown { why: why.clone() }),
+        };
+        seen
     }
 }
 

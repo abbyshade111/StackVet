@@ -2635,9 +2635,23 @@ pub fn done_for(app_dir: &Path) -> Option<Vec<Done>> {
     Some(done)
 }
 
-/// The tip a report kept, from the bytes of its `report.json`, when it read a record. The caller shows first that `sv`
-/// wrote the report (`sv-cli`'s `hook_record::earlier_tip` does, with the report seal).
-pub fn tip_in(bytes: &[u8]) -> Option<sv_report::hook::Tip> {
-    let report: Value = serde_json::from_slice(bytes).ok()?;
-    serde_json::from_value(report["hook_record"]["tip"].clone()).ok()
+/// What a report kept of the record it read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeptEnd {
+    /// It read no record.
+    NoRecord,
+    /// It read one, and kept no end: the chain held over no line.
+    NoEnd,
+    At(sv_report::hook::Tip),
+}
+
+/// Where the record a report read ended, from the bytes of its `report.json`. The caller shows first that `sv`
+/// wrote the report (`sv-cli`'s `hook_record::last_report` does, with the report seal).
+pub fn end_in(bytes: &[u8]) -> KeptEnd {
+    let report: Value = serde_json::from_slice(bytes).unwrap_or_default();
+    let record = &report["hook_record"];
+    if !record.is_object() || record.get("not_read").is_some() {
+        return KeptEnd::NoRecord;
+    }
+    serde_json::from_value(record["tip"].clone()).map_or(KeptEnd::NoEnd, KeptEnd::At)
 }

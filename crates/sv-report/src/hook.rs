@@ -261,6 +261,16 @@ pub enum Earlier {
     Kept { lines: usize },
     /// It does not: lines up to it were changed or removed since that report.
     NotKept { lines: usize },
+    /// The last report read a record that ended there, and now there is none to read (backlog 1103).
+    Gone { lines: usize },
+    /// Nothing to look back to: the report folder held no earlier report.
+    NoReport,
+    /// Nothing to look back to: the last report read no record.
+    NoRecord,
+    /// Nothing to look back to: the last report read a record, and its chain held over no line of it.
+    NoEnd,
+    /// There was a last report, and `sv` cannot show it wrote it, for the reason given, so it is not looked back to.
+    NotShown { why: String },
 }
 
 /// What the section says first, whatever the record held.
@@ -289,6 +299,12 @@ fn said(seen: &HookSeen, requirements: &[crate::RequirementLine]) -> Vec<String>
         out.push(format!(
             "Nothing was read: {why}. `sv connect claude --hook` prints the hook to install."
         ));
+        if let Some(Earlier::Gone { lines }) = &seen.earlier {
+            out.push(format!(
+                "The last report read a record that ended at line {lines}. It was removed or moved since that report, \
+                 or cannot be read now."
+            ));
+        }
         return out;
     }
     let span = match (&seen.first, &seen.last) {
@@ -441,6 +457,24 @@ fn said(seen: &HookSeen, requirements: &[crate::RequirementLine]) -> Vec<String>
             Earlier::NotKept { lines } => format!(
                 "The last report's record ended at line {lines}, and the record no longer passes through it: lines up \
                  to there were changed or removed since that report."
+            ),
+            Earlier::Gone { lines } => format!(
+                "The last report's record ended at line {lines}, and there is no record to read now."
+            ),
+            Earlier::NoReport => "The report folder held no earlier report to look back to, so whether lines were \
+                                  changed or removed before now could not be seen."
+                .to_owned(),
+            Earlier::NoRecord => "The last report in this folder read no hook record, so there is nothing to look back \
+                                  to, and whether lines were changed or removed before now could not be seen."
+                .to_owned(),
+            Earlier::NoEnd => "The last report in this folder read a hook record whose chain held over no line, so it \
+                               kept no line to look back to, and whether lines were changed or removed before now \
+                               could not be seen."
+                .to_owned(),
+            Earlier::NotShown { why } => format!(
+                "Whether the record still passes through the line the last report's ended at was not looked at: sv \
+                 cannot show it wrote that report ({}).",
+                crate::one_line(why)
             ),
         });
     }

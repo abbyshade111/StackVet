@@ -29,7 +29,7 @@
 //! - `tool_behavior` (ADR-131): what the tool did that is worth a look, read from git, the hook record, and the last
 //!   report.
 //!
-//! Two readers take a report's bytes rather than its folder (`hook_record::tip_in`, `tool_behavior::earlier_in`):
+//! Two readers take a report's bytes rather than its folder (`hook_record::end_in`, `tool_behavior::earlier_in`):
 //! showing that `sv` wrote a report is the report seal's work, which stays in `sv-cli`, and each caller does it first.
 //!
 //! Nothing here prints, and nothing here opens a network connection.
