@@ -1,6 +1,6 @@
 # An empty folder another program leaves inside a report folder makes sv read the report as the app's code
 
-**Status:** partly done: part 2: name the refused report folder and its first entry sv does not write in stackvet_check's What was not examined and the text sections
+**Status:** claimed by user-and-rmf, 1 January 2027
 
 Found 19 December 2026, at the owner's word, by the session building Watch Later (`/Users/abigail/watch-later`; see
 backlogs 0820 to 0840), using `sv`'s MCP image `904046d`. Checked against `main` at `133daaced` before filing. The
