@@ -572,7 +572,11 @@ fn search(
             }
         }
     });
-    eprintln!("{} read", next.load(Ordering::SeqCst) - workers);
+    // For whoever runs the test: this module only ever runs in one.
+    #[allow(clippy::print_stderr)]
+    {
+        eprintln!("{} read", next.load(Ordering::SeqCst) - workers);
+    }
     let said = locked(&CRASHED).take()?;
     // Each again, alone; and then each of its files alone, so that what is said is as little as it takes.
     let crashes = |given: &Given| {
