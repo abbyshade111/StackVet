@@ -1,6 +1,6 @@
 # A port 80 that cannot be reached from here is credited as one that refuses plain HTTP
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2027-01-02
 
 **Found** on 2 January 2027 while building backlog 0923, by reading `crates/sv-check/src/production.rs` (`refused_connection`).
 
