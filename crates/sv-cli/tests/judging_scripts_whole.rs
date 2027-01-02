@@ -269,6 +269,61 @@ fn only_dependabot_and_only_for_pins_is_let_off_a_reason() {
     said.is(1, &["ADR-020"]).never_says(&let_off);
 }
 
+/// Backlog 1104: git lists a renamed file under its new name alone unless told not to, so one moved out of a record's
+/// reach, and edited on the way, was owed nothing.
+#[test]
+fn a_governed_file_that_is_renamed_is_still_asked_about() {
+    let repo = Repo::new("renamed");
+    let long = |last: &str| format!("{}{last}", "fn same() {}\n".repeat(30));
+    repo.git(&["switch", "-q", "--detach", &repo.base]);
+    repo.put("src/one.rs", &long("fn one() {}\n"));
+    repo.put("src/big.rs", &long("const TABLE: u8 = 1;\n"));
+    let repo = Repo {
+        base: repo.commit("long enough for git to see a rename"),
+        ..repo
+    };
+    let moved = |from: &str, last: &str| {
+        let head = repo.pull_request(&[(from, None), ("other/moved.rs", Some(&long(last)))]);
+        let renames = ["diff", "-M", "--name-status", &repo.base, &head];
+        let seen = repo.git(&renames);
+        assert!(
+            seen.starts_with('R'),
+            "the setup: git sees a rename: {seen}"
+        );
+        repo.judged(&head, "someone", Value::Null)
+    };
+    moved("src/one.rs", "fn one() { two() }\n").is(1, &["governs: src/one.rs\n"]);
+    moved("src/big.rs", "const TABLE: u8 = 2;\n").is(1, &["governs: src/big.rs\n"]);
+
+    // Beside a pin Dependabot moved, too.
+    let pin = STEP.replace("v7.0.1", "v7.0.2");
+    let head = repo.pull_request(&[
+        (".github/workflows/ci.yml", Some(&pin)),
+        ("src/one.rs", None),
+        ("other/moved.rs", Some(&long("fn one() {}\n"))),
+    ]);
+    repo.judged(&head, "dependabot[bot]", Value::Null)
+        .is(1, &["ci.yml", "src/one.rs"])
+        .never_says(&["whose every line is a pin"]);
+}
+
+/// A changed file with no line to read: a mode, or what git says only that it differs.
+#[test]
+fn a_changed_file_with_no_line_to_read_is_asked_about() {
+    let repo = Repo::new("no-lines");
+    let pin = STEP.replace("v7.0.1", "v7.0.2");
+    let ci = (".github/workflows/ci.yml", Some(pin.as_str()));
+    let binary = ("src/big.rs", Some("const OTHER: u8 = 1;\0\n"));
+    let head = repo.pull_request(&[ci, binary]);
+    let lines = repo.git(&["diff", &repo.base, &head, "--", "src/big.rs"]);
+    assert!(lines.contains("Binary files"), "the setup: {lines}");
+    for author in ["dependabot[bot]", "someone"] {
+        repo.judged(&head, author, Value::Null)
+            .is(1, &["ADR-015 (docs/adr/ADR-015.md) governs: src/big.rs\n"])
+            .never_says(&["whose every line is a pin"]);
+    }
+}
+
 #[test]
 fn what_main_gained_since_is_not_the_pull_request_s_and_a_commit_that_is_not_there_is_no_pass() {
     let repo = Repo::new("base");

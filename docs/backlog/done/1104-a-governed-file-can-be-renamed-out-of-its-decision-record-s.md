@@ -1,6 +1,6 @@
 # A governed file can be renamed out of its decision record's reach
 
-**Status:** claimed by cloud session funny-thompson, 2027-01-02
+**Status:** done, 2027-01-02
 
 **Found** on 2 January 2027 by backlog 0976's look at the four scripts that judge pull requests.
 
@@ -13,3 +13,5 @@
 **What to do.** Add `--no-renames` to both `git diff` calls (`changed_files` and `changed_lines`), and `-z`, as `tools/local_tests.py` does, or `core.quotepath=off`. Put a renamed file in the self-test's repository. ADR-051 or ADR-158 may want a line, as the check itself changes.
 
 **Who.** The script is code-owned, so a session on the owner's Mac opens it as the sessions' App and the owner reviews it.
+
+**Built, 2 January 2027** (ADR-103 and ADR-128, Later). As above, and one thing more: a changed file whose lines cannot be read was passed over in two places, for a record that governs a named part of a file and for Dependabot's pins. It is now asked about.
