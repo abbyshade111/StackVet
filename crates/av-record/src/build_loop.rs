@@ -13,6 +13,7 @@
 //! own seal. It is evidence about how the app was built, never about the app.
 
 use anyhow::{Context, Result};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
@@ -172,67 +173,135 @@ pub fn client_name(name: &str, version: &str) -> Option<String> {
     }
 }
 
+/// The names a line of the record has for what it holds, each in this one place (backlog 0922, part 3). What is under a
+/// name is as it stands: `Line::parse` is what holds it to what `sv` writes, and here, unlike the other records, one
+/// field that `sv` would not have written makes the whole line one it did not write. So a name with nothing under it
+/// (`null`) is kept apart from a name that is not there.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Kept {
+    #[serde(deserialize_with = "held", skip_serializing_if = "Option::is_none")]
+    time: Option<Value>,
+    #[serde(deserialize_with = "held", skip_serializing_if = "Option::is_none")]
+    tool: Option<Value>,
+    #[serde(deserialize_with = "held", skip_serializing_if = "Option::is_none")]
+    outcome: Option<Value>,
+    #[serde(deserialize_with = "held", skip_serializing_if = "Option::is_none")]
+    client: Option<Value>,
+    #[serde(deserialize_with = "held", skip_serializing_if = "Option::is_none")]
+    sv: Option<Value>,
+    #[serde(deserialize_with = "held", skip_serializing_if = "Option::is_none")]
+    off: Option<Value>,
+    #[serde(deserialize_with = "held", skip_serializing_if = "Option::is_none")]
+    fingerprints: Option<Value>,
+    #[serde(deserialize_with = "held", skip_serializing_if = "Option::is_none")]
+    fingerprints_cut: Option<Value>,
+    #[serde(deserialize_with = "held", skip_serializing_if = "Option::is_none")]
+    placed: Option<Value>,
+    #[serde(deserialize_with = "held", skip_serializing_if = "Option::is_none")]
+    asked: Option<Value>,
+    #[serde(deserialize_with = "held", skip_serializing_if = "Option::is_none")]
+    handed: Option<Value>,
+    #[serde(deserialize_with = "held", skip_serializing_if = "Option::is_none")]
+    sizes: Option<Value>,
+    #[serde(deserialize_with = "held", skip_serializing_if = "Option::is_none")]
+    no_manifest: Option<Value>,
+    #[serde(deserialize_with = "held", skip_serializing_if = "Option::is_none")]
+    counts: Option<Value>,
+}
+
+fn held<'de, D: Deserializer<'de>>(field: D) -> Result<Option<Value>, D::Error> {
+    Value::deserialize(field).map(Some)
+}
+
+/// The counts on a check's line. All four are there, or `sv` did not write it.
+#[derive(Serialize, Deserialize)]
+struct Counts {
+    findings: usize,
+    checked: usize,
+    needs_attention: usize,
+    not_assessed: usize,
+}
+
+impl Counts {
+    fn read(held: &Value) -> Option<Counts> {
+        // A list of four numbers would fill the fields by their place.
+        held.is_object().then(|| Counts::deserialize(held).ok())?
+    }
+}
+
+impl From<LoopCounts> for Counts {
+    fn from(c: LoopCounts) -> Counts {
+        Counts {
+            findings: c.findings,
+            checked: c.checked,
+            needs_attention: c.needs_attention,
+            not_assessed: c.not_assessed,
+        }
+    }
+}
+
+impl From<Counts> for LoopCounts {
+    fn from(c: Counts) -> LoopCounts {
+        LoopCounts {
+            findings: c.findings,
+            checked: c.checked,
+            needs_attention: c.needs_attention,
+            not_assessed: c.not_assessed,
+        }
+    }
+}
+
 impl Line {
-    /// The line as the record writes it: one JSON object.
-    pub fn to_json(&self) -> String {
+    /// The line as the record writes it, before it is chained: what there is nothing to say of is left off.
+    pub fn written(&self) -> serde_json::Result<Value> {
+        let yes = |said: bool| said.then_some(Value::Bool(true));
         if self.off {
-            return json!({ "time": self.time, "off": true }).to_string();
-        }
-        let mut line = json!({ "time": self.time, "tool": self.tool });
-        for (key, value) in [
-            ("outcome", &self.outcome),
-            ("client", &self.client),
-            ("sv", &self.sv),
-        ] {
-            if let Some(value) = value {
-                line[key] = json!(value);
-            }
-        }
-        if let Some(fingerprints) = &self.fingerprints {
-            line["fingerprints"] = json!(fingerprints);
-        }
-        if self.fingerprints_cut {
-            line["fingerprints_cut"] = json!(true);
-        }
-        if !self.placed.is_empty() {
-            line["placed"] = json!(self.placed);
-        }
-        if !self.asked.is_empty() {
-            line["asked"] = json!(self.asked);
-        }
-        if !self.handed.is_empty() {
-            line["handed"] = json!(self.handed);
-        }
-        if !self.handed_sizes.is_empty() {
-            line["sizes"] = json!(self.handed_sizes);
-        }
-        if self.no_manifest {
-            line["no_manifest"] = json!(true);
-        }
-        if let Some(c) = &self.counts {
-            line["counts"] = json!({
-                "findings": c.findings,
-                "checked": c.checked,
-                "needs_attention": c.needs_attention,
-                "not_assessed": c.not_assessed,
+            return serde_json::to_value(Kept {
+                time: Some(json!(self.time)),
+                off: yes(true),
+                ..Kept::default()
             });
         }
-        line.to_string()
+        let text = |said: &Option<String>| said.as_ref().map(|said| json!(said));
+        serde_json::to_value(Kept {
+            time: Some(json!(self.time)),
+            tool: Some(json!(self.tool)),
+            outcome: text(&self.outcome),
+            client: text(&self.client),
+            sv: text(&self.sv),
+            off: None,
+            fingerprints: self.fingerprints.as_ref().map(|all| json!(all)),
+            fingerprints_cut: yes(self.fingerprints_cut),
+            placed: (!self.placed.is_empty()).then(|| json!(self.placed)),
+            asked: (!self.asked.is_empty()).then(|| json!(self.asked)),
+            handed: (!self.handed.is_empty()).then(|| json!(self.handed)),
+            sizes: (!self.handed_sizes.is_empty()).then(|| json!(self.handed_sizes)),
+            no_manifest: yes(self.no_manifest),
+            counts: self.counts.map(|counts| json!(Counts::from(counts))),
+        })
+    }
+
+    /// The line's text, before it is chained. Only tests take it: a line is chained before it is written (`append`).
+    pub fn to_json(&self) -> String {
+        self.written()
+            .map_or_else(|_| String::new(), |line| line.to_string())
     }
 
     /// A line of the record read back; `None` for one that is not a line `sv` writes.
     pub fn parse(raw: &str) -> Option<Line> {
-        let v: Value = serde_json::from_str(raw).ok()?;
-        let text = |key: &str| v.get(key)?.as_str().map(str::to_owned);
-        if v.get("off") == Some(&Value::Bool(true)) {
+        let kept: Kept = crate::loose::of(serde_json::from_str(raw).ok()?);
+        let text = |held: &Option<Value>| held.as_ref()?.as_str().map(str::to_owned);
+        let yes = |held: &Option<Value>| held == &Some(Value::Bool(true));
+        if yes(&kept.off) {
             return Some(Line {
-                time: text("time")?,
+                time: text(&kept.time)?,
                 off: true,
                 ..Line::default()
             });
         }
         // Fingerprints that are not hex are not ones `sv` wrote, nor is a list past the limit.
-        let fingerprints = match v.get("fingerprints") {
+        let fingerprints = match &kept.fingerprints {
             None => None,
             Some(list) => {
                 let list = list.as_array()?;
@@ -248,7 +317,7 @@ impl Line {
         };
         // A fingerprint placed that the line does not list, a rule that is not a name, or a key that is not sixteen hex
         // characters makes the line one `sv` did not write.
-        let placed = match v.get("placed") {
+        let placed = match &kept.placed {
             None => BTreeMap::new(),
             Some(map) => {
                 let map = map.as_object()?;
@@ -269,8 +338,8 @@ impl Line {
             }
         };
         // Names that are not ones `sv` writes make the line one it did not write.
-        let names = |key: &str, ok: fn(&str) -> bool| -> Option<Vec<String>> {
-            match v.get(key) {
+        let names = |held: &Option<Value>, ok: fn(&str) -> bool| -> Option<Vec<String>> {
+            match held {
                 None => Some(Vec::new()),
                 Some(list) => {
                     let list = list.as_array()?;
@@ -283,11 +352,11 @@ impl Line {
                 }
             }
         };
-        let asked = names("asked", is_name)?;
-        let handed = names("handed", is_handed)?;
+        let asked = names(&kept.asked, is_name)?;
+        let handed = names(&kept.handed, is_handed)?;
         // A size is kept only for a name the line hands over, and not past the limit: anything else
         // makes the line one `sv` did not write.
-        let handed_sizes = match v.get("sizes") {
+        let handed_sizes = match &kept.sizes {
             None => BTreeMap::new(),
             Some(sizes) => {
                 let sizes = sizes.as_object()?;
@@ -306,37 +375,29 @@ impl Line {
             }
         };
         // An outcome `sv` does not write makes the line one it did not write.
-        let outcome = match v.get("outcome") {
+        let outcome = match &kept.outcome {
             None => None,
             Some(o) => Some(o.as_str().filter(|o| OUTCOMES.contains(o))?.to_owned()),
         };
-        let counts = match v.get("counts") {
+        let counts = match &kept.counts {
             None => None,
-            Some(c) => {
-                let n = |key: &str| c.get(key)?.as_u64().and_then(|n| usize::try_from(n).ok());
-                Some(LoopCounts {
-                    findings: n("findings")?,
-                    checked: n("checked")?,
-                    needs_attention: n("needs_attention")?,
-                    not_assessed: n("not_assessed")?,
-                })
-            }
+            Some(held) => Some(Counts::read(held)?.into()),
         };
         Some(Line {
-            time: text("time")?,
-            tool: text("tool")?,
+            time: text(&kept.time)?,
+            tool: text(&kept.tool)?,
             counts,
             outcome,
-            client: text("client"),
-            sv: text("sv"),
+            client: text(&kept.client),
+            sv: text(&kept.sv),
             off: false,
             fingerprints,
-            fingerprints_cut: v.get("fingerprints_cut") == Some(&Value::Bool(true)),
+            fingerprints_cut: yes(&kept.fingerprints_cut),
             placed,
             asked,
             handed,
             handed_sizes,
-            no_manifest: v.get("no_manifest") == Some(&Value::Bool(true)),
+            no_manifest: yes(&kept.no_manifest),
         })
     }
 }
@@ -439,10 +500,11 @@ fn append(app_dir: &Path, line: &Line) -> Result<()> {
     // line's own text without the chain, so an edit to a line, or a line removed or added, breaks the chain after it.
     let previous = std::fs::read(&path)
         .ok()
-        .and_then(|bytes| last_chain(&bytes))
+        .and_then(|bytes| crate::chained::last_in(&String::from_utf8_lossy(&bytes)))
         .unwrap_or_else(|| GENESIS.to_owned());
-    let mut value: Value = serde_json::from_str(&line.to_json()).context("the line as JSON")?;
-    value["chain"] = json!(chain_of(&previous, &value.to_string()));
+    let mut value = line.written().context("the line as JSON")?;
+    let chain = chain_of(&previous, &value.to_string());
+    crate::chained::give(&mut value, chain);
     let mut text = value.to_string();
     text.push('\n');
     file.write_all(text.as_bytes())
@@ -456,15 +518,6 @@ const GENESIS: &str = "sv build-loop record, before its first chained line";
 /// its chain (backlog 0239).
 fn chain_of(previous: &str, body: &str) -> String {
     crate::plain::sha256(format!("{previous}\n{body}").as_bytes())
-}
-
-/// The chain of the last line of `bytes` that carries one, or `None` when no line does.
-fn last_chain(bytes: &[u8]) -> Option<String> {
-    String::from_utf8_lossy(bytes)
-        .lines()
-        .rev()
-        .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
-        .find_map(|value| value.get("chain")?.as_str().map(str::to_owned))
 }
 
 /// What checking a record's chain found (backlog 0239): how many chained lines check out, the line where the chain
@@ -489,16 +542,9 @@ pub fn check_chain(bytes: &[u8]) -> ChainCheck {
         let Ok(mut value) = serde_json::from_str::<Value>(raw) else {
             continue;
         };
-        let Some(stored) = value
-            .get("chain")
-            .and_then(Value::as_str)
-            .map(str::to_owned)
-        else {
+        let Some(stored) = crate::chained::take(&mut value) else {
             continue;
         };
-        if let Some(object) = value.as_object_mut() {
-            object.remove("chain");
-        }
         if chain_of(&previous, &value.to_string()) == stored {
             check.chained += 1;
             previous = stored.clone();
@@ -840,3 +886,6 @@ mod kept_apart_tests;
 // The limits, to the last one allowed and the first one not (backlog 0952).
 #[cfg(test)]
 mod edges_tests;
+
+#[cfg(test)]
+mod kept_tests;

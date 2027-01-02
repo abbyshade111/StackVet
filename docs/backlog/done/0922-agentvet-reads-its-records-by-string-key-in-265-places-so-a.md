@@ -1,6 +1,6 @@
 # AgentVet reads its records by string key in 265 places, so a misspelled key compiles and reads as not there
 
-**Status:** partly done: part 3 (the transcript, the pass-through's record, and the build-loop record) is under way
+**Status:** done, 2027-01-02
 
 **Found,** 25 December 2026, by a cloud session, when the owner asked which features of Rust the code does not
 yet use. Counted the same day on `main`, over program code only (tests left out). Filed at the owner's word.
@@ -30,7 +30,7 @@ every kind of event, so a new kind cannot be forgotten by a reader.
 2. **The writer.** The hook then builds its line from the same type.
    **Part status:** done, 2027-01-02
 3. **The transcript, the pass-through's record, and the build-loop record,** in turn.
-   **Part status:** claimed by cloud session funny-thompson, 2027-01-02
+   **Part status:** done, 2027-01-02
 
 **What must not change, and a test for each.**
 
@@ -55,3 +55,6 @@ What an edit to part 2 should know: a test (`every_key_the_hook_writes_has_a_fie
 **Part 2, 2 January 2027.** The hook builds its line from `HookLine` too (`hook_record::made_of`), and `HookLine::written` is the one way out of the type. The thirteen constants that held the names of keys are gone: a name is written once, in the type.
 ADR-122 has the entry, with what was checked. The type can now be written, which part 1 kept it from, so what holds the chain to a line's own text is a test (`the_chain_is_over_what_the_line_holds_and_not_over_what_is_read_of_it`) and no longer the lack of a way to write one.
 What an edit to part 3 should know: `hook_record::append` still takes a loose value, because the pass-through's record is written through it.
+
+**Part 3, 2 January 2027.** `ProxyLine` (`crates/av-record/src/proxy_line.rs`) is a line of the pass-through's record, written and read; `TranscriptLine` (`crates/av-record/src/transcript_line.rs`) is a line of the transcript, read only; and the build-loop record has one list of its names, used both ways (`Kept`, in `crates/av-record/src/build_loop.rs`). ADR-159, ADR-076, and ADR-122 have the entries, with what was checked.
+No reader of the four records reads a line by the name of a key any more. Counted over program code by the two patterns above, 91 places are left in `av-record`, down from 167 at the end of part 2. They read other things: what a tool hands the hook, the messages of a tool server, a checkpoint, the owner's word on a task file, the files as they stood when a turn began, and a report `sv` wrote; and a few are not keys at all.

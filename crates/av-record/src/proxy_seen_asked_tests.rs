@@ -6,10 +6,10 @@ use crate::passthrough::{
     Answer, append, asked_line, line_of, numbered, started_line, unread_line,
 };
 
-fn written(name: &str, lines: Vec<Value>) -> Record {
+fn written(name: &str, lines: Vec<ProxyLine>) -> Record {
     let record = record(name);
     for line in lines {
-        append(&record, line).expect("the line is written");
+        append(&record, &line).expect("the line is written");
     }
     record
 }

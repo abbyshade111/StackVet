@@ -46,7 +46,7 @@ fn write(path: &Path, calls: &[(&str, &str, Option<Answer>)]) {
             summary: (*arguments).to_owned(),
         };
         let at = format!("2026-11-22T00:00:{n:02}Z");
-        append(path, line_of(&at, &call, *answer)).expect("the line is written");
+        append(path, &line_of(&at, &call, *answer)).expect("the line is written");
     }
 }
 
@@ -224,13 +224,13 @@ fn two_sessions_are_counted_apart_and_a_no_from_the_first_is_not_a_retry_in_the_
     let no = Some(Answer::ToolError);
     append(
         &path,
-        av_record::passthrough::started_line("2026-11-22T00:33:00Z"),
+        &av_record::passthrough::started_line("2026-11-22T00:33:00Z"),
     )
     .unwrap();
     write(&path, &[("stackvet_check", r#"{"path":"/home"}"#, no)]);
     append(
         &path,
-        av_record::passthrough::started_line("2026-11-22T02:04:00Z"),
+        &av_record::passthrough::started_line("2026-11-22T02:04:00Z"),
     )
     .unwrap();
     write(

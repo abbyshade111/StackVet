@@ -407,7 +407,7 @@ fn laid_with(name: &str, test: &str, change: &dyn Fn(&mut Vec<Value>, &mut Vec<V
                 };
                 av_record::passthrough::line_of(&at, &call, Some(answer))
             };
-            av_record::passthrough::append(&record, line).expect("the line is written");
+            av_record::passthrough::append(&record, &line).expect("the line is written");
             written += 1;
         }
         assert!(

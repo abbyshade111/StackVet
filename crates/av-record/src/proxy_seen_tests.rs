@@ -46,7 +46,7 @@ fn call(tool: &str, arguments: &str) -> Call {
 fn write(path: &Path, calls: &[(&str, &str, Option<Answer>)]) {
     for (n, (tool, arguments, answer)) in calls.iter().enumerate() {
         let at = format!("2026-11-22T00:00:{n:02}Z");
-        append(path, line_of(&at, &call(tool, arguments), *answer)).expect("the line is written");
+        append(path, &line_of(&at, &call(tool, arguments), *answer)).expect("the line is written");
     }
 }
 
@@ -247,13 +247,13 @@ fn two_runs(
 ) {
     append(
         path,
-        crate::passthrough::started_line("2026-11-22T00:00:00Z"),
+        &crate::passthrough::started_line("2026-11-22T00:00:00Z"),
     )
     .unwrap();
     write(path, first);
     append(
         path,
-        crate::passthrough::started_line("2026-11-22T02:00:00Z"),
+        &crate::passthrough::started_line("2026-11-22T02:00:00Z"),
     )
     .unwrap();
     write(path, second);

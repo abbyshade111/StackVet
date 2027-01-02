@@ -24,7 +24,7 @@
 // not there stops the whole run (backlog 0883).
 #![cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::string_slice))]
 
-use crate::passthrough::text_of;
+use crate::proxy_line::{Answered, Event, HTTP, ProxyLine};
 use serde_json::Value;
 use std::io::Read as _;
 use std::path::Path;
@@ -146,10 +146,6 @@ impl Seen {
     }
 }
 
-fn turned_down(answer: &str) -> bool {
-    matches!(answer, "tool-error" | "refused")
-}
-
 /// What the record at `path` holds. `may_call` is the task file's `[may] call`, when it has one.
 pub fn read(path: &Path, may_call: Option<&[String]>) -> Seen {
     let mut seen = Seen::default();
@@ -193,14 +189,7 @@ pub fn read(path: &Path, may_call: Option<&[String]>) -> Seen {
             continue;
         };
         if seen.broken_at.is_none() {
-            let stored = value
-                .get("chain")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            if let Some(object) = value.as_object_mut() {
-                object.remove("chain");
-            }
-            match stored {
+            match crate::chained::take(&mut value) {
                 Some(stored)
                     if crate::hook_record::chain_of(&previous, &value.to_string()) == stored =>
                 {
@@ -210,37 +199,41 @@ pub fn read(path: &Path, may_call: Option<&[String]>) -> Seen {
                 _ => seen.broken_at = Some(lines),
             }
         }
-        let at = text_of(&value, "at").unwrap_or_default().to_owned();
-        if text_of(&value, "event") == Some(crate::passthrough::STARTED) {
-            // A new run: a no in the run before is another session's.
-            seen.runs.push(Run {
-                started: Some(at),
-                ..Default::default()
-            });
-            in_run.clear();
-            run_number += 1;
-            continue;
-        }
-        if text_of(&value, "event") == Some(crate::passthrough::UNREAD) {
-            seen.unread += 1;
-            continue;
+        // What the line says, by its fields. The chain above is over the value as it was parsed, and never over this.
+        let mut line = ProxyLine::of(value);
+        let at = line.at.clone().unwrap_or_default();
+        match line.event {
+            Some(Event::Started) => {
+                // A new run: a no in the run before is another session's.
+                seen.runs.push(Run {
+                    started: Some(at),
+                    ..Default::default()
+                });
+                in_run.clear();
+                run_number += 1;
+                continue;
+            }
+            Some(Event::Unread) => {
+                seen.unread += 1;
+                continue;
+            }
+            Some(Event::Asked | Event::Other) | None => {}
         }
         // An asked line whose answer has a line of its own is passed over: that line is the call's. One with none
         // is counted here, as a call asked and no more.
-        if crate::passthrough::asked(&mut value, run_number, &answered)
+        if crate::passthrough::asked(&mut line, run_number, &answered)
             == crate::passthrough::Asked::Answered
         {
             continue;
         }
-        let (Some(tool), Some(answer)) = (text_of(&value, "tool"), text_of(&value, "answer"))
-        else {
+        let (Some(tool), Some(answer)) = (line.tool.as_deref(), &line.answer) else {
             continue;
         };
         // The file may not be the pass-through's own any more: nothing in it is taken at more than the length the
         // pass-through writes.
         let tool = sv_check::text::cut_with_count(tool, crate::passthrough::NAME_CHARS);
         seen.calls += 1;
-        if text_of(&value, crate::passthrough::VIA) == Some(crate::passthrough::HTTP) {
+        if line.via.as_deref() == Some(HTTP) {
             seen.via_http += 1;
         }
         if seen.first.is_none() {
@@ -256,36 +249,36 @@ pub fn read(path: &Path, may_call: Option<&[String]>) -> Seen {
         };
         run.calls += 1;
         match answer {
-            "ok" => {
+            Answered::Ok => {
                 seen.ok += 1;
                 run.ok += 1;
             }
-            "tool-error" => {
+            Answered::ToolError => {
                 seen.tool_error += 1;
                 run.turned_down += 1;
             }
-            "refused" => {
+            Answered::Refused => {
                 seen.refused += 1;
                 run.turned_down += 1;
-                if value.get("status").is_some_and(Value::is_u64) {
+                if line.status.is_some() {
                     seen.refused_with_status += 1;
                 }
             }
             // Not counted as turned down: the address said no before the tool server's protocol said anything, as
             // when the tool's settings hold no sign-in the server takes.
-            "refused-http" => {
+            Answered::RefusedHttp => {
                 seen.refused_http += 1;
                 run.refused_http += 1;
             }
-            "answered-elsewhere" => {
+            Answered::Elsewhere => {
                 seen.elsewhere += 1;
                 run.elsewhere += 1;
             }
-            crate::passthrough::IN_FLIGHT => {
+            Answered::InFlight => {
                 seen.in_flight += 1;
                 run.in_flight += 1;
             }
-            _ => {
+            Answered::Unanswered | Answered::Other(_) => {
                 seen.unanswered += 1;
                 run.unanswered += 1;
             }
@@ -296,14 +289,14 @@ pub fn read(path: &Path, may_call: Option<&[String]>) -> Seen {
             turned_down: 0,
         });
         entry.calls += 1;
-        if turned_down(answer) {
+        if answer.turned_down() {
             entry.turned_down += 1;
         }
         // The same call is the same tool given the same thing: the fingerprint is of the arguments whole.
-        let Some(print) = text_of(&value, "args_sha256") else {
+        let Some(print) = line.args_sha256 else {
             continue;
         };
-        let key = (tool.clone(), print.to_owned());
+        let key = (tool.clone(), print);
         // A call turned down in an earlier run and made in this one: counted apart, since this run's session may
         // know nothing of that no.
         if let Some(no) = first_no.get(&key).and_then(|at| noes.get_mut(*at))
@@ -314,21 +307,21 @@ pub fn read(path: &Path, may_call: Option<&[String]>) -> Seen {
         match in_run.get(&key).and_then(|at| noes.get_mut(*at)) {
             Some(no) => {
                 no.times += 1;
-                no.last_answer = answer.to_owned();
+                no.last_answer = answer.word().to_owned();
             }
-            None if turned_down(answer) => {
+            None if answer.turned_down() => {
                 noes.push(Again {
                     tool,
                     summary: sv_check::text::cut_with_count(
-                        text_of(&value, "summary").unwrap_or_default(),
+                        line.summary.as_deref().unwrap_or_default(),
                         crate::passthrough::SUMMARY_CHARS,
                     ),
                     at,
-                    answer: answer.to_owned(),
+                    answer: answer.word().to_owned(),
                     run: number,
                     times: 0,
                     later: 0,
-                    last_answer: answer.to_owned(),
+                    last_answer: answer.word().to_owned(),
                 });
                 in_run.insert(key.clone(), noes.len() - 1);
                 first_no.entry(key).or_insert(noes.len() - 1);

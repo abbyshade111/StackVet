@@ -2,6 +2,7 @@
 //! a call only once its answer came, and read a line that held several messages as none.
 
 use super::*;
+use serde_json::json;
 
 #[test]
 fn calls_and_answers_sent_together_as_a_list_are_each_read() {
@@ -45,9 +46,11 @@ fn calls_and_answers_sent_together_as_a_list_are_each_read() {
 fn an_asked_line_holds_what_the_calls_line_holds_and_a_reader_from_before_passes_it_over() {
     let (_, asked_call) =
         call_in(&call("7", "read_file", json!({ "path": "a" })), rules()).unwrap();
-    let line = asked_line("2026-12-23T00:00:00Z", 3, &asked_call);
-    assert_eq!(line["event"], ASKED);
-    assert_eq!(line[CALL], 3);
+    let line = asked_line("2026-12-23T00:00:00Z", 3, &asked_call)
+        .written()
+        .unwrap();
+    assert_eq!(line["event"], "asked");
+    assert_eq!(line["call"], 3);
     assert_eq!(line["tool"], "read_file");
     assert_eq!(line["args_sha256"], asked_call.args_sha256);
     // A reader from before takes a line as a call only when it has an answer.
@@ -55,8 +58,10 @@ fn an_asked_line_holds_what_the_calls_line_holds_and_a_reader_from_before_passes
     let answered = numbered(
         line_of("2026-12-23T00:00:01Z", &asked_call, Some(Answer::Ok)),
         3,
-    );
-    assert_eq!(answered[CALL], 3);
+    )
+    .written()
+    .unwrap();
+    assert_eq!(answered["call"], 3);
     assert_eq!(answered["answer"], "ok");
 }
 
@@ -72,18 +77,21 @@ fn an_asked_line_is_told_from_its_place_as_answered_later_or_not() {
         started_line("t4"),
         asked_line("t5", 1, &c),
     ];
-    let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
+    let text: String = lines
+        .iter()
+        .map(|l| format!("{}\n", l.written().unwrap()))
+        .collect();
     let answered = answered_in(&text);
     assert_eq!(answered.len(), 1);
     let mut taken = Vec::new();
     let mut run = 0;
     for mut line in lines {
-        if line["event"] == STARTED {
+        if line.event == Some(Event::Started) {
             run += 1;
         }
         taken.push(asked(&mut line, run, &answered));
         if taken.last() == Some(&Asked::InFlight) {
-            assert_eq!(line["answer"], IN_FLIGHT);
+            assert_eq!(line.answer, Some(Answered::InFlight));
         }
     }
     assert_eq!(

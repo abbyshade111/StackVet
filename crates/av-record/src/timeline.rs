@@ -21,7 +21,7 @@
 //! Nothing here judges anything: a timeline is for reading, and a report with one concludes what it did without.
 
 use crate::hook_line::HookLine;
-use serde_json::Value;
+use crate::proxy_line::{self, Answered, ProxyLine};
 use std::io::Read as _;
 use std::path::Path;
 use sv_frameworks::paths::Canonical as _;
@@ -238,26 +238,29 @@ fn files_changed(compared: &crate::turn_files::Compared) -> String {
 }
 
 /// What a line of the pass-through's record says happened.
-pub fn of_proxy_line(line: &Value) -> Option<String> {
-    if line["event"].as_str() == Some(crate::passthrough::STARTED) {
-        return Some("the pass-through started in front of a tool server".to_owned());
+pub fn of_proxy_line(line: &ProxyLine) -> Option<String> {
+    match line.event {
+        Some(proxy_line::Event::Started) => {
+            return Some("the pass-through started in front of a tool server".to_owned());
+        }
+        Some(proxy_line::Event::Unread) => {
+            return Some(format!(
+                "the pass-through passed on a line from the {} that was too long for it to read ({} bytes): a call \
+                 or an answer in it is not in the record",
+                match line.from.as_deref() {
+                    Some("server") => "tool server",
+                    _ => "tool",
+                },
+                line.bytes.unwrap_or(0)
+            ));
+        }
+        Some(proxy_line::Event::Asked | proxy_line::Event::Other) | None => {}
     }
-    if line["event"].as_str() == Some(crate::passthrough::UNREAD) {
-        return Some(format!(
-            "the pass-through passed on a line from the {} that was too long for it to read ({} bytes): a call or \
-             an answer in it is not in the record",
-            match line["from"].as_str() {
-                Some("server") => "tool server",
-                _ => "tool",
-            },
-            line["bytes"].as_u64().unwrap_or(0)
-        ));
-    }
-    let tool = line["tool"].as_str()?;
-    let answered = match line["answer"].as_str()? {
-        "ok" => "it answered".to_owned(),
-        "tool-error" => "the tool ran and said it failed".to_owned(),
-        "refused" => match (line["code"].as_i64(), line["status"].as_u64()) {
+    let tool = line.tool.as_deref()?;
+    let answered = match line.answer.as_ref()? {
+        Answered::Ok => "it answered".to_owned(),
+        Answered::ToolError => "the tool ran and said it failed".to_owned(),
+        Answered::Refused => match (line.code, line.status) {
             (Some(code), Some(status)) => format!(
                 "the server turned it down (its error {code}, in an answer with HTTP status {status})"
             ),
@@ -265,25 +268,27 @@ pub fn of_proxy_line(line: &Value) -> Option<String> {
             (None, _) => "the server turned it down".to_owned(),
         },
         // In the report's words (backlog 0812).
-        "refused-http" => match line["status"].as_u64() {
+        Answered::RefusedHttp => match line.status {
             Some(status) => format!(
                 "it was refused by that address before the tool server's protocol answered (HTTP status {status})"
             ),
             None => "it was refused by that address before the tool server's protocol answered"
                 .to_owned(),
         },
-        "answered-elsewhere" => {
+        Answered::Elsewhere => {
             "it was answered some other way that av proxy does not match".to_owned()
         }
-        "unanswered" => "no answer came before the pass-through ended".to_owned(),
-        crate::passthrough::IN_FLIGHT => {
+        Answered::Unanswered => "no answer came before the pass-through ended".to_owned(),
+        Answered::InFlight => {
             "no line says how it was answered: the pass-through was stopped while the call was being carried \
              out, or is still running"
                 .to_owned()
         }
-        other => format!("answered in a way this reader does not know ({other})"),
+        Answered::Other(word) => {
+            format!("answered in a way this reader does not know ({word})")
+        },
     };
-    Some(match line["summary"].as_str().unwrap_or_default() {
+    Some(match line.summary.as_deref().unwrap_or_default() {
         "" => format!("the tool called a tool server's {tool}: {answered}"),
         summary => {
             format!("the tool called a tool server's {tool}: {answered}. It was given: {summary}")
@@ -411,47 +416,38 @@ pub fn of_sources(sources: Sources) -> Timeline {
                 _ => timeline.no_time += 1,
             }
         };
-    for (from, bytes) in [(From::Hook, sources.hook), (From::Proxy, sources.proxy)] {
-        let Some(bytes) = bytes else { continue };
-        timeline.read.push(from);
-        let text = String::from_utf8_lossy(bytes);
-        // The pass-through's record says a call was asked on one line and how it was answered on a later one: the
-        // later one is the call's, and an asked line with none is a call asked and not answered.
-        let answered = match from {
-            From::Proxy => crate::passthrough::answered_in(&text),
-            _ => Default::default(),
-        };
-        let mut run = 0;
-        for raw in text.lines() {
-            let Ok(mut line) = serde_json::from_str::<Value>(raw) else {
-                continue;
-            };
-            if from == From::Proxy {
-                if line["event"].as_str() == Some(crate::passthrough::STARTED) {
-                    run += 1;
-                }
-                if crate::passthrough::asked(&mut line, run, &answered)
-                    == crate::passthrough::Asked::Answered
-                {
-                    continue;
-                }
-            }
-            let what = match from {
-                From::Hook => of_hook_line(&HookLine::of(&line)),
-                _ => of_proxy_line(&line),
-            };
-            let Some(what) = what else {
+    if let Some(bytes) = sources.hook {
+        timeline.read.push(From::Hook);
+        for line in crate::hook_line::lines(&String::from_utf8_lossy(bytes)) {
+            let Some(what) = of_hook_line(&line) else {
                 timeline.not_known += 1;
                 continue;
             };
-            let at = line["at"].as_str().map(str::to_owned);
-            add(
-                &mut timeline,
-                from,
-                at,
-                line["session"].as_str().unwrap_or_default(),
-                what,
-            );
+            let session = line.session.as_deref().unwrap_or_default();
+            add(&mut timeline, From::Hook, line.at.clone(), session, what);
+        }
+    }
+    if let Some(bytes) = sources.proxy {
+        timeline.read.push(From::Proxy);
+        let text = String::from_utf8_lossy(bytes);
+        // The pass-through's record says a call was asked on one line and how it was answered on a later one: the
+        // later one is the call's, and an asked line with none is a call asked and not answered.
+        let answered = crate::passthrough::answered_in(&text);
+        let mut run = 0;
+        for mut line in text.lines().filter_map(ProxyLine::parse) {
+            if line.event == Some(proxy_line::Event::Started) {
+                run += 1;
+            }
+            if crate::passthrough::asked(&mut line, run, &answered)
+                == crate::passthrough::Asked::Answered
+            {
+                continue;
+            }
+            let Some(what) = of_proxy_line(&line) else {
+                timeline.not_known += 1;
+                continue;
+            };
+            add(&mut timeline, From::Proxy, line.at, "", what);
         }
     }
     if let Some(bytes) = sources.build_loop {

@@ -15,14 +15,14 @@ fn call(tool: &str) -> Call {
     }
 }
 
-fn written(name: &str, lines: &[serde_json::Value]) -> (sv_frameworks::scratch::Scratch, Seen) {
+fn written(name: &str, lines: &[ProxyLine]) -> (sv_frameworks::scratch::Scratch, Seen) {
     let folder = sv_frameworks::scratch::Scratch::new(format!(
         "av-proxy-seen-status-{name}-{}",
         std::process::id()
     ));
     let path = folder.join("record.jsonl");
     for line in lines {
-        append(&path, line.clone()).expect("the line is written");
+        append(&path, line).expect("the line is written");
     }
     let seen = read(&path, None);
     // The setup: every line was read as a call, and the chain checks out.
@@ -39,7 +39,9 @@ fn the_protocol_s_error_in_an_error_status_is_written_with_both_numbers() {
             code: -32020,
             status: 400,
         }),
-    );
+    )
+    .written()
+    .unwrap();
     assert_eq!(line["answer"], "refused");
     assert_eq!(line["code"], -32020);
     assert_eq!(line["status"], 400);

@@ -5,6 +5,7 @@
 use crate::hook_line::HookLine;
 use crate::hook_record::{SAYS, line_of};
 use crate::passthrough;
+use crate::proxy_line::ProxyLine;
 use crate::timeline::{Event, From, MOST_LINES, Tier, Timeline, of, of_hook_line, of_proxy_line};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -175,8 +176,11 @@ fn each_kind_of_line_the_pass_through_writes_is_said_in_its_own_words() {
         of_proxy_line(&passthrough::started_line("T")).unwrap(),
         "the pass-through started in front of a tool server"
     );
-    assert_eq!(of_proxy_line(&json!({ "at": "T" })), None);
-    assert_eq!(of_proxy_line(&json!({ "at": "T", "tool": "x" })), None);
+    assert_eq!(of_proxy_line(&ProxyLine::of(json!({ "at": "T" }))), None);
+    assert_eq!(
+        of_proxy_line(&ProxyLine::of(json!({ "at": "T", "tool": "x" }))),
+        None
+    );
 }
 
 #[test]
@@ -194,7 +198,9 @@ fn the_two_records_are_set_in_one_order_by_time_and_a_record_s_own_order_is_kept
         ran("sixth", "2026-12-11T07:00:09Z"),
     ]);
     let proxy_record = bytes(&[
-        passthrough::started_line("2026-12-11T07:00:02Z"),
+        passthrough::started_line("2026-12-11T07:00:02Z")
+            .written()
+            .unwrap(),
         json!({ "at": "2026-12-11T07:00:03Z", "tool": "t", "answer": "ok", "summary": "" }),
     ]);
     let both = of(Some(&hook_record), Some(&proxy_record));
