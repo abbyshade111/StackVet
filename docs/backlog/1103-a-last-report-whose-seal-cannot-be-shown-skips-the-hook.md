@@ -1,6 +1,6 @@
 # A last report whose seal cannot be shown skips the hook record's look at where it ended, and nothing says so
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2027-01-02
 
 **Found** on 2 January 2027 while building backlog 0923, by reading `crates/sv-cli/src/lib.rs` (`hook_record::earlier_tip`).
 
