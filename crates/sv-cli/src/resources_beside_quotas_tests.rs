@@ -51,6 +51,7 @@ fn outcome(resources: Option<sv_run::resources::Taken>) -> sv_run::RunOutcome {
         reached: Vec::new(),
         answered_last: Vec::new(),
         setup_values: Default::default(),
+        as_two_people: None,
     }
 }
 

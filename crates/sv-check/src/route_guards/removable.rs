@@ -130,6 +130,9 @@ pub struct Found {
     pub kinds_unnamed: Vec<String>,
     /// The lines of `records` that no page begins like.
     pub records_unused: Vec<String>,
+    /// Every page about a record that `records` names one of, with a sign-in check seen on it or not, in file and line
+    /// order: what `sv weaken` asks for as two people (ADR-196).
+    pub about_records: Vec<GroupPage>,
     /// The files of code that could not be read, so whatever checks they hold were not looked for.
     pub unread: Vec<String>,
 }
@@ -217,6 +220,8 @@ pub fn in_files(files: &[(String, String)], records: &[records::Record]) -> Foun
     let express = express::read(files);
     found.extend(express.pages);
     found.sort_by(|a, b| (&a.route.file, a.route.line).cmp(&(&b.route.file, b.route.line)));
+    let about_records = about_records(&found, records);
+    found.retain(|page| !page.has_no_check());
     let on_a_page: BTreeSet<(&str, usize)> = found
         .iter()
         .flat_map(|page| match &page.guard {
@@ -232,6 +237,7 @@ pub fn in_files(files: &[(String, String)], records: &[records::Record]) -> Foun
             .chain(express.written.iter().cloned())
             .filter(|w| !on_a_page.contains(&(w.file.as_str(), w.line)))
             .collect(),
+        about_records,
         ..Found::default()
     };
     let mut not_cleanly: Vec<PassedOver> = Vec::new();
@@ -368,6 +374,27 @@ pub fn in_files(files: &[(String, String)], records: &[records::Record]) -> Foun
         })
         .map(|record| record.written.clone())
         .collect();
+    out
+}
+
+/// Those of `found` that a plain `GET` can ask for at one of `records`, each address once.
+fn about_records(found: &[OnRoute], records: &[records::Record]) -> Vec<GroupPage> {
+    let mut out: Vec<GroupPage> = Vec::new();
+    for page in found.iter().filter(|p| p.address_known) {
+        let read = page.route.method.split(", ");
+        if !read.into_iter().any(|m| matches!(m, "GET" | "ANY")) {
+            continue;
+        }
+        if let Some(at) = records::at_a_record(&page.route.path, records)
+            && !out.iter().any(|had| had.address == at.address)
+        {
+            out.push(GroupPage {
+                address: at.address,
+                path: super::shown_path(&page.route.path),
+                made_up: Some(at.made_up),
+            });
+        }
+    }
     out
 }
 
@@ -622,7 +649,14 @@ struct OnRoute {
     behind: bool,
 }
 
-/// Functions under a route decorator with a sign-in check on them, and views given their address by a call.
+impl OnRoute {
+    /// Whether no sign-in check was seen on it.
+    fn has_no_check(&self) -> bool {
+        matches!(&self.guard, On::One(guard) if guard.edits.is_empty() && guard.written.is_empty())
+    }
+}
+
+/// Functions under a route decorator, with the sign-in check on each, and views given their address by a call.
 fn flask(
     files: &[(String, String)],
     views: &BTreeMap<String, Vec<View>>,
@@ -676,9 +710,6 @@ fn flask(
                 return;
             }
             let guard = guard_on(node, definition, file, source);
-            if guard.edits.is_empty() {
-                return;
-            }
             let mut cursor = node.walk();
             for decorator in node.children(&mut cursor) {
                 let Some(expression) = decorator
@@ -708,7 +739,7 @@ fn flask(
     out
 }
 
-/// The addresses a call gives a view with a sign-in check: `bp.add_url_rule("/notes", view_func=Notes.as_view("notes"))`,
+/// The addresses a call gives a view, and the sign-in check on it: `bp.add_url_rule("/notes", view_func=Notes.as_view("notes"))`,
 /// or a helper of the app's own given the blueprint first and the addresses in a list.
 fn given_by_a_call<'t>(
     call: Node<'t>,
@@ -766,9 +797,6 @@ fn given_by_a_call<'t>(
         Some(None) => On::Several(written_on(views, name)),
         None => On::One(around),
     };
-    if matches!(&guard, On::One(guard) if guard.edits.is_empty()) {
-        return Vec::new();
-    }
     // `methods=` on the call wins, then what the class answers, then Flask's own `GET`.
     let method = match argument(call, "methods", source) {
         Some(list) if !text(list, source).to_uppercase().contains("GET") => "POST",
@@ -970,9 +998,7 @@ fn django(
                 Some(None) => On::Several(written_on(views, name)),
                 None => On::One(guard),
             };
-            if !matches!(&guard, On::One(guard) if guard.edits.is_empty()) {
-                routes.push((list, line, path, guard, only_changes));
-            }
+            routes.push((list, line, path, guard, only_changes));
         });
     }
     routes
@@ -1197,3 +1223,7 @@ mod real_ways_tests;
 #[cfg(test)]
 #[path = "removable_records_tests.rs"]
 mod records_found_tests;
+
+#[cfg(test)]
+#[path = "removable_about_records_tests.rs"]
+mod about_records_tests;

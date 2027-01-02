@@ -109,7 +109,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         word: Some("PATH"),
         flags: &[],
         valued: &["--most"],
-        help: "  sv weaken [PATH] [--most N]\n                     would your own tests notice if a sign-in check were gone? it takes\n                     one out of a copy of your app, starts the copy behind the network\n                     fence, and runs your tests on it: 5 pages unless you ask for more;\n                     your folder is not changed, and it counts toward no requirement;\n                     Flask, Django, and Express so far\n                     exit status: 0 at least one page got an answer, whatever it was;\n                     2 not assessed: your tests do not pass as they are, the app could\n                     not be started, or nothing could be told; 3 sv itself failed\n",
+        help: "  sv weaken [PATH] [--most N]\n                     would your own tests notice if a sign-in check were gone? it takes\n                     one out of a copy of your app, starts the copy behind the network\n                     fence, and runs your tests on it: 5 pages unless you ask for more;\n                     your folder is not changed, and it counts toward no requirement;\n                     Flask, Django, and Express so far; with test users and `records` set\n                     up, it first asks whether a second person could open the first's\n                     exit status: 0 at least one page got an answer, whatever it was;\n                     2 not assessed: your tests do not pass as they are, the app could\n                     not be started, or nothing could be told; 3 sv itself failed\n",
     },
     Command {
         name: "check",

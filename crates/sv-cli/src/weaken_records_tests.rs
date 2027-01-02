@@ -80,6 +80,7 @@ fn started(
                 tests: Tests::new(0, None),
             })
         },
+        &|_| panic!("asked as two people, with no test users"),
         &mut |line| {
             said.push_str(line);
             said.push('\n');

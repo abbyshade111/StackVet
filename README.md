@@ -165,6 +165,9 @@ for your AI coding tool. Your own folder is not changed, and the copy is removed
 `@login_required` or `requireAuth`. In Express it also takes out a check on a whole group of pages, such as `router.use(requireAuth)`, and says which pages opened. It does not read a check inside a page's own code. The result is for you to act on. It counts toward no requirement, and "a
 test failed" does not mean a page is well tested.
 
+**Could a second person open what belongs to the first?** With `records` set, and two test users under `[stack.run.users]` in `stackvet.toml`, `sv weaken` asks that before it takes anything out. Your `seed` command makes a record for the first user, and `sv` asks for its pages as the second. When both are shown the same page, it asks you whether that page is
+meant to be shared. It is a question and not a fault found, since only you know. It tries opening pages, and not changing or deleting anything.
+
 ### What a report holds
 
 `sv report` writes the whole thing out, into a folder named `stackvet-report` inside the app's folder unless you

@@ -68,6 +68,7 @@ fn weakened(name: &str, down: bool, most: usize) -> (i32, String, Vec<Vec<String
                 ),
             })
         },
+        &|_| panic!("asked as two people, with no test users"),
         &mut |line| {
             said.push_str(line);
             said.push('\n');

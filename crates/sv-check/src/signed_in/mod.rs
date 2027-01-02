@@ -97,6 +97,7 @@ mod role_revoke;
 mod rules;
 mod saved_page;
 mod scripts;
+pub mod second_person;
 mod sensitive;
 mod sessions;
 mod sessions_end;

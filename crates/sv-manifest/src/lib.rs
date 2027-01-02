@@ -304,7 +304,8 @@ pub struct RunSection {
     #[serde(default)]
     pub seed: Option<String>,
     /// One address of a real record for each kind the app has, such as `/topic/1`: `sv weaken` asks for every page that
-    /// begins the same way at that record. A value that is new at every start is one `seed` prints, `{seed:NAME}`.
+    /// begins the same way at that record. A value that is new at every start is one `seed` prints, `{seed:NAME}`. When the
+    /// record is the first test user's (`SV_USER_A`), it also asks for those pages as the second (ADR-196).
     #[serde(default)]
     pub records: Vec<String>,
     /// The databases the app needs to start, from `sv`'s own short list: `postgres`, `pgvector` (PostgreSQL with

@@ -13,7 +13,8 @@ use sv_check::adapters::PrivateFolder;
 use sv_check::probes::ProbeRequest;
 use sv_check::probes::WHOLE_ID;
 use sv_check::route_guards::removable::records::{self, Record};
-use sv_check::route_guards::removable::{self, Found, SignInCheck, Why};
+use sv_check::route_guards::removable::{self, Found, GroupPage, SignInCheck, Why};
+use sv_check::signed_in::second_person::{self, AtRecord, Shown};
 use sv_check::weaken::{Before, NoBefore, Page, Seen, Tests, Unclear, Verdict, made_up};
 use sv_manifest::Manifest;
 use sv_run::{RunOutcome, RunPlan};
@@ -41,6 +42,9 @@ const COUNT_THE_TESTS: &str = "\nTo have your tests counted, ask your AI coding 
 
 /// Starts the copy, asks the questions, and runs the app's tests; or says in words why it could not.
 pub type Start<'a> = dyn Fn(&RunPlan, &[ProbeRequest]) -> Result<Seen, NothingSeen> + 'a;
+
+/// Starts the copy and asks for the pages of `RunPlan::as_two_people` as both test users, running no test; or says why not.
+pub type AskAsTwo<'a> = dyn Fn(&RunPlan) -> Result<Vec<Shown>, String> + 'a;
 
 /// Why a start of the copy showed nothing, in words.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,10 +90,22 @@ pub fn run(app_dir: &Path, most: usize) -> Result<i32> {
         let outcome = backend.run(plan, asked).map_err(|e| said(&e.reason))?;
         seen(&outcome, asked)
     };
+    let as_two = |plan: &RunPlan| {
+        let outcome = backend.run(plan, &[]).map_err(|e| said(&e.reason))?;
+        outcome
+            .as_two_people
+            .unwrap_or_else(|| Err("the pages were not asked for".to_owned()))
+    };
     let kept_in = copies_folder();
-    let status = weaken(&manifest, app_dir, &kept_in, most, &start, &mut |line| {
-        println!("{line}");
-    })?;
+    let status = weaken(
+        &manifest,
+        app_dir,
+        &kept_in,
+        most,
+        &start,
+        &as_two,
+        &mut |line| println!("{line}"),
+    )?;
     if sv_run::interrupted() {
         eprintln!("Stopped with Ctrl-C. The copy, its containers, and its network were removed.");
         exit::exit_with(exit::INTERRUPTED);
@@ -182,6 +198,7 @@ pub fn weaken(
     kept_in: &Path,
     most: usize,
     start: &Start,
+    as_two: &AskAsTwo,
     say: &mut dyn FnMut(&str),
 ) -> Result<i32> {
     let mut plan = match RunPlan::from_manifest(manifest, app_dir) {
@@ -222,6 +239,15 @@ pub fn weaken(
     }
     let copy = Copy::of(&plan.app_dir, kept_in)?;
     let found = removable::find(&sv_scan::files::Listing::of(&copy.app), &records);
+    plan.app_dir.clone_from(&copy.app);
+    plan.only_given_questions = true;
+    if !found.about_records.is_empty() {
+        say(&format!("{NOT_CHANGED}\n"));
+        asked_as_two(&mut plan, run.setup(), &found.about_records, as_two, say);
+        if sv_run::interrupted() {
+            return Ok(exit::INTERRUPTED);
+        }
+    }
     if found.checks.is_empty() {
         return not_assessed(
             say,
@@ -234,8 +260,6 @@ pub fn weaken(
             ),
         );
     }
-    plan.app_dir.clone_from(&copy.app);
-    plan.only_given_questions = true;
     // Only for the records: with none named, a start is what it was.
     plan.setup = found
         .checks
@@ -246,9 +270,13 @@ pub fn weaken(
     let asked = questions(&plan.health_path, &found.checks);
 
     say(&format!(
-        "Your app's folder is not changed: sv works on a copy, and removes it afterward.\n\n\
-         sv found {} it can take out.{}{}\n\n\
+        "{}sv found {} it can take out.{}{}\n\n\
          First, the copy as it is, twice, to see that your tests pass and answer the same both times…",
+        if found.about_records.is_empty() {
+            format!("{NOT_CHANGED}\n\n")
+        } else {
+            "\n".to_owned()
+        },
         checks_found(&found.checks),
         passed_over(&found),
         records_said(&found),
@@ -411,6 +439,134 @@ pub fn weaken(
     } else {
         exit::CLEAN
     })
+}
+
+const NOT_CHANGED: &str =
+    "Your app's folder is not changed: sv works on a copy, and removes it afterward.";
+
+/// The most pages asked for as two people: each is asked for six times. Said in words where a page is left out.
+const MOST_AS_TWO: usize = 100;
+
+/// Asks for the pages about a record as both test users, with nothing taken out, and says what came of it (ADR-196, step
+/// one). In a start of its own that runs no test: a sign-in leaves things behind that a test could trip over.
+fn asked_as_two(
+    plan: &mut RunPlan,
+    setup: Option<&str>,
+    pages: &[GroupPage],
+    as_two: &AskAsTwo,
+    say: &mut dyn FnMut(&str),
+) {
+    if let Some(why) = second_person::missing(plan.users.as_ref()) {
+        say(&format!(
+            "Not asked: whether a second person could open {}. {why}.",
+            counted(
+                pages.len(),
+                "page about somebody else's record",
+                "pages about somebody else's record"
+            )
+        ));
+        return;
+    }
+    let asked = &pages[..pages.len().min(MOST_AS_TWO)];
+    say(&format!(
+        "With nothing taken out, sv asks for {} as both of your test users: could a second person open what belongs to the \
+         first?",
+        counted(asked.len(), "page about a record", "pages about a record"),
+    ));
+    let (test, setup_before) = (plan.test.take(), plan.setup.take());
+    plan.setup = setup.map(str::to_owned);
+    plan.as_two_people = asked
+        .iter()
+        .filter_map(|page| {
+            Some(AtRecord {
+                address: page.address.clone(),
+                made_up: page.made_up.clone()?,
+            })
+        })
+        .collect();
+    let answers = as_two(plan);
+    plan.as_two_people.clear();
+    (plan.test, plan.setup) = (test, setup_before);
+    if sv_run::interrupted() {
+        return;
+    }
+    say(&match answers {
+        Ok(answers) => said_as_two(asked, &answers, pages.len() - asked.len()),
+        Err(why) => format!("  sv could not tell: {}.", clean(why.trim_end_matches('.'))),
+    });
+}
+
+/// What the answers come to, page by page. A question for the person, and never a finding.
+fn said_as_two(pages: &[GroupPage], answers: &[Shown], left: usize) -> String {
+    let of = |shown: Shown| -> Vec<String> {
+        pages
+            .iter()
+            .zip(answers)
+            .filter(|(_, answer)| **answer == shown)
+            .map(|(page, _)| {
+                let cites = page.address.contains("{seed:");
+                clean(if cites { &page.path } else { &page.address })
+            })
+            .collect()
+    };
+    let mut out = Vec::new();
+    let same = of(Shown::Same);
+    if !same.is_empty() {
+        out.push(format!(
+            "  A second person could open {} too, and was shown what {} owner is shown:\n    {}\n  {} meant to be shared?",
+            counted(same.len(), "page", "pages"),
+            if same.len() == 1 { "its" } else { "their" },
+            same.join("\n    "),
+            if same.len() == 1 { "Is it" } else { "Are they" },
+        ));
+    }
+    let asks = !out.is_empty() || answers.contains(&Shown::Otherwise);
+    for (shown, what) in [
+        (
+            Shown::Otherwise,
+            "Could not tell, and worth a look. It opened for the second person, and was not the same page as its owner is \
+             shown",
+        ),
+        (
+            Shown::Anybody,
+            "Opened for somebody not signed in too, so sv did not compare the two people",
+        ),
+        (
+            Shown::TurnedAway,
+            "The second person was turned away, and the owner was not",
+        ),
+        (
+            Shown::NotToTheOwner,
+            "Could not tell, since the first test user was not shown a record there either. The page may be switched off, \
+             or only send people on. Or the record is not theirs: your setup step must make it for the first user, \
+             `SV_USER_A`",
+        ),
+        (
+            Shown::NoAnswer,
+            "Could not tell. There was no answer to go by",
+        ),
+    ] {
+        let pages = of(shown);
+        if !pages.is_empty() {
+            out.push(format!("  {what}: {}.", pages.join(", ")));
+        }
+    }
+    if left > 0 {
+        out.push(format!(
+            "  Not asked for, since sv has a limit of {MOST_AS_TWO}: {left} more."
+        ));
+    }
+    if asks {
+        out.push(
+            "  This is a question and not a fault found: sv cannot know which records are meant to be shared, or whether \
+             your second test user has a role that may see everything."
+                .to_owned(),
+        );
+    }
+    out.push(
+        "  Only opening a page was tried. Whether a second person could change or delete a record was not.".to_owned(),
+    );
+    out.join("\n")
 }
 
 /// How many checks can be taken out, those on one page and those on a group of them.
@@ -803,3 +959,7 @@ mod no_test_ran_tests;
 #[cfg(test)]
 #[path = "weaken_express_tests.rs"]
 mod express_tests;
+
+#[cfg(test)]
+#[path = "weaken_second_person_tests.rs"]
+mod second_person_tests;
