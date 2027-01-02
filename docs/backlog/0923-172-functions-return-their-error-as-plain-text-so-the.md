@@ -1,6 +1,6 @@
 # 172 functions return their error as plain text, so the compiler cannot make a caller tell could not run from ran and found a problem
 
-**Status:** open
+**Status:** partly done: all three parts are under way
 
 **Found,** 25 December 2026, by a cloud session, when the owner asked which features of Rust the code does not
 yet use. Counted the same day on `main`, over program code only. Filed at the owner's word.
