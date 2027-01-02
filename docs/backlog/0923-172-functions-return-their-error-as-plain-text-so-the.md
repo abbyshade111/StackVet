@@ -29,12 +29,12 @@ for that.
    (`crates/sv-check/src/seal.rs`, `crates/sv-check/src/signed.rs`, both `report_seal.rs` files), where Docker was
    absent against where a container failed (`crates/sv-run/src/docker.rs`), and where `cv live` could not ask
    against where it asked and found drift (`crates/cv-live/src/drift.rs`). Say how many there are.
-   **Part status:** open
+   **Part status:** claimed by cloud session funny-thompson, 2027-01-02
 2. **Give each of those an error type,** a file at a time, and have the callers match on it.
-   **Part status:** open
+   **Part status:** claimed by cloud session funny-thompson, 2027-01-02
 3. **Look for any caller that reads an error's words to decide** (a `contains` on the text). Each one found is a
    fault of its own kind and gets an item.
-   **Part status:** open
+   **Part status:** claimed by cloud session funny-thompson, 2027-01-02
 
 **What must not change.** The words a person reads stay as they are, unless they were wrong. A test for each
 changed function holds that "could not run" still reaches the report as not assessed.
