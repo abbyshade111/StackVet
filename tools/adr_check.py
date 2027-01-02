@@ -21,6 +21,9 @@ A Dependabot pull request whose every added or removed line is a pin (`PIN_LINES
 image's digest, a requirement's version and hashes, a lock file) owes nothing (ADR-128): the diff is what qualifies it,
 so a commit pushed onto its branch that changes anything else makes the check ask as it does for anyone.
 
+A file that is renamed is one taken away and one added, so a governed file cannot be moved out of its record's reach
+(backlog 1104). A changed file whose lines cannot be read is asked about, never passed over.
+
 Usage:
     python3 tools/adr_check.py --base origin/main --head HEAD --event "$GITHUB_EVENT_PATH"
     python3 tools/adr_check.py --base origin/main --head HEAD --body-file description.md
@@ -80,12 +83,12 @@ def word_in(text, name):
 
 def touches(changed, pattern, lines):
     """The changed files a pattern reaches. `path::NAME` reaches a file only when a changed line has NAME as a word;
-    with no changed lines to look at (`lines` is None) it reaches every file the path does, the safe side."""
+    with no changed lines to look at (`lines` is None, or has none for that file) it reaches it, the safe side."""
     path, _, name = pattern.partition("::")
     reached = [f for f in changed if fnmatch.fnmatchcase(f, path)]
     if not name or lines is None:
         return reached
-    return [f for f in reached if word_in(lines.get(f, ""), name)]
+    return [f for f in reached if f not in lines or word_in(lines[f], name)]
 
 
 def is_pin(path, line):
@@ -106,7 +109,7 @@ def author(event):
 
 def pin_only(lines):
     """Whether a change's every added or removed line is a pin: `lines` maps a file to the text of those lines, as
-    `changed_lines` gives it. A change with no lines to read (a rename, a mode change) is not pin-only: the safe side."""
+    `changed_lines` gives it. A change with no lines to read (a mode change) is not pin-only: the safe side."""
     if not lines:
         return False
     return all(is_pin(path, line) for path, text in lines.items() for line in text.splitlines())
@@ -145,15 +148,17 @@ class Git:
         return [f"{folder}/{name}" for name in r.stdout.split()]
 
 
-def changed_files(base, head):
-    r = subprocess.run(["git", "diff", "--name-only", f"{base}...{head}"], cwd=ROOT, capture_output=True,
-                       text=True, encoding="utf-8", check=True)
-    return [line for line in r.stdout.splitlines() if line]
+def changed_files(base, head, cwd=ROOT):
+    """Every path the change touches. A renamed file is under both its names, and `-z` gives each name as it is: git
+    otherwise writes one with an accent in quotes and codes, which no pattern matches."""
+    r = subprocess.run(["git", "diff", "--name-only", "--no-renames", "-z", f"{base}...{head}"], cwd=cwd,
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", check=True)
+    return [name for name in r.stdout.split("\0") if name]
 
 
 def changed_lines(base, head, cwd=ROOT):
     """File to the text of the lines the change adds or removes there, for the `path::NAME` form of a pattern."""
-    r = subprocess.run(["git", "diff", "-U0", "--no-color", f"{base}...{head}"], cwd=cwd, capture_output=True,
+    r = subprocess.run(["git", "diff", "-U0", "--no-color", "--no-renames", f"{base}...{head}"], cwd=cwd, capture_output=True,
                        text=True, encoding="utf-8", errors="replace", check=True)
     out, current, removed, in_header = {}, None, None, False
     for line in r.stdout.splitlines():
@@ -223,6 +228,7 @@ def self_test():
     assert owed(["crates/a/big.rs"], part, "", {"crates/a/big.rs": "x(TABLE)\n"}) == {21: ["crates/a/big.rs"]}, "next to punctuation it is the name"
     assert owed(["crates/a/other.rs"], part, "", {"crates/a/other.rs": "const TABLE: u8 = 1;\n"}) == {}, "another file owes nothing"
     assert owed(["crates/a/big.rs"], part, "") == {21: ["crates/a/big.rs"]}, "with no lines to read it asks, the safe side"
+    assert owed(["crates/a/big.rs"], part, "", {}) == {21: ["crates/a/big.rs"]}, "nor with none for that file"
     assert owed(["crates/a/big.rs"], part, "ADR-021: unchanged, because only the table's comment moved", {"crates/a/big.rs": "TABLE\n"}) == {}
     assert owed(["crates/a/big.rs"], {21: ["crates/a/big.rs::TABLE", "crates/a/big.rs"]}, "", quiet) == {21: ["crates/a/big.rs"]}, "a whole-file pattern still asks"
     # Reading the changed lines off a diff, a deleted file's included, and a header line never taken for content.
@@ -239,12 +245,19 @@ def self_test():
         git("init", "-q", "-b", "main")
         put("big.rs", "const A: u8 = 1;\nconst B: u8 = 2;\n-- not a header\n")
         put("gone.rs", "const GONE: u8 = 1;\n")
+        put("moved.rs", "const MOVED: u8 = 1;\n" * 9)
         git("add", "."); git("commit", "-q", "-m", "one")
         put("big.rs", "const A: u8 = 1;\nconst B: u8 = 3;\n--- still not a header\n")
         Path(tmp, "gone.rs").unlink()
+        Path(tmp, "moved.rs").rename(Path(tmp, "elsewhere.rs"))
+        put("caf\u00e9.rs", "x\n")
         git("add", "-A"); git("commit", "-q", "-m", "two")
         got = changed_lines("HEAD~1", "HEAD", cwd=tmp)
-        assert set(got) == {"big.rs", "gone.rs"}, got
+        # The renamed file is under both its names, and the accented one under its own (backlog 1104).
+        everything = {"big.rs", "gone.rs", "moved.rs", "elsewhere.rs", "caf\u00e9.rs"}
+        assert set(changed_files("HEAD~1", "HEAD", cwd=tmp)) == everything
+        assert {"big.rs", "gone.rs", "moved.rs", "elsewhere.rs"} <= set(got) <= everything, got
+        assert word_in(got["moved.rs"], "MOVED") and word_in(got["elsewhere.rs"], "MOVED"), got
         assert word_in(got["big.rs"], "B") and not word_in(got["big.rs"], "A"), got
         assert word_in(got["gone.rs"], "GONE"), got
         assert "still" in got["big.rs"] and "-- not a header" in got["big.rs"], got
@@ -297,7 +310,7 @@ def main():
     named = any("::" in p for ps in patterns.values() for p in ps)
     dependabot = author(event) == DEPENDABOT
     lines = changed_lines(args.base, args.head) if named or dependabot else None
-    if dependabot and pin_only(lines):
+    if dependabot and set(changed) <= set(lines) and pin_only(lines):
         print("Decision records: nothing owed; a Dependabot pull request whose every line is a pin (ADR-128).")
         return 0
     missing = owed(changed, patterns, body, lines)
