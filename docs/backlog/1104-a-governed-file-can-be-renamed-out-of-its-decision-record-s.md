@@ -1,6 +1,6 @@
 # A governed file can be renamed out of its decision record's reach
 
-**Status:** open
+**Status:** claimed by cloud session funny-thompson, 2027-01-02
 
 **Found** on 2 January 2027 by backlog 0976's look at the four scripts that judge pull requests.
 
