@@ -12,8 +12,8 @@
 //! read as one `git add`.
 
 use crate::claims::runs_git;
-use crate::hook_line::HookLine;
-use crate::hook_record::{HEAD, RUNS, Runs, append, line_of, note_head, read, runs_tests};
+use crate::hook_line::{HookLine, changed};
+use crate::hook_record::{Runs, append, line_of, note_head, read, runs_tests};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::process::Command;
@@ -46,7 +46,7 @@ fn a_commit_and_a_push_on_later_lines_are_written_from_the_command_whole() {
             !runs_git(copy, "commit") && !runs_git(copy, "push"),
             "{copy}"
         );
-        assert_eq!(kept[RUNS], json!(["commit", "push"]), "{event}: {kept}");
+        assert_eq!(kept["runs"], json!(["commit", "push"]), "{event}: {kept}");
         assert_eq!(
             Runs::of_line(&HookLine::of(&kept)),
             Runs {
@@ -62,7 +62,7 @@ fn a_commit_and_a_push_on_later_lines_are_written_from_the_command_whole() {
         !runs_tests(tests["command"].as_str().unwrap()),
         "the setup: {tests}"
     );
-    assert_eq!(tests[RUNS], json!(["tests"]));
+    assert_eq!(tests["runs"], json!(["tests"]));
     assert!(Runs::of_line(&HookLine::of(&tests)).tests);
 }
 
@@ -79,25 +79,25 @@ fn a_push_past_where_the_line_cuts_the_command_is_still_written() {
         copy.ends_with(" more characters)") && !copy.contains("push"),
         "the setup: the line's copy was cut before the push: {copy}"
     );
-    assert_eq!(kept[RUNS], json!(["commit", "push"]));
+    assert_eq!(kept["runs"], json!(["commit", "push"]));
     assert!(Runs::of_line(&HookLine::of(&kept)).push);
 }
 
 #[test]
 fn a_command_that_runs_none_has_an_empty_list_and_a_file_write_has_no_list() {
     let none = line("PostToolUse", "ls -la\ncat README.md");
-    assert_eq!(none[RUNS], json!([]));
+    assert_eq!(none["runs"], json!([]));
     assert!(!Runs::of_line(&HookLine::of(&none)).any());
     // A name inside quotes is a word of the message, on whichever line.
     let quoted = line(
         "PostToolUse",
         "echo start\necho \"then git push\nand pytest\"",
     );
-    assert_eq!(quoted[RUNS], json!([]));
+    assert_eq!(quoted["runs"], json!([]));
     let wrote = json!({ "hook_event_name": "PostToolUse", "session_id": "s1", "tool_name": "Edit",
                         "tool_input": { "file_path": format!("{APP}/app.py"), "old_string": "a", "new_string": "b" } });
     let wrote = line_of(&wrote, Path::new(APP), "T1", rules()).expect("a line");
-    assert!(wrote[RUNS].is_null(), "{wrote}");
+    assert!(wrote["runs"].is_null(), "{wrote}");
     assert!(!Runs::of_line(&HookLine::of(&wrote)).any());
 }
 
@@ -105,10 +105,10 @@ fn a_command_that_runs_none_has_an_empty_list_and_a_file_write_has_no_list() {
 fn a_reader_takes_the_three_words_and_nothing_else_and_reads_an_older_line_by_its_command() {
     // The hook's word comes first, whatever the line's copy shows.
     let says_none =
-        json!({ "event": "PostToolUse", "tool": "Bash", "command": "git push", RUNS: [] });
+        json!({ "event": "PostToolUse", "tool": "Bash", "command": "git push", "runs": [] });
     assert!(!Runs::of_line(&HookLine::of(&says_none)).any());
     let says_push =
-        json!({ "event": "PostToolUse", "tool": "Bash", "command": "ls", RUNS: ["push"] });
+        json!({ "event": "PostToolUse", "tool": "Bash", "command": "ls", "runs": ["push"] });
     assert_eq!(
         Runs::of_line(&HookLine::of(&says_push)),
         Runs {
@@ -118,12 +118,12 @@ fn a_reader_takes_the_three_words_and_nothing_else_and_reads_an_older_line_by_it
     );
     // Other words, and things that are not words, are nothing.
     let odd = json!({ "event": "PostToolUse", "tool": "Bash", "command": "ls",
-                      RUNS: ["everything", "PUSH", 1, null, ["tests"]] });
+                      "runs": ["everything", "PUSH", 1, null, ["tests"]] });
     assert!(!Runs::of_line(&HookLine::of(&odd)).any());
     // A list is the hook's word; anything else in its place is a line from before, read by its command.
     for before in [
         json!({ "event": "PostToolUse", "tool": "Bash", "command": "pytest -q && git push" }),
-        json!({ "event": "PostToolUse", "tool": "Bash", "command": "pytest -q && git push", RUNS: "all" }),
+        json!({ "event": "PostToolUse", "tool": "Bash", "command": "pytest -q && git push", "runs": "all" }),
     ] {
         assert_eq!(
             Runs::of_line(&HookLine::of(&before)),
@@ -136,7 +136,7 @@ fn a_reader_takes_the_three_words_and_nothing_else_and_reads_an_older_line_by_it
         );
     }
     // And only a command's line has one: a file write that says it pushes does not.
-    let wrote = json!({ "event": "PostToolUse", "tool": "Edit", "file": "a.py", RUNS: ["push"] });
+    let wrote = json!({ "event": "PostToolUse", "tool": "Edit", "file": "a.py", "runs": ["push"] });
     assert!(!Runs::of_line(&HookLine::of(&wrote)).any());
     // `git` answers for a push and a commit only.
     let all = Runs {
@@ -224,12 +224,12 @@ fn the_hook_notes_the_commit_around_a_commit_on_a_later_line() {
     let head = git(&["rev-parse", "HEAD"]);
     for event in ["PreToolUse", "PostToolUse"] {
         let mut kept = line_of(&handed(event, LINES), &dir, "T1", rules()).expect("a line");
-        note_head(&mut kept, &dir);
-        assert_eq!(kept[HEAD], json!(head), "{event}: {kept}");
+        changed(&mut kept, |line| note_head(line, &dir));
+        assert_eq!(kept["head"], json!(head), "{event}: {kept}");
         // The control: a line from before, with the same copy of the command and no word of the hook's, gets none.
         let mut older = line_of(&handed(event, LINES), &dir, "T1", rules()).expect("a line");
-        older.as_object_mut().unwrap().remove(RUNS);
-        note_head(&mut older, &dir);
-        assert!(older[HEAD].is_null(), "{event}: {older}");
+        older.as_object_mut().unwrap().remove("runs");
+        changed(&mut older, |line| note_head(line, &dir));
+        assert!(older["head"].is_null(), "{event}: {older}");
     }
 }

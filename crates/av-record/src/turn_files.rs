@@ -20,18 +20,12 @@
 //! **How the list of files is had.** From `sv_check::git::ls_files`, which runs no program the repository names
 //! (ADR-032), and each file is read here. Never `git status` or `git diff`, which can run one.
 
-use crate::hook_line::HookLine;
+use crate::hook_line::{Event, Held, HookLine};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-
-/// The key, on the line written at a turn's end, of what the two looks showed.
-pub const COMPARED: &str = "compared";
-
-/// The key, on the line written before a call, that says the turn's first look was taken there.
-pub const COMPARES: &str = "compares";
 
 /// The most files a look reads. Past it the turn is not compared, and its end line says so.
 pub const MOST_FILES: usize = 20_000;
@@ -282,12 +276,12 @@ pub fn begin(app: &Path, note: &Path, at: &str) -> Result<bool> {
 }
 
 /// The turn's second look, set against the note at `note`, which is then removed: what a turn's end line keeps
-/// under `COMPARED`, or `None` when no first look was taken (the turn ran no command and wrote no file).
+/// in `compared`, or `None` when no first look was taken (the turn ran no command and wrote no file).
 pub fn end(
     app: &Path,
     note: &Path,
     rules: &sv_check::secrets::SecretRules,
-) -> Result<Option<Value>> {
+) -> Result<Option<Held>> {
     if std::fs::symlink_metadata(note).is_err() {
         return Ok(None);
     }
@@ -309,15 +303,22 @@ pub fn end(
         _ => Value::Null,
     };
     let since = sv_check::text::cut_with_count(then["at"].as_str().unwrap_or_default(), 40);
+    let not_compared = |why: &str| {
+        Ok(Some(Held {
+            since: Some(since.clone()),
+            not: Some(why.to_owned()),
+            ..Held::default()
+        }))
+    };
     if let Some(why) = then["not"].as_str() {
-        return Ok(Some(json!({ "since": since, "not": known(why) })));
+        return not_compared(known(why));
     }
     let Some(then) = then["files"].as_object() else {
-        return Ok(Some(json!({ "since": since, "not": NO_START })));
+        return not_compared(NO_START);
     };
     let now = match look(app) {
         Look::Files(files) => files,
-        Look::Not(why) => return Ok(Some(json!({ "since": since, "not": why }))),
+        Look::Not(why) => return not_compared(why),
     };
     let mut changed: Vec<&str> = now
         .iter()
@@ -331,22 +332,20 @@ pub fn end(
         .keys()
         .filter(|path| !listed.contains(path.as_str()))
         .count();
-    let mut compared = json!({
-        "since": since,
-        "files": now.len(),
-        "changed": changed
-            .iter()
-            .take(MOST_NAMED)
-            .map(|name| shown(name, rules))
-            .collect::<Vec<_>>(),
-    });
-    if changed.len() > MOST_NAMED {
-        compared["more"] = json!(changed.len() - MOST_NAMED);
-    }
-    if gone > 0 {
-        compared["gone"] = json!(gone);
-    }
-    Ok(Some(compared))
+    Ok(Some(Held {
+        since: Some(since),
+        not: None,
+        files: Some(now.len()),
+        changed: Some(
+            changed
+                .iter()
+                .take(MOST_NAMED)
+                .map(|name| shown(name, rules))
+                .collect(),
+        ),
+        more: changed.len().saturating_sub(MOST_NAMED),
+        gone,
+    }))
 }
 
 /// A file's name as a line keeps it: on one line, with any key cut, cut short.
@@ -371,30 +370,35 @@ fn known(why: &str) -> &'static str {
 /// `record`: before a call, the turn's first look when none is noted yet; at the turn's end, the second look and
 /// what the two showed. A helper's own end is not a turn's end.
 pub fn around(
-    line: &mut Value,
+    line: &mut HookLine,
     app: &Path,
     record: &Path,
     rules: &sv_check::secrets::SecretRules,
 ) -> Result<()> {
-    let Some(note) = line["session"]
-        .as_str()
+    let Some(note) = line
+        .session
+        .as_deref()
         .and_then(|session| note_of(record, session))
     else {
         return Ok(());
     };
-    match line["event"].as_str() {
-        Some(crate::hook_record::BEFORE) => {
-            let at = line["at"].as_str().unwrap_or_default().to_owned();
-            if begin(app, &note, &at)? {
-                line[COMPARES] = json!(true);
-            }
+    match line.event {
+        Some(Event::Before) => {
+            line.compares = begin(app, &note, line.at.as_deref().unwrap_or_default())?;
         }
-        Some("Stop") if line.get(crate::hook_record::HELPER).is_none() => {
-            if let Some(compared) = end(app, &note, rules)? {
-                line[COMPARED] = compared;
-            }
+        Some(Event::Stop) if line.helper.is_none() => {
+            line.compared = end(app, &note, rules)?;
         }
-        _ => {}
+        Some(
+            Event::Stop
+            | Event::Asked
+            | Event::PostToolUse
+            | Event::PostToolUseFailure
+            | Event::Ran
+            | Event::Said
+            | Event::Other,
+        )
+        | None => {}
     }
     Ok(())
 }
@@ -443,10 +447,11 @@ pub fn compared_of(line: &HookLine) -> Option<Compared> {
     Some(Compared {
         since: sv_check::text::cut_with_count(held.since.as_deref().unwrap_or_default(), 40),
         not: held.not.as_deref().map(known),
-        files: held.files,
+        files: held.files.unwrap_or_default(),
         changed: held
             .changed
             .iter()
+            .flatten()
             .take(MOST_NAMED)
             .map(|name| sv_check::text::cut_with_count(name, NAME_CHARS))
             .collect(),

@@ -232,16 +232,9 @@ fn a_test_run_only_the_copy_shows_leaves_the_claim_in_doubt() {
     let path = dir.join("r.jsonl");
     let [before, after] = runs("pytest -q");
     let mut unnamed = line_of(&goes_to_run("ctest"), Path::new(APP), "T3", rules()).unwrap();
-    assert_eq!(
-        unnamed[crate::hook_record::RUNS],
-        json!(["tests"]),
-        "the setup"
-    );
-    unnamed[crate::hook_record::RUNS] = json!([]);
-    unnamed
-        .as_object_mut()
-        .unwrap()
-        .remove(crate::hook_record::TEST_RUN);
+    assert_eq!(unnamed["runs"], json!(["tests"]), "the setup");
+    unnamed["runs"] = json!([]);
+    unnamed.as_object_mut().unwrap().remove("test_run");
     let line = |input: &Value, at: &str| line_of(input, Path::new(APP), at, rules()).unwrap();
     for each in [
         line(&before, "T1"),

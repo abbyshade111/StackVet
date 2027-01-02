@@ -26,7 +26,7 @@ fn the_commits_a_record_notes_are_read_from_where_it_is_kept() {
         });
         let rules = sv_check::secrets::SecretRules::shared().expect("the rules sv ships");
         let mut line = hook_record::line_of(&handed, &app, "T", rules).expect("a line");
-        line[hook_record::HEAD] = head.into();
+        line["head"] = head.into();
         line
     };
     let path = hook_record::record_of(&app).expect("the setup: a place for the record");

@@ -12,7 +12,7 @@ impl Session {
     fn written_by_an_older_hook(mut self) -> Session {
         for line in &mut self.hook {
             if let Some(line) = line.as_object_mut() {
-                line.remove(hook_record::RUNS);
+                line.remove("runs");
             }
         }
         self

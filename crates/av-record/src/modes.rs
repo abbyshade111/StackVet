@@ -2,7 +2,7 @@
 //! and ADR-159, Later, 25 December 2026).
 //!
 //! A report that shows no asking could not say why: nothing needed asking, or asking was off. Claude Code tells
-//! every hook the mode the session is in, and the hook keeps its name (`hook_record::MODE`). This says how many
+//! every hook the mode the session is in, and the hook keeps its name (`hook_line::HookLine::mode`). This says how many
 //! of the calls that ran were in each, beside the askings.
 //!
 //! **What is said of a mode, and what is not.** Two are explained, because what they mean for asking is plain in

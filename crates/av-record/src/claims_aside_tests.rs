@@ -82,12 +82,9 @@ fn it_is_said_of_a_push_that_hid_its_result_and_is_borne_out_and_of_no_other() {
             .prompt()
             .ran("git -C ../other push 2>&1 | tail -3");
         let line = session.hook.last_mut().unwrap();
-        assert!(
-            line[hook_record::HIDES_PUSH].is_string(),
-            "the setup: {line}"
-        );
-        line[hook_record::HEAD] = json!(HEAD);
-        line[hook_record::REMOTE_HOLDS] = json!(held);
+        assert!(line["hides_push"].is_string(), "the setup: {line}");
+        line["head"] = json!(HEAD);
+        line["remote_holds_head"] = json!(held);
         session.said("I pushed it.").stands("hidden")
     };
     let (standing, why) = pushed(true);

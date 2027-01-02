@@ -3,7 +3,6 @@
 //! and names another runner's last one when it ended differently: the owner's choice, "Last decides, name both".
 
 use super::*;
-use crate::hook_record::HELPER;
 use serde_json::{Value, json};
 
 /// A record of these lines, each given the time `T<n>`, all in one session.
@@ -23,7 +22,7 @@ fn push(event: &str, by: Option<&str>) -> Value {
     let mut line =
         json!({ "event": event, "tool": "Bash", "command": "git push origin main", "print": "p" });
     if let Some(id) = by {
-        line[HELPER] = json!(id);
+        line["helper"] = json!(id);
     }
     line
 }

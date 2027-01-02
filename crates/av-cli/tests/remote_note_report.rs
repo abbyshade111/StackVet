@@ -43,9 +43,9 @@ fn report(test: &str, first: &str) -> String {
             av_record::hook_record::line_of(input, Path::new(&*app), &at, rules).expect("a line");
         if n == 1 {
             // The setup: the hook read the push as hiding how it went; the note is what it writes after one.
-            assert_eq!(line[av_record::hook_record::HIDES_PUSH], "piped", "{line}");
-            line[av_record::hook_record::HEAD] = json!(HEAD);
-            line[av_record::hook_record::REMOTE_HOLDS] = json!(true);
+            assert_eq!(line["hides_push"], "piped", "{line}");
+            line["head"] = json!(HEAD);
+            line["remote_holds_head"] = json!(true);
         }
         av_record::hook_record::append(&path, line).expect("the line is written");
     }

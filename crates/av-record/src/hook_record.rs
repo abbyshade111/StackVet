@@ -17,7 +17,7 @@
 //! report in the next one.
 
 use crate::aside::Aside;
-use crate::hook_line::{self, Event, HookLine};
+use crate::hook_line::{self, Event, HookLine, owned};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
@@ -26,11 +26,6 @@ use sv_frameworks::paths::Canonical;
 
 /// The tools whose use is recorded: those that run a command or write a file, as Claude Code's hooks page lists them.
 pub const TOOLS: [&str; 4] = ["Bash", "PowerShell", "Edit", "Write"];
-
-/// A line's key for the permission mode Claude Code said the session was in when it ran the hook (backlog 0908;
-/// ADR-122, Later, 25 December 2026): one of `MODES`, or `OTHER_MODE`. Without it a report that showed no asking
-/// could not say whether nothing needed asking or asking was off.
-pub const MODE: &str = "mode";
 
 /// The permission modes Claude Code names. A line keeps one of these words and nothing else of what it was handed
 /// as the mode: a word not listed here is kept as `OTHER_MODE`, so the record never holds text of the tool's
@@ -82,12 +77,6 @@ pub const STARTS: &str = "PreToolUse";
 /// line follows it for the same call, the call was stopped partway, or refused before it ran, or cut off.
 pub const BEFORE: &str = "Before";
 
-/// A line's field for a call a helper made (backlog 0785; ADR-122, Later, 11 December 2026): Claude Code's own id
-/// for the helper, which it hands the hook as `agent_id` when a helper the tool started calls a tool. An id, cut
-/// short: never the helper's kind, which can be a name the person chose, and never a word the helper wrote. A line
-/// without it is the session's own call, or one written before the hook kept this.
-pub const HELPER: &str = "helper";
-
 /// What `sv connect claude --hook` sets the hook before a call to run for: the tools in `TOOLS` and no other, in
 /// the form Claude Code's settings take, so the hook is not run before each file the tool reads.
 pub fn before_matcher() -> String {
@@ -128,25 +117,40 @@ pub fn record_of(app: &Path) -> Option<PathBuf> {
     folder().map(|f| f.join(format!("{}.jsonl", &key[..16])))
 }
 
-/// The line the hook's `input` makes, for the app at `app`, at `at`, or `None` for an event or tool not recorded.
+/// The line the hook's `input` makes, as the record keeps it: `made_of`, written. Only tests take it: the hook itself
+/// (`command`) notes more on the line between the two.
 pub fn line_of(
     input: &Value,
     app: &Path,
     at: &str,
     rules: &sv_check::secrets::SecretRules,
 ) -> Option<Value> {
+    made_of(input, app, at, rules)?.written().ok()
+}
+
+/// The line the hook's `input` makes, for the app at `app`, at `at`, or `None` for an event or tool not recorded.
+pub fn made_of(
+    input: &Value,
+    app: &Path,
+    at: &str,
+    rules: &sv_check::secrets::SecretRules,
+) -> Option<HookLine> {
     let event = input["hook_event_name"].as_str()?;
-    let mut line = json!({ "at": at, "event": event });
+    let mut line = HookLine {
+        at: Some(at.to_owned()),
+        ..HookLine::default()
+    };
     if let Some(session) = input["session_id"].as_str() {
-        line["session"] = json!(sv_check::text::cut_with_count(session, 80));
+        line.session = Some(sv_check::text::cut_with_count(session, 80));
     }
     // The permission mode, by its name from a short list and never as handed over (backlog 0908).
     if let Some(mode) = input["permission_mode"].as_str() {
-        line[MODE] = json!(if MODES.contains(&mode) {
+        let kept = if MODES.contains(&mode) {
             mode
         } else {
             OTHER_MODE
-        });
+        };
+        line.mode = Some(kept.to_owned());
     }
     // Which helper made the call, when one did (backlog 0785). Claude Code hands a helper's calls to the hook with
     // the session's own id, so without this a helper's commands read as the session's.
@@ -155,15 +159,15 @@ pub fn line_of(
         .map(one_line)
         .filter(|helper| !helper.trim().is_empty())
     {
-        line[HELPER] = json!(sv_check::text::cut_with_count(helper.trim(), 80));
+        line.helper = Some(sv_check::text::cut_with_count(helper.trim(), 80));
     }
     match event {
         "Stop" => {
             // What the tool said it had done, by kind, never its words (backlog 0565, ADR-122, Later).
-            let claims = kinds_in(input["last_assistant_message"].as_str().unwrap_or_default());
-            if !claims.is_empty() {
-                line["claims"] = json!(claims);
-            }
+            line.event = Some(Event::Stop);
+            line.claims = owned(kinds_in(
+                input["last_assistant_message"].as_str().unwrap_or_default(),
+            ));
         }
         SAYS => {
             // A message of the tool's, or a piece of one. Only the kinds of claim it makes are kept, as at a turn's
@@ -172,12 +176,12 @@ pub fn line_of(
             if claims.is_empty() {
                 return None;
             }
-            line["event"] = json!(SAID);
-            line["claims"] = json!(claims);
+            line.event = Some(Event::Said);
+            line.claims = owned(claims);
             // Claude Code's own id for the message: the pieces of one message carry the same one, so a claim made
             // in two pieces of a message is counted once. It is an id, not anything the tool said.
             if let Some(message) = input["message_id"].as_str() {
-                line["message"] = json!(sv_check::text::cut_with_count(&one_line(message), 80));
+                line.message = Some(sv_check::text::cut_with_count(&one_line(message), 80));
             }
         }
         ASKS => {
@@ -191,9 +195,9 @@ pub fn line_of(
             if NOT_A_PERMISSION.contains(&tool) {
                 return None;
             }
-            line["event"] = json!(ASKED);
-            line["tool"] = json!(sv_check::text::cut_with_count(&one_line(tool), 80));
-            line["print"] = json!(print_of(&input["tool_input"]));
+            line.event = Some(Event::Asked);
+            line.tool = Some(sv_check::text::cut_with_count(&one_line(tool), 80));
+            line.print = Some(print_of(&input["tool_input"]));
             // A tool of the AI coding tool's own that names a file (its editor, its file writer) is summarized by
             // the file alone, as a file write's line is: what it would write is a file's contents, which the
             // record never keeps. The owner's trial of 22 November 2026 kept a Write's text; this is the fix.
@@ -220,9 +224,9 @@ pub fn line_of(
                 _ => input["tool_input"].to_string(),
             };
             let (redacted, _) = sv_check::secrets::redact_text(rules, &given);
-            line["summary"] = json!(sv_check::text::cut_with_count(
+            line.summary = Some(sv_check::text::cut_with_count(
                 one_line(&redacted).trim(),
-                ASKED_CHARS
+                ASKED_CHARS,
             ));
         }
         "PostToolUse" | "PostToolUseFailure"
@@ -233,46 +237,35 @@ pub fn line_of(
             // Another tool ran. `command` keeps this line only while an asking for that tool, in this session, has
             // not been answered by a run of the same call; otherwise nothing is written for it.
             let tool = input["tool_name"].as_str()?;
-            line["event"] = json!(RAN);
-            line["tool"] = json!(sv_check::text::cut_with_count(&one_line(tool), 80));
-            line["print"] = json!(print_of(&input["tool_input"]));
-            if event == "PostToolUseFailure" {
-                line["failed"] = json!(true);
-            }
+            line.event = Some(Event::Ran);
+            line.tool = Some(sv_check::text::cut_with_count(&one_line(tool), 80));
+            line.print = Some(print_of(&input["tool_input"]));
+            line.failed = event == "PostToolUseFailure";
         }
         "PostToolUse" | "PostToolUseFailure" => {
             let tool = input["tool_name"].as_str().filter(|t| TOOLS.contains(t))?;
-            line["tool"] = json!(tool);
+            line.event = Some(if event == "PostToolUse" {
+                Event::PostToolUse
+            } else {
+                Event::PostToolUseFailure
+            });
+            line.tool = Some(tool.to_owned());
             // The same fingerprint an asked line carries, so the two can be set side by side.
-            line["print"] = json!(print_of(&input["tool_input"]));
-            let (name, given) = given_to(tool, input, app, rules)?;
-            line[name] = json!(given);
-            // Claude Code runs this hook when a command is only started in the background, or moved there:
-            // the one thing kept of its answer is that the command was left running (backlog 0797).
-            if name == "command" && event == "PostToolUse" && was_left_running(input) {
-                line[LEFT_RUNNING] = json!(true);
-            }
-            // The command is read whole here, before it is cut short for the line (23 December 2026).
-            if name == "command" {
-                note_runs(&mut line, input);
+            line.print = Some(print_of(&input["tool_input"]));
+            give(&mut line, tool, input, app, rules)?;
+            if let Some(command) = command_in(input).filter(|_| line.command.is_some()) {
+                // Claude Code runs this hook when a command is only started in the background, or moved there:
+                // the one thing kept of its answer is that the command was left running (backlog 0797).
+                line.left_running = event == "PostToolUse" && was_left_running(input);
+                // The command is read whole here, before it is cut short for the line (23 December 2026).
+                note_runs(&mut line, command);
                 Aside::note(&mut line, input, app);
-            }
-            if name == "command"
-                && let Some(hides) = input["tool_input"]["command"]
-                    .as_str()
-                    .and_then(hides_tests_result)
-            {
-                line[HIDES_RESULT] = json!(hides.word());
-            }
-            // The same for a `git push` and a `git commit`, each in a field of its own (backlog 0861).
-            if name == "command"
-                && let Some(command) = input["tool_input"]["command"].as_str()
-            {
-                for (verb, field) in [("push", HIDES_PUSH), ("commit", HIDES_COMMIT)] {
-                    if let Some(hides) = hides_git_result(command, verb) {
-                        line[field] = json!(hides.word());
-                    }
-                }
+                // And how it hides an ending: its tests', and a `git push`'s and a `git commit`'s, each in a field
+                // of its own (backlog 0861).
+                let word = |hides: Hides| hides.word().to_owned();
+                line.hides_result = hides_tests_result(command).map(word);
+                line.hides_push = hides_git_result(command, "push").map(word);
+                line.hides_commit = hides_git_result(command, "commit").map(word);
             }
         }
         STARTS => {
@@ -280,13 +273,12 @@ pub fn line_of(
             // the call will hold, and no more, so the two can be set side by side by their fingerprint. No other
             // tool gets a line here: the record is not a list of every file the tool read.
             let tool = input["tool_name"].as_str().filter(|t| TOOLS.contains(t))?;
-            line["event"] = json!(BEFORE);
-            line["tool"] = json!(tool);
-            line["print"] = json!(print_of(&input["tool_input"]));
-            let (name, given) = given_to(tool, input, app, rules)?;
-            line[name] = json!(given);
-            if name == "command" {
-                note_runs(&mut line, input);
+            line.event = Some(Event::Before);
+            line.tool = Some(tool.to_owned());
+            line.print = Some(print_of(&input["tool_input"]));
+            give(&mut line, tool, input, app, rules)?;
+            if let Some(command) = command_in(input).filter(|_| line.command.is_some()) {
+                note_runs(&mut line, command);
                 Aside::note(&mut line, input, app);
             }
         }
@@ -294,12 +286,6 @@ pub fn line_of(
     }
     Some(line)
 }
-
-/// The name, on a command's line, for which of three things the command runs, read from the command whole: its
-/// tests, a `git commit`, a `git push` (backlog 0942; ADR-122, Later, 26 December 2026, the second). A list of up to three
-/// words, empty for a command that runs none. The line's own copy of the command is on one line and cut short, so
-/// a push on a later line of a command of several lines, or past the cut, cannot be read from it.
-pub const RUNS: &str = "runs";
 
 /// Which of the three things a report asks about a command runs.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -311,11 +297,6 @@ pub struct Runs {
     /// program the reader has no word for (backlog 0967). Never set with `tests`.
     pub may_test: bool,
 }
-
-/// The name, on a command's line, for whether the command runs the app's tests, read from the command whole: one of
-/// `TestRun`'s three words (backlog 0967; ADR-122, Later, 27 December 2026). `RUNS` says "tests" for a yes and
-/// nothing for the other two, so without this a reader could not tell "runs none" from "cannot tell".
-pub const TEST_RUN: &str = "test_run";
 
 impl Runs {
     /// Read from `command` as a shell takes it.
@@ -395,43 +376,42 @@ impl Runs {
     }
 }
 
-/// Puts on a command's line which of the three the command the hook was handed runs, read whole.
-fn note_runs(line: &mut Value, input: &Value) {
-    if let Some(command) = input["tool_input"]["command"].as_str() {
-        line[RUNS] = json!(Runs::of_command(command).words());
-        line[TEST_RUN] = json!(TestRun::of_command(command).word());
-    }
+/// The command the hook was handed, whole.
+fn command_in(input: &Value) -> Option<&str> {
+    input["tool_input"]["command"].as_str()
 }
 
-/// What a line keeps of what one of `TOOLS` was given, and under which name: a command, cut short, on one line,
-/// and with any key cut; or the path of the file to be written, from the app's folder when it is inside it. Never
-/// what was to be written.
-fn given_to(
+/// Puts on a command's line which of the three the command the hook was handed runs, read whole.
+fn note_runs(line: &mut HookLine, command: &str) {
+    line.runs = Some(owned(Runs::of_command(command).words()));
+    line.test_run = Some(TestRun::of_command(command).word().to_owned());
+}
+
+/// Puts on the line what it keeps of what one of `TOOLS` was given: a command, cut short, on one line, and with any
+/// key cut; or the path of the file to be written, from the app's folder when it is inside it. Never what was to be
+/// written. `None` when it was given neither.
+fn give(
+    line: &mut HookLine,
     tool: &str,
     input: &Value,
     app: &Path,
     rules: &sv_check::secrets::SecretRules,
-) -> Option<(&'static str, String)> {
+) -> Option<()> {
     if matches!(tool, "Bash" | "PowerShell") {
-        let command = input["tool_input"]["command"].as_str()?;
-        let (redacted, _) = sv_check::secrets::redact_text(rules, command);
-        let one_line: String = redacted
-            .chars()
-            .map(|c| if c.is_control() { ' ' } else { c })
-            .collect();
-        Some((
-            "command",
-            sv_check::text::cut_with_count(one_line.trim(), COMMAND_CHARS),
-        ))
+        let (redacted, _) = sv_check::secrets::redact_text(rules, command_in(input)?);
+        line.command = Some(sv_check::text::cut_with_count(
+            one_line(&redacted).trim(),
+            COMMAND_CHARS,
+        ));
     } else {
         let file = Path::new(input["tool_input"]["file_path"].as_str()?);
-        Some((
-            "file",
+        line.file = Some(
             file.strip_prefix(app)
                 .map(|p| p.display().to_string())
                 .unwrap_or_else(|_| file.display().to_string()),
-        ))
+        );
     }
+    Some(())
 }
 
 /// Whether what the hook was handed says the command was left running in the background: Claude Code's answer
@@ -522,15 +502,6 @@ pub(crate) fn chain_of(previous: &str, body: &str) -> String {
     crate::plain::sha256(format!("{previous}\n{body}").as_bytes())
 }
 
-/// The name, on a command's line, for the one thing kept of what Claude Code answered: that the command was left
-/// running in the background, so the hook ran when it was started and not when it ended (backlog 0797; ADR-122,
-/// Later, 10 December 2026). A yes, or the field is not there.
-pub const LEFT_RUNNING: &str = "left_running";
-
-/// The name, on the line of a command that commits, for the commit the app's folder stood at when the hook looked
-/// (backlog 0777; ADR-122, Later, 10 December 2026).
-pub const HEAD: &str = "head";
-
 /// Whether `line` is the line of a command that the claim reader's own rule reads as a `git commit`
 /// (`claims::runs_git`), finished or failed. Taken from what the line says the command runs (`Runs::of_line`), as
 /// a reader takes it, so the hook notes a commit for exactly the lines a reader takes for one.
@@ -556,22 +527,16 @@ fn holds_a_commit_command(line: &HookLine) -> bool {
 /// The line written before such a command gets the same note (backlog 0906; ADR-122, Later, 24 December 2026), so
 /// a reader can set the two side by side: a commit the branch stands at after the command, and did not before, is
 /// one the command made (`whose_commit`). Neither note alone says so.
-pub fn note_head(line: &mut Value, app: &Path) {
+pub fn note_head(line: &mut HookLine, app: &Path) {
     // A `git commit` left running may not have committed yet when the hook looks: no note for it (backlog 0797).
-    let read = HookLine::of(line);
-    let after = commits(&read) && !left_running_of(&read);
-    if !(after || goes_to_commit(&read)) {
+    let after = commits(line) && !left_running_of(line);
+    if !(after || goes_to_commit(line)) {
         return;
     }
     if let Some(head) = sv_check::git::head_commit(app).filter(|head| is_full_name(head)) {
-        line[HEAD] = json!(head);
+        line.head = Some(head);
     }
 }
-
-/// The name, on the line after a `git push` whose ending the command hides, for whether a note of a remote's branch
-/// in the app's folder held the commit the folder stood at when the hook looked (backlog 0861; ADR-122, Later, 26
-/// December 2026). The commit is beside it, in `head`.
-pub const REMOTE_HOLDS: &str = "remote_holds_head";
 
 /// Gives the line after a `git push` that hides its result the commit the app at `app` stands at, and whether one
 /// of the folder's notes of a remote's branch holds it: what a push that landed leaves, and one that was refused
@@ -579,12 +544,11 @@ pub const REMOTE_HOLDS: &str = "remote_holds_head";
 /// fetched and no remote is asked, so the note is the folder's own, as its last push or fetch left it. Any other
 /// line is left alone, and git is not run for it: not a push whose ending is its own, not one that failed, and not
 /// one left running, which may not have pushed yet. When git cannot say, the line is left as it was.
-pub fn note_remote(line: &mut Value, app: &Path) {
-    let read = HookLine::of(line);
-    let after = read.event == Some(Event::PostToolUse)
-        && read.of_a_shell()
-        && read.hides_push.is_some()
-        && !left_running_of(&read);
+pub fn note_remote(line: &mut HookLine, app: &Path) {
+    let after = line.event == Some(Event::PostToolUse)
+        && line.of_a_shell()
+        && line.hides_push.is_some()
+        && !left_running_of(line);
     if !after {
         return;
     }
@@ -594,8 +558,8 @@ pub fn note_remote(line: &mut Value, app: &Path) {
     let Some(held) = sv_check::git::named_commit(app, &head) else {
         return;
     };
-    line[HEAD] = json!(head);
-    line[REMOTE_HOLDS] = json!(matches!(
+    line.head = Some(head);
+    line.remote_holds_head = Some(matches!(
         held,
         sv_check::git::NamedCommit::Held { ref remote_notes, .. } if !remote_notes.is_empty()
     ));
@@ -667,7 +631,7 @@ pub fn command(args: &[String], handed: impl Read) -> Result<()> {
         serde_json::from_str(&input).context("what the hook handed over is not JSON")?;
     let rules = sv_check::secrets::SecretRules::shared()
         .map_err(|why| anyhow::anyhow!("loading the secret rules: {why}"))?;
-    let Some(mut line) = line_of(&input, &app, &now(), rules) else {
+    let Some(mut line) = made_of(&input, &app, &now(), rules) else {
         return Ok(());
     };
     // Before and after a command that commits, where the app's folder stands (backlogs 0777 and 0906). One
@@ -681,7 +645,7 @@ pub fn command(args: &[String], handed: impl Read) -> Result<()> {
     // Around a turn: a look at the files git tracks before its first call, and another at its end (backlog 0907).
     // A fault in it is said after the line is written, never in place of it.
     let looked = crate::turn_files::around(&mut line, &app, &path, rules);
-    if line["event"] == RAN {
+    if line.event == Some(Event::Ran) {
         // A tool with no line of its own is written down only as the answer to an asking: the record does not
         // become a list of every tool the agent used.
         let mut bytes = Vec::new();
@@ -690,14 +654,14 @@ pub fn command(args: &[String], handed: impl Read) -> Result<()> {
         let waiting = read.is_ok()
             && asked_and_waiting(
                 &bytes,
-                line["session"].as_str().unwrap_or_default(),
-                line["tool"].as_str().unwrap_or_default(),
+                line.session.as_deref().unwrap_or_default(),
+                line.tool.as_deref().unwrap_or_default(),
             );
         if !waiting {
             return Ok(());
         }
     }
-    append(&path, line)?;
+    append(&path, line.written().context("writing the line")?)?;
     looked.context("comparing the app's files around the turn")
 }
 
@@ -1303,7 +1267,7 @@ impl TestRun {
         all
     }
 
-    /// The word a line keeps for it, under `TEST_RUN`.
+    /// The word a line keeps for it, in `test_run`.
     pub fn word(self) -> &'static str {
         match self {
             TestRun::Yes => "yes",
@@ -1364,16 +1328,6 @@ pub enum Hides {
     /// It was told to end without an error when tests fail (`make -i test`).
     IgnoresFailures,
 }
-
-/// The name of the field the hook writes on the line of a test command whose ending hides how its tests went: one
-/// of `Hides`'s own words. The hook reads the command whole; the line keeps it cut short and on one line, where an
-/// operator may be gone, so a reader takes the hook's word first.
-pub const HIDES_RESULT: &str = "hides_result";
-
-/// The same for a `git push` and for a `git commit` (backlog 0861; ADR-122, Later, 26 December 2026): each has a
-/// field of its own, since one command may run tests, commit, and push, and hide one and not another.
-pub const HIDES_PUSH: &str = "hides_push";
-pub const HIDES_COMMIT: &str = "hides_commit";
 
 impl Hides {
     const ALL: [Hides; 8] = [

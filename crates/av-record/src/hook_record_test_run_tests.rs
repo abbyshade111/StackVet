@@ -8,9 +8,7 @@
 //! a command it does know runs no test (`ls`, `git`, `echo make test`) does not.
 
 use crate::hook_line::HookLine;
-use crate::hook_record::{
-    BEFORE, RUNS, Runs, TEST_RUN, TestRun, append, line_of, read, runs_tests,
-};
+use crate::hook_record::{BEFORE, Runs, TestRun, append, line_of, read, runs_tests};
 use serde_json::{Value, json};
 use std::path::Path;
 use sv_report::hook::Mismatch;
@@ -220,8 +218,8 @@ fn the_hook_writes_its_word_from_the_command_read_whole() {
         let kept = line(event, "cd app\nmake ci");
         let copy = kept["command"].as_str().unwrap();
         assert_eq!(TestRun::of_command(copy), TestRun::No, "the setup: {copy}");
-        assert_eq!(kept[TEST_RUN], "cannot-tell", "{event}: {kept}");
-        assert_eq!(kept[RUNS], json!([]), "{event}: {kept}");
+        assert_eq!(kept["test_run"], "cannot-tell", "{event}: {kept}");
+        assert_eq!(kept["runs"], json!([]), "{event}: {kept}");
         assert!(
             Runs::of_line(&HookLine::of(&kept)).may_test,
             "{event}: {kept}"
@@ -232,15 +230,15 @@ fn the_hook_writes_its_word_from_the_command_read_whole() {
         );
 
         let tests = line(event, "cd app\nmake test");
-        assert_eq!(tests[TEST_RUN], "yes");
-        assert_eq!(tests[RUNS], json!(["tests"]));
+        assert_eq!(tests["test_run"], "yes");
+        assert_eq!(tests["runs"], json!(["tests"]));
         assert!(
             Runs::of_line(&HookLine::of(&tests)).tests
                 && !Runs::of_line(&HookLine::of(&tests)).may_test
         );
 
         let none = line(event, "ls -la");
-        assert_eq!(none[TEST_RUN], "no");
+        assert_eq!(none["test_run"], "no");
         assert!(
             !Runs::of_line(&HookLine::of(&none)).tests
                 && !Runs::of_line(&HookLine::of(&none)).may_test
@@ -255,7 +253,7 @@ fn the_hook_writes_its_word_from_the_command_read_whole() {
         rules(),
     )
     .unwrap();
-    assert!(wrote.get(TEST_RUN).is_none(), "{wrote}");
+    assert!(wrote.get("test_run").is_none(), "{wrote}");
 }
 
 #[test]
@@ -264,9 +262,9 @@ fn a_line_is_read_by_the_hook_s_word_and_an_older_line_by_its_command_which_only
         |command: &str| json!({ "event": "PostToolUse", "tool": "Bash", "command": command });
     let with = |command: &str, runs: Value, word: Value| {
         let mut line = bash(command);
-        line[RUNS] = runs;
+        line["runs"] = runs;
         if !word.is_null() {
-            line[TEST_RUN] = word;
+            line["test_run"] = word;
         }
         Runs::of_line(&HookLine::of(&line))
     };

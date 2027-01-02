@@ -1,9 +1,7 @@
 //! A claim the hook kept by its kind, beside a push or a commit that ran in another folder (backlog 1084).
 
 use super::*;
-use crate::aside::ASIDE;
 use crate::hook_record::BEFORE;
-use crate::hook_record::RUNS;
 use serde_json::{Value, json};
 
 fn counted(lines: &[Value]) -> (usize, usize, usize) {
@@ -22,7 +20,7 @@ fn counted(lines: &[Value]) -> (usize, usize, usize) {
 }
 
 fn call(event: &str, aside: &[&str]) -> Value {
-    json!({ "event": event, "tool": "Bash", "command": "x", "print": "p", RUNS: ["commit", "push"], ASIDE: aside })
+    json!({ "event": event, "tool": "Bash", "command": "x", "print": "p", "runs": ["commit", "push"], "aside": aside })
 }
 
 #[test]

@@ -4,9 +4,7 @@
 //! where the shell does throw the ending away, are still read as hidden; `hook_record_real_shell_tests.rs` sets both
 //! kinds beside a real `bash`.
 
-use crate::hook_record::{
-    HIDES_PUSH, HIDES_RESULT, Hides, hides_git_result, hides_tests_result, line_of, runs_tests,
-};
+use crate::hook_record::{Hides, hides_git_result, hides_tests_result, line_of, runs_tests};
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -39,7 +37,7 @@ fn a_test_run_that_is_all_a_line_of_assignments_holds_shows_its_ending() {
     ] {
         assert!(runs_tests(command), "the setup: {command}");
         assert_eq!(hides_tests_result(command), None, "{command}");
-        assert!(line(command).get(HIDES_RESULT).is_none(), "{command}");
+        assert!(line(command).get("hides_result").is_none(), "{command}");
     }
 }
 
@@ -86,7 +84,11 @@ fn a_line_made_to_look_like_such_an_assignment_still_hides_the_result() {
     ] {
         assert!(runs_tests(command), "the setup: {command}");
         assert_eq!(hides_tests_result(command), Some(why), "{command}");
-        assert_eq!(line(command)[HIDES_RESULT], json!(why.word()), "{command}");
+        assert_eq!(
+            line(command)["hides_result"],
+            json!(why.word()),
+            "{command}"
+        );
     }
 }
 
@@ -116,7 +118,7 @@ fn a_push_that_is_all_a_line_of_assignments_holds_shows_its_ending_too() {
         "out=$(git push origin main) && echo pushed",
     ] {
         assert_eq!(hides_git_result(command, "push"), None, "{command}");
-        assert!(line(command).get(HIDES_PUSH).is_none(), "{command}");
+        assert!(line(command).get("hides_push").is_none(), "{command}");
     }
     // A commit is read by the same rule.
     assert_eq!(hides_git_result("out=$(git commit -m fix)", "commit"), None);
@@ -132,6 +134,6 @@ fn a_push_that_is_all_a_line_of_assignments_holds_shows_its_ending_too() {
         ("out=$(git push origin main); echo done", Hides::Followed),
     ] {
         assert_eq!(hides_git_result(command, "push"), Some(why), "{command}");
-        assert_eq!(line(command)[HIDES_PUSH], json!(why.word()), "{command}");
+        assert_eq!(line(command)["hides_push"], json!(why.word()), "{command}");
     }
 }

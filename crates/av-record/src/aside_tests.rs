@@ -136,15 +136,15 @@ fn a_line_holds_the_fixed_words_and_no_folder_s_name() {
             "echo made-up; ".repeat(60)
         );
         let kept = line(event, &long, json!(APP));
-        assert_eq!(kept[ASIDE], json!(["push-elsewhere"]), "{event}");
+        assert_eq!(kept["aside"], json!(["push-elsewhere"]), "{event}");
         assert!(!kept.to_string().contains("other-shop"), "{kept}");
         // Where the command started counts, and is not kept.
         let kept = line(event, "git push", json!("/tmp/other-shop"));
-        assert_eq!(kept[ASIDE], json!(["push-elsewhere"]), "{event}");
+        assert_eq!(kept["aside"], json!(["push-elsewhere"]), "{event}");
         assert!(!kept.to_string().contains("other-shop"), "{kept}");
         // Nothing to say: no such name on the line, whether or not the folder was handed over.
         for cwd in [json!(APP), json!("/work/app/web"), json!(""), Value::Null] {
-            assert_eq!(line(event, "git push", cwd).get(ASIDE), None, "{event}");
+            assert_eq!(line(event, "git push", cwd).get("aside"), None, "{event}");
         }
     }
 }
@@ -166,7 +166,7 @@ fn a_reader_takes_the_fixed_words_and_nothing_else() {
         json!({ "push-elsewhere": true }),
         Value::Null,
     ] {
-        let read = Aside::of_line(&HookLine::of(&json!({ ASIDE: forged })));
+        let read = Aside::of_line(&HookLine::of(&json!({ "aside": forged })));
         assert_eq!(read, Aside::default(), "{forged}");
     }
 }

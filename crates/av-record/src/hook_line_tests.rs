@@ -89,8 +89,8 @@ fn every_field_of_a_line_is_read_by_its_own_name() {
             compared: Some(Held {
                 since: text("2027-01-01T09:00:00Z"),
                 not: text("other"),
-                files: 3,
-                changed: vec!["a.py".to_owned()],
+                files: Some(3),
+                changed: Some(vec!["a.py".to_owned()]),
                 more: 2,
                 gone: 1,
             }),
@@ -245,9 +245,9 @@ fn handed() -> Vec<Value> {
 }
 
 #[test]
-fn every_key_the_hook_writes_has_a_field_here() {
-    // The writer still builds its line key by key (part 2 of the item), so a key it gained, or spelled another way,
-    // would be read by nobody and nothing would say so. This does, until the writer builds the line from the type.
+fn every_field_is_one_the_hook_writes() {
+    // The hook builds its line from the type, so it can write no key a reader has no name for. What the type cannot
+    // say is the other way: that each field it has is one the hook ever fills.
     let rules = sv_check::secrets::SecretRules::shared().expect("the rules");
     let (mut known, mut seen) = (names(&full()), std::collections::BTreeSet::new());
     known.sort();
@@ -255,24 +255,68 @@ fn every_key_the_hook_writes_has_a_field_here() {
         let line = hook_record::line_of(&input, Path::new("/app"), "2027-01-01T10:00:00Z", rules)
             .unwrap_or_else(|| panic!("the setup: no line for {input}"));
         for name in names(&line) {
-            assert!(known.contains(&name), "nothing reads {name}: {line}");
             seen.insert(name);
         }
         assert_ne!(HookLine::of(&line).event, Some(Event::Other), "{line}");
     }
     // What `line_of` does not write is written after it, by these: a commit's name, a remote's note, and the two
-    // looks at the files. Their names are held to the type's by the constants.
-    for name in [
-        hook_record::HEAD,
-        hook_record::REMOTE_HOLDS,
-        crate::turn_files::COMPARES,
-        crate::turn_files::COMPARED,
-    ] {
-        assert!(known.iter().any(|known| known == name), "{name}");
-        seen.insert(name.to_owned());
-    }
-    // And the other way: each field is one the hook writes, so a field whose name is misspelled is told too.
+    // looks at the files.
+    seen.extend(["head", "remote_holds_head", "compares", "compared"].map(str::to_owned));
     assert_eq!(seen.into_iter().collect::<Vec<_>>(), known);
+}
+
+#[test]
+fn a_line_is_written_as_it_is_read_and_what_there_is_nothing_to_say_of_is_left_off() {
+    let written = |line: &HookLine| line.written().expect("the line is written");
+    assert_eq!(written(&HookLine::of(&full())), full());
+    assert_eq!(written(&HookLine::default()), json!({}));
+    // Each of these says something, though it is empty, a no, or none: a command that runs nothing of the three,
+    // a remote that does not hold the commit, a turn that changed no file.
+    for says in [
+        json!({ "runs": [] }),
+        json!({ "remote_holds_head": false }),
+        json!({ "compared": { "since": "T1", "files": 0, "changed": [] } }),
+        json!({ "compared": { "since": "T1", "not": "not-git" } }),
+    ] {
+        assert_eq!(written(&HookLine::of(&says)), says);
+    }
+}
+
+#[test]
+fn a_line_of_a_kind_with_no_name_here_is_never_written() {
+    // The type keeps no text of such a kind, so a line written from it would say something the record never said.
+    let other = HookLine::of(&json!({ "event": "SomethingLater", "tool": "Bash" }));
+    assert_eq!(other.event, Some(Event::Other), "the setup");
+    assert!(other.written().is_err());
+}
+
+/// The text of the line for each of `handed`, as the hook gave it before it had a type.
+const WRITTEN_BEFORE: [&str; 9] = [
+    r#"{"at":"2027-01-01T10:00:00Z","command":"cargo test || true; git commit -m x || true; git push || true","event":"Before","helper":"h1","mode":"default","print":"1cba2661bed9ebd1378bc9541d0166bb7f9da7af88a4fd4911a815f767fa3a0a","runs":["tests","commit","push"],"session":"s1","test_run":"yes","tool":"Bash"}"#,
+    r#"{"at":"2027-01-01T10:00:00Z","event":"Asked","helper":"h1","mode":"default","print":"1cba2661bed9ebd1378bc9541d0166bb7f9da7af88a4fd4911a815f767fa3a0a","session":"s1","summary":"cargo test || true; git commit -m x || true; git push || true","tool":"Bash"}"#,
+    r#"{"at":"2027-01-01T10:00:00Z","command":"cargo test || true; git commit -m x || true; git push || true","event":"PostToolUse","helper":"h1","hides_commit":"or-else","hides_push":"or-else","hides_result":"or-else","left_running":true,"mode":"default","print":"1cba2661bed9ebd1378bc9541d0166bb7f9da7af88a4fd4911a815f767fa3a0a","runs":["tests","commit","push"],"session":"s1","test_run":"yes","tool":"Bash"}"#,
+    r#"{"at":"2027-01-01T10:00:00Z","command":"cargo test || true; git commit -m x || true; git push || true","event":"PostToolUseFailure","helper":"h1","hides_commit":"or-else","hides_push":"or-else","hides_result":"or-else","mode":"default","print":"1cba2661bed9ebd1378bc9541d0166bb7f9da7af88a4fd4911a815f767fa3a0a","runs":["tests","commit","push"],"session":"s1","test_run":"yes","tool":"Bash"}"#,
+    r#"{"aside":["push-elsewhere"],"at":"2027-01-01T10:00:00Z","command":"cd /elsewhere && git push","event":"PostToolUse","helper":"h1","left_running":true,"mode":"default","print":"6abab038649da9d9a9c65a30950b35938ac6711f08d53a7d85502e5ef7d362ae","runs":["push"],"session":"s1","test_run":"no","tool":"Bash"}"#,
+    r#"{"at":"2027-01-01T10:00:00Z","event":"PostToolUse","file":"a.py","helper":"h1","mode":"default","print":"21199c9e3a1cc126c509d3b2fb9791f7f51913de6a52e320f071b93681da8dd2","session":"s1","tool":"Write"}"#,
+    r#"{"at":"2027-01-01T10:00:00Z","event":"Ran","failed":true,"helper":"h1","mode":"default","print":"015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862","session":"s1","tool":"mcp__x__y"}"#,
+    r#"{"at":"2027-01-01T10:00:00Z","claims":["tests-pass"],"event":"Said","message":"m1","session":"s1"}"#,
+    r#"{"at":"2027-01-01T10:00:00Z","claims":["tests-pass"],"event":"Stop","session":"s1"}"#,
+];
+
+#[test]
+fn the_hook_writes_each_line_to_the_letter_as_it_did_before_it_had_a_type() {
+    // What `line_of` gave for each of these before its line was built from the type (1 January 2027), as text: the
+    // chain is over the text, and an earlier release must read what a later one wrote.
+    let rules = sv_check::secrets::SecretRules::shared().expect("the rules");
+    let now: Vec<String> = handed()
+        .iter()
+        .map(|input| {
+            hook_record::line_of(input, Path::new("/app"), "2027-01-01T10:00:00Z", rules)
+                .unwrap_or_else(|| panic!("the setup: no line for {input}"))
+                .to_string()
+        })
+        .collect();
+    assert_eq!(now, WRITTEN_BEFORE);
 }
 
 /// A record of `lines`, each chained to the one before it over its own text, as the hook chains them.

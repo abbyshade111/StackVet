@@ -61,9 +61,10 @@ fn hook(state: &Path, app: &Path, n: usize, event: &str, command: &str) {
     let input = serde_json::json!({ "hook_event_name": event, "session_id": "s", "tool_name": "Bash",
         "tool_input": { "command": command } });
     let at = format!("2026-12-24T05:00:{n:02}Z");
-    let mut line = av_record::hook_record::line_of(&input, app, &at, rules).expect("a line");
+    let mut line = av_record::hook_record::made_of(&input, app, &at, rules).expect("a line");
     av_record::hook_record::note_head(&mut line, app);
-    av_record::hook_record::append(&path, line).expect("the line is written");
+    av_record::hook_record::append(&path, line.written().expect("the line"))
+        .expect("the line is written");
 }
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";

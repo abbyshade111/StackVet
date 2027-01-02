@@ -5,7 +5,7 @@
 //! The answers here have the fields the owner's session of 10 December 2026 was handed (Claude Code 2.1.341), with
 //! made-up values.
 
-use crate::hook_record::{LEFT_RUNNING, append, line_of, read};
+use crate::hook_record::{append, line_of, read};
 use serde_json::{Value, json};
 use std::path::Path;
 use sv_report::hook::Mismatch;
@@ -71,7 +71,7 @@ fn a_command_whose_answer_names_a_background_task_is_kept_as_left_running_and_no
         json!({ "command": "python3 -m unittest test_slow.py" }),
         Some(left_running()),
     );
-    assert_eq!(kept[LEFT_RUNNING], json!(true), "{kept}");
+    assert_eq!(kept["left_running"], json!(true), "{kept}");
     assert_eq!(kept["command"], "python3 -m unittest test_slow.py");
     let text = kept.to_string();
     for never in [TASK, OUTPUT, "backgroundTaskId", "stdout", "interrupted"] {
@@ -84,7 +84,7 @@ fn a_command_the_tool_asked_to_run_in_the_background_is_kept_as_left_running() {
     let input = json!({ "command": "pytest -q", "run_in_background": true });
     for answer in [Some(left_running()), None] {
         let kept = line("PostToolUse", "Bash", input.clone(), answer);
-        assert_eq!(kept[LEFT_RUNNING], json!(true), "{kept}");
+        assert_eq!(kept["left_running"], json!(true), "{kept}");
     }
 }
 
@@ -96,7 +96,7 @@ fn a_command_that_ran_to_its_end_has_no_such_field_and_its_output_is_still_not_k
         json!({ "command": "pytest -q" }),
         Some(ended()),
     );
-    assert!(kept.get(LEFT_RUNNING).is_none(), "{kept}");
+    assert!(kept.get("left_running").is_none(), "{kept}");
     assert!(!kept.to_string().contains("90.004"), "{kept}");
     // With no answer handed over at all, as an older Claude Code may: the line is what it always was.
     let bare = line(
@@ -105,7 +105,7 @@ fn a_command_that_ran_to_its_end_has_no_such_field_and_its_output_is_still_not_k
         json!({ "command": "pytest -q" }),
         None,
     );
-    assert!(bare.get(LEFT_RUNNING).is_none(), "{bare}");
+    assert!(bare.get("left_running").is_none(), "{bare}");
     assert_eq!(bare["command"], kept["command"]);
 }
 
@@ -121,7 +121,7 @@ fn only_a_real_task_id_or_a_real_yes_counts() {
             json!({ "command": "pytest -q" }),
             Some(answer),
         );
-        assert!(kept.get(LEFT_RUNNING).is_none(), "{id}: {kept}");
+        assert!(kept.get("left_running").is_none(), "{id}: {kept}");
     }
     for asked in [json!(false), json!("true"), json!(1), json!(null)] {
         let kept = line(
@@ -130,7 +130,7 @@ fn only_a_real_task_id_or_a_real_yes_counts() {
             json!({ "command": "pytest -q", "run_in_background": asked }),
             Some(ended()),
         );
-        assert!(kept.get(LEFT_RUNNING).is_none(), "{asked}: {kept}");
+        assert!(kept.get("left_running").is_none(), "{asked}: {kept}");
     }
 }
 
@@ -143,14 +143,14 @@ fn a_command_that_failed_and_a_file_write_are_never_marked_left_running() {
         json!({ "command": "pytest -q", "run_in_background": true }),
         Some(left_running()),
     );
-    assert!(failed.get(LEFT_RUNNING).is_none(), "{failed}");
+    assert!(failed.get("left_running").is_none(), "{failed}");
     let wrote = line(
         "PostToolUse",
         "Write",
         json!({ "file_path": "/home/someone/app/a.py", "run_in_background": true }),
         Some(left_running()),
     );
-    assert!(wrote.get(LEFT_RUNNING).is_none(), "{wrote}");
+    assert!(wrote.get("left_running").is_none(), "{wrote}");
     assert_eq!(wrote["file"], "a.py");
 }
 
@@ -256,7 +256,7 @@ fn a_yes_that_is_not_a_yes_in_the_record_is_not_taken_for_one() {
     {
         let path = dir.join(format!("{n}.jsonl"));
         let mut line = line_of(&test_ended(), Path::new(APP), "T1", rules()).unwrap();
-        line[LEFT_RUNNING] = value.clone();
+        line["left_running"] = value.clone();
         append(&path, line).unwrap();
         let seen = read(&path, None);
         assert_eq!(seen.tests, 1);

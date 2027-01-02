@@ -14,7 +14,7 @@ fn asked(lines: &[(Option<&str>, &str)]) -> asked::Seen {
             "at": format!("T{n}"), "summary": "something",
         });
         if let Some(id) = helper {
-            line[crate::hook_record::HELPER] = json!(id);
+            line["helper"] = json!(id);
         }
         text.push_str(&format!("{line}\n"));
     }

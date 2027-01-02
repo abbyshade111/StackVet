@@ -3,7 +3,7 @@
 //! comparison. Each test makes a real git repository, since the list of files is git's.
 
 use super::*;
-use crate::hook_line::HookLine;
+use crate::hook_line::{HookLine, changed};
 use std::process::Command;
 
 fn rules() -> &'static sv_check::secrets::SecretRules {
@@ -104,7 +104,7 @@ fn second_look(place: &Place) -> Compared {
     let held = end(&place.app, &place.note, rules())
         .expect("the second look is taken")
         .expect("a first look was noted");
-    compared_of(&HookLine::of(&json!({ COMPARED: held }))).expect("the line holds a comparison")
+    compared_of(&HookLine::of(&json!({ "compared": held }))).expect("the line holds a comparison")
 }
 
 #[test]
@@ -350,7 +350,7 @@ fn a_changed_files_name_is_kept_with_keys_cut_and_cut_short() {
     for name in [&keyed, &long] {
         std::fs::write(place.app.join(name), "two\n").unwrap();
     }
-    let held = end(&place.app, &place.note, rules()).unwrap().unwrap();
+    let held = json!(end(&place.app, &place.note, rules()).unwrap().unwrap());
     let text = held.to_string();
     // The setup: both files are named.
     assert_eq!(held["changed"].as_array().map(Vec::len), Some(2), "{text}");
@@ -385,14 +385,14 @@ fn more_changed_files_than_a_line_names_are_counted() {
         std::fs::write(place.app.join(name), "two\n").unwrap();
     }
     // What the hook wrote, as it wrote it: a reader holds a line to the same limit, and would hide a longer one.
-    let held = end(&place.app, &place.note, rules()).unwrap().unwrap();
+    let held = json!(end(&place.app, &place.note, rules()).unwrap().unwrap());
     assert_eq!(
         held["changed"].as_array().map(Vec::len),
         Some(MOST_NAMED),
         "the line names more files than its limit"
     );
     assert_eq!(held["more"], json!(7));
-    let compared = compared_of(&HookLine::of(&json!({ COMPARED: held }))).unwrap();
+    let compared = compared_of(&HookLine::of(&json!({ "compared": held }))).unwrap();
     assert_eq!(compared.changed.len(), MOST_NAMED);
     assert_eq!(compared.more, 7);
     assert!(!compared.names_all());
@@ -407,34 +407,46 @@ fn the_hook_looks_before_a_turns_first_call_and_at_its_end_and_not_at_a_helpers_
     let record = place.record.clone();
     let line = |event: &str| json!({ "at": "t", "event": event, "session": "session-one" });
     let mut first = line(crate::hook_record::BEFORE);
-    around(&mut first, &place.app, &record, rules()).unwrap();
-    assert_eq!(first[COMPARES], json!(true));
+    changed(&mut first, |line| {
+        around(line, &place.app, &record, rules()).unwrap()
+    });
+    assert_eq!(first["compares"], json!(true));
     std::fs::write(place.app.join("src/app.py"), "two\n").unwrap();
     // The turn's second call, and a line after a call: no look, and no mark.
     for event in [crate::hook_record::BEFORE, "PostToolUse"] {
         let mut later = line(event);
-        around(&mut later, &place.app, &record, rules()).unwrap();
-        assert_eq!(later.get(COMPARES), None, "{event}");
-        assert_eq!(later.get(COMPARED), None, "{event}");
+        changed(&mut later, |line| {
+            around(line, &place.app, &record, rules()).unwrap()
+        });
+        assert_eq!(later.get("compares"), None, "{event}");
+        assert_eq!(later.get("compared"), None, "{event}");
     }
     // A helper's end is not the turn's.
     let mut helper = line("Stop");
-    helper[crate::hook_record::HELPER] = json!("a1b2");
-    around(&mut helper, &place.app, &record, rules()).unwrap();
-    assert_eq!(helper.get(COMPARED), None);
+    helper["helper"] = json!("a1b2");
+    changed(&mut helper, |line| {
+        around(line, &place.app, &record, rules()).unwrap()
+    });
+    assert_eq!(helper.get("compared"), None);
     assert!(place.note.exists(), "a helper's end used the turn's note");
     let mut ended = line("Stop");
-    around(&mut ended, &place.app, &record, rules()).unwrap();
-    assert_eq!(ended[COMPARED]["changed"], json!(["src/app.py"]));
+    changed(&mut ended, |line| {
+        around(line, &place.app, &record, rules()).unwrap()
+    });
+    assert_eq!(ended["compared"]["changed"], json!(["src/app.py"]));
     // A turn that ran nothing: no first look, so nothing is said of its files.
     let mut quiet = line("Stop");
-    around(&mut quiet, &place.app, &record, rules()).unwrap();
-    assert_eq!(quiet.get(COMPARED), None);
+    changed(&mut quiet, |line| {
+        around(line, &place.app, &record, rules()).unwrap()
+    });
+    assert_eq!(quiet.get("compared"), None);
     // Another session's turn has a note of its own.
     let mut other =
         json!({ "at": "t", "event": crate::hook_record::BEFORE, "session": "session-two" });
-    around(&mut other, &place.app, &record, rules()).unwrap();
-    assert_eq!(other[COMPARES], json!(true));
+    changed(&mut other, |line| {
+        around(line, &place.app, &record, rules()).unwrap()
+    });
+    assert_eq!(other["compares"], json!(true));
     assert_ne!(
         note_of(&record, "session-two"),
         note_of(&record, "session-one")
@@ -495,9 +507,12 @@ fn a_reader_takes_a_comparison_as_text_that_could_be_anything() {
         json!(["a"]),
         Value::Null,
     ] {
-        assert_eq!(compared_of(&HookLine::of(&json!({ COMPARED: junk }))), None);
+        assert_eq!(
+            compared_of(&HookLine::of(&json!({ "compared": junk }))),
+            None
+        );
     }
-    let odd = compared_of(&HookLine::of(&json!({ COMPARED: {
+    let odd = compared_of(&HookLine::of(&json!({ "compared": {
         "since": "x".repeat(500),
         "not": "because the tool said so",
         "files": -3,
@@ -510,7 +525,7 @@ fn a_reader_takes_a_comparison_as_text_that_could_be_anything() {
     assert_eq!((odd.files, odd.more, odd.gone), (0, 0, 0));
     assert!(odd.changed.is_empty() && !odd.names_all());
     assert_eq!(odd.why_not(), Some("of something av has no words for"));
-    let long = compared_of(&HookLine::of(&json!({ COMPARED: {
+    let long = compared_of(&HookLine::of(&json!({ "compared": {
         "changed": (0..MOST_NAMED + 50).map(|n| json!(format!("f{n}"))).chain([json!(4)]).collect::<Vec<_>>(),
     } })))
     .unwrap();

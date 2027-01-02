@@ -148,7 +148,7 @@ fn a_command_with_no_end_is_said_as_one_and_a_later_end_settles_it() {
     );
     assert_eq!(seen.no_end, 1);
     let mut left = ran("git push");
-    left[crate::hook_record::LEFT_RUNNING] = json!(true);
+    left["left_running"] = json!(true);
     let seen = of(&record(&[left, ended(&[PUSHED])]));
     assert_eq!(seen.no_end, 1);
     // The line before a call, and then its end: the end is what stands.
