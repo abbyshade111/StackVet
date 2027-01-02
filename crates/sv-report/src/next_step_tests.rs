@@ -66,8 +66,7 @@ pub(crate) fn empty_report(gaps: Vec<crate::Gap>) -> Report {
 }
 
 fn finding() -> sv_check::Finding {
-    sv_check::finding::found(sv_check::Finding {
-        evidence: Vec::new(),
+    let mut finding = sv_check::finding::found(sv_check::Reported {
         rule_id: "ast.eval".into(),
         title: "eval of a value the user gives".into(),
         severity: sv_check::Severity::High,
@@ -82,16 +81,9 @@ fn finding() -> sv_check::Finding {
         description: String::new(),
         impact: String::new(),
         fix: String::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: "v2-ast.eval-4".into(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
-    })
+    });
+    finding.fingerprint = "v2-ast.eval-4".into();
+    finding
 }
 
 #[test]

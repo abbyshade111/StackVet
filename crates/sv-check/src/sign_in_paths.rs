@@ -11,7 +11,7 @@
 //! nothing. A path named `/auth` may not sign anybody in, and a way in may be named something none of these words
 //! say, so the list is where to look, never evidence.
 
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Finding, Location, Reported, Severity};
 use crate::route_guards::RouteLine;
 use regex::Regex;
 use std::sync::LazyLock;
@@ -218,17 +218,7 @@ pub fn not_listed_findings(listing: &sv_scan::files::Listing, listed: &[String])
     not_listed(&ways, listed)
         .into_iter()
         .map(|way| {
-            crate::finding::found(Finding {
-                evidence: Vec::new(),
-                also_reported_by: Vec::new(),
-                fingerprint: String::new(),
-                earlier_fingerprints: Vec::new(),
-                marked_test_code: false,
-                bundled_library: None,
-                outranked: None,
-                also_on_this_line: Vec::new(),
-                vulnerability: None,
-                help_uri: None,
+            crate::finding::found(Reported {
                 rule_id: NOT_LISTED.into(),
                 // The way in is in the title, because the title is what tells one finding of this rule from
                 // another in the same file: a rule whose id starts with `config.` is fingerprinted by its rule,

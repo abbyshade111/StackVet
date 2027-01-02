@@ -5,17 +5,7 @@ use super::{Finding, Severity, mark_rust_test_code};
 use std::path::Path;
 
 fn finding_in(file: &str) -> Finding {
-    Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: format!("fp-{file}"),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    let mut finding = crate::finding::found(crate::finding::Reported {
         rule_id: "ast.file-path-from-value".into(),
         title: "A file is opened at a path built from a value".into(),
         severity: Severity::Medium,
@@ -30,7 +20,9 @@ fn finding_in(file: &str) -> Finding {
         description: String::new(),
         impact: String::new(),
         fix: String::new(),
-    }
+    });
+    finding.fingerprint = format!("fp-{file}");
+    finding
 }
 
 fn write(dir: &Path, file: &str, text: &str) {

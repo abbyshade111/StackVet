@@ -23,7 +23,7 @@
 //! framework `sv` cites, so a note says which of its risks it speaks to in words only.
 
 use crate::config::ConfigReport;
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Finding, Location, Reported, Severity};
 use crate::secrets::SecretRules;
 use serde::Serialize;
 use serde_json::Value;
@@ -481,29 +481,19 @@ pub fn hidden_characters(listing: &Listing, report: &mut ConfigReport) {
         }
     }
     if !unread.is_empty() {
-        report.not_assessed.push((
-            HIDDEN.to_owned(),
+        report.not_assessed.skip(
+            HIDDEN,
             format!(
                 "`sv` could not read {}, so characters hidden in it would not be seen.",
                 unread.join(", ")
             ),
-        ));
+        );
     }
 }
 
 #[track_caller]
 fn hidden_finding(entry: &Entry, line: usize, count: usize, kinds: &[&str]) -> Finding {
-    crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    crate::finding::found(Reported {
         rule_id: HIDDEN.into(),
         title: "An instruction file for the AI coding tool holds characters a person cannot see"
             .into(),

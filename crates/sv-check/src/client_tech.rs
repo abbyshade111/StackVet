@@ -8,7 +8,7 @@
 //! finding: no list of what a page loads is complete, so finding none shows nothing.
 
 use crate::config::ConfigReport;
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Finding, Location, Reported, Severity};
 use crate::sbom::Sbom;
 use regex::Regex;
 use std::sync::LazyLock;
@@ -253,17 +253,7 @@ fn library_finding(
     (_, _, name, when): &(&str, u64, &str, &str),
     what: &str,
 ) -> Finding {
-    let finding = crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    let finding = crate::finding::found(Reported {
         rule_id: "config.client-tech-unsupported".into(),
         title: "The app's pages use client-side technology that is no longer supported".into(),
         severity: Severity::Medium,
@@ -291,17 +281,7 @@ fn library_finding(
 
 #[track_caller]
 fn plug_in_finding(location: Location, what: &str) -> Finding {
-    let finding = crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    let finding = crate::finding::found(Reported {
         rule_id: CLIENT_TECH.into(),
         title: "The app's pages use client-side technology that is no longer supported".into(),
         severity: Severity::Medium,

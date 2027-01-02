@@ -6,7 +6,7 @@
 //! or the Secure by Design checklist asks for a way to report a vulnerability (ADR-049).
 
 use crate::config::Outcome;
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Location, Reported, Severity};
 use regex::Regex;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -52,17 +52,7 @@ pub(crate) fn placeholder(app_dir: &Path, files: &[PathBuf]) -> Outcome {
         1 => " One more line in the app's security files gives a stand-in too.".to_owned(),
         n => format!(" {n} more lines in the app's security files give stand-ins too."),
     };
-    Outcome::Failed(Box::new(crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    Outcome::Failed(Box::new(crate::finding::found(Reported {
         rule_id: PLACEHOLDER.into(),
         title: "The place to report a security problem is a placeholder".into(),
         severity: Severity::Low,

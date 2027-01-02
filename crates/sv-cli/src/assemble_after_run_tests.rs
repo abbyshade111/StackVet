@@ -21,8 +21,7 @@ const HEADER_ONLY: &str = "from flask import Flask, request, abort\n\napp = Flas
 const TITLE: &str = "A cookie opens a private page without the proxy's header";
 
 fn finding(rule: &str) -> sv_check::Finding {
-    sv_check::finding::found(sv_check::Finding {
-        evidence: Vec::new(),
+    let mut finding = sv_check::finding::found(sv_check::Reported {
         rule_id: rule.into(),
         title: TITLE.into(),
         severity: Severity::Medium,
@@ -34,16 +33,9 @@ fn finding(rule: &str) -> sv_check::Finding {
         description: "Seen.".into(),
         impact: String::new(),
         fix: String::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: format!("fp-{rule}"),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
-    })
+    });
+    finding.fingerprint = format!("fp-{rule}");
+    finding
 }
 
 /// The report for the app above, were its run to have come to `findings`.

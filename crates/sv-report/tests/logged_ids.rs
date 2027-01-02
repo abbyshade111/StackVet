@@ -17,17 +17,7 @@ fn frameworks() -> Frameworks {
 }
 
 fn finding(rule_id: &str, requirement_ids: &[&str]) -> Finding {
-    Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    sv_check::finding::found(sv_check::finding::Reported {
         rule_id: rule_id.into(),
         title: "something".into(),
         severity: Severity::High,
@@ -42,7 +32,7 @@ fn finding(rule_id: &str, requirement_ids: &[&str]) -> Finding {
         description: "d".into(),
         impact: "i".into(),
         fix: "f".into(),
-    }
+    })
 }
 
 fn inputs<'a>(

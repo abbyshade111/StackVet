@@ -96,7 +96,7 @@ pub(super) fn flow_checks(
             Tried::Held { steps, tries } => held.push((name, steps, tries)),
             Tried::Skipped => skipped_any = true,
             Tried::NotJudged(why) => {
-                out.not_assessed.push((ID.to_owned(), why));
+                out.not_assessed.skip(ID, why);
                 unjudged.push(name);
             }
         }

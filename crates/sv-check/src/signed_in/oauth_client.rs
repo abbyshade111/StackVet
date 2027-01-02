@@ -78,7 +78,7 @@ pub(super) fn authorization_server_checks(
     out: &mut Outcome,
 ) {
     let not_assessed = |out: &mut Outcome, why: String| {
-        out.not_assessed.push((ALL.to_owned(), why));
+        out.not_assessed.skip(ALL, why);
     };
     // A client `sv` registers itself, when stackvet.toml declares none and the server takes registrations.
     let registered;
@@ -164,7 +164,7 @@ pub(super) fn authorization_server_checks(
             } else {
                 why
             };
-            out.not_assessed.push((ALL_BUT_PAR.to_owned(), why));
+            out.not_assessed.skip(ALL_BUT_PAR, why);
             // A server that takes only pushed requests refuses this one, as V10.4.13 asks.
             par::when_refused(http, &ask, secret.as_deref(), out);
             return;
@@ -734,14 +734,14 @@ fn redirect_check(http: &mut dyn Http, ask: &Ask, out: &mut Outcome) {
         return;
     }
     if !unread.is_empty() {
-        out.not_assessed.push((
-            REDIRECT.to_owned(),
+        out.not_assessed.skip(
+            REDIRECT,
             format!(
                 "Asked for a sign-in code with {}, the authorization server gave no answer that can be read as a \
                  refusal (it crashed, did not answer, or was limiting requests), so nothing was concluded.",
                 unread.join(", and with ")
             ),
-        ));
+        );
         return;
     }
     // Refused, but only worth anything if the registered address still answers: a server that refuses everything
@@ -764,10 +764,10 @@ fn redirect_check(http: &mut dyn Http, ask: &Ask, out: &mut Outcome) {
                 .in_part(),
             );
         }
-        Err(why) => out.not_assessed.push((
-            REDIRECT.to_owned(),
+        Err(why) => out.not_assessed.skip(
+            REDIRECT,
             format!("After the changed redirect addresses were refused, the registered one was asked again: {why}"),
-        )),
+        ),
     }
 }
 
@@ -777,8 +777,8 @@ fn code_check(http: &mut dyn Http, ask: &Ask, secret: Option<&str>, code: &str, 
     let first = ask.exchange(http, "oauth-token", code, secret);
     out.issued.extend(tokens_in(&first));
     let Some(token) = access_token(&first) else {
-        out.not_assessed.push((
-            CODE.to_owned(),
+        out.not_assessed.skip(
+            CODE,
             format!(
                 "The sign-in code was sent to the token address, {}, with the PKCE verifier{}, and was not exchanged for \
                  an access token ({}), so whether it can be used twice was not asked.",
@@ -786,7 +786,7 @@ fn code_check(http: &mut dyn Http, ask: &Ask, secret: Option<&str>, code: &str, 
                 if secret.is_some() { " and the client's secret" } else { "" },
                 status(&first)
             ),
-        ));
+        );
         return;
     };
     let again = ask.exchange(http, "oauth-token-again", code, secret);
@@ -814,14 +814,14 @@ fn code_check(http: &mut dyn Http, ask: &Ask, secret: Option<&str>, code: &str, 
         return;
     }
     if !refused(&again) {
-        out.not_assessed.push((
-            CODE.to_owned(),
+        out.not_assessed.skip(
+            CODE,
             format!(
                 "The sign-in code, sent a second time, was answered {}, neither a token nor a refusal, so nothing was \
                  concluded.",
                 status(&again)
             ),
-        ));
+        );
         return;
     }
     // Refused. Whether the token the first exchange gave was revoked, where the server says how to ask.

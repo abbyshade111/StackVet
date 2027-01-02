@@ -13,7 +13,7 @@
 //!   What matters about `.env` is whether it is committed, which is its own rule.
 //! * Nothing that did not get read is reported as clean. The caller is told which files were skipped.
 
-use crate::finding::{Confidence, Finding, Location, Secret, Severity};
+use crate::finding::{Confidence, Finding, Location, Reported, Secret, Severity};
 use anyhow::{Context, Result};
 use regex::Regex;
 use serde::Deserialize;
@@ -530,17 +530,7 @@ fn place_piece(
             if looks_like_placeholder(value) {
                 continue;
             }
-            let finding = crate::finding::found(Finding {
-                evidence: Vec::new(),
-                also_reported_by: Vec::new(),
-                fingerprint: String::new(),
-                earlier_fingerprints: Vec::new(),
-                marked_test_code: false,
-                bundled_library: None,
-                outranked: None,
-                also_on_this_line: Vec::new(),
-                vulnerability: None,
-                help_uri: None,
+            let finding = crate::finding::found(Reported {
                 rule_id: rule.id.clone(),
                 title: rule.title.clone(),
                 severity: rule.severity,
@@ -666,17 +656,7 @@ fn url_password_findings(
         if !keep.contains(&password.start()) {
             continue;
         }
-        let finding = crate::finding::found(Finding {
-            evidence: Vec::new(),
-            also_reported_by: Vec::new(),
-            fingerprint: String::new(),
-            earlier_fingerprints: Vec::new(),
-            marked_test_code: false,
-            bundled_library: None,
-            outranked: None,
-            also_on_this_line: Vec::new(),
-            vulnerability: None,
-            help_uri: None,
+        let finding = crate::finding::found(Reported {
             rule_id: URL_PASSWORD_RULE.into(),
             title: "A password is written into a web address in a file".into(),
             severity: Severity::High,
@@ -1076,17 +1056,7 @@ fn assignment_findings(
         } else {
             description
         };
-        let finding = crate::finding::found(Finding {
-            evidence: Vec::new(),
-            also_reported_by: Vec::new(),
-            fingerprint: String::new(),
-            earlier_fingerprints: Vec::new(),
-            marked_test_code: false,
-            bundled_library: None,
-            outranked: None,
-            also_on_this_line: Vec::new(),
-            vulnerability: None,
-            help_uri: None,
+        let finding = crate::finding::found(Reported {
             rule_id: ASSIGNMENT_RULE.into(),
             title,
             severity,

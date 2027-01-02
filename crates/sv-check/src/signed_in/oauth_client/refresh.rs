@@ -51,8 +51,7 @@ pub(super) fn refresh_check(
     secret: Option<&str>,
     out: &mut Outcome,
 ) {
-    let not_assessed =
-        |out: &mut Outcome, why: String| out.not_assessed.push((REFRESH.to_owned(), why));
+    let not_assessed = |out: &mut Outcome, why: String| out.not_assessed.skip(REFRESH, why);
     if secret.is_some() {
         not_assessed(
             out,

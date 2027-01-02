@@ -32,38 +32,37 @@ pub(super) fn image_metadata_checks(
     out: &mut Outcome,
 ) {
     if !takes_jpeg(upload.accepts.as_deref()) {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             format!(
                 "Whether the app removes where a photo was taken from it: `sv` sends a JPEG photo for this, and \
                  `accepts` under the `upload` entry for {} does not name JPEG. If the app takes photos, add \
                  `\"jpg\"` to `accepts`.",
                 upload.path
             ),
-        ));
+        );
         return;
     }
     let Some(serves_at) = upload.serves_at.as_deref() else {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             format!(
                 "Whether the app removes where a photo was taken from it: the photo has to be fetched back to tell, \
                  and stackvet.toml does not say where {} serves an upload. Add `serves-at = \"/files/{{name}}\"` \
                  (the address, with `{{name}}` where the file's name goes) to the `upload` entry.",
                 upload.path
             ),
-        ));
+        );
         return;
     };
     let Some(signed_in) =
         confirm.and_then(|_| sign_in(http, users, "a-metadata", &accounts.a, &mut out.steps))
     else {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             "A photo carrying a location was to be sent with a sign-in of its own, and the sign-in did not work, so \
-             it was not sent."
-                .to_owned(),
-        ));
+             it was not sent.",
+        );
         return;
     };
     let session = &signed_in.session;
@@ -81,26 +80,26 @@ pub(super) fn image_metadata_checks(
         &token,
     );
     let Some(taken) = answer.clone().filter(|_| !super::uploads::refused(&answer)) else {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             format!(
                 "A JPEG photo carrying a made-up location was not accepted at {} ({}), so what the app keeps of a \
                  photo's metadata could not be seen.",
                 upload.path,
                 status(&answer)
             ),
-        ));
+        );
         return;
     };
     if super::uploads::shows_upload_form(&taken) {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             format!(
                 "A JPEG photo sent to {} was answered {} with the upload form again, and nothing showed it was kept, \
                  so what the app keeps of a photo's metadata could not be seen.",
                 upload.path, taken.status
             ),
-        ));
+        );
         return;
     }
     out.steps.push(format!(
@@ -114,15 +113,15 @@ pub(super) fn image_metadata_checks(
             "fetched the photo back from {path}: {}",
             status(&fetched)
         ));
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             format!(
                 "The photo was accepted, and was not found where stackvet.toml says uploads are served, {path} ({}), \
                  so what the app keeps of its metadata could not be seen. An app that renames what it keeps cannot be \
                  fetched back by the name sent.",
                 status(&fetched)
             ),
-        ));
+        );
         return;
     };
     // A JPEG's first three bytes are none of them ASCII, so in the text `sv` reads they are three replacements.
@@ -133,13 +132,13 @@ pub(super) fn image_metadata_checks(
     if !a_jpeg {
         out.steps
             .push(format!("fetched the photo back from {path}: not a JPEG"));
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             format!(
                 "The photo was accepted, and what {path} served back was not a JPEG, so whether its metadata was \
                  removed could not be seen."
             ),
-        ));
+        );
         return;
     }
     let kept: Vec<&str> = [
@@ -179,13 +178,13 @@ pub(super) fn image_metadata_checks(
         out.steps.push(format!(
             "fetched the photo back from {path}: longer than the part `sv` keeps"
         ));
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             format!(
                 "The photo {path} served back was longer than the part of an answer `sv` keeps, so metadata past \
                  that part could not be seen."
             ),
-        ));
+        );
         return;
     }
     out.steps.push(format!(

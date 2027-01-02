@@ -236,31 +236,23 @@ mod tests {
         std::fs::write(dir.join("public/js/app.js"), "eval(x);\n").unwrap();
         // The same banner in a file that is not a script is not a copy of the library.
         std::fs::write(dir.join("notes.md"), format!("{banner}eval(x);\n")).unwrap();
-        let finding = |file: &str| Finding {
-            evidence: Vec::new(),
-            rule_id: "ast.dynamic-code-execution".into(),
-            title: String::new(),
-            severity: crate::Severity::High,
-            confidence: crate::Confidence::Medium,
-            location: crate::Location {
-                file: file.into(),
-                line: 2,
-            },
-            secret: None,
-            requirement_ids: Vec::new(),
-            cwe: Vec::new(),
-            description: String::new(),
-            impact: String::new(),
-            fix: String::new(),
-            also_reported_by: Vec::new(),
-            fingerprint: String::new(),
-            earlier_fingerprints: Vec::new(),
-            marked_test_code: false,
-            bundled_library: None,
-            outranked: None,
-            also_on_this_line: Vec::new(),
-            vulnerability: None,
-            help_uri: None,
+        let finding = |file: &str| {
+            crate::finding::found(crate::finding::Reported {
+                rule_id: "ast.dynamic-code-execution".into(),
+                title: String::new(),
+                severity: crate::Severity::High,
+                confidence: crate::Confidence::Medium,
+                location: crate::Location {
+                    file: file.into(),
+                    line: 2,
+                },
+                secret: None,
+                requirement_ids: Vec::new(),
+                cwe: Vec::new(),
+                description: String::new(),
+                impact: String::new(),
+                fix: String::new(),
+            })
         };
         let mut findings = vec![
             finding("public/js/jquery.min.js"),

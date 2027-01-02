@@ -29,7 +29,7 @@ pub(super) fn session_timeout_checks(
     let idle = policy.idle_timeout_minutes;
     let lifetime = policy.session_lifetime_minutes;
     let say = |id: &str, why: String, out: &mut Outcome| {
-        out.not_assessed.push((id.to_owned(), why));
+        out.not_assessed.skip(id, why);
     };
     if idle.is_none() && lifetime.is_none() {
         say(
@@ -317,7 +317,7 @@ pub(super) fn invented_session_check(
     carried: Option<bool>,
     out: &mut Outcome,
 ) {
-    let say = |why: String, out: &mut Outcome| out.not_assessed.push(("V7.2.1".to_owned(), why));
+    let say = |why: String, out: &mut Outcome| out.not_assessed.skip("V7.2.1", why);
     let Some(confirm) = confirm else {
         // Said, not skipped: until 8 October 2026 this returned with nothing in `out`, and the
         // requirement went unmentioned (the architecture assessment of that day, item 8).
@@ -627,13 +627,13 @@ impl OriginSeen {
             }
             Some(status) => self.held.push((path.to_owned(), status)),
             None => {
-                out.not_assessed.push((
-                    "V4.4.2".to_owned(),
+                out.not_assessed.skip(
+                    "V4.4.2",
                     format!(
                         "Whether the private WebSocket checks where a handshake comes from: the \
                          signed-in handshake from another site to {path} got no answer."
                     ),
-                ));
+                );
                 self.unjudged.push(path.to_owned());
             }
         }
@@ -694,8 +694,7 @@ pub(super) fn websocket_session_checks(
     if paths.is_empty() {
         return;
     }
-    let say =
-        |id: &str, why: String, out: &mut Outcome| out.not_assessed.push((id.to_owned(), why));
+    let say = |id: &str, why: String, out: &mut Outcome| out.not_assessed.skip(id, why);
     let Some(signed_in) = sign_in(http, users, "a-websocket", a, &mut out.steps) else {
         say(
             "V4.4.3, V4.4.4",
@@ -1032,8 +1031,8 @@ pub(super) fn clear_site_data_check(
         // One sign-out, not every way a session ends (ADR-053, Later).
         .in_part());
     } else {
-        out.not_assessed.push((
-            "V14.3.1".to_owned(),
+        out.not_assessed.skip(
+            "V14.3.1",
             format!(
                 "Whether data is cleared from the browser when the session ends: signing out sent \
                  {}. That is not a failure — an app whose own script clears storage has met this \
@@ -1047,7 +1046,7 @@ pub(super) fn clear_site_data_check(
                     )
                 }
             ),
-        ));
+        );
     }
     crate::verified::unless_credited("probe.clear-site-data", &out.verified);
 }
@@ -1070,12 +1069,11 @@ pub(super) fn private_page_checks(
     out: &mut Outcome,
 ) {
     if users.private.is_empty() {
-        out.not_assessed.push((
-            "V14.3.2, V7.4.4".to_owned(),
+        out.not_assessed.skip(
+            "V14.3.2, V7.4.4",
             "[stack.run.users] lists no `private` pages, so there is no signed-in page to read \
-             caching headers from or to look for a sign-out link on."
-                .to_owned(),
-        ));
+             caching headers from or to look for a sign-out link on.",
+        );
         return;
     }
     // An app a proxy signs people in for has no sign-out of its own to show (ADR-171, point 6): a `logout` set
@@ -1209,17 +1207,16 @@ pub(super) fn private_page_checks(
         );
         for rule in [&PRIVATE_PAGE_CACHING, &PRIVATE_PAGE_HEADERS, &SIGN_OUT_LINK] {
             for id in rule.requirement_ids {
-                out.not_assessed.push(((*id).to_owned(), why.clone()));
+                out.not_assessed.skip((*id).to_owned(), why.clone());
             }
         }
     }
     if opened.is_empty() {
-        out.not_assessed.push((
-            "V14.3.2, V7.4.4".to_owned(),
+        out.not_assessed.skip(
+            "V14.3.2, V7.4.4",
             "No private page opened for the signed-in test user, so nothing here could read what \
-             it sends or look for its sign-out link."
-                .to_owned(),
-        ));
+             it sends or look for its sign-out link.",
+        );
         return;
     }
 
@@ -1346,12 +1343,11 @@ pub(super) fn private_page_checks(
         // Signing out of such an app is the proxy's, and the requirement is set aside with its reason: telling
         // its owner to name a `logout` would be telling them to describe something the app does not have.
         if !by_header {
-            out.not_assessed.push((
-                "V7.4.4".to_owned(),
+            out.not_assessed.skip(
+                "V7.4.4",
                 "[stack.run.users] has no `logout`, so there is no sign-out address to look for on the \
-                 private pages."
-                    .to_owned(),
-            ));
+                 private pages.",
+            );
         }
         return;
     };
@@ -1445,7 +1441,7 @@ pub(super) fn session_id_check(
     out: &mut Outcome,
 ) {
     let say = |why: &str, out: &mut Outcome| {
-        out.not_assessed.push(("V7.2.2".to_owned(), why.to_owned()));
+        out.not_assessed.skip("V7.2.2", why);
     };
     if !signed_in_works {
         say(
@@ -1542,7 +1538,7 @@ fn static_session_check(
     confirm: Option<&str>,
     out: &mut Outcome,
 ) {
-    let say = |why: String, out: &mut Outcome| out.not_assessed.push(("V7.2.2".to_owned(), why));
+    let say = |why: String, out: &mut Outcome| out.not_assessed.skip("V7.2.2", why);
     if again.limited {
         say(
             "Whether the session is one fixed key: the app's limit on sign-in attempts answered the \
@@ -1636,32 +1632,29 @@ pub(super) fn session_checks(
     // `login-a` for the form; the provider's own for a sign-in through another service, backlog 0232 part B).
     let [page_id, login_id] = evidence;
     if a.session.bearer.is_some() && a.set_at_login.is_empty() {
-        out.not_assessed.push((
-            "V3.3.2, V3.3.4, V7.2.4".to_owned(),
+        out.not_assessed.skip(
+            "V3.3.2, V3.3.4, V7.2.4",
             "Sign-in answered with a token rather than a cookie, so there is no session cookie to \
-             judge."
-                .to_owned(),
-        ));
+             judge.",
+        );
         return;
     }
     if !signed_in_works {
-        out.not_assessed.push((
-            "V3.3.2, V3.3.4, V7.2.4".to_owned(),
+        out.not_assessed.skip(
+            "V3.3.2, V3.3.4, V7.2.4",
             "Nothing showed the signed-in session working — no private page opened for the signed-in \
              user alone, and no record was created and read back — so which cookie is the session \
-             cannot be told."
-                .to_owned(),
-        ));
+             cannot be told.",
+        );
         return;
     }
     if a.set_at_login.is_empty() {
         if a.before_login.is_empty() {
-            out.not_assessed.push((
-                "V3.3.2, V3.3.4, V7.2.4".to_owned(),
+            out.not_assessed.skip(
+                "V3.3.2, V3.3.4, V7.2.4",
                 "Signing in set no cookie and none was set before it, so the session is carried \
-                 some way this probe does not see."
-                    .to_owned(),
-            ));
+                 some way this probe does not see.",
+            );
         } else {
             // The session works and sign-in issued nothing: the cookie from before sign-in is now
             // the signed-in session. That is session fixation, whatever else is true.
@@ -1701,22 +1694,20 @@ pub(super) fn session_checks(
                     names.join(", ")
                 ),
             ));
-            out.not_assessed.push((
-                "V3.3.2, V3.3.4".to_owned(),
+            out.not_assessed.skip(
+                "V3.3.2, V3.3.4",
                 "The signed-in session is carried by a cookie from before sign-in, so the cookies \
-                 set at sign-in are not the session and their attributes say nothing about it."
-                    .to_owned(),
-            ));
+                 set at sign-in are not the session and their attributes say nothing about it.",
+            );
             return;
         }
         None => {
-            out.not_assessed.push((
-                "V3.3.2, V3.3.4, V7.2.4".to_owned(),
+            out.not_assessed.skip(
+                "V3.3.2, V3.3.4, V7.2.4",
                 "Which cookie carries the session could not be shown: no private page could be \
                  asked with the cookies set at sign-in left out, so nothing here is judged on a \
-                 guess."
-                    .to_owned(),
-            ));
+                 guess.",
+            );
             return;
         }
     }
@@ -1872,7 +1863,7 @@ pub(super) fn identity_header_check(
         opened.len()
     ));
     if !unlike.is_empty() {
-        out.not_assessed.push((
+        out.not_assessed.skip(
             IDENTITY_HEADER.requirement_ids.join(", "),
             format!(
                 "Whether a header that names a user lets a request in: {} answered 200 with a page \
@@ -1880,7 +1871,7 @@ pub(super) fn identity_header_check(
                  or a sign-in form served with 200), which is neither the page opening nor a refusal.",
                 unlike.join("; ")
             ),
-        ));
+        );
     }
     if !opened.is_empty() {
         out.findings.push(finding_on(

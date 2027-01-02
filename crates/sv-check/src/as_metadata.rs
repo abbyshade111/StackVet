@@ -9,7 +9,7 @@
 //! when asked, so a credit here is in part, and only V10.4.16 and V10.6.1 credit: listing `plain` PKCE shows V10.4.6
 //! failing, and not listing it does not show PKCE required.
 
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Finding, Location, Reported, Severity};
 use crate::probes::{ProbeRequest, ProbeResponse};
 use crate::verified::Verified;
 use serde_json::Value;
@@ -112,17 +112,7 @@ fn finding(
     impact: &str,
     fix: &str,
 ) -> Finding {
-    let mut finding = crate::finding::found(Finding {
-        evidence: vec![id.to_owned()],
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    let mut finding = crate::finding::found(Reported {
         rule_id: rule_id.into(),
         title: title.into(),
         severity: Severity::Medium,
@@ -135,6 +125,7 @@ fn finding(
         impact: impact.into(),
         fix: fix.into(),
     });
+    finding.evidence = vec![id.to_owned()];
     if rule_id == IMPLICIT {
         finding.cwe = vec!["CWE-522".into()];
     }

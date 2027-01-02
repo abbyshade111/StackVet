@@ -10,7 +10,7 @@
 //! not read, or generated outside the code, and V11.6.1 also asks about signing and seeding, which this does not.
 
 use crate::config::ConfigReport;
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Location, Reported, Severity};
 use regex::Regex;
 use std::sync::LazyLock;
 use sv_scan::files::Listing;
@@ -150,17 +150,7 @@ pub fn check(listing: &Listing, report: &mut ConfigReport) {
             continue;
         };
         for (line, says) in weak_keys_in(&source) {
-            report.findings.push(crate::finding::found(Finding {
-                evidence: Vec::new(),
-                also_reported_by: Vec::new(),
-                fingerprint: String::new(),
-                earlier_fingerprints: Vec::new(),
-                marked_test_code: false,
-                bundled_library: None,
-                outranked: None,
-                also_on_this_line: Vec::new(),
-                vulnerability: None,
-                help_uri: None,
+            report.findings.push(crate::finding::found(Reported {
                 rule_id: WEAK_KEY.into(),
                 title: "A key is made with a method or a size that is no longer approved".into(),
                 severity: Severity::Medium,

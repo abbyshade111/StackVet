@@ -4,32 +4,26 @@
 use crate::next_step_tests::empty_report;
 
 fn finding() -> sv_check::Finding {
-    let mut f = sv_check::finding::found(sv_check::Finding {
-        evidence: Vec::new(),
-        rule_id: "cv.container-root".into(),
-        title: "The container runs as root".into(),
-        severity: sv_check::Severity::Medium,
-        confidence: sv_check::Confidence::High,
-        location: sv_check::Location {
-            file: "compose.yaml".into(),
-            line: 4,
-        },
-        secret: None,
-        requirement_ids: vec!["V13.2.2".into()],
-        cwe: vec!["CWE-250".into()],
-        description: "Service <web> runs as root.".into(),
-        impact: "A flaw in the app gives root in the container.".into(),
-        fix: "Set `user:`.".into(),
-        also_reported_by: Vec::new(),
-        fingerprint: "v2-cv.container-root-4".into(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
-    });
+    let mut f = {
+        let mut finding = sv_check::finding::found(sv_check::Reported {
+            rule_id: "cv.container-root".into(),
+            title: "The container runs as root".into(),
+            severity: sv_check::Severity::Medium,
+            confidence: sv_check::Confidence::High,
+            location: sv_check::Location {
+                file: "compose.yaml".into(),
+                line: 4,
+            },
+            secret: None,
+            requirement_ids: vec!["V13.2.2".into()],
+            cwe: vec!["CWE-250".into()],
+            description: "Service <web> runs as root.".into(),
+            impact: "A flaw in the app gives root in the container.".into(),
+            fix: "Set `user:`.".into(),
+        });
+        finding.fingerprint = "v2-cv.container-root-4".into();
+        finding
+    };
     let mut other = f.clone();
     other.rule_id = "cv.other".into();
     other.fingerprint = "v2-cv.other-4".into();

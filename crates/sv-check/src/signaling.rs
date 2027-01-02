@@ -16,8 +16,9 @@
 //! (`sv-run`'s `exec_session::WEBSOCKET_TALK`): sent with the handshake, a server may read them as a second request
 //! and never see them.
 
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Finding, Location, Reported, Severity};
 use crate::probes::{ProbeRequest, ProbeResponse};
+use crate::skips::Skips;
 use crate::verified::Verified;
 use sv_manifest::Signaling;
 
@@ -112,30 +113,30 @@ pub fn evaluate(
     signaling: Option<&Signaling>,
     verified_so_far: &[Verified],
     sidecar_lost: Option<&str>,
-) -> (Vec<Finding>, Vec<Verified>, Vec<(String, String)>) {
-    let (mut findings, mut verified, mut not_assessed) = (Vec::new(), Vec::new(), Vec::new());
+) -> (Vec<Finding>, Vec<Verified>, Skips) {
+    let (mut findings, mut verified, mut not_assessed) = (Vec::new(), Vec::new(), Skips::default());
     // Left out, nothing is said: most apps have no WebRTC, and V17.3.2 stays not verified for one that does.
     let Some(signaling) = signaling else {
         return (findings, verified, not_assessed);
     };
     let (path, word) = (&signaling.path, &signaling.answer);
     if !answered(responses, BEFORE, word) {
-        not_assessed.push((
-            "V17.3.2".to_owned(),
+        not_assessed.skip(
+            "V17.3.2",
             format!(
                 "The normal message sent to {path} was not answered with \"{word}\" before anything else was sent, so \
                  what happens after malformed ones could not be seen. Check `signaling` under `[stack.run]`: the path, \
                  a message the app answers, and a word its answer holds."
             ),
-        ));
+        );
     } else if let Some(lost) = sidecar_lost.filter(|_| !responses.iter().any(|r| r.id == AFTER)) {
-        not_assessed.push((
-            "V17.3.2".to_owned(),
+        not_assessed.skip(
+            "V17.3.2",
             format!(
                 "The normal message sent to {path} was answered with \"{word}\", and after the malformed messages it \
                  got no answer at all, but {lost}; the silence may not be the app's, so nothing is concluded."
             ),
-        ));
+        );
     } else if answered(responses, AFTER, word) {
         verified.push(
             Verified::new(
@@ -151,17 +152,7 @@ pub fn evaluate(
             .in_part(),
         );
     } else {
-        findings.push(crate::finding::found(Finding {
-            evidence: vec![BEFORE.into(), MALFORMED.into(), AFTER.into()],
-            also_reported_by: Vec::new(),
-            fingerprint: String::new(),
-            earlier_fingerprints: Vec::new(),
-            marked_test_code: false,
-            bundled_library: None,
-            outranked: None,
-            also_on_this_line: Vec::new(),
-            vulnerability: None,
-            help_uri: None,
+        let mut finding = crate::finding::found(Reported {
             rule_id: STOPPED.into(),
             title: "The signaling server stops answering after malformed messages".into(),
             severity: Severity::Medium,
@@ -182,7 +173,9 @@ pub fn evaluate(
                   one that does not fit, closing that client's connection if need be, so one bad message never stops \
                   the server or its other connections."
                 .into(),
-        }));
+        });
+        finding.evidence = vec![BEFORE.into(), MALFORMED.into(), AFTER.into()];
+        findings.push(finding);
     }
     let mut together = verified_so_far.to_vec();
     together.extend(verified.iter().cloned());

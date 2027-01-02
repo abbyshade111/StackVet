@@ -140,8 +140,34 @@ impl Location {
     }
 }
 
+/// What a check says of what it found: every part of a finding its writer decides, and nothing the report fills in later.
+/// `found` makes the finding.
+pub struct Reported {
+    pub rule_id: String,
+    pub title: String,
+    pub severity: Severity,
+    pub confidence: Confidence,
+    pub location: Location,
+    pub secret: Option<Secret>,
+    pub requirement_ids: Vec<String>,
+    pub cwe: Vec<String>,
+    pub description: String,
+    pub impact: String,
+    pub fix: String,
+}
+
+/// A finding. No other crate can write one out field by field (`non_exhaustive`): each is made by `found` from what the
+/// check says (`Reported`), so a new field is added here and in one other place (backlog 0871), and no check's finding
+/// misses the census.
+///
+/// ```compile_fail,E0639
+/// fn another(finding: sv_core::Finding) -> sv_core::Finding {
+///     sv_core::Finding { rule_id: "made.by-hand".to_owned(), ..finding }
+/// }
+/// ```
 #[must_use = "a finding is worked out to be reported"]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
 pub struct Finding {
     pub rule_id: String,
     pub title: String,
@@ -338,7 +364,7 @@ pub fn quoted(value: &str) -> String {
     format!("{kept}… ({count} characters in all)")
 }
 
-/// A finding a check made, as it leaves the check. In a debug build (the test suite), with
+/// The finding a check made, as it leaves the check: the one way to make one. In a debug build (the test suite), with
 /// `SV_CREDIT_LOG` set, it is written to that file's sibling `SV_CREDIT_LOG.withheld` as one line: the
 /// check's id and the place in the code that made it, the caller's when the maker is a helper marked
 /// `#[track_caller]`. `tools/coverage.py --withheld` reads it beside the credits, to tell which checks
@@ -348,9 +374,10 @@ pub fn quoted(value: &str) -> String {
 /// name can begin a line of its own on a page and read as the program's words (backlog 0879). `location` keeps the
 /// name as it is, for whatever opens the file.
 #[track_caller]
-pub fn found(mut finding: Finding) -> Finding {
+pub fn found(reported: Reported) -> Finding {
     #[cfg(debug_assertions)]
-    withheld_census(&finding.rule_id, std::panic::Location::caller());
+    withheld_census(&reported.rule_id, std::panic::Location::caller());
+    let mut finding = Finding::of(reported);
     // A title is one line, whatever file it names.
     finding.title = breaks_written_out(&finding.title);
     let name = finding.location.file.clone();
@@ -397,6 +424,46 @@ pub const KEY_ONLY_ON_THIS_COMPUTER: &str =
     "Keep this file out of every copy of the app that leaves this computer";
 
 impl Finding {
+    /// The finding, with everything the report fills in later still empty.
+    fn of(reported: Reported) -> Finding {
+        let Reported {
+            rule_id,
+            title,
+            severity,
+            confidence,
+            location,
+            secret,
+            requirement_ids,
+            cwe,
+            description,
+            impact,
+            fix,
+        } = reported;
+        Self {
+            rule_id,
+            title,
+            severity,
+            confidence,
+            location,
+            secret,
+            requirement_ids,
+            cwe,
+            description,
+            impact,
+            fix,
+            also_reported_by: Vec::new(),
+            evidence: Vec::new(),
+            fingerprint: String::new(),
+            earlier_fingerprints: Vec::new(),
+            marked_test_code: false,
+            bundled_library: None,
+            also_on_this_line: Vec::new(),
+            help_uri: None,
+            vulnerability: None,
+            outranked: None,
+        }
+    }
+
     /// Whether this is a key in a file git ignores and no commit holds, as `sv_check::key_not_committed` found.
     pub fn key_only_on_this_computer(&self) -> bool {
         self.rule_id.starts_with("secrets.") && self.fix.starts_with(KEY_ONLY_ON_THIS_COMPUTER)

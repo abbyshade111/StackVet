@@ -14,10 +14,8 @@ const THROUGH: &str = "after a sign-in through the test provider, ";
 
 pub(crate) fn browser_storage(http: &mut dyn Http, section: &OidcSection, out: &mut Outcome) {
     let not_assessed = |out: &mut Outcome, why: &str| {
-        out.not_assessed.push((
-            "V14.3.1".to_owned(),
-            format!("In a real browser, {THROUGH}{why}"),
-        ));
+        out.not_assessed
+            .skip("V14.3.1", format!("In a real browser, {THROUGH}{why}"));
     };
     let Some(logout) = &section.logout else {
         not_assessed(

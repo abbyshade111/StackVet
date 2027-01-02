@@ -32,36 +32,35 @@ pub(super) fn business_limit_check(
     out: &mut Outcome,
 ) {
     let Some(limit) = &policy.limit else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "Whether a business limit the documentation states is held: name one as `limit` under `[policy]` in \
              stackvet.toml (what it is called, `at-most`, and the request that does one), and this will try one \
-             more than it."
-                .to_owned(),
-        ));
+             more than it.",
+        );
         return;
     };
     let name = &limit.name;
     if limit.at_most == 0 || limit.at_most > MOST_TRIED {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "Whether \"{name}\" is held: `[policy] limit` says at most {}; this check sends between 2 and {} \
                  requests, so it cannot hold the app to that number.",
                 limit.at_most,
                 MOST_TRIED + 1
             ),
-        ));
+        );
         return;
     }
     let template = limit.request();
     let Some(mut session) =
         sign_in(http, users, "limit", account, &mut out.steps).map(|s| s.session)
     else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!("Whether \"{name}\" is held: the first user could not sign in."),
-        ));
+        );
         return;
     };
     let session = &mut session;
@@ -96,7 +95,7 @@ pub(super) fn business_limit_check(
     let id = |n: u32| format!("limit-{n}");
     let not_assessed = |out: &mut Outcome, why: String| {
         out.not_assessed
-            .push((IDS.to_owned(), format!("Whether \"{name}\" is held: {why}")));
+            .skip(IDS, format!("Whether \"{name}\" is held: {why}"));
     };
     // The first is the control's control: it has to be accepted for any answer after it to mean anything.
     let Some(first) = answers

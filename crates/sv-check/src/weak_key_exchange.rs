@@ -10,7 +10,7 @@
 //! this does not read, or by a library or a server's settings outside the code.
 
 use crate::config::ConfigReport;
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Location, Reported, Severity};
 use regex::Regex;
 use std::sync::LazyLock;
 use sv_scan::files::Listing;
@@ -139,17 +139,7 @@ pub fn check(listing: &Listing, report: &mut ConfigReport) {
             continue;
         };
         for (line, says) in weak_exchanges_in(&source) {
-            report.findings.push(crate::finding::found(Finding {
-                evidence: Vec::new(),
-                also_reported_by: Vec::new(),
-                fingerprint: String::new(),
-                earlier_fingerprints: Vec::new(),
-                marked_test_code: false,
-                bundled_library: None,
-                outranked: None,
-                also_on_this_line: Vec::new(),
-                vulnerability: None,
-                help_uri: None,
+            report.findings.push(crate::finding::found(Reported {
                 rule_id: WEAK_EXCHANGE.into(),
                 title: "A key exchange is set up with parameters that are no longer safe".into(),
                 severity: Severity::Medium,

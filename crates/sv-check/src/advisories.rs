@@ -23,7 +23,7 @@
 //! true of an empty directory, a stale one, and a healthy app alike, and only one of those is good news.
 //! The same applies per-ecosystem: advisories for npm say nothing about the Python packages beside them.
 
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Finding, Location, Reported, Severity};
 use crate::sbom::{Component, Sbom};
 use crate::verified::Verified;
 use regex::Regex;
@@ -1033,17 +1033,7 @@ fn build(
     facts: crate::finding::KnownVulnerability,
     said: Said,
 ) -> Finding {
-    crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: Some(facts),
-        help_uri: None,
+    let mut finding = crate::finding::found(Reported {
         rule_id: format!("advisory.{}", advisory.id),
         title: said.title,
         severity: said.severity,
@@ -1067,7 +1057,9 @@ fn build(
         description: said.description,
         impact: said.impact,
         fix: said.fix,
-    })
+    });
+    finding.vulnerability = Some(facts);
+    finding
 }
 
 /// How many of an audit's findings are what: "1 record of a malicious package and 3 known vulnerabilities".

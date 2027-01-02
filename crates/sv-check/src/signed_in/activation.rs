@@ -19,7 +19,7 @@ pub(super) fn activation_checks(
     let Some(entry) = &users.activation else {
         return;
     };
-    let say = |why: String, out: &mut Outcome| out.not_assessed.push((ID.to_owned(), why));
+    let say = |why: String, out: &mut Outcome| out.not_assessed.skip(ID, why);
     let Some(signup) = &users.signup else {
         say(
             "The activation code emailed at sign-up: stackvet.toml sets `activation` and no \

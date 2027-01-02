@@ -10,7 +10,7 @@
 //! It can only ever show V6.3.6 failing. Finding none credits nothing: an emailed link can be written by hand.
 
 use crate::config::ConfigReport;
-use crate::finding::{Confidence, Finding, Severity};
+use crate::finding::{Confidence, Finding, Reported, Severity};
 use crate::sbom::Sbom;
 use sv_scan::files::Listing;
 
@@ -130,17 +130,7 @@ fn finding(
     title: &str,
     description: String,
 ) -> Finding {
-    crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    crate::finding::found(Reported {
         rule_id: rule_id.into(),
         title: title.into(),
         severity: Severity::Low,

@@ -15,7 +15,7 @@
 //! document rather than silently omitted. An SBOM that quietly drops a whole ecosystem reads exactly like
 //! one that had nothing to drop.
 
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Finding, Location, Reported, Severity};
 use serde::Serialize;
 use std::path::Path;
 use sv_scan::ecosystems::{DetectedEcosystem, NUGET, PUB, SWIFT};
@@ -889,17 +889,7 @@ pub fn incompleteness_finding(sbom: &Sbom) -> Option<Finding> {
             sbom.declared_count()
         ));
     }
-    Some(crate::finding::found(Finding {
-        evidence: Vec::new(),
-            also_reported_by: Vec::new(),
-            fingerprint: String::new(),
-            earlier_fingerprints: Vec::new(),
-            marked_test_code: false,
-            bundled_library: None,
-            outranked: None,
-            also_on_this_line: Vec::new(),
-            vulnerability: None,
-            help_uri: None,
+    Some(crate::finding::found(Reported {
         rule_id: "sbom.incomplete".into(),
         title: "The list of what this app ships is not complete".into(),
         severity: Severity::Medium,

@@ -20,7 +20,7 @@
 //! injection, secrets, weak hashing and debug mode at once. A finding whose rule id is not in the
 //! map carries no requirement, which is a fair thing to be and is shown as such.
 
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Finding, Location, Reported, Severity};
 use crate::secrets::{SecretRules, redact_text};
 use crate::verified::Verified;
 use anyhow::{Context, Result};
@@ -2772,20 +2772,7 @@ pub fn parse_sarif_relative_to(
                         .collect()
                 })
                 .unwrap_or_default();
-            out.push(crate::finding::found(Finding {
-                evidence: Vec::new(),
-                also_reported_by: Vec::new(),
-                fingerprint: String::new(),
-                earlier_fingerprints: Vec::new(),
-                marked_test_code: false,
-                bundled_library: None,
-                outranked: None,
-                also_on_this_line: Vec::new(),
-                vulnerability: None,
-                help_uri: rule_meta
-                    .get(rule_id.as_str())
-                    .and_then(|rule| rule["helpUri"].as_str())
-                    .and_then(kept_help_uri),
+            let mut finding = crate::finding::found(Reported {
                 rule_id: format!("{}.{}", adapter.id, rule_id),
                 title: if short.is_empty() {
                     format!("{} reported {rule_id}", adapter.name)
@@ -2829,8 +2816,8 @@ pub fn parse_sarif_relative_to(
                     match suppressed_by(result) {
                         Some(how) => format!(
                             "{said}\n\nThis one is marked to be ignored ({how}), so {} would \
-                             not normally show it. It is shown here because a finding somebody \
-                             chose to hide is still a finding until somebody has looked at why.",
+                         not normally show it. It is shown here because a finding somebody \
+                         chose to hide is still a finding until somebody has looked at why.",
                             adapter.name
                         ),
                         None => said.to_owned(),
@@ -2846,7 +2833,12 @@ pub fn parse_sarif_relative_to(
                 } else {
                     full.to_owned()
                 },
-            }));
+            });
+            finding.help_uri = rule_meta
+                .get(rule_id.as_str())
+                .and_then(|rule| rule["helpUri"].as_str())
+                .and_then(kept_help_uri);
+            out.push(finding);
         }
     }
     Ok(out)

@@ -120,13 +120,13 @@ impl Said {
                 asked - self.asked
             );
         }
-        out.not_assessed.push((
+        out.not_assessed.skip(
             speaks_to.join(", "),
             format!(
                 "A check asked the app about this and returned without saying what it found \
                  (`{check}`), so nothing about it is known from this run."
             ),
-        ));
+        );
     }
 }
 

@@ -18,7 +18,7 @@ fn a_value_the_seed_printed_is_taken_out_of_everything_written_down() {
     out.steps
         .push(format!("the page said: “{} is not valid”", code()));
     out.not_assessed
-        .push(("V6.2.1".into(), format!("refused with {}", code())));
+        .skip("V6.2.1", format!("refused with {}", code()));
     out.exchanges.push(crate::signed_in::recording::Recorded {
         id: "signup-control".into(),
         method: "POST".into(),

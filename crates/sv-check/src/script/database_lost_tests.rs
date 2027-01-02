@@ -199,17 +199,7 @@ fn the_databases_are_looked_at_after_the_app_is() {
 }
 
 fn finding_on(requirement: &str) -> crate::Finding {
-    crate::finding::found(crate::Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    crate::finding::found(crate::Reported {
         rule_id: "probe.made-up".to_owned(),
         title: "Made up".to_owned(),
         severity: crate::Severity::High,
@@ -242,7 +232,7 @@ fn a_pass_and_a_finding_alike_become_not_assessed_and_the_record_is_kept() {
             &["V8.2.1", "V8.2.2"],
             "refused".to_owned(),
         )],
-        not_assessed: vec![("V7.2.4, V8.2.1".to_owned(), "an older reason".to_owned())],
+        not_assessed: crate::skips::Skips::of("V7.2.4, V8.2.1", "an older reason"),
         steps: vec!["signed in as A".to_owned()],
         log_tail: vec!["the app's last words".to_owned()],
         issued: vec!["a-code-it-gave".to_owned()],

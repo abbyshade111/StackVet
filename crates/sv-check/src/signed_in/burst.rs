@@ -55,33 +55,31 @@ pub(super) fn burst_check(
         .chain(extra.iter().map(|(t, r)| (t, *r)))
         .collect();
     if creates.is_empty() {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "Whether creating records is limited: stackvet.toml lists no `owned` record to \
-             create, and no request under `creates`."
-                .to_owned(),
-        ));
+             create, and no request under `creates`.",
+        );
         return;
     }
     let n = match policy.requests_per_minute {
         None => {
-            out.not_assessed.push((
-                IDS.to_owned(),
+            out.not_assessed.skip(
+                IDS,
                 "Whether creating records is limited: say how many records a minute one user \
                  should be able to create, as `requests-per-minute` under `[policy]` in \
-                 stackvet.toml, and this will send one more than that."
-                    .to_owned(),
-            ));
+                 stackvet.toml, and this will send one more than that.",
+            );
             return;
         }
         Some(n) if n == 0 || n >= MOST_IN_A_BURST => {
-            out.not_assessed.push((
-                IDS.to_owned(),
+            out.not_assessed.skip(
+                IDS,
                 format!(
                     "[policy] requests-per-minute is {n}; this check sends between 2 and \
                      {MOST_IN_A_BURST} requests, so it cannot hold the app to that number."
                 ),
-            ));
+            );
             return;
         }
         Some(n) => n,
@@ -92,12 +90,11 @@ pub(super) fn burst_check(
         .map(|s| s.session)
         .filter(|session| still_in(http, users, "before", session));
     let Some(mut session) = signed_in else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "Whether creating records is limited: the second user could not sign in, or was not \
-             shown a private page once signed in."
-                .to_owned(),
-        ));
+             shown a private page once signed in.",
+        );
         return;
     };
     for (create, read_back) in creates {
@@ -224,7 +221,7 @@ fn burst_one(
         create.path,
         if took == 1 { "" } else { "s" }
     ));
-    let say = |why: String, out: &mut Outcome| out.not_assessed.push((IDS.to_owned(), why));
+    let say = |why: String, out: &mut Outcome| out.not_assessed.skip(IDS, why);
     if !still {
         say(
             "Whether creating records is limited: after the burst the session no longer opened a \

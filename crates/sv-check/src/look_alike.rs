@@ -9,7 +9,7 @@
 //! What those packages bring in was chosen by others.
 
 use crate::config::ConfigReport;
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Finding, Location, Reported, Severity};
 use crate::manifest_lock::{asked_of_the_registry, python_name};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -145,7 +145,7 @@ pub fn check(listing: &Listing, left_out: &[String], report: &mut ConfigReport) 
     let lists: Lists = match read_lists() {
         Ok(lists) => lists,
         Err(why) => {
-            report.not_assessed.push((ID.to_owned(), why));
+            report.not_assessed.skip(ID, why);
             return;
         }
     };
@@ -275,17 +275,7 @@ fn finding(
         1 => ", and so does 1 more list".to_owned(),
         n => format!(", and so do {n} more lists"),
     };
-    crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    crate::finding::found(Reported {
         rule_id: ID.into(),
         title: format!("Is `{name}` the package you meant, or `{meant}`?"),
         severity: Severity::Low,

@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use super::{Seen, credit};
 use crate::adapters::{AdapterRun, Adapters};
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Finding, Location, Reported, Severity};
 
 fn adapters() -> Adapters {
     let path = sv_frameworks::data::file("adapters.json");
@@ -36,8 +36,7 @@ fn clean_run(adapters: &Adapters) -> AdapterRun {
 }
 
 fn switched_off(rule_id: &str) -> Finding {
-    crate::finding::found(Finding {
-        evidence: Vec::new(),
+    crate::finding::found(Reported {
         rule_id: rule_id.into(),
         title: "escaping turned off".into(),
         severity: Severity::Medium,
@@ -52,15 +51,6 @@ fn switched_off(rule_id: &str) -> Finding {
         description: String::new(),
         impact: String::new(),
         fix: String::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
     })
 }
 

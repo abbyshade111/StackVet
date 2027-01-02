@@ -225,7 +225,7 @@ fn token_checks(
     session: Option<&str>,
     out: &mut Outcome,
 ) {
-    let say = |why: String, out: &mut Outcome| out.not_assessed.push(("C10.2.1".to_owned(), why));
+    let say = |why: String, out: &mut Outcome| out.not_assessed.skip("C10.2.1", why);
     if section.public {
         say(
             "Whether the MCP server checks an access token: stackvet.toml says it is meant to \
@@ -404,7 +404,7 @@ fn tool_checks(
     out: &mut Outcome,
 ) {
     let say = |ids: &str, why: String, out: &mut Outcome| {
-        out.not_assessed.push((ids.to_owned(), why));
+        out.not_assessed.skip(ids, why);
     };
     let Some(tool) = &section.probe_tool else {
         say(
@@ -696,7 +696,7 @@ pub fn run(http: &mut dyn Http, section: &McpServerSection, token: Option<&str>)
     let path = section.path.as_str();
     let all = asked(section);
     let say = |ids: &str, why: String, out: &mut Outcome| {
-        out.not_assessed.push((ids.to_owned(), why));
+        out.not_assessed.skip(ids, why);
     };
     if !path.starts_with('/') {
         say(
@@ -803,7 +803,7 @@ fn where_from_and_session_end(
     out: &mut Outcome,
 ) {
     let say = |ids: &str, why: String, out: &mut Outcome| {
-        out.not_assessed.push((ids.to_owned(), why));
+        out.not_assessed.skip(ids, why);
     };
     // C10.3.3: a foreign Origin, then a foreign Host, each on its own.
     let from_page = http.send(&request(

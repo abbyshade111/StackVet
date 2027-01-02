@@ -93,12 +93,11 @@ pub(super) fn script_checks(
     out: &mut Outcome,
 ) {
     if !signed_in_works {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             "Whether a script holds the signed-in user's data: the test user's sign-in was not shown working, so a \
-             script asked for as that user would be asked for as nobody."
-                .to_owned(),
-        ));
+             script asked for as that user would be asked for as nobody.",
+        );
         return;
     }
     let anonymous = Session::default();
@@ -136,21 +135,21 @@ pub(super) fn script_checks(
         ));
     }
     if !missed.is_empty() {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             format!(
                 "Read as the signed-in user for the scripts it loads, {} did not open, so those scripts were not \
                  asked for, and the scripts of the other pages alone are not credited.",
                 missed.join(", ")
             ),
-        ));
+        );
     }
     if scripts.is_empty() && !missed.is_empty() {
         return;
     }
     if scripts.is_empty() {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             format!(
                 "Whether a script holds the signed-in user's data: {} loaded no script from the app's own site in \
                  the first {} characters the run keeps of each, so there was no script to ask for.",
@@ -161,7 +160,7 @@ pub(super) fn script_checks(
                 },
                 crate::probes::KEPT_CHARS
             ),
-        ));
+        );
         return;
     }
 
@@ -227,36 +226,36 @@ pub(super) fn script_checks(
         return;
     }
     if !differs.is_empty() {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             format!(
                 "{} came back different to the signed-in user than to somebody not signed in, with neither the \
                  user's sign-in name nor a record they saved in it. Something in it depends on who asks, and whether \
                  that is private is not shown.",
                 differs.join(", ")
             ),
-        ));
+        );
     }
     if !refused.is_empty() {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             format!(
                 "{} opened for the signed-in user and was refused to somebody not signed in, with neither the user's \
                  sign-in name nor a record they saved in it. A script given only to the signed-in user may hold \
                  something of theirs that was not looked for, so it is not credited.",
                 refused.join(", ")
             ),
-        ));
+        );
     }
     if !unanswered.is_empty() {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             format!(
                 "Asked for as the signed-in user and as somebody not signed in, {} answered with an error or not at \
                  all, so what it holds for each was not set side by side. Fix the error, and run it again.",
                 unanswered.join(", ")
             ),
-        ));
+        );
     }
     if !missed.is_empty()
         || !differs.is_empty()

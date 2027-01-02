@@ -225,7 +225,7 @@ fn finding(
     confidence: Confidence,
     description: String,
 ) -> Finding {
-    sv_core::finding::found(Finding {
+    sv_core::finding::found(sv_core::finding::Reported {
         rule_id: rule.id.to_owned(),
         title: rule.title.to_owned(),
         severity: rule.severity,
@@ -241,15 +241,5 @@ fn finding(
         description,
         impact: rule.impact.to_owned(),
         fix: rule.fix.to_owned(),
-        also_reported_by: Vec::new(),
-        evidence: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
-        outranked: None,
     })
 }

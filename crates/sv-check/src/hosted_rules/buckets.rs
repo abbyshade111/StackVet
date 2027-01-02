@@ -116,15 +116,15 @@ pub(super) fn judge(mut buckets: Vec<Bucket>, report: &mut ConfigReport) {
     report.findings.extend(private.iter().map(public_bucket));
     if !unknown.is_empty() {
         let named: Vec<String> = unknown.iter().map(|b| format!("`{}`", b.name)).collect();
-        report.not_assessed.push((
-            PUBLIC_BUCKET.to_owned(),
+        report.not_assessed.skip(
+            PUBLIC_BUCKET,
             format!(
                 "whether the files in a public Supabase storage bucket are meant for everybody is not known for {}. \
                  Anybody who has a file's address can open it, signed in or not. Check that nothing private is kept \
                  there.",
                 super::supabase::listed(&named)
             ),
-        ));
+        );
     }
 }
 

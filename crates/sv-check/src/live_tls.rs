@@ -6,7 +6,8 @@
 //! purpose, exactly as the advisory database is, because looking a name up in somebody else's
 //! service tells that service which site is being checked.
 
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Finding, Severity};
+use crate::rule::{SiteRule, at_site};
 use crate::verified::Verified;
 
 /// One HTTPS resource record (RFC 9460): its priority (0 is an alias), and the keys of the
@@ -29,75 +30,34 @@ const ECH_KEY: u16 = 5;
 pub struct Outcome {
     pub findings: Vec<Finding>,
     pub verified: Vec<Verified>,
-    pub not_assessed: Vec<(String, String)>,
+    pub not_assessed: crate::skips::Skips,
     /// What was asked, for the owner to see: the DNS question and the list lookup.
     pub asked: Vec<String>,
 }
 
-struct Rule {
-    rule_id: &'static str,
-    requirement_ids: &'static [&'static str],
-    cwe: &'static [&'static str],
-    title: &'static str,
-    impact: &'static str,
-    fix: &'static str,
-}
-
-const NO_ECH: Rule = Rule {
+const NO_ECH: SiteRule = SiteRule {
     rule_id: "live.ech-not-offered",
     requirement_ids: &["V12.1.5"],
     cwe: &["CWE-200"],
     title: "The site does not offer Encrypted Client Hello",
+    severity: Severity::Low,
     impact: "The name of the site a visitor connects to travels in plain text at the start of every \
              connection, visible to anybody on the network path.",
     fix: "Turn on Encrypted Client Hello where TLS ends. It is published in the site's DNS as an \
           `ech` parameter in an HTTPS record; hosts such as Cloudflare offer it as a setting.",
 };
 
-const NOT_PRELOADED: Rule = Rule {
+const NOT_PRELOADED: SiteRule = SiteRule {
     rule_id: "live.hsts-not-preloaded",
     requirement_ids: &["V3.7.4"],
     cwe: &["CWE-319"],
     title: "The site is not on the HSTS preload list",
+    severity: Severity::Low,
     impact: "A visitor's first request to the site can still go over plain HTTP, before any \
              Strict-Transport-Security header has been seen, and be intercepted there.",
     fix: "Send `Strict-Transport-Security: max-age=31536000; includeSubDomains; preload` from the \
           site's top-level domain and submit it at hstspreload.org.",
 };
-
-#[track_caller]
-fn finding(rule: &Rule, host: &str, description: String) -> Finding {
-    crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
-        rule_id: rule.rule_id.to_owned(),
-        title: rule.title.to_owned(),
-        severity: Severity::Low,
-        confidence: Confidence::High,
-        location: Location {
-            file: host.to_owned(),
-            line: 1,
-        },
-        secret: None,
-        requirement_ids: rule
-            .requirement_ids
-            .iter()
-            .map(|s| (*s).to_owned())
-            .collect(),
-        cwe: rule.cwe.iter().map(|s| (*s).to_owned()).collect(),
-        description,
-        impact: rule.impact.to_owned(),
-        fix: rule.fix.to_owned(),
-    })
-}
 
 /// Asks the two questions. `preload` is the text of Chromium's list, when the owner gave one.
 pub fn run(dns: &mut dyn Dns, host: &str, preload: Option<&str>) -> Outcome {
@@ -110,10 +70,10 @@ pub fn run(dns: &mut dyn Dns, host: &str, preload: Option<&str>) -> Outcome {
         "this computer's DNS resolver, for the HTTPS records of {name}"
     ));
     match dns.https_records(&name) {
-        Err(why) => out.not_assessed.push((
-            "V12.1.5".to_owned(),
+        Err(why) => out.not_assessed.skip(
+            "V12.1.5",
             format!("Whether the site offers Encrypted Client Hello: its DNS could not be asked ({why})."),
-        )),
+        ),
         Ok(records) => {
             let service: Vec<&ServiceRecord> = records.iter().filter(|r| r.priority > 0).collect();
             if service.iter().any(|r| r.keys.contains(&ECH_KEY)) {
@@ -123,17 +83,16 @@ pub fn run(dns: &mut dyn Dns, host: &str, preload: Option<&str>) -> Outcome {
                     format!("an Encrypted Client Hello configuration in the HTTPS record for {name}"),
                 ));
             } else if service.is_empty() && !records.is_empty() {
-                out.not_assessed.push((
-                    "V12.1.5".to_owned(),
+                out.not_assessed.skip(
+                    "V12.1.5",
                     format!(
                         "The HTTPS record for {name} only points at another name, which this does \
                          not follow, so whether that one offers Encrypted Client Hello was not asked."
                     ),
-                ));
+                );
             } else {
-                out.findings.push(finding(
+                out.findings.push(at_site(
                     &NO_ECH,
-                    &name,
                     if records.is_empty() {
                         format!(
                             "{name} has no HTTPS record in DNS, which is where a browser learns \
@@ -142,25 +101,24 @@ pub fn run(dns: &mut dyn Dns, host: &str, preload: Option<&str>) -> Outcome {
                     } else {
                         format!("The HTTPS record for {name} carries no `ech` parameter.")
                     },
-                ));
+                    &name));
             }
         }
     }
 
     // V3.7.4: the list the owner gave, if any.
     match preload {
-        None => out.not_assessed.push((
-            "V3.7.4".to_owned(),
+        None => out.not_assessed.skip(
+            "V3.7.4",
             "Whether the site is on the HSTS preload list: `sv` never looks a name up in somebody \
              else's service. Download Chromium's list (net/http/transport_security_state_static.json \
-             in the Chromium source) and pass it with --hsts-preload FILE."
-                .to_owned(),
-        )),
+             in the Chromium source) and pass it with --hsts-preload FILE.",
+        ),
         Some(text) => match preload_entry(text, &name) {
-            Err(why) => out.not_assessed.push((
-                "V3.7.4".to_owned(),
+            Err(why) => out.not_assessed.skip(
+                "V3.7.4",
                 format!("The HSTS preload list given could not be read: {why}."),
-            )),
+            ),
             Ok(found) => {
                 out.asked.push("the HSTS preload list you gave, read here".to_owned());
                 match found {
@@ -176,14 +134,13 @@ pub fn run(dns: &mut dyn Dns, host: &str, preload: Option<&str>) -> Outcome {
                             )
                         },
                     )),
-                    None => out.findings.push(finding(
+                    None => out.findings.push(at_site(
                         &NOT_PRELOADED,
-                        &name,
                         format!(
                             "Neither {name} nor any name above it is on the HSTS preload list you \
                              gave with its subdomains."
                         ),
-                    )),
+                        &name)),
                 }
             }
         },

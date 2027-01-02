@@ -161,19 +161,19 @@ pub(super) fn refusals_logged(markers: &Markers, log: &str, out: &mut LogOutcome
                 .in_part_if(!whole),
         );
     } else if let Some(status) = strangers.mentioned.or(signed_in.mentioned) {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             format!(
                 "The app's output recorded the request this run made to a private page, but the \
                  line does not carry the {status} the app answered it with, so it reads as a \
                  record of traffic rather than of an authorization decision."
             ),
-        ));
+        );
     } else {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             elsewhere("The refused request this run made was not in the app's output."),
-        ));
+        );
     }
 }
 

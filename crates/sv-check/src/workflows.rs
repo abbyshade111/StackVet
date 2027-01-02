@@ -17,7 +17,7 @@
 //! reads code. Anything a plain reading of the file cannot settle — an anchor, an alias, a tag, a
 //! second document, a parse error — leaves the file unread, and an unread workflow credits nothing.
 
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Finding, Location, Reported, Severity};
 use crate::verified::Verified;
 use crate::yaml::{Value, parse};
 use std::path::Path;
@@ -27,7 +27,7 @@ use std::path::Path;
 pub struct WorkflowReport {
     pub findings: Vec<Finding>,
     pub passed: Vec<Verified>,
-    pub not_assessed: Vec<(String, String)>,
+    pub not_assessed: crate::skips::Skips,
 }
 
 pub const FORK_CODE: &str = "config.workflow-runs-fork-code";
@@ -237,17 +237,7 @@ fn finding(
     text: [String; 3],
 ) -> Finding {
     let [description, impact, fix] = text;
-    crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    crate::finding::found(Reported {
         rule_id: rule_id.into(),
         title,
         severity,
@@ -476,9 +466,9 @@ pub fn check(app_dir: &Path) -> WorkflowReport {
     // artifact downloaded from the pull request's run is its code too, in another form.
     if !report.findings.iter().any(|f| f.rule_id == FORK_CODE) {
         match &blocked {
-            Some(why) => report.not_assessed.push((FORK_CODE.into(), why.clone())),
-            None if !privileged.is_empty() => report.not_assessed.push((
-                FORK_CODE.into(),
+            Some(why) => report.not_assessed.skip(FORK_CODE, why.clone()),
+            None if !privileged.is_empty() => report.not_assessed.skip(
+                FORK_CODE,
                 format!(
                     "{} {} started by one of {}, and `sv` found no step bringing in a pull request's code. \
                      That is not the same as none: a workflow can also run what it downloads from \
@@ -492,7 +482,7 @@ pub fn check(app_dir: &Path) -> WorkflowReport {
                     if privileged.len() == 1 { "is" } else { "are" },
                     privileged_trigger_names()
                 ),
-            )),
+            ),
             None => report.passed.push(Verified::new(
                 FORK_CODE,
                 &["AC.12.1"],
@@ -509,7 +499,7 @@ pub fn check(app_dir: &Path) -> WorkflowReport {
     // With no checkout there is nothing this reading shows.
     if kept_token == 0 {
         match &blocked {
-            Some(why) => report.not_assessed.push((CHECKOUT_TOKEN.into(), why.clone())),
+            Some(why) => report.not_assessed.skip(CHECKOUT_TOKEN, why.clone()),
             None if checkouts == 0 => report.passed.push(Verified::new(
                 CHECKOUT_TOKEN,
                 &[],

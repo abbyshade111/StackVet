@@ -128,10 +128,10 @@ pub(super) fn sensitive_checks(
     out: &mut Outcome,
 ) {
     let not_assessed = |out: &mut Outcome, why: String| {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             format!("A highly sensitive action asking for the password again: {why}"),
-        ));
+        );
     };
     if users.sensitive.is_empty() {
         return not_assessed(

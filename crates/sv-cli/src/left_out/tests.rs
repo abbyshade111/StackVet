@@ -4,8 +4,7 @@ use super::*;
 use sv_check::{Confidence, Location, Severity};
 
 fn finding(rule: &str, file: &str, key: bool) -> Finding {
-    sv_check::finding::found(Finding {
-        evidence: Vec::new(),
+    let mut finding = sv_check::finding::found(sv_check::finding::Reported {
         rule_id: rule.into(),
         title: format!("found by {rule}"),
         severity: Severity::High,
@@ -20,16 +19,9 @@ fn finding(rule: &str, file: &str, key: bool) -> Finding {
         description: String::new(),
         impact: String::new(),
         fix: String::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: format!("fp-{rule}-{file}"),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
-    })
+    });
+    finding.fingerprint = format!("fp-{rule}-{file}");
+    finding
 }
 
 fn files(found: &[Finding]) -> Vec<&str> {

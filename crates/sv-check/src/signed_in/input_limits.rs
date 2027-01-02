@@ -109,21 +109,21 @@ fn long_text(
     if !accepted(&created) {
         out.steps
             .push(format!("A saved {what}: {}", status(&created)));
-        out.not_assessed.push((
-            "V2.2.1".to_owned(),
+        out.not_assessed.skip(
+            "V2.2.1",
             format!(
                 "Whether text is held to a length: saving {what} was answered {}, which is not a refusal of the \
                  value, so it says nothing either way.",
                 status(&created)
             ),
-        ));
+        );
         return;
     }
     let Some(path) = created.as_ref().and_then(|r| record_path(owned, r)) else {
-        out.not_assessed.push((
-            "V2.2.1".to_owned(),
+        out.not_assessed.skip(
+            "V2.2.1",
             format!("Whether text is held to a length: {what} was taken, and where it is read back is not known."),
-        ));
+        );
         return;
     };
     let read = http.send(&get("input-long-read", &path, session));
@@ -147,10 +147,10 @@ fn long_text(
             "A saved {what}: taken, and shown back at {path} cut short; a value shortened as it is saved is not refused, \
              so nothing is credited"
         )),
-        Came::NotSeen => out.not_assessed.push((
-            "V2.2.1".to_owned(),
+        Came::NotSeen => out.not_assessed.skip(
+            "V2.2.1",
             format!("Whether text is held to a length: {what} was taken, and {path} did not show it."),
-        )),
+        ),
     }
 }
 
@@ -165,17 +165,17 @@ fn declared_limits(
     for limit in &owned.limits {
         let field = &limit.field;
         if !owned.create.form.contains_key(field) && !owned.create.json.contains_key(field) {
-            out.not_assessed.push((
-                "V2.2.1".to_owned(),
+            out.not_assessed.skip(
+                "V2.2.1",
                 format!("`limits` names `{field}`, which `owned.create` does not send, so its range was not tried."),
-            ));
+            );
             continue;
         }
         if limit.min > limit.max {
-            out.not_assessed.push((
-                "V2.2.1".to_owned(),
+            out.not_assessed.skip(
+                "V2.2.1",
                 format!("`limits` gives `{field}` a least value above its most, so its range was not tried."),
-            ));
+            );
             continue;
         }
         let (Some(below), Some(above)) = (limit.min.checked_sub(1), limit.max.checked_add(1))
@@ -212,14 +212,14 @@ fn declared_limits(
                     .is_some_and(|read| read.is_some_and(|r| r.body.contains(&marker)));
             match (n, kept) {
                 (0, false) => {
-                    out.not_assessed.push((
-                        "V2.2.1".to_owned(),
+                    out.not_assessed.skip(
+                        "V2.2.1",
                         format!(
                             "`{field}`'s range: the value {value}, inside it, was not saved and shown back ({}), so a \
                              refusal outside it would say nothing about the range.",
                             status(&created)
                         ),
-                    ));
+                    );
                     break;
                 }
                 (0, true) => {}

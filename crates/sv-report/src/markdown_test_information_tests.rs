@@ -76,8 +76,7 @@ pub(super) fn finding_for_tests(rule: &str, file: &str, line: usize) -> sv_check
 }
 
 fn info(rule: &str, file: &str, line: usize) -> sv_check::Finding {
-    sv_check::finding::found(sv_check::Finding {
-        evidence: Vec::new(),
+    let mut finding = sv_check::finding::found(sv_check::Reported {
         rule_id: rule.into(),
         title: format!("{rule} in a test"),
         severity: sv_check::Severity::Low,
@@ -92,16 +91,9 @@ fn info(rule: &str, file: &str, line: usize) -> sv_check::Finding {
         description: String::new(),
         impact: String::new(),
         fix: String::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: format!("v2-{rule}-{line}"),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
-    })
+    });
+    finding.fingerprint = format!("v2-{rule}-{line}");
+    finding
 }
 
 #[test]

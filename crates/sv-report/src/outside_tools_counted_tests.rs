@@ -5,8 +5,7 @@ use crate::next_step_tests::empty_report;
 use sv_check::Severity;
 
 fn at(rule: &str, severity: Severity, line: usize, cwe: &str) -> sv_check::Finding {
-    sv_check::finding::found(sv_check::Finding {
-        evidence: Vec::new(),
+    sv_check::finding::found(sv_check::Reported {
         rule_id: rule.into(),
         title: rule.into(),
         severity,
@@ -21,15 +20,6 @@ fn at(rule: &str, severity: Severity, line: usize, cwe: &str) -> sv_check::Findi
         description: String::new(),
         impact: String::new(),
         fix: String::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
     })
 }
 

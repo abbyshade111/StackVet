@@ -20,17 +20,7 @@ fn frameworks() -> Frameworks {
 }
 
 fn finding(rule_id: &str, requirement_ids: &[&str]) -> Finding {
-    Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    sv_check::finding::found(sv_check::finding::Reported {
         rule_id: rule_id.into(),
         title: "something".into(),
         severity: Severity::High,
@@ -45,7 +35,7 @@ fn finding(rule_id: &str, requirement_ids: &[&str]) -> Finding {
         description: "d".into(),
         impact: "i".into(),
         fix: "f".into(),
-    }
+    })
 }
 
 /// The credits of a person's word, each resting on the tier its list is for, beside the checks:
@@ -183,16 +173,14 @@ fn a_finding_set_aside_as_a_false_alarm_never_leaves_its_requirement_checked() {
 /// The finding `sv_check::suite` makes when a test named for a requirement shares no words with it,
 /// as that module makes it: information, low confidence, and saying it does not take the credit.
 fn name_mismatch(requirement_id: &str) -> Finding {
-    Finding {
-        evidence: Vec::new(),
-        severity: Severity::Info,
-        confidence: Confidence::Low,
-        location: Location {
-            file: "tests/test_app.py".into(),
-            line: 3,
-        },
-        ..finding(sv_check::suite::NAME_MISMATCH, &[requirement_id])
-    }
+    let mut mismatch = finding(sv_check::suite::NAME_MISMATCH, &[requirement_id]);
+    mismatch.severity = Severity::Info;
+    mismatch.confidence = Confidence::Low;
+    mismatch.location = Location {
+        file: "tests/test_app.py".into(),
+        line: 3,
+    };
+    mismatch
 }
 
 fn a_passing_test_for(ids: &[&str]) -> Vec<Verified> {
@@ -276,21 +264,12 @@ fn a_real_finding_still_needs_attention_beside_an_information_only_one() {
         ..Default::default()
     };
     let passed = a_passing_test_for(&["V1.2.1"]);
-    let tool_at_info = Finding {
-        evidence: Vec::new(),
-        severity: Severity::Info,
-        ..finding("semgrep.some-rule", &["V1.2.1"])
-    };
-    let raised = Finding {
-        evidence: Vec::new(),
-        severity: Severity::Low,
-        ..name_mismatch("V1.2.1")
-    };
-    let merged = Finding {
-        evidence: Vec::new(),
-        also_reported_by: vec!["ast.sql".into()],
-        ..name_mismatch("V1.2.1")
-    };
+    let mut tool_at_info = finding("semgrep.some-rule", &["V1.2.1"]);
+    tool_at_info.severity = Severity::Info;
+    let mut raised = name_mismatch("V1.2.1");
+    raised.severity = Severity::Low;
+    let mut merged = name_mismatch("V1.2.1");
+    merged.also_reported_by = vec!["ast.sql".into()];
     for (what, real) in [
         ("a high finding", finding("ast.sql", &["V1.2.1"])),
         ("a tool's finding at info", tool_at_info),

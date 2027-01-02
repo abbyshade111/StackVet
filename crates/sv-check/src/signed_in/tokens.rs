@@ -123,8 +123,8 @@ fn opens_alone(
         if opened { "opened" } else { "refused" }
     ));
     if !opened {
-        out.not_assessed.push((
-            ids.to_owned(),
+        out.not_assessed.skip(
+            ids,
             format!(
                 "Whether the app checks its own sign-in token: the token alone, in {}, did not \
                  open {confirm} ({}), so the app needs more than the token and a refusal of a \
@@ -132,7 +132,7 @@ fn opens_alone(
                 jwt.where_carried(),
                 status(&response)
             ),
-        ));
+        );
     }
     opened
 }
@@ -221,12 +221,11 @@ pub(super) fn app_token_checks(
     });
     placeholder_secret_check(&jwt, out);
     let Some(confirm) = confirm else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "Whether the app checks its own sign-in token: telling needs a private page a \
-             signed-in user alone can open, and none was shown."
-                .to_owned(),
-        ));
+             signed-in user alone can open, and none was shown.",
+        );
         return;
     };
     if !opens_alone(http, &jwt, "token-real", confirm, IDS, out) {
@@ -509,13 +508,13 @@ fn key_source_check(http: &mut dyn Http, jwt: &Jwt, confirm: &str, out: &mut Out
     const ASKED: &str = "Whether the app lets its sign-in token say where the key that checks it \
                          comes from";
     let Some(server) = http.model_address() else {
-        out.not_assessed.push((
-            ID.to_owned(),
+        out.not_assessed.skip(
+            ID,
             format!(
                 "{ASKED}: the test server that records what the app fetches could not be \
                  started, so nothing could see a fetch."
             ),
-        ));
+        );
         return;
     };
     let payload = jwt.raw.split('.').nth(1).unwrap_or_default();
@@ -575,16 +574,16 @@ fn key_source_check(http: &mut dyn Http, jwt: &Jwt, confirm: &str, out: &mut Out
             ),
         ));
     } else if !unasked.is_empty() {
-        out.not_assessed.push((
-            ID.to_owned(),
+        out.not_assessed.skip(
+            ID,
             format!(
                 "{ASKED}: the token was sent naming an address on the test server, but the server \
                  could not then be asked whether the app fetched it."
             ),
-        ));
+        );
     } else {
-        out.not_assessed.push((
-            ID.to_owned(),
+        out.not_assessed.skip(
+            ID,
             format!(
                 "{ASKED}: sent its own sign-in token naming an address on a test server inside \
                  the fence, as `jku` and as `x5u`, the app fetched neither. That is not credit: an \
@@ -593,7 +592,7 @@ fn key_source_check(http: &mut dyn Http, jwt: &Jwt, confirm: &str, out: &mut Out
                  a list. \
                  `ast.token-key-source-from-token` reads the code for it."
             ),
-        ));
+        );
     }
 }
 
@@ -614,7 +613,7 @@ pub(super) fn app_token_expiry_check(
     out: &mut Outcome,
 ) {
     const ID: &str = "V9.2.1";
-    let say = |why: String, out: &mut Outcome| out.not_assessed.push((ID.to_owned(), why));
+    let say = |why: String, out: &mut Outcome| out.not_assessed.skip(ID, why);
     let Some(jwt) = sign_in(http, users, "a-token", a, &mut out.steps)
         .and_then(|signed_in| Jwt::find(&signed_in.session))
     else {

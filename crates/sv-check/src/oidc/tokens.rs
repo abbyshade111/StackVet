@@ -118,8 +118,7 @@ fn bearer_shows_marker(http: &mut dyn Http, section: &OidcSection, token: &str, 
 /// it on `shows`. The marker shown to the other person is a finding; not shown, while the first person's own token shows
 /// it just before and after, is credited in part.
 pub(super) fn access_token_subject(http: &mut dyn Http, section: &OidcSection, out: &mut Outcome) {
-    let not_assessed =
-        |out: &mut Outcome, why: String| out.not_assessed.push(("V10.3.3".to_owned(), why));
+    let not_assessed = |out: &mut Outcome, why: String| out.not_assessed.skip("V10.3.3", why);
     if section.create.is_none() {
         not_assessed(
             out,
@@ -237,8 +236,7 @@ fn route_takes(http: &mut dyn Http, path: &str, token: &str, id: &str) -> bool {
 /// that takes none of the provider's tokens shows nothing. Taken without it is a finding; refused, with the token that
 /// has it taken before and after, is credited in part.
 pub(super) fn access_token_scope(http: &mut dyn Http, section: &OidcSection, out: &mut Outcome) {
-    let not_assessed =
-        |out: &mut Outcome, why: String| out.not_assessed.push(("V10.3.2".to_owned(), why));
+    let not_assessed = |out: &mut Outcome, why: String| out.not_assessed.skip("V10.3.2", why);
     let Some(scoped) = &section.scoped else {
         not_assessed(
             out,
@@ -328,8 +326,7 @@ pub(super) fn access_token_scope(http: &mut dyn Http, section: &OidcSection, out
 
 /// V10.3.1: an access token for another service, sent where one for this app opens the private page.
 pub(super) fn access_token_audience(http: &mut dyn Http, section: &OidcSection, out: &mut Outcome) {
-    let not_assessed =
-        |out: &mut Outcome, why: String| out.not_assessed.push(("V10.3.1".to_owned(), why));
+    let not_assessed = |out: &mut Outcome, why: String| out.not_assessed.skip("V10.3.1", why);
     let Some(own) = mint(
         http,
         idp::ACCESS_TOKEN,
@@ -411,8 +408,7 @@ pub(super) fn access_token_audience(http: &mut dyn Http, section: &OidcSection, 
 
 /// V9.2.2: an ID token issued to this app, sent where an access token issued to it opens the private page.
 pub(super) fn id_token_as_access(http: &mut dyn Http, section: &OidcSection, out: &mut Outcome) {
-    let not_assessed =
-        |out: &mut Outcome, why: String| out.not_assessed.push(("V9.2.2".to_owned(), why));
+    let not_assessed = |out: &mut Outcome, why: String| out.not_assessed.skip("V9.2.2", why);
     let Some(access) = mint(
         http,
         idp::ACCESS_TOKEN,
@@ -531,12 +527,11 @@ fn wrong_in(variant: &str) -> &'static str {
 /// V10.5.5: three logout tokens each wrong in one way, then a correct one as the control.
 pub(super) fn backchannel_logout(http: &mut dyn Http, section: &OidcSection, out: &mut Outcome) {
     let Some(address) = section.backchannel_logout.clone() else {
-        out.not_assessed.push((
-            "V10.5.5".to_owned(),
+        out.not_assessed.skip(
+            "V10.5.5",
             "stackvet.toml names no back-channel logout address under `[stack.run.oidc]` (`backchannel-logout`), so no \
-             logout token was sent. An app that does not take them has nothing to check."
-                .to_owned(),
-        ));
+             logout token was sent. An app that does not take them has nothing to check.",
+        );
         return;
     };
     let mut ended = Vec::new();
@@ -605,8 +600,8 @@ pub(super) fn backchannel_logout(http: &mut dyn Http, section: &OidcSection, out
             .in_part(),
         );
     } else {
-        out.not_assessed.push((
-            "V10.5.5".to_owned(),
+        out.not_assessed.skip(
+            "V10.5.5",
             if control == Some(true) {
                 "Not every wrong logout token could be made and sent through a fresh sign-in.".to_owned()
             } else {
@@ -615,7 +610,7 @@ pub(super) fn backchannel_logout(http: &mut dyn Http, section: &OidcSection, out
                      it shows nothing about the checks."
                 )
             },
-        ));
+        );
     }
     crate::verified::unless_credited(LOGOUT_TOKEN.rule_id, &out.verified);
 }

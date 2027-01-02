@@ -169,6 +169,10 @@ Every rule cites the requirements it speaks to where it is written, and nowhere 
 | Outside tools | `data/adapters.json`: how each tool is run, in a container of its own, and how its findings map to requirements, read by `crates/sv-check/src/adapters.rs` | A new entry; never a program inside the app (ADR-032). |
 | The running app | Rust, `crates/sv-check/src/signed_in/` and `crates/sv-check/src/probes.rs`, written against `Http` so each runs against a fake app in its tests | A new check in the suite that fits, with the fake-app test that shows it fail; cited in `tools/coverage_new_checks.json`. |
 
+A check written in Rust says three things, and each has one way in (backlog 0871): what it found, as a `Reported` handed
+to `found` (`crates/sv-core/src/finding.rs`), or as one of the fixed rules in `crates/sv-check/src/rule.rs`; what it
+credits, as a `Verified`; and what it could not assess and why, through `skip` (`crates/sv-check/src/skips.rs`).
+
 Four gates hold the citations to the code (`tools/coverage.py`): a requirement id written into Rust that is in
 neither `RUST_CHECKS` nor `MENTIONS`, counting what `tools/coverage_new_checks.json` adds to each, stops the script; `docs/COVERAGE.md` and `docs/REQUIREMENTS.md` must be what the
 script would write (`crates/sv-check/tests/coverage_doc.rs`); CI's test run logs every credit given (`SV_CREDIT_LOG`),

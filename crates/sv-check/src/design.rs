@@ -324,17 +324,7 @@ impl Who {
 /// either is the best authority there is: nobody overstates an app by saying it lacks something.
 #[track_caller]
 fn said_no(question: &Question, who: &Who) -> Finding {
-    crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    crate::finding::found(crate::finding::Reported {
         rule_id: "design.answered-no".to_owned(),
         title: format!("{} no: {}", who.answered(), question.title.to_lowercase()),
         // The owner reporting a missing control is as certain as this gets; how bad it is depends
@@ -379,17 +369,7 @@ fn said_no(question: &Question, who: &Who) -> Finding {
 /// A pointer that leads nowhere reads as evidence and is not, which is worse than none.
 #[track_caller]
 fn stale_pointer(question: &Question, path: &str, who: &Who) -> Finding {
-    crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    crate::finding::found(crate::finding::Reported {
         rule_id: "design.where-is-not-there".to_owned(),
         // Two questions may point at the same missing file, so the question is named too (backlog 0935).
         title: format!("`{path}` is not in this app: named for {}", question.id),
@@ -421,17 +401,7 @@ fn stale_pointer(question: &Question, path: &str, who: &Who) -> Finding {
 /// A decision made before the code, and the code has come without the file it was to be in.
 #[track_caller]
 fn never_built(question: &Question, path: &str, who: &Who) -> Finding {
-    crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    crate::finding::found(crate::finding::Reported {
         rule_id: "design.planned-never-built".to_owned(),
         title: format!("Decided, never built: {}", question.title.to_lowercase()),
         severity: Severity::Low,

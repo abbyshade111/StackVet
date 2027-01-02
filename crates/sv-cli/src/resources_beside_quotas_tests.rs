@@ -27,10 +27,11 @@ fn outcome(resources: Option<sv_run::resources::Taken>) -> sv_run::RunOutcome {
         signed_in: None,
         oidc: None,
         ai: Some(sv_check::signed_in::Outcome {
-            not_assessed: vec![
-                ("C9.1.1".to_owned(), sv_check::ai::UNSEEN_QUOTAS.to_owned()),
-                ("C9.1.1".to_owned(), OTHER_C9.to_owned()),
-            ],
+            not_assessed: {
+                let mut skips = sv_check::skips::Skips::of("C9.1.1", sv_check::ai::UNSEEN_QUOTAS);
+                skips.skip("C9.1.1", OTHER_C9);
+                skips
+            },
             ..Default::default()
         }),
         mcp_server: None,

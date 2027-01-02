@@ -8,17 +8,7 @@ fn rules() -> &'static SecretRules {
 }
 
 fn at(file: &str, line: usize) -> sv_check::Finding {
-    sv_check::Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    sv_check::finding::found(sv_check::Reported {
         rule_id: "ast.x".into(),
         title: "t".into(),
         severity: sv_check::Severity::High,
@@ -33,7 +23,7 @@ fn at(file: &str, line: usize) -> sv_check::Finding {
         description: String::new(),
         impact: String::new(),
         fix: String::new(),
-    }
+    })
 }
 
 fn folder(name: &str) -> sv_frameworks::scratch::Scratch {

@@ -15,8 +15,9 @@
 //!   it was sent took the whole process down and no last-resort error handler caught it. An app that
 //!   still answers, with an error, has not been taken down: that is no finding, and no credit either.
 
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Finding, Severity};
 use crate::probes::{ProbeRequest, ProbeResponse};
+use crate::rule::{Rule, finding};
 use crate::verified::Verified;
 use sv_scan::dockerfiles;
 use sv_scan::files::Listing;
@@ -282,7 +283,7 @@ pub fn requests(admin_pages: &[String], private: &[PrivateFile]) -> Vec<ProbeReq
 pub struct Evidence {
     pub findings: Vec<Finding>,
     pub verified: Vec<Verified>,
-    pub not_assessed: Vec<(String, String)>,
+    pub not_assessed: crate::skips::Skips,
 }
 
 pub fn evaluate(
@@ -299,45 +300,9 @@ pub fn evaluate(
     out
 }
 
-/// What is fixed about a check: everything except the words describing this answer.
-struct About {
-    rule_id: &'static str,
-    requirement: &'static str,
-    cwe: &'static [&'static str],
-    impact: &'static str,
-    fix: &'static str,
-}
-
-#[track_caller]
-fn finding(about: &About, title: &str, severity: Severity, description: String) -> Finding {
-    crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
-        rule_id: about.rule_id.to_owned(),
-        title: title.to_owned(),
-        severity,
-        confidence: Confidence::High,
-        location: Location::running_app(),
-        secret: None,
-        requirement_ids: vec![about.requirement.to_owned()],
-        cwe: about.cwe.iter().map(|c| (*c).to_owned()).collect(),
-        description,
-        impact: about.impact.to_owned(),
-        fix: about.fix.to_owned(),
-    })
-}
-
-const RETIRED_GRANTS_OFFERED_ABOUT: About = About {
+const RETIRED_GRANTS_OFFERED_ABOUT: Rule = Rule {
     rule_id: "probe.retired-grants-offered",
-    requirement: "V10.4.4",
+    requirement_ids: &["V10.4.4"],
     cwe: &["CWE-522", "CWE-598"],
     impact: "An app using the password grant sees every user's password, and a token sent the implicit \
          way can be read by anything that sees the address. Both are why V10.4.4 says they must no \
@@ -346,9 +311,9 @@ const RETIRED_GRANTS_OFFERED_ABOUT: About = About {
          PKCE instead, for every client. If a client still needs one of them, move it off first.",
 };
 
-const ADMIN_OPENED_BY_ADDRESS_ABOUT: About = About {
+const ADMIN_OPENED_BY_ADDRESS_ABOUT: Rule = Rule {
     rule_id: "probe.admin-opened-by-address",
-    requirement: "V8.4.2",
+    requirement_ids: &["V8.4.2"],
     cwe: &["CWE-290", "CWE-348"],
     impact: "Anyone on the internet can add those headers, so the admin pages are open to anyone who \
          thinks to. Where the request came from is the only thing guarding them.",
@@ -358,9 +323,9 @@ const ADMIN_OPENED_BY_ADDRESS_ABOUT: About = About {
          address, or Werkzeug's `ProxyFix` with the number of proxies).",
 };
 
-const PRIVATE_FILES_SERVED_ABOUT: About = About {
+const PRIVATE_FILES_SERVED_ABOUT: Rule = Rule {
     rule_id: "probe.private-files-served",
-    requirement: "V13.4.7",
+    requirement_ids: &["V13.4.7"],
     cwe: &["CWE-538", "CWE-552"],
     impact: "Anyone can download them. A settings file or key hands over the passwords and keys in it; \
          server code shows exactly where to look for weaknesses; a dump or backup can hold every \
@@ -370,9 +335,9 @@ const PRIVATE_FILES_SERVED_ABOUT: About = About {
          treat it as known to others: replace it.",
 };
 
-const APP_STOPPED_DURING_QUESTIONS_ABOUT: About = About {
+const APP_STOPPED_DURING_QUESTIONS_ABOUT: Rule = Rule {
     rule_id: "probe.app-stopped-during-questions",
-    requirement: "V16.5.4",
+    requirement_ids: &["V16.5.4"],
     cwe: &["CWE-248", "CWE-755"],
     impact: "Anyone who sends the same request can stop the app for everyone, as often as they like, \
          and the error that did it may never reach the logs.",
@@ -599,14 +564,14 @@ pub fn without_its_database(lost: &crate::script::DatabaseLost, out: &mut Eviden
     out.findings.retain(|f| f.rule_id != about.rule_id);
     out.verified.retain(|v| v.check_id != STAYED_UP);
     out.not_assessed
-        .retain(|(id, _)| id != about.requirement && id != STAYED_UP);
-    out.not_assessed.push((
-        about.requirement.to_owned(),
+        .retain(|id| id != about.requirement_ids[0] && id != STAYED_UP);
+    out.not_assessed.skip(
+        about.requirement_ids[0],
         format!(
             "{}. Whether the app stays up when it is asked these questions cannot be told from a run whose database did not.",
             lost.when()
         ),
-    ));
+    );
 }
 
 fn stayed_up(liveness: &[Liveness], out: &mut Evidence) {
@@ -614,13 +579,13 @@ fn stayed_up(liveness: &[Liveness], out: &mut Evidence) {
         return;
     }
     if let Some(l) = liveness.iter().find(|l| l.status.is_empty()) {
-        out.not_assessed.push((
-            STAYED_UP.to_owned(),
+        out.not_assessed.skip(
+            STAYED_UP,
             format!(
                 "After {}, `sv` could not read whether the app's container was still running.",
                 l.after
             ),
-        ));
+        );
         return;
     }
     let Some((index, stopped)) = liveness.iter().enumerate().find(|(_, l)| l.taken_down()) else {
@@ -629,10 +594,10 @@ fn stayed_up(liveness: &[Liveness], out: &mut Evidence) {
             .iter()
             .find_map(|l| l.turned_away.map(|status| (l, status)))
         {
-            out.not_assessed.push((
-                APP_STOPPED_DURING_QUESTIONS_ABOUT.requirement.to_owned(),
+            out.not_assessed.skip(
+                APP_STOPPED_DURING_QUESTIONS_ABOUT.requirement_ids[0],
                 reading.turned_away_why(status),
-            ));
+            );
             return;
         }
         out.verified.push(
@@ -650,14 +615,14 @@ fn stayed_up(liveness: &[Liveness], out: &mut Evidence) {
         return;
     };
     if stopped.out_of_memory {
-        out.not_assessed.push((
-            STAYED_UP.to_owned(),
+        out.not_assessed.skip(
+            STAYED_UP,
             format!(
                 "The app's container was stopped for using too much memory during {}. That says \
                  how much memory it was given, not how it handles errors.",
                 stopped.after
             ),
-        ));
+        );
         return;
     }
     let what = if stopped.status != "running" && stopped.status != "restarting" {

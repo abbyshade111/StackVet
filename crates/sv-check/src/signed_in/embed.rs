@@ -39,13 +39,12 @@ pub(super) fn keeps_to_its_site(answer: &ProbeResponse) -> bool {
 /// `pages` are the private pages the first test user was shown opening that somebody not signed in could not.
 pub(super) fn embed_checks(http: &mut dyn Http, pages: &[String], a: &SignedIn, out: &mut Outcome) {
     if pages.is_empty() {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             "Whether another site can embed a private page: no page listed under `private` in stackvet.toml was \
              shown opening for a signed-in user and refused to somebody not signed in, so there was no private \
-             page to ask for."
-                .to_owned(),
-        ));
+             page to ask for.",
+        );
         return;
     }
     let mut embeddable = Vec::new();
@@ -89,15 +88,15 @@ pub(super) fn embed_checks(http: &mut dyn Http, pages: &[String], a: &SignedIn, 
         }
     }
     if !controls_refused.is_empty() {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             format!(
                 "Asked as the signed-in user with the headers a browser sends when the app's own page loads it \
                  (`Sec-Fetch-Site: same-origin`), {} did not open, so a refusal of another site's request there \
                  would show nothing: the app may refuse anything carrying these headers.",
                 controls_refused.join(", ")
             ),
-        ));
+        );
     }
     if !embeddable.is_empty() {
         out.steps.push(format!(
@@ -123,26 +122,26 @@ pub(super) fn embed_checks(http: &mut dyn Http, pages: &[String], a: &SignedIn, 
         return;
     }
     if !other.is_empty() {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             format!(
                 "Asked as the signed-in user the way another site's image would be, {} answered with a page that \
                  is not the user's own and with no `Cross-Origin-Resource-Policy`. Nothing private was served, but \
                  it is not a refusal, so this is not credited.",
                 other.join(", ")
             ),
-        ));
+        );
     }
     if !unanswered.is_empty() {
-        out.not_assessed.push((
-            REQUIREMENT.to_owned(),
+        out.not_assessed.skip(
+            REQUIREMENT,
             format!(
                 "Asked as the signed-in user the way another site's image would be, {} answered with a server error \
                  or not at all. That is not a refusal, so whether another site can load the page is not shown. Fix \
                  the error, and run it again.",
                 unanswered.join(", ")
             ),
-        ));
+        );
     }
     if !other.is_empty() || !unanswered.is_empty() || kept.is_empty() {
         return;

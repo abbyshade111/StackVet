@@ -52,7 +52,7 @@
 //! Each file's tests sit beside its checks. The tests here are the ones that exercise several areas
 //! at once, and `fake_app.rs` is the scripted app they all drive.
 
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Finding, Severity};
 use crate::probes::{ProbeRequest, ProbeResponse};
 use regex::Regex;
 use std::collections::BTreeMap;
@@ -285,7 +285,7 @@ pub struct Outcome {
     pub findings: Vec<Finding>,
     pub verified: Vec<crate::Verified>,
     /// What could not be asked, and why, in the words the report uses: requirement ids, reason.
-    pub not_assessed: Vec<(String, String)>,
+    pub not_assessed: crate::skips::Skips,
     /// What happened, in order, for the run note: "signed in as A", "B was refused A's record".
     pub steps: Vec<String>,
     /// The strings the probes planted for the log check to look for afterwards. See `logs.rs`.
@@ -474,15 +474,15 @@ fn sign_in_again(
     out: &mut Outcome,
 ) -> Option<SignedIn> {
     let refused = |out: &mut Outcome, what: String| {
-        out.not_assessed.push((
-            "V8.2.1, V8.2.2, V7.2.4, V7.4.1, V3.5.1, V3.3.2, V3.3.4, V14.3.2, V7.4.4".to_owned(),
+        out.not_assessed.skip(
+            "V8.2.1, V8.2.2, V7.2.4, V7.4.1, V3.5.1, V3.3.2, V3.3.4, V14.3.2, V7.4.4",
             format!(
                 "After waiting out the session timeouts, the first test user's earlier session had \
                  sat unused for the whole wait, so it was signed in again; {what}. The checks that \
                  needed a working session were not run, rather than run with one the app may have \
                  ended."
             ),
-        ));
+        );
     };
     let Some(fresh) = sign_in(http, users, "a-after-wait", a, &mut out.steps) else {
         refused(out, "the app did not answer that sign-in".to_owned());
@@ -684,14 +684,14 @@ fn settle_limited(patient: &mut Patient<'_>, out: &mut Outcome) {
             .iter()
             .flat_map(|v| v.requirement_ids.iter().map(String::as_str))
             .collect();
-        out.not_assessed.push((
+        out.not_assessed.skip(
             limit_gap_names(&withheld, &refused_sign_ins),
             sign_in_limit_says(&refused_sign_ins),
-        ));
+        );
     }
     for credit in std::mem::take(&mut out.verified) {
-        out.not_assessed.push((
-            credit.requirement_ids.join(", "),
+        out.not_assessed.skip(
+            crate::skips::Skips::about(&credit.requirement_ids, &credit.check_id),
             format!(
                 "`{}` would have been credited ({}), but the app's rate limiter was still refusing \
                  requests after `sv` waited as it asked ({limited}), so a refusal here may be the \
@@ -699,7 +699,7 @@ fn settle_limited(patient: &mut Patient<'_>, out: &mut Outcome) {
                  the test run, or with a longer wait between requests.",
                 credit.check_id, credit.scope
             ),
-        ));
+        );
     }
     if !out.findings.is_empty() {
         let mut ids: Vec<&str> = out
@@ -709,14 +709,14 @@ fn settle_limited(patient: &mut Patient<'_>, out: &mut Outcome) {
             .collect();
         ids.sort_unstable();
         ids.dedup();
-        out.not_assessed.push((
+        out.not_assessed.skip(
             ids.join(", "),
             format!(
                 "The app's rate limiter was still refusing requests after `sv` waited as it asked \
                  ({limited}). The findings above are kept, but one that rests on the app refusing \
                  something may be the limiter's refusal: read each against its evidence."
             ),
-        ));
+        );
     }
 }
 
@@ -1064,8 +1064,8 @@ fn withhold_what_rests_on_a_crash(crashed: &[(String, String)], out: &mut Outcom
             kept.push(credit);
             continue;
         }
-        out.not_assessed.push((
-            credit.requirement_ids.join(", "),
+        out.not_assessed.skip(
+            crate::skips::Skips::about(&credit.requirement_ids, &credit.check_id),
             format!(
                 "`{}` would have been credited ({}) because the app did not let something \
                  through, but the app crashed or did not answer rather than refusing: {}. A crash \
@@ -1075,7 +1075,7 @@ fn withhold_what_rests_on_a_crash(crashed: &[(String, String)], out: &mut Outcom
                 credit.scope,
                 answers.join(", ")
             ),
-        ));
+        );
     }
     out.verified = kept;
 
@@ -1094,8 +1094,8 @@ fn withhold_what_rests_on_a_crash(crashed: &[(String, String)], out: &mut Outcom
             kept.push(finding);
             continue;
         }
-        out.not_assessed.push((
-            finding.requirement_ids.join(", "),
+        out.not_assessed.skip(
+            crate::skips::Skips::about(&finding.requirement_ids, &finding.rule_id),
             format!(
                 "`{}` (\"{}\") would have been reported because the app seemed to refuse \
                  something, but the app crashed or did not answer rather than refusing: {}. A \
@@ -1105,7 +1105,7 @@ fn withhold_what_rests_on_a_crash(crashed: &[(String, String)], out: &mut Outcom
                 finding.title,
                 answers.join(", ")
             ),
-        ));
+        );
     }
     out.findings = kept;
 }
@@ -1333,3 +1333,5 @@ mod setup_sweep_tests;
 mod signin_form_on_200_tests;
 #[cfg(test)]
 mod user_refusals_tests;
+#[cfg(test)]
+mod withheld_naming_none_tests;

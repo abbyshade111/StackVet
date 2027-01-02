@@ -180,8 +180,7 @@ fn lines_that_read_the_same_are_worked_out_once() {
 }
 
 fn finding(rule: &str, file: &str, line: usize) -> Finding {
-    Finding {
-        evidence: Vec::new(),
+    let mut finding = crate::finding::found(crate::finding::Reported {
         rule_id: rule.into(),
         title: format!("found by {rule}"),
         severity: Severity::High,
@@ -196,16 +195,9 @@ fn finding(rule: &str, file: &str, line: usize) -> Finding {
         description: String::new(),
         impact: String::new(),
         fix: String::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: format!("fp-{rule}"),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
-    }
+    });
+    finding.fingerprint = format!("fp-{rule}");
+    finding
 }
 
 /// A file is read and masked once for all its findings: here it is gone by the time the second is named.
@@ -215,9 +207,10 @@ fn a_file_is_read_once_however_many_findings_are_in_it() {
     let lines = repeating(4);
     let file = dir.join("reach.json");
     std::fs::write(&file, lines.join("\n") + "\n").unwrap();
-    let one = |line: usize| Finding {
-        fingerprint: String::new(),
-        ..finding("cv.a-rule", "reach.json", line)
+    let one = |line: usize| {
+        let mut one = finding("cv.a-rule", "reach.json", line);
+        one.fingerprint = String::new();
+        one
     };
     let mut found = [one(3), one(7), one(9)];
     found[2].fingerprint = "kept".to_owned();

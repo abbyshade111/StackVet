@@ -11,7 +11,7 @@
 //! store or show, and the finding says it matters only if they do.
 
 use crate::config::ConfigReport;
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Location, Reported, Severity};
 use crate::sbom::Sbom;
 use crate::verified::Verified;
 use std::collections::BTreeMap;
@@ -260,14 +260,14 @@ pub fn check(listing: &Listing, sbom: &Sbom, report: &mut ConfigReport) {
     let Some(first) = editors.first() else {
         // An editor may be in the part of the app `sv` could not read, so "none" is not said.
         if !unreadable.is_empty() {
-            report.not_assessed.push((
-                RICH_TEXT.to_owned(),
+            report.not_assessed.skip(
+                RICH_TEXT,
                 format!(
                     "No rich-text editor among the packages `sv` read, but it could not read {}, \
                      where one may be.",
                     unreadable.join(", ")
                 ),
-            ));
+            );
             return;
         }
         let from_manifest = if declared.is_empty() {
@@ -302,27 +302,17 @@ pub fn check(listing: &Listing, sbom: &Sbom, report: &mut ConfigReport) {
     }
     // A sanitizer may be in the part of the app `sv` could not read, so nothing is claimed either way.
     if !unreadable.is_empty() {
-        report.not_assessed.push((
-            RICH_TEXT.to_owned(),
+        report.not_assessed.skip(
+            RICH_TEXT,
             format!(
                 "The app has a rich-text editor (`{first}`) and no sanitizer among the packages `sv` \
                  read, but it could not read {}, where one may be.",
                 unreadable.join(", ")
             ),
-        ));
+        );
         return;
     }
-    report.findings.push(crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    report.findings.push(crate::finding::found(Reported {
         rule_id: "config.rich-text-without-sanitizer".into(),
         title: "A rich-text editor is used and no HTML sanitizer is anywhere in the app".into(),
         severity: Severity::Medium,
@@ -359,6 +349,7 @@ mod many_projects_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::finding::Finding;
     use std::fs;
 
     use crate::test_support::scratch;

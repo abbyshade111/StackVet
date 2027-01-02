@@ -5,7 +5,7 @@ use super::*;
 use sv_core::finding::{Confidence, Location, Severity};
 
 pub(super) fn finding(rule: &str, file: &str) -> Finding {
-    Finding {
+    sv_core::finding::found(sv_core::finding::Reported {
         rule_id: rule.to_owned(),
         title: rule.to_owned(),
         severity: Severity::Medium,
@@ -20,17 +20,7 @@ pub(super) fn finding(rule: &str, file: &str) -> Finding {
         description: String::new(),
         impact: String::new(),
         fix: String::new(),
-        also_reported_by: Vec::new(),
-        evidence: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
-        outranked: None,
-    }
+    })
 }
 
 #[test]

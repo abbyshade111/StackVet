@@ -15,7 +15,7 @@ pub fn kill_switch(
     out: &mut Outcome,
 ) {
     const ID: &str = "C9.6.1";
-    let say = |why: String, out: &mut Outcome| out.not_assessed.push((ID.to_owned(), why));
+    let say = |why: String, out: &mut Outcome| out.not_assessed.skip(ID, why);
     let Some(switch) = &section.kill_switch else {
         say(
             "Whether the AI feature can be switched off: name the setting that does it, as \

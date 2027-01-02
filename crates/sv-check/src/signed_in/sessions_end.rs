@@ -42,12 +42,11 @@ pub(super) fn end_other_sessions_check(
         fresh_session(http, users, "end-1", a, confirm, out),
         fresh_session(http, users, "end-2", a, confirm, out),
     ) else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "Ending other sessions was not tried: the first test user, signed in afresh twice, did not open the \
-             private page each time."
-                .to_owned(),
-        ));
+             private page each time.",
+        );
         return;
     };
     // V7.1.2 asks the documentation how many sessions are allowed; this is only what the app did.
@@ -113,8 +112,8 @@ pub(super) fn end_other_sessions_check(
         .answered()
         .is_some_and(|r| r.status < 400)
     {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "The request to {} to end the other sessions{} was answered {}, so nothing ended to judge. Check \
                  `end-other-sessions` in stackvet.toml: a field the app needs may be missing.",
@@ -126,7 +125,7 @@ pub(super) fn end_other_sessions_check(
                 },
                 status(&answer)
             ),
-        ));
+        );
         return;
     }
     let still_opens = opens(http, "private-end-2-after", confirm, &second);
@@ -147,14 +146,14 @@ pub(super) fn end_other_sessions_check(
     if !opens(http, "private-end-1-after", confirm, &first) {
         // The session that asked was ended too: a sign-out of every session, not of the others. Nothing here says the
         // others were ended on purpose.
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "A request to {} ended the session that sent it as well as the other one, so it reads as a sign-out \
                  rather than ending the other sessions.",
                 end.path
             ),
-        ));
+        );
         return;
     }
     if !asks_password {
@@ -200,28 +199,26 @@ pub(super) fn admin_end_sessions_check(
     };
     const IDS: &str = "V7.4.5";
     let Some(admin) = &accounts.admin else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "`admin-end-sessions` is set, but the run has no admin account (`seed` and `admin` make one), so nobody \
-             could send it."
-                .to_owned(),
-        ));
+             could send it.",
+        );
         return;
     };
     let Some(target) = fresh_session(http, users, "end-target", &accounts.a, confirm, out) else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "An admin ending a user's sessions was not tried: the first test user, signed in afresh, did not open the \
-             private page."
-                .to_owned(),
-        ));
+             private page.",
+        );
         return;
     };
     let Some(signed_in) = sign_in(http, users, "admin-end", admin, &mut out.steps) else {
-        out.not_assessed.push((
-            IDS.to_owned(),
-            "An admin ending a user's sessions was not tried: signing in as the admin got no answer.".to_owned(),
-        ));
+        out.not_assessed.skip(
+            IDS,
+            "An admin ending a user's sessions was not tried: signing in as the admin got no answer.",
+        );
         return;
     };
     let values = Values {
@@ -238,15 +235,15 @@ pub(super) fn admin_end_sessions_check(
         .answered()
         .is_some_and(|r| r.status < 400)
     {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "The admin's request to {} was answered {}, so nothing ended to judge. Check `admin-end-sessions` in \
                  stackvet.toml.",
                 end.path,
                 status(&answer)
             ),
-        ));
+        );
         return;
     }
     if opens(http, "private-end-target-after", confirm, &target) {

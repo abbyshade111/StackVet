@@ -224,15 +224,15 @@ fn judge_breached(accepted: bool, control_accepted: bool, evidence: &str, out: &
     let seen = breached_seen_in(evidence);
     match (accepted, control_accepted, seen) {
         // Without the evidence that the password is breached, neither outcome says anything.
-        (_, _, Err(wrong)) => out.not_assessed.push((
-            "V6.2.12".to_owned(),
+        (_, _, Err(wrong)) => out.not_assessed.skip(
+            "V6.2.12",
             format!(
                 "`sv`'s own record that `{BREACHED}` is a breached password, \
                  data/breached-password-evidence.json, could not be used: {wrong}. Without it, \
                  whether the app accepts that password says nothing about breached passwords. \
                  Restore the file from StackVet's repository and build `sv` again."
             ),
-        )),
+        ),
         (true, _, Ok(seen)) => out.findings.push(finding_on(
             answers_of(&["breached", "control"]),
             &BREACHED_PASSWORD,
@@ -255,13 +255,13 @@ fn judge_breached(accepted: bool, control_accepted: bool, evidence: &str, out: &
         )
         // Sign-up alone, not the password change V6.2.12 also names (ADR-053, Later).
         .in_part()),
-        (false, false, Ok(_)) => out.not_assessed.push((
-            "V6.2.12".to_owned(),
+        (false, false, Ok(_)) => out.not_assessed.skip(
+            "V6.2.12",
             format!(
                 "The app refused `{BREACHED}`, and also a random password of the same length and \
                  kinds of character, so the refusal cannot be told apart from another rule."
             ),
-        )),
+        ),
     }
 }
 
@@ -282,30 +282,28 @@ pub(super) fn password_checks(
 ) {
     const IDS: &str = "V6.2.1, V6.2.4, V6.2.5, V6.2.8, V6.2.9, V6.2.11, V6.2.12";
     let Some(signup) = &users.signup else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "The password rules are asked through the app's own sign-up, and stackvet.toml sets \
              no `signup` under `[stack.run.users]`. Where it sets `change-password`, a short \
-             password and three common ones are tried there."
-                .to_owned(),
-        ));
+             password and three common ones are tried there.",
+        );
         return;
     };
     let Some(confirm) = confirm else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "Whether a password was accepted is told by signing in with it and opening a private \
-             page, and no private page was shown to open for a signed-in user alone."
-                .to_owned(),
-        ));
+             page, and no private page was shown to open for a signed-in user alone.",
+        );
         return;
     };
     let spare = &accounts.spare;
     if spare.len() < 32 || !spare.chars().all(|c| c.is_ascii_hexdigit()) {
-        out.not_assessed.push((
-            IDS.to_owned(),
-            "There was no random material to make test passwords from.".to_owned(),
-        ));
+        out.not_assessed.skip(
+            IDS,
+            "There was no random material to make test passwords from.",
+        );
         return;
     }
     let account = |label: &str, password: String| Account {
@@ -319,12 +317,11 @@ pub(super) fn password_checks(
     let control = account("control", format!("Sv-{}-aZ9!", &spare[8..32]));
     sign_up(http, users, signup, "control", &control);
     if !account_works(http, users, "control", &control, confirm, &mut out.steps) {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "An account signed up with an ordinary strong password could not then sign in, so \
-             nothing can be told from the passwords the app refuses."
-                .to_owned(),
-        ));
+             nothing can be told from the passwords the app refuses.",
+        );
         return;
     }
     let tries = [
@@ -457,14 +454,14 @@ pub(super) fn password_checks(
         )
         // Sign-up alone, not the password change V6.2.4 also names (ADR-053, Later).
         .in_part()),
-        (false, false) => out.not_assessed.push((
-            "V6.2.4".to_owned(),
+        (false, false) => out.not_assessed.skip(
+            "V6.2.4",
             format!(
                 "The app refused {}, and also a random password of the same length and kinds of \
                  character, so the refusals cannot be told apart from another rule.",
                 named(&all)
             ),
-        )),
+        ),
     }
 
     judge_breached(
@@ -477,8 +474,8 @@ pub(super) fn password_checks(
     // V6.2.11 asks that the *documented* list is used, so without the owner's list there is
     // nothing to hold the app to, and guessing at words would be testing a list nobody wrote.
     match &context {
-        None => out.not_assessed.push((
-            "V6.2.11".to_owned(),
+        None => out.not_assessed.skip(
+            "V6.2.11",
             if policy.context_words.is_empty() {
                 "stackvet.toml lists no context-specific words. Add your app's and your \
                  organization's names under `[policy]` as `context-words`, and sign-up is asked to \
@@ -489,7 +486,7 @@ pub(super) fn password_checks(
                  digits, so none could be made into a password worth trying."
                     .to_owned()
             },
-        )),
+        ),
         Some((word, password)) => match (works["context"], works["like-context"]) {
             (true, _) => out.findings.push(finding_on(
                 answers_of(&["context"]),
@@ -509,14 +506,14 @@ pub(super) fn password_checks(
                      refused at sign-up where a random password of the same shape was accepted"
                 ),
             ).in_part()),
-            (false, false) => out.not_assessed.push((
-                "V6.2.11".to_owned(),
+            (false, false) => out.not_assessed.skip(
+                "V6.2.11",
                 format!(
                     "The app refused a password made from \"{word}\", and also a random password \
                      of the same length and kinds of character, so the refusal cannot be told \
                      apart from another rule."
                 ),
-            )),
+            ),
         },
     }
 
@@ -620,12 +617,11 @@ fn exact_password_checks(
             ),
         ).in_part());
     } else {
-        out.not_assessed.push((
-            "V6.2.8".to_owned(),
+        out.not_assessed.skip(
+            "V6.2.8",
             "Whether a password is cut short before it is checked: the app would not take a long \
-             password to begin with. A password with its capitals swapped was refused."
-                .to_owned(),
-        ));
+             password to begin with. A password with its capitals swapped was refused.",
+        );
     }
 }
 
@@ -764,8 +760,8 @@ pub(super) fn password_field_checks(
         ));
     }
     if masked.is_empty() && unmasked.is_empty() {
-        out.not_assessed.push((
-            "V6.2.6".to_owned(),
+        out.not_assessed.skip(
+            "V6.2.6",
             if missing.is_empty() {
                 "Whether password fields are masked: stackvet.toml names no form with a \
                  `{password}` field."
@@ -777,7 +773,7 @@ pub(super) fn password_field_checks(
                     missing.join(" or ")
                 )
             },
-        ));
+        );
     }
 }
 
@@ -810,21 +806,19 @@ pub(super) fn change_password_checks(
     // V7.4.3 and V6.3.7 are asked about the same change, so they are not assessed whenever it is not.
     const IDS: &str = "V6.2.2, V6.2.3, V7.4.3, V6.3.7";
     let Some(change) = &users.change_password else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "Whether a password can be changed, and whether that needs the current one: \
-             stackvet.toml sets no `change-password` under `[stack.run.users]`."
-                .to_owned(),
-        ));
+             stackvet.toml sets no `change-password` under `[stack.run.users]`.",
+        );
         return;
     };
     let Some(confirm) = confirm else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "Whether a password can be changed: telling needs a private page a signed-in user alone \
-             can open, and none was shown."
-                .to_owned(),
-        ));
+             can open, and none was shown.",
+        );
         return;
     };
     let spare = &accounts.spare;
@@ -843,14 +837,14 @@ pub(super) fn change_password_checks(
         None => accounts.a.clone(),
     };
     if !account_works(http, users, "change", &account, confirm, &mut out.steps) {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "Whether a password can be changed: the account made for it, {}, could not sign in \
                  to begin with.",
                 account.user
             ),
-        ));
+        );
         return;
     }
     let wrong = format!("Wr-{}-aZ9!", &spare[6..30]);
@@ -946,13 +940,12 @@ pub(super) fn change_password_checks(
                 change.path
             ),
         ));
-        out.not_assessed.push((
-            "V7.4.3, V6.3.7".to_owned(),
+        out.not_assessed.skip(
+            "V7.4.3, V6.3.7",
             "What a password change does to the account's other sessions, and whether it emails the \
              account holder: the change was taken with a wrong current password, so the account's \
-             password was no longer the one known here to try it again."
-                .to_owned(),
-        ));
+             password was no longer the one known here to try it again.",
+        );
         return;
     }
 
@@ -1042,25 +1035,24 @@ pub(super) fn change_password_checks(
                 change.path
             ),
         ));
-        out.not_assessed.push((
-            "V7.4.3, V6.3.7".to_owned(),
+        out.not_assessed.skip(
+            "V7.4.3, V6.3.7",
             "What a password change does to the account's other sessions, and whether it emails the \
              account holder: the change was taken with the current password left out, so the \
-             account's password was no longer the one known here to try it again."
-                .to_owned(),
-        ));
+             account's password was no longer the one known here to try it again.",
+        );
         return;
     }
     if !new_works {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "A change of password through {} with the right current password did not take: \
                  the new password did not sign in. Check `change-password` in stackvet.toml. With \
                  no change that works, a refused one shows nothing.",
                 change.path
             ),
-        ));
+        );
         return;
     }
     let old_works = account_works(http, users, "old", &account, confirm, &mut out.steps);
@@ -1136,30 +1128,27 @@ pub(super) fn change_email_check(
 ) {
     const IDS: &str = "V7.5.1";
     let Some(change) = &users.change_email else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "Whether changing the email address needs the password again: stackvet.toml sets no \
-             `change-email` under `[stack.run.users]`."
-                .to_owned(),
-        ));
+             `change-email` under `[stack.run.users]`.",
+        );
         return;
     };
     let Some(signup) = &users.signup else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "Whether changing the email address needs the password again: it is only ever done to \
-             an account made for it, and stackvet.toml sets no `signup` to make one."
-                .to_owned(),
-        ));
+             an account made for it, and stackvet.toml sets no `signup` to make one.",
+        );
         return;
     };
     let Some(confirm) = confirm else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "Whether changing the email address needs the password again: telling needs a private \
-             page a signed-in user alone can open, and none was shown."
-                .to_owned(),
-        ));
+             page a signed-in user alone can open, and none was shown.",
+        );
         return;
     };
     let spare = &accounts.spare;
@@ -1172,14 +1161,14 @@ pub(super) fn change_email_check(
     };
     sign_up(http, users, signup, "email", &account);
     if !account_works(http, users, "email", &account, confirm, &mut out.steps) {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "Whether changing the email address needs the password again: the account made \
                  for it, {}, could not sign in to begin with.",
                 account.user
             ),
-        ));
+        );
         return;
     }
     let wrong = format!("Wr-{}-aZ9!", &spare[5..29]);
@@ -1330,8 +1319,8 @@ pub(super) fn change_email_check(
             ));
             return;
         }
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "A change of email address through {} with the right password did not take: the \
                  new address did not sign in. That happens when sign-in is by user name rather \
@@ -1340,7 +1329,7 @@ pub(super) fn change_email_check(
                  works, a refused one shows nothing.",
                 change.path
             ),
-        ));
+        );
         return;
     }
     out.verified.push(
@@ -1380,22 +1369,21 @@ fn sessions_after_change(open_after: Option<bool>, path: &str, out: &mut Outcome
             // A password change alone, not the reset or MFA change V7.4.3 names (ADR-053, Later).
             .in_part(),
         ),
-        Some(true) => out.not_assessed.push((
-            "V7.4.3".to_owned(),
+        Some(true) => out.not_assessed.skip(
+            "V7.4.3",
             format!(
                 "Another session of the account kept working after the password was changed \
                  through {path}. That meets V7.4.3 only if the app offers to end the other \
                  sessions when the password changes; check whether it does. Not a finding: an \
                  offer on the page cannot be seen from here."
             ),
-        )),
-        None => out.not_assessed.push((
-            "V7.4.3".to_owned(),
+        ),
+        None => out.not_assessed.skip(
+            "V7.4.3",
             "Whether a password change ends the account's other sessions: a second session could \
              not be shown opening a private page just before the change, so its being shut \
-             afterwards would show nothing."
-                .to_owned(),
-        )),
+             afterwards would show nothing.",
+        ),
     }
     crate::verified::unless_credited(CHANGE_ENDS_SESSIONS.rule_id, &out.verified);
 }
@@ -1413,21 +1401,20 @@ fn email_after_change(mail: Option<(usize, usize)>, path: &str, out: &mut Outcom
             // A password change alone, not the reset or email change V6.3.7 names (ADR-053, Later).
             .in_part(),
         ),
-        Some(_) => out.not_assessed.push((
-            "V6.3.7".to_owned(),
+        Some(_) => out.not_assessed.skip(
+            "V6.3.7",
             format!(
                 "No email reached the account holder after the password was changed through \
                  {path}. If the app tells people about a changed password some other way, such as \
                  a message in the app, say so; if not, it should email them. Not a finding: \
                  another way cannot be seen from here."
             ),
-        )),
-        None => out.not_assessed.push((
-            "V6.3.7".to_owned(),
+        ),
+        None => out.not_assessed.skip(
+            "V6.3.7",
             "Whether the account holder is emailed when the password changes: this run has no \
-             mail server to read, so no email could have been seen."
-                .to_owned(),
-        )),
+             mail server to read, so no email could have been seen.",
+        ),
     }
     crate::verified::unless_credited(CHANGE_NOTIFIED.rule_id, &out.verified);
 }
@@ -1735,32 +1722,29 @@ pub(super) fn delete_account_check(
 ) {
     const IDS: &str = "V7.4.2";
     let Some(delete) = &users.delete_account else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "Whether deleting an account ends its sessions: stackvet.toml sets no \
-             `delete-account` under `[stack.run.users]`."
-                .to_owned(),
-        ));
+             `delete-account` under `[stack.run.users]`.",
+        );
         return;
     };
     let Some(signup) = &users.signup else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "Whether deleting an account ends its sessions: only an account made for the purpose is \
-             ever deleted, and stackvet.toml sets no `signup` to make one."
-                .to_owned(),
-        ));
+             ever deleted, and stackvet.toml sets no `signup` to make one.",
+        );
         return;
     };
     let Some(confirm) = confirm else {
         // Said, not skipped (the architecture assessment of 8 October 2026, item 8).
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "Whether deleting an account ends its sessions: no private page opened for a \
              signed-in user, so whether a deleted account's session still opens one cannot be \
-             tried."
-                .to_owned(),
-        ));
+             tried.",
+        );
         return;
     };
     let spare = &accounts.spare;
@@ -1783,12 +1767,11 @@ pub(super) fn delete_account_check(
     if !(opens(http, &first.session, "delete-before-1")
         && opens(http, &second.session, "delete-before-2"))
     {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "Whether deleting an account ends its sessions: the account made for it could not be \
-             signed in twice to begin with."
-                .to_owned(),
-        ));
+             signed in twice to begin with.",
+        );
         return;
     }
     let mut session = first.session.clone();
@@ -1818,15 +1801,15 @@ pub(super) fn delete_account_check(
         status(&answer)
     ));
     if account_works(http, users, "deleted", &account, confirm, &mut out.steps) {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "Whether deleting an account ends its sessions: after the request to {}, the \
                  account still signed in, so it was not deleted. Check `delete-account` in \
                  stackvet.toml.",
                 delete.path
             ),
-        ));
+        );
         return;
     }
     if opens(http, &second.session, "delete-after") {

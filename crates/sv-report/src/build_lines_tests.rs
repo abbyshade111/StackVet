@@ -126,31 +126,23 @@ fn a_check_about_a_counterpart_is_said_once_and_only_of_the_counterpart_it_is_ab
 #[test]
 fn a_false_alarm_is_said_to_keep_a_check_from_counting_only_where_a_check_passed() {
     let f = frameworks(&[("V1.1.1", 1, &[])]);
-    let finding = |rule: &str| sv_check::Finding {
-        evidence: Vec::new(),
-        rule_id: rule.into(),
-        title: String::new(),
-        severity: sv_check::Severity::High,
-        confidence: sv_check::Confidence::High,
-        location: sv_check::Location {
-            file: "app.py".into(),
-            line: 1,
-        },
-        secret: None,
-        requirement_ids: vec!["V1.1.1".into()],
-        cwe: Vec::new(),
-        description: String::new(),
-        impact: String::new(),
-        fix: String::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    let finding = |rule: &str| {
+        sv_check::finding::found(sv_check::Reported {
+            rule_id: rule.into(),
+            title: String::new(),
+            severity: sv_check::Severity::High,
+            confidence: sv_check::Confidence::High,
+            location: sv_check::Location {
+                file: "app.py".into(),
+                line: 1,
+            },
+            secret: None,
+            requirement_ids: vec!["V1.1.1".into()],
+            cwe: Vec::new(),
+            description: String::new(),
+            impact: String::new(),
+            fix: String::new(),
+        })
     };
     let withheld = |checked: bool, findings: Vec<sv_check::Finding>| {
         let passed: Vec<Verified> = checked

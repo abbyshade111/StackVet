@@ -11,8 +11,7 @@ use sv_check::review::{ACCEPTED_RISK, FALSE_ALARM, SetAside};
 use sv_check::{Confidence, Finding, Location, Severity};
 
 fn finding(rule: &str, line: usize, severity: Severity, fingerprint: &str) -> Finding {
-    Finding {
-        evidence: Vec::new(),
+    let mut finding = sv_check::finding::found(sv_check::finding::Reported {
         rule_id: rule.into(),
         title: format!("what {rule} found"),
         severity,
@@ -27,16 +26,9 @@ fn finding(rule: &str, line: usize, severity: Severity, fingerprint: &str) -> Fi
         description: String::new(),
         impact: String::new(),
         fix: String::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: fingerprint.into(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
-    }
+    });
+    finding.fingerprint = fingerprint.into();
+    finding
 }
 
 /// A report on `findings`, compared with an older one that holds the fingerprints in `held`.

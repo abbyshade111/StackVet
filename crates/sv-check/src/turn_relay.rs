@@ -14,7 +14,7 @@
 //! credits is in part: the file, never the running relay. With no file, nothing is said and nothing is credited.
 
 use crate::config::ConfigReport;
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Finding, Location, Reported, Severity};
 use crate::verified::Verified;
 use std::net::IpAddr;
 use sv_scan::files::Listing;
@@ -258,17 +258,7 @@ fn finding(
     description: String,
     fix: &str,
 ) -> Finding {
-    crate::finding::found(Finding {
-        evidence: Vec::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
+    crate::finding::found(Reported {
         rule_id: id.into(),
         // A compose file may hold two relays, so each is named; a `turnserver.conf` holds one, and keeps its title.
         title: match &settings.service {

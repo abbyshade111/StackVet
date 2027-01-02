@@ -25,12 +25,11 @@ pub(super) fn once_check(
 ) {
     const IDS: &str = "V2.3.4";
     let Some(once) = &users.once else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             "Whether an action can go through twice when sent twice at the same instant: \
-             stackvet.toml names no `once` action under `[stack.run.users]`."
-                .to_owned(),
-        ));
+             stackvet.toml names no `once` action under `[stack.run.users]`.",
+        );
         return;
     };
     let mut copies = Vec::new();
@@ -38,29 +37,29 @@ pub(super) fn once_check(
     for (who, account) in [("once", &accounts.a), ("once-b", &accounts.b)] {
         let which = if who == "once" { "first" } else { "second" };
         let Some(signed_in) = sign_in(http, users, who, account, &mut out.steps) else {
-            out.not_assessed.push((
-                IDS.to_owned(),
+            out.not_assessed.skip(
+                IDS,
                 format!(
                     "Whether {} can go through twice: the {} user could not sign in to send it, \
                      and copies sent by one user cannot tell a second booking from a repeat of \
                      their own.",
                     once.path, which
                 ),
-            ));
+            );
             return;
         };
         let mut session = signed_in.session;
         // `sign_in` gives back a session whatever the app answered; this shows it is signed in.
         if let Some(why) = signed_in_now(http, users, &session) {
-            out.not_assessed.push((
-                IDS.to_owned(),
+            out.not_assessed.skip(
+                IDS,
                 format!(
                     "Whether {} can go through twice: the {which} user could not be shown signed \
                      in ({why}), and copies sent by one user cannot tell a second booking from a \
                      repeat of their own.",
                     once.path
                 ),
-            ));
+            );
             return;
         }
         let values = Values {
@@ -75,14 +74,14 @@ pub(super) fn once_check(
         // Without the token it asks for, every copy would be refused for that, and a refusal of
         // the other user's copies would show nothing about the seat.
         if uses_csrf(&template) && values.csrf.is_none() {
-            out.not_assessed.push((
-                IDS.to_owned(),
+            out.not_assessed.skip(
+                IDS,
                 format!(
                     "Whether {} can go through twice: the page's anti-forgery token could not be \
                      read for the {which} user, so a refusal of their copies would show nothing.",
                     once.path
                 ),
-            ));
+            );
             return;
         }
         copies.push(request(id, &template, &values, &session));
@@ -103,7 +102,7 @@ pub(super) fn once_check(
         ) {
             Ok(()) => true,
             Err(why) => {
-                out.not_assessed.push((IDS.to_owned(), why));
+                out.not_assessed.skip(IDS, why);
                 return;
             }
         },
@@ -111,14 +110,14 @@ pub(super) fn once_check(
     // A's and B's copies take turns, so neither user's all leave first.
     let requests: Vec<ProbeRequest> = (0..AT_ONCE).map(|i| copies[i % 2].clone()).collect();
     let Some(answers) = http.send_together(&requests) else {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "Whether {} can go through twice: this run cannot send requests at the same \
                  instant, and requests sent one after another cannot show a race.",
                 once.path
             ),
-        ));
+        );
         return;
     };
     let went_through = |user: usize| {
@@ -171,18 +170,18 @@ pub(super) fn once_check(
         ("second", by_b)
     };
     if got == 0 {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "None of the {AT_ONCE} copies of {} {} sent at the same instant went through (no \
                  answer said \"{}\"). Check `once` in stackvet.toml, and that the app starts the \
                  run with one of the thing to take. With nothing taken, a refusal shows nothing.",
                 once.method, once.path, once.completed
             ),
-        ));
+        );
     } else if limited > 0 {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "Of the {AT_ONCE} copies of {} {} sent at the same instant, only the {holder} \
                  user's went through, and a rate limit turned {limited} away (429) before they \
@@ -190,10 +189,10 @@ pub(super) fn once_check(
                  limit is not a lock: copies under it can still race.",
                 once.method, once.path
             ),
-        ));
+        );
     } else if unanswered > 0 {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "Of the {AT_ONCE} copies of {} {} sent at the same instant, only the {holder} \
                  user's went through, and {unanswered} crashed or did not answer rather than being \
@@ -201,15 +200,15 @@ pub(super) fn once_check(
                  this is not credited.",
                 once.method, once.path
             ),
-        ));
+        );
     } else if got > 1 {
         // More than one copy said it went through, all for one user. Whether that is one taking
         // answered again or several takings the answers cannot tell, and the other user's refusals
         // do not settle it: nothing shows they could have taken it, and an app that refuses them
         // for a reason of its own would be credited for a race it lost (the review of 6 October,
         // item 5).
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "Of the {AT_ONCE} copies of {} {} sent at the same instant, only the {holder} \
                  user's went through, but {got} of their copies said so (\"{}\"). Whether that \
@@ -219,10 +218,10 @@ pub(super) fn once_check(
                  only a first taking shows.",
                 once.method, once.path, once.completed, once.completed
             ),
-        ));
+        );
     } else if let Some(why) = signed_in_now(http, users, &sessions[usize::from(by_a > 0)]) {
-        out.not_assessed.push((
-            IDS.to_owned(),
+        out.not_assessed.skip(
+            IDS,
             format!(
                 "Of the {AT_ONCE} copies of {} {} sent at the same instant, only the {holder} \
                  user's went through, but the other user's session no longer showed signed in \
@@ -231,7 +230,7 @@ pub(super) fn once_check(
                  credited.",
                 once.method, once.path
             ),
-        ));
+        );
     } else {
         out.verified.push(crate::Verified::new(
             DONE_TWICE.rule_id,

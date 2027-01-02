@@ -1,13 +1,12 @@
 //! Backlog 0401: a finding no longer found, whose line still reads as it did, is found again by its fingerprint: as
 //! written, and with a comment that tells a scanner to look away taken off. A line that was changed is not.
 
-use crate::finding::{Confidence, Finding, Location, Severity};
+use crate::finding::{Confidence, Finding, Location, Reported, Severity};
 use crate::review::{StillReads, fingerprint, still_reads};
 use crate::test_support::scratch;
 
 fn finding(file: &str, line: usize) -> Finding {
-    crate::finding::found(Finding {
-        evidence: Vec::new(),
+    crate::finding::found(Reported {
         rule_id: "bandit.B104".into(),
         title: "binds every address".into(),
         severity: Severity::Medium,
@@ -22,15 +21,6 @@ fn finding(file: &str, line: usize) -> Finding {
         description: String::new(),
         impact: String::new(),
         fix: String::new(),
-        also_reported_by: Vec::new(),
-        fingerprint: String::new(),
-        earlier_fingerprints: Vec::new(),
-        marked_test_code: false,
-        bundled_library: None,
-        outranked: None,
-        also_on_this_line: Vec::new(),
-        vulnerability: None,
-        help_uri: None,
     })
 }
 
