@@ -191,7 +191,9 @@ fn tests_that_could_not_be_started_are_neither_passed_nor_failed_and_the_report_
     let (_dir, listing) = app("not-started");
     for exit_code in [-1, 0] {
         let none = sv_run::TestResult {
-            not_started: Some("the app's container had stopped before them".into()),
+            not_started: Some(sv_run::NotStarted::AppStopped(
+                "the app's container had stopped before them".into(),
+            )),
             ..result(exit_code, false)
         };
         let (mut findings, mut gaps) = (Vec::new(), Vec::new());

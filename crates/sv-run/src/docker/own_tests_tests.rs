@@ -57,10 +57,11 @@ fn tests_whose_container_has_stopped_were_not_run_and_did_not_fail() {
     let (backend, plan, dir) = standing_in("stopped", (DOWN, DOWN), 1, "exit 1");
     let result = backend.run_own_tests("app", &plan, "run-them");
     assert_eq!(
-        result.not_started.as_deref(),
-        Some(
+        result.not_started,
+        Some(crate::NotStarted::AppStopped(
             "the app's container, which they run in, had stopped before them (it is `exited`, exit code 137)"
-        )
+                .to_owned()
+        ))
     );
     assert!(result.output.is_empty() && result.report.is_none());
     assert!(!asked(&dir).contains("run-them"), "{}", asked(&dir));
@@ -77,7 +78,9 @@ fn an_engine_that_cannot_be_started_is_not_an_app_with_no_test_command() {
     let (mut backend, plan, dir) = standing_in("no-engine", (UP, UP), 0, "exit 1");
     backend.binary = dir.join("not-there").to_string_lossy().into_owned();
     let result = backend.run_own_tests("app", &plan, "run-them");
-    let why = result.not_started.expect("they were not started");
+    let Some(crate::NotStarted::CouldNotAsk(why)) = result.not_started else {
+        panic!("it says nothing of the app: {:?}", result.not_started)
+    };
     assert!(why.starts_with("`docker exec` could not be run"), "{why}");
 }
 

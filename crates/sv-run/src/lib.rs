@@ -1204,7 +1204,24 @@ pub struct TestResult {
     pub database_lost: Option<String>,
     /// Why the command could not be started, when it could not (backlog 0923): nothing ran, so nothing passed or failed.
     /// Told apart from no command at all, which is no `TestResult`, and from a suite that failed.
-    pub not_started: Option<String>,
+    pub not_started: Option<NotStarted>,
+}
+
+/// Why the app's own tests were not started, in words. What the two say of the app is not the same, and `sv weaken` goes
+/// by which it is (backlog 0923).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotStarted {
+    /// The app's container, which they run in, had stopped before them.
+    AppStopped(String),
+    /// The container program could not be run, which says nothing of the app.
+    CouldNotAsk(String),
+}
+
+impl std::fmt::Display for NotStarted {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (NotStarted::AppStopped(why) | NotStarted::CouldNotAsk(why)) = self;
+        f.write_str(why)
+    }
 }
 
 impl TestResult {

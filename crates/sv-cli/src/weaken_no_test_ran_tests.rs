@@ -157,7 +157,9 @@ fn tests_that_could_not_be_started_end_it_and_it_says_why() {
             REPORTING,
             TestResult {
                 exit_code,
-                not_started: Some("the app's container had stopped before them".to_owned()),
+                not_started: Some(sv_run::NotStarted::AppStopped(
+                    "the app's container had stopped before them".to_owned(),
+                )),
                 ..passing()
             },
         );
@@ -167,4 +169,44 @@ fn tests_that_could_not_be_started_end_it_and_it_says_why() {
             "{said}"
         );
     }
+}
+
+/// What `sv weaken` says of an app that runs with every check in place, and with one taken out has its tests not started
+/// for `why`.
+fn not_started_without_a_check(name: &str, why: sv_run::NotStarted) -> String {
+    let dir = app(name, "test = \"t\"\n");
+    weakened(&dir, 1, &|plan, asked| {
+        let code = std::fs::read_to_string(plan.app_dir.join("app.py")).unwrap();
+        if code.matches("@login_required").count() < 3 {
+            let mut outcome = crate::named_routes_tests::outcome(Vec::new());
+            outcome.tests = Some(TestResult {
+                exit_code: -1,
+                not_started: Some(why.clone()),
+                ..passing()
+            });
+            return super::seen(&outcome, asked);
+        }
+        as_the_copy_says(plan, asked)
+    })
+    .1
+}
+
+#[test]
+fn a_check_whose_loss_stops_the_app_is_told_from_a_copy_that_could_not_be_tried() {
+    let words = || "the words of it".to_owned();
+    let stopped =
+        not_started_without_a_check("loss-stops", sv_run::NotStarted::AppStopped(words()));
+    assert!(stopped.contains(": could not tell.\n"), "{stopped}");
+    assert!(
+        stopped.contains("the app stopped answering altogether"),
+        "{stopped}"
+    );
+    let not_asked =
+        not_started_without_a_check("loss-not-asked", sv_run::NotStarted::CouldNotAsk(words()));
+    assert!(not_asked.contains(": could not tell.\n"), "{not_asked}");
+    assert!(
+        not_asked.contains("could not be tried: your tests could not be started: the words of it"),
+        "{not_asked}"
+    );
+    assert!(!not_asked.contains("the app stopped"), "{not_asked}");
 }

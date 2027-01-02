@@ -45,7 +45,10 @@ fn all(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 
 /// Answers from the code in the copy: a page whose function has no `@login_required` over it opens, and the test of `/a`
 /// is the only one that fails for it.
-pub(super) fn as_the_copy_says(plan: &RunPlan, asked: &[ProbeRequest]) -> Result<Seen, String> {
+pub(super) fn as_the_copy_says(
+    plan: &RunPlan,
+    asked: &[ProbeRequest],
+) -> Result<Seen, super::NothingSeen> {
     let code = std::fs::read_to_string(plan.app_dir.join("app.py")).unwrap();
     let guarded = |page: &str| code.contains(&format!("@app.route('{page}')\n@login_required\n"));
     let noticed = !guarded("/a");
@@ -253,7 +256,8 @@ fn no_tests_no_check_failing_tests_or_no_start_is_never_good_news() {
         );
         assert!(!said.contains("no test noticed."), "{name}: {said}");
     };
-    let never = |_: &RunPlan, _: &[ProbeRequest]| -> Result<Seen, String> { panic!("started") };
+    let never =
+        |_: &RunPlan, _: &[ProbeRequest]| -> Result<Seen, super::NothingSeen> { panic!("started") };
     not_assessed("untested", "", APP, &never, "names no tests");
     not_assessed(
         "unguarded",
@@ -266,7 +270,7 @@ fn no_tests_no_check_failing_tests_or_no_start_is_never_good_news() {
         "down",
         "test = \"t\"\n",
         APP,
-        &|_, _| Err("it never answered".to_owned()),
+        &|_, _| Err("it never answered".to_owned().into()),
         "it never answered",
     );
     not_assessed(
@@ -299,7 +303,7 @@ fn an_app_that_does_not_start_without_its_check_is_not_a_test_noticing() {
     let (status, said) = weakened(&dir, 5, &|plan, asked| {
         let code = std::fs::read_to_string(plan.app_dir.join("app.py")).unwrap();
         if code.matches("@login_required").count() < 3 {
-            return Err("it never answered".to_owned());
+            return Err("it never answered".to_owned().into());
         }
         as_the_copy_says(plan, asked)
     });

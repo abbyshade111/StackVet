@@ -15,9 +15,9 @@ impl DockerBackend {
         // engine's, which reads as the tests' own.
         if let Some(state) = self.stopped_state_of(app) {
             return TestResult::that_never_ran(|t| {
-                t.not_started = Some(format!(
+                t.not_started = Some(crate::NotStarted::AppStopped(format!(
                     "the app's container, which they run in, had stopped before them (it is {state})"
-                ));
+                )));
             });
         }
         // A report left over from a previous run — committed into the repository, or baked into
@@ -40,7 +40,9 @@ impl DockerBackend {
             Ok(ran) => ran,
             Err(why) => {
                 return TestResult::that_never_ran(|t| {
-                    t.not_started = Some(format!("`docker exec` could not be run: {why}"));
+                    t.not_started = Some(crate::NotStarted::CouldNotAsk(format!(
+                        "`docker exec` could not be run: {why}"
+                    )));
                 });
             }
         };
