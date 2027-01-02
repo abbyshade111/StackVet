@@ -2,7 +2,8 @@
 //! a message handed to the hook in pieces, or again at the turn's end, is one saying, and two messages are two.
 
 use super::*;
-use serde_json::json;
+use crate::hook_record::SAID;
+use serde_json::{Value, json};
 
 fn record(lines: &[Value]) -> Vec<u8> {
     let mut text = String::new();

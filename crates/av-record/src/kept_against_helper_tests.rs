@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::hook_record::HELPER;
-use serde_json::json;
+use serde_json::{Value, json};
 
 /// A record of these lines, each given the time `T<n>`, all in one session.
 fn record(lines: &[Value]) -> Vec<u8> {

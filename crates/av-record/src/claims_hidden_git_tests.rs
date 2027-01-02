@@ -6,6 +6,7 @@
 //! no note; and never contradicted, since the push may well have landed.
 
 use super::*;
+use crate::hook_line::HookLine;
 
 const A: &str = "c0b722b9aa5d0229b41633f8c697975dc3208190";
 const B: &str = "6892fbf0e662fe3315af49f3dc189a72c0ffee11";
@@ -34,7 +35,8 @@ impl Session {
             self.records(event, "Bash", &input);
             let line = self.hook.last_mut().unwrap();
             assert!(
-                hook_record::goes_to_commit(line) || hook_record::commits(line),
+                hook_record::goes_to_commit(&HookLine::of(line))
+                    || hook_record::commits(&HookLine::of(line)),
                 "the setup: {line}"
             );
             if let Some(head) = head {

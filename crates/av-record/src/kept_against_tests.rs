@@ -1,7 +1,8 @@
 //! A claim the hook kept by its kind, set beside the record's own commands (backlog 0806).
 
 use super::*;
-use serde_json::json;
+use crate::hook_record::{BEFORE, SAID};
+use serde_json::{Value, json};
 
 /// A record of these lines, each given the time `T<n>`.
 fn record(lines: &[Value]) -> Vec<u8> {

@@ -14,9 +14,9 @@
 //! be checked, never one the record contradicts.
 
 use crate::aside::{Aside, What};
+use crate::hook_line::{self, Event};
 use crate::hook_record;
 use serde::Serialize;
-use serde_json::Value;
 use std::collections::BTreeMap;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
@@ -843,17 +843,13 @@ pub fn record_at(path: &Path) -> Record {
     let mut by_hand: BTreeMap<String, String> = BTreeMap::new();
     // By session: the line the turn's first look at the app's files was taken at, until the turn's end line.
     let mut looked_from: BTreeMap<String, usize> = BTreeMap::new();
-    for (number, value) in String::from_utf8_lossy(&bytes)
-        .lines()
-        .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
-        .enumerate()
-    {
-        let session = value["session"].as_str().unwrap_or_default().to_owned();
+    for (number, value) in hook_line::lines(&String::from_utf8_lossy(&bytes)).enumerate() {
+        let session = value.session.clone().unwrap_or_default();
         if !record.sessions.contains(&session) {
             record.sessions.push(session.clone());
         }
         // A turn's end that holds what the hook's two looks at the app's files showed (backlog 0907).
-        if value["event"].as_str() == Some("Stop")
+        if value.event == Some(Event::Stop)
             && let Some(what) = crate::turn_files::compared_of(&value)
         {
             record.compared.push(TurnCompared {
@@ -864,27 +860,29 @@ pub fn record_at(path: &Path) -> Record {
             });
         }
         let (Some(tool), Some(print)) = (
-            value["tool"]
-                .as_str()
+            value
+                .tool
+                .as_deref()
                 .filter(|tool| hook_record::TOOLS.contains(tool)),
-            value["print"].as_str(),
+            value.print.as_deref(),
         ) else {
             continue;
         };
         let helper = hook_record::helper_of(&value).map(str::to_owned);
         record.called.insert((session.clone(), print.to_owned()));
-        if value["command"]
-            .as_str()
+        if value
+            .command
+            .as_deref()
             .is_some_and(|command| crate::watcher::remote_note(command).is_some())
         {
             by_hand.insert(
                 session.clone(),
-                short(value["at"].as_str().unwrap_or_default(), 40),
+                short(value.at.as_deref().unwrap_or_default(), 40),
             );
         }
-        if value["event"].as_str() == Some(hook_record::BEFORE) {
+        if value.event == Some(Event::Before) {
             record.keeps_before.insert(session.clone());
-            if value[crate::turn_files::COMPARES].as_bool() == Some(true) {
+            if value.compares {
                 looked_from.insert(session.clone(), number);
             }
         }
@@ -894,15 +892,16 @@ pub fn record_at(path: &Path) -> Record {
             tool.to_owned(),
             print.to_owned(),
         );
-        let failed = match value["event"].as_str() {
-            Some("PostToolUse") => false,
-            Some("PostToolUseFailure") => true,
-            Some(hook_record::BEFORE) => {
+        let failed = match value.event {
+            Some(Event::PostToolUse) => false,
+            Some(Event::PostToolUseFailure) => true,
+            Some(Event::Before) => {
                 // A test command, a push, or a commit the tool went to run (backlogs 0803 and 0810).
                 let runs = hook_record::Runs::of_line(&value);
                 // And a command that may run the tests, by words that do not say (backlog 0967).
-                if let Some(command) = value["command"]
-                    .as_str()
+                if let Some(command) = value
+                    .command
+                    .as_deref()
                     .filter(|_| runs.any() || runs.may_test)
                 {
                     if let Some(head) = hook_record::head_before_of(&value) {
@@ -913,7 +912,7 @@ pub fn record_at(path: &Path) -> Record {
                         Fact {
                             session,
                             print: print.to_owned(),
-                            at: value["at"].as_str().unwrap_or_default().to_owned(),
+                            at: value.at.clone().unwrap_or_default(),
                             did: Did::Begun {
                                 command: command.to_owned(),
                             },
@@ -929,7 +928,9 @@ pub fn record_at(path: &Path) -> Record {
                 }
                 continue;
             }
-            _ => continue,
+            Some(Event::Asked | Event::Ran | Event::Said | Event::Stop | Event::Other) | None => {
+                continue;
+            }
         };
         // The line kept before this call, when there is one, and the commit the hook noted on it.
         let begun = open.get_mut(&key).and_then(Vec::pop);
@@ -938,7 +939,7 @@ pub fn record_at(path: &Path) -> Record {
             .as_ref()
             .map_or_else(|| Aside::of_line(&value), |(_, fact)| fact.aside);
         let before = begun.and_then(|(begun, _)| stood_before.remove(&begun));
-        let did = match (value["command"].as_str(), value["file"].as_str()) {
+        let did = match (value.command.as_deref(), value.file.as_deref()) {
             (Some(command), _) => Did::Ran {
                 command: command.to_owned(),
                 failed,
@@ -958,7 +959,7 @@ pub fn record_at(path: &Path) -> Record {
             Fact {
                 session,
                 print: print.to_owned(),
-                at: value["at"].as_str().unwrap_or_default().to_owned(),
+                at: value.at.clone().unwrap_or_default(),
                 did,
                 head: hook_record::head_of(&value),
                 helper,
@@ -966,7 +967,7 @@ pub fn record_at(path: &Path) -> Record {
                 hidden_push: crate::hidden_git::Hidden::of_push(&value).map(|hidden| {
                     hidden.after_a_note_by_hand(
                         by_hand
-                            .get(value["session"].as_str().unwrap_or_default())
+                            .get(value.session.as_deref().unwrap_or_default())
                             .map(String::as_str),
                     )
                 }),

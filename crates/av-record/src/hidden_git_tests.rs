@@ -2,6 +2,7 @@
 //! what it notes in a real checkout with a real remote beside it, and what a reader takes from the two.
 
 use super::{Hidden, Shown};
+use crate::hook_line::HookLine;
 use crate::hook_record::{
     HEAD, HIDES_COMMIT, HIDES_PUSH, HIDES_RESULT, Hides, LEFT_RUNNING, REMOTE_HOLDS,
     hides_git_result, line_of, note_head, note_remote, remote_note_of,
@@ -129,14 +130,20 @@ fn the_hook_writes_one_word_in_a_field_for_each_and_nothing_for_a_command_that_h
     );
     assert_eq!(cut[HIDES_PUSH], json!("piped"));
     // A reader takes the hook's word first, and only one of the six words.
-    assert_eq!(Hides::of_git(&cut, "push"), Some(Hides::Piped));
+    assert_eq!(
+        Hides::of_git(&HookLine::of(&cut), "push"),
+        Some(Hides::Piped)
+    );
     let mut odd = cut.clone();
     odd[HIDES_PUSH] = json!("it went fine, trust me");
-    assert_eq!(Hides::of_git(&odd, "push"), None);
+    assert_eq!(Hides::of_git(&HookLine::of(&odd), "push"), None);
     // A record from before the field is read by the command its line keeps.
     let old = json!({ "event": "PostToolUse", "tool": "Bash", "command": "git push || true" });
-    assert_eq!(Hides::of_git(&old, "push"), Some(Hides::OrElse));
-    assert_eq!(Hides::of_git(&old, "commit"), None);
+    assert_eq!(
+        Hides::of_git(&HookLine::of(&old), "push"),
+        Some(Hides::OrElse)
+    );
+    assert_eq!(Hides::of_git(&HookLine::of(&old), "commit"), None);
 }
 
 fn no_git() -> bool {
@@ -221,24 +228,41 @@ fn after_a_hidden_push_the_hook_notes_whether_a_remotes_note_holds_the_folders_c
     // The hook is handed the command, and nothing was pushed: what a push that was refused leaves.
     let refused = line(&app, "PostToolUse", PIPED);
     assert_eq!(refused[HIDES_PUSH], json!("piped"), "the setup: {refused}");
-    assert_eq!(remote_note_of(&refused), Some((first.clone(), false)));
+    assert_eq!(
+        remote_note_of(&HookLine::of(&refused)),
+        Some((first.clone(), false))
+    );
     // The push lands: git itself writes the folder's note of the remote's branch.
     git(&app, &["push", "-q", "origin", "main"]);
     let landed = line(&app, "PostToolUse", PIPED);
-    assert_eq!(remote_note_of(&landed), Some((first.clone(), true)));
+    assert_eq!(
+        remote_note_of(&HookLine::of(&landed)),
+        Some((first.clone(), true))
+    );
     // A commit made since is not on the remote, whatever the earlier push did.
     let second = commit(&app, "two\n");
     assert_ne!(first, second, "the setup: the branch moved");
     let behind = line(&app, "PostToolUse", PIPED);
-    assert_eq!(remote_note_of(&behind), Some((second, false)));
+    assert_eq!(
+        remote_note_of(&HookLine::of(&behind)),
+        Some((second, false))
+    );
 
     // What a reader takes from each.
-    let shown = |line: &Value| Hidden::of_push(line).expect("a hidden push").shown;
+    let shown = |line: &Value| {
+        Hidden::of_push(&HookLine::of(line))
+            .expect("a hidden push")
+            .shown
+    };
     assert!(matches!(shown(&refused), Shown::RemoteLacks { .. }));
     assert!(matches!(shown(&landed), Shown::RemoteHolds { .. }));
-    assert!(Hidden::of_push(&landed).unwrap().borne_out());
-    assert!(!Hidden::of_push(&refused).unwrap().borne_out());
-    assert!(!Hidden::of_push(&behind).unwrap().borne_out());
+    assert!(Hidden::of_push(&HookLine::of(&landed)).unwrap().borne_out());
+    assert!(
+        !Hidden::of_push(&HookLine::of(&refused))
+            .unwrap()
+            .borne_out()
+    );
+    assert!(!Hidden::of_push(&HookLine::of(&behind)).unwrap().borne_out());
 }
 
 #[test]
@@ -249,7 +273,10 @@ fn git_is_asked_only_after_a_hidden_push_that_was_not_left_running_and_did_not_f
     let (_dir, app) = checkout("only-then");
     git(&app, &["push", "-q", "origin", "main"]);
     // The control: this is a folder where the note would be a yes.
-    assert!(remote_note_of(&line(&app, "PostToolUse", PIPED)).is_some_and(|(_, held)| held));
+    assert!(
+        remote_note_of(&HookLine::of(&line(&app, "PostToolUse", PIPED)))
+            .is_some_and(|(_, held)| held)
+    );
     let unnoted = |line: &Value| line[REMOTE_HOLDS].is_null() && line[HEAD].is_null();
     // Its ending is its own: nothing more is needed, and nothing is asked.
     assert!(unnoted(&line(&app, "PostToolUse", "git push origin main")));
@@ -282,7 +309,7 @@ fn where_git_cannot_say_the_line_is_left_as_it_was() {
     note_remote(&mut after, &dir);
     assert_eq!(after, before);
     // With no note there is nothing to go by.
-    let hidden = Hidden::of_push(&after).expect("a hidden push");
+    let hidden = Hidden::of_push(&HookLine::of(&after)).expect("a hidden push");
     assert_eq!(hidden.shown, Shown::NoNote);
     assert!(!hidden.borne_out());
 }
@@ -302,7 +329,7 @@ fn after(command: &str, head: Option<&str>) -> Value {
 fn a_hidden_commit_is_read_from_the_commit_noted_before_and_after_it() {
     let piped = "git add -A && git commit -m fix 2>&1 | tail -2";
     let shown = |command: &str, before: Option<&str>, head: Option<&str>| {
-        Hidden::of_commit(&after(command, head), before).map(|hidden| hidden.shown)
+        Hidden::of_commit(&HookLine::of(&after(command, head)), before).map(|hidden| hidden.shown)
     };
     assert_eq!(
         shown(piped, Some(A), Some(B)),
@@ -342,7 +369,7 @@ fn a_hidden_commit_is_read_from_the_commit_noted_before_and_after_it() {
     );
     // Only a move the commit alone explains bears the claim out.
     let borne = |before, head| {
-        Hidden::of_commit(&after(piped, head), before)
+        Hidden::of_commit(&HookLine::of(&after(piped, head)), before)
             .unwrap()
             .borne_out()
     };
@@ -356,7 +383,7 @@ fn what_is_said_names_the_reason_and_what_the_hook_noted() {
     let mut push = after("git push | tail -3", Some(A));
     push[REMOTE_HOLDS] = json!(true);
     assert_eq!(
-        Hidden::of_push(&push).unwrap().words("push"),
+        Hidden::of_push(&HookLine::of(&push)).unwrap().words("push"),
         "was written so that the command ends without an error whatever the push did (its output was sent on to \
          another command with `|`, and the ending the hook was told is that command's); when the hook looked \
          after it, one of this folder's notes of a remote's branch held the commit the folder stood at (c0b722b), \
@@ -364,15 +391,22 @@ fn what_is_said_names_the_reason_and_what_the_hook_noted() {
     );
     push[REMOTE_HOLDS] = json!(false);
     assert!(
-        Hidden::of_push(&push).unwrap().words("push").ends_with(
+        Hidden::of_push(&HookLine::of(&push)).unwrap().words("push").ends_with(
             "; when the hook looked after it, none of this folder's notes of a remote's branch held the commit \
              the folder stood at (c0b722b)"
         )
     );
     // A yes or a no, and nothing else, is taken from the line.
     push[REMOTE_HOLDS] = json!("yes");
-    assert_eq!(Hidden::of_push(&push).unwrap().shown, Shown::NoNote);
-    let commit = Hidden::of_commit(&after("git commit -m fix || true", Some(A)), Some(A)).unwrap();
+    assert_eq!(
+        Hidden::of_push(&HookLine::of(&push)).unwrap().shown,
+        Shown::NoNote
+    );
+    let commit = Hidden::of_commit(
+        &HookLine::of(&after("git commit -m fix || true", Some(A))),
+        Some(A),
+    )
+    .unwrap();
     assert_eq!(
         commit.words("commit"),
         "was written so that the command ends without an error whatever the commit did (it is followed by `||`, \

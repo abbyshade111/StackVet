@@ -20,6 +20,7 @@
 //! **How the list of files is had.** From `sv_check::git::ls_files`, which runs no program the repository names
 //! (ADR-032), and each file is read here. Never `git status` or `git diff`, which can run one.
 
+use crate::hook_line::HookLine;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -437,36 +438,20 @@ impl Compared {
 }
 
 /// The comparison a line holds, when it holds one.
-pub fn compared_of(line: &Value) -> Option<Compared> {
-    let held = line.get(COMPARED)?.as_object()?;
-    let count = |key: &str| {
-        held.get(key)
-            .and_then(Value::as_u64)
-            .map_or(0, |n| usize::try_from(n).unwrap_or(usize::MAX))
-    };
+pub fn compared_of(line: &HookLine) -> Option<Compared> {
+    let held = line.compared.as_ref()?;
     Some(Compared {
-        since: sv_check::text::cut_with_count(
-            held.get("since")
-                .and_then(Value::as_str)
-                .unwrap_or_default(),
-            40,
-        ),
-        not: held.get("not").and_then(Value::as_str).map(known),
-        files: count("files"),
+        since: sv_check::text::cut_with_count(held.since.as_deref().unwrap_or_default(), 40),
+        not: held.not.as_deref().map(known),
+        files: held.files,
         changed: held
-            .get("changed")
-            .and_then(Value::as_array)
-            .map(|names| {
-                names
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .take(MOST_NAMED)
-                    .map(|name| sv_check::text::cut_with_count(name, NAME_CHARS))
-                    .collect()
-            })
-            .unwrap_or_default(),
-        more: count("more"),
-        gone: count("gone"),
+            .changed
+            .iter()
+            .take(MOST_NAMED)
+            .map(|name| sv_check::text::cut_with_count(name, NAME_CHARS))
+            .collect(),
+        more: held.more,
+        gone: held.gone,
     })
 }
 

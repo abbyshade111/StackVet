@@ -8,8 +8,8 @@
 //! this keeps none of the three.
 
 use crate::claims::Kind;
-use crate::hook_record::{COMMITTED, MAX_BYTES, NOT_CHANGED, PUSHED, SAID};
-use serde_json::Value;
+use crate::hook_line::{self, Event};
+use crate::hook_record::{COMMITTED, MAX_BYTES, NOT_CHANGED, PUSHED};
 use std::io::Read as _;
 use std::path::Path;
 use sv_frameworks::paths::Canonical as _;
@@ -38,15 +38,12 @@ pub struct Kept {
 /// Read from the line for a message and the line for a turn's end.
 pub fn of(bytes: &[u8]) -> Vec<Kept> {
     let mut out: Vec<Kept> = Vec::new();
-    for value in String::from_utf8_lossy(bytes)
-        .lines()
-        .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
-    {
-        if !matches!(value["event"].as_str(), Some(SAID | "Stop")) {
+    for value in hook_line::lines(&String::from_utf8_lossy(bytes)) {
+        if !matches!(value.event, Some(Event::Said | Event::Stop)) {
             continue;
         }
-        let session = value["session"].as_str().unwrap_or_default();
-        for named in value["claims"].as_array().into_iter().flatten() {
+        let session = value.session.as_deref().unwrap_or_default();
+        for named in &value.claims {
             let Some((_, kind)) = KINDS.iter().find(|(name, _)| named == name) else {
                 continue;
             };
@@ -57,7 +54,7 @@ pub fn of(bytes: &[u8]) -> Vec<Kept> {
                 out.push(Kept {
                     kind: *kind,
                     session: session.to_owned(),
-                    at: value["at"].as_str().unwrap_or_default().to_owned(),
+                    at: value.at.clone().unwrap_or_default(),
                 });
             }
         }

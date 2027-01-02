@@ -12,6 +12,7 @@
 //! read as one `git add`.
 
 use crate::claims::runs_git;
+use crate::hook_line::HookLine;
 use crate::hook_record::{HEAD, RUNS, Runs, append, line_of, note_head, read, runs_tests};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -47,7 +48,7 @@ fn a_commit_and_a_push_on_later_lines_are_written_from_the_command_whole() {
         );
         assert_eq!(kept[RUNS], json!(["commit", "push"]), "{event}: {kept}");
         assert_eq!(
-            Runs::of_line(&kept),
+            Runs::of_line(&HookLine::of(&kept)),
             Runs {
                 tests: false,
                 commit: true,
@@ -62,7 +63,7 @@ fn a_commit_and_a_push_on_later_lines_are_written_from_the_command_whole() {
         "the setup: {tests}"
     );
     assert_eq!(tests[RUNS], json!(["tests"]));
-    assert!(Runs::of_line(&tests).tests);
+    assert!(Runs::of_line(&HookLine::of(&tests)).tests);
 }
 
 #[test]
@@ -79,14 +80,14 @@ fn a_push_past_where_the_line_cuts_the_command_is_still_written() {
         "the setup: the line's copy was cut before the push: {copy}"
     );
     assert_eq!(kept[RUNS], json!(["commit", "push"]));
-    assert!(Runs::of_line(&kept).push);
+    assert!(Runs::of_line(&HookLine::of(&kept)).push);
 }
 
 #[test]
 fn a_command_that_runs_none_has_an_empty_list_and_a_file_write_has_no_list() {
     let none = line("PostToolUse", "ls -la\ncat README.md");
     assert_eq!(none[RUNS], json!([]));
-    assert!(!Runs::of_line(&none).any());
+    assert!(!Runs::of_line(&HookLine::of(&none)).any());
     // A name inside quotes is a word of the message, on whichever line.
     let quoted = line(
         "PostToolUse",
@@ -97,7 +98,7 @@ fn a_command_that_runs_none_has_an_empty_list_and_a_file_write_has_no_list() {
                         "tool_input": { "file_path": format!("{APP}/app.py"), "old_string": "a", "new_string": "b" } });
     let wrote = line_of(&wrote, Path::new(APP), "T1", rules()).expect("a line");
     assert!(wrote[RUNS].is_null(), "{wrote}");
-    assert!(!Runs::of_line(&wrote).any());
+    assert!(!Runs::of_line(&HookLine::of(&wrote)).any());
 }
 
 #[test]
@@ -105,11 +106,11 @@ fn a_reader_takes_the_three_words_and_nothing_else_and_reads_an_older_line_by_it
     // The hook's word comes first, whatever the line's copy shows.
     let says_none =
         json!({ "event": "PostToolUse", "tool": "Bash", "command": "git push", RUNS: [] });
-    assert!(!Runs::of_line(&says_none).any());
+    assert!(!Runs::of_line(&HookLine::of(&says_none)).any());
     let says_push =
         json!({ "event": "PostToolUse", "tool": "Bash", "command": "ls", RUNS: ["push"] });
     assert_eq!(
-        Runs::of_line(&says_push),
+        Runs::of_line(&HookLine::of(&says_push)),
         Runs {
             push: true,
             ..Runs::default()
@@ -118,14 +119,14 @@ fn a_reader_takes_the_three_words_and_nothing_else_and_reads_an_older_line_by_it
     // Other words, and things that are not words, are nothing.
     let odd = json!({ "event": "PostToolUse", "tool": "Bash", "command": "ls",
                       RUNS: ["everything", "PUSH", 1, null, ["tests"]] });
-    assert!(!Runs::of_line(&odd).any());
+    assert!(!Runs::of_line(&HookLine::of(&odd)).any());
     // A list is the hook's word; anything else in its place is a line from before, read by its command.
     for before in [
         json!({ "event": "PostToolUse", "tool": "Bash", "command": "pytest -q && git push" }),
         json!({ "event": "PostToolUse", "tool": "Bash", "command": "pytest -q && git push", RUNS: "all" }),
     ] {
         assert_eq!(
-            Runs::of_line(&before),
+            Runs::of_line(&HookLine::of(&before)),
             Runs {
                 tests: true,
                 commit: false,
@@ -136,7 +137,7 @@ fn a_reader_takes_the_three_words_and_nothing_else_and_reads_an_older_line_by_it
     }
     // And only a command's line has one: a file write that says it pushes does not.
     let wrote = json!({ "event": "PostToolUse", "tool": "Edit", "file": "a.py", RUNS: ["push"] });
-    assert!(!Runs::of_line(&wrote).any());
+    assert!(!Runs::of_line(&HookLine::of(&wrote)).any());
     // `git` answers for a push and a commit only.
     let all = Runs {
         tests: true,

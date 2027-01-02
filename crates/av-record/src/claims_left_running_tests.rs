@@ -6,6 +6,7 @@
 //! the owner's word, 11 December 2026), and so, since backlog 0810, is a claim of a push or a commit.
 
 use super::*;
+use crate::hook_line::HookLine;
 
 const A: &str = "c0b722b9aa5d0229b41633f8c697975dc3208190";
 const WHEN: &str = "2026-12-09T10:00:00Z";
@@ -41,7 +42,10 @@ impl Session {
     /// The hook noted `head` after the command it last recorded, a `git commit` that ran to its end.
     pub(super) fn noted_commit(mut self, head: &str) -> Session {
         let line = self.hook.last_mut().expect("a line to note it on");
-        assert!(hook_record::commits(line), "the setup: {line}");
+        assert!(
+            hook_record::commits(&HookLine::of(line)),
+            "the setup: {line}"
+        );
         line[hook_record::HEAD] = json!(head);
         self
     }

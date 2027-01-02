@@ -13,8 +13,8 @@
 //! - **One asking stands for one run,** of the same tool given the same thing in the same session, as the reader of
 //!   askings holds (`asked`, backlog 0800).
 
-use crate::hook_record::{ASKED, MAX_BYTES, RAN};
-use serde_json::Value;
+use crate::hook_line::{self, Event};
+use crate::hook_record::MAX_BYTES;
 use std::io::Read as _;
 use std::path::Path;
 use sv_frameworks::paths::Canonical as _;
@@ -223,39 +223,42 @@ pub fn of(bytes: &[u8]) -> Seen {
     let mut seen = Seen::default();
     // Each asking no run has used yet: its session, its tool, and the fingerprint of what the tool was to be given.
     let mut open: Vec<(String, String, String)> = Vec::new();
-    for value in String::from_utf8_lossy(bytes)
-        .lines()
-        .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
-    {
-        let text = |key: &str| value[key].as_str().unwrap_or_default().to_owned();
-        let call = (text("session"), text("tool"), text("print"));
-        let event = value["event"].as_str().unwrap_or_default();
-        match event {
-            ASKED => {
+    for value in hook_line::lines(&String::from_utf8_lossy(bytes)) {
+        let call = (
+            value.session.clone().unwrap_or_default(),
+            value.tool.clone().unwrap_or_default(),
+            value.print.clone().unwrap_or_default(),
+        );
+        match value.event {
+            Some(Event::Asked) => {
                 seen.askings += 1;
                 open.push(call);
             }
-            RAN | "PostToolUse" | "PostToolUseFailure" => {
+            Some(Event::Ran | Event::PostToolUse | Event::PostToolUseFailure) => {
                 // A line with no fingerprint is tied to no asking.
                 let asking = open
                     .iter()
                     .position(|asked| !call.2.is_empty() && *asked == call);
                 let asked = asking.map(|at| open.remove(at)).is_some();
-                let Some(command) = value["command"].as_str().filter(|_| event != RAN) else {
+                let Some(command) = value
+                    .command
+                    .as_deref()
+                    .filter(|_| value.event != Some(Event::Ran))
+                else {
                     continue;
                 };
                 let kinds = kinds(command);
                 if !kinds.is_empty() {
                     seen.actions.push(Action {
                         kinds,
-                        at: text("at"),
+                        at: value.at.clone().unwrap_or_default(),
                         command: command.to_owned(),
-                        failed: event == "PostToolUseFailure",
+                        failed: value.event == Some(Event::PostToolUseFailure),
                         asked,
                     });
                 }
             }
-            _ => {}
+            Some(Event::Before | Event::Said | Event::Stop | Event::Other) | None => {}
         }
     }
     seen

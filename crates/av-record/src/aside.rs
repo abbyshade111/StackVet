@@ -8,6 +8,7 @@
 //! Noted when the line is written, from the command whole and the folder it started in: the line's own copy is on one
 //! line and cut short, and holds no folder.
 
+use crate::hook_line::HookLine;
 use crate::ran_in::{self, Start};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -159,12 +160,8 @@ impl Aside {
     }
 
     /// What `line` holds of it: the fixed words, and nothing else a line may say.
-    pub fn of_line(line: &Value) -> Aside {
-        let has = |word: &str| {
-            line[ASIDE]
-                .as_array()
-                .is_some_and(|words| words.iter().any(|w| w.as_str() == Some(word)))
-        };
+    pub fn of_line(line: &HookLine) -> Aside {
+        let has = |word: &str| line.aside.iter().any(|held| held == word);
         let ran = |wanted: What| {
             WHERE
                 .into_iter()

@@ -2,6 +2,7 @@
 //! timeline, in the words for its kind, by its time; lines with no time or of a kind not known are counted and left
 //! out; and only the newest are kept past the most a report shows.
 
+use crate::hook_line::HookLine;
 use crate::hook_record::{SAYS, line_of};
 use crate::passthrough;
 use crate::timeline::{Event, From, MOST_LINES, Tier, Timeline, of, of_hook_line, of_proxy_line};
@@ -39,8 +40,9 @@ fn whats(timeline: &Timeline) -> Vec<&str> {
 
 #[test]
 fn each_kind_of_line_the_hook_writes_is_said_in_its_own_words() {
-    let said =
-        |input: Value| of_hook_line(&hook(input, "2026-12-11T07:00:00Z")).expect("a kind it knows");
+    let said = |input: Value| {
+        of_hook_line(&HookLine::of(&hook(input, "2026-12-11T07:00:00Z"))).expect("a kind it knows")
+    };
     let bash = |command: &str| json!({ "command": command });
     let write = json!({ "file_path": "/app/src/a.py", "content": "x" });
     assert_eq!(
@@ -108,33 +110,41 @@ fn each_kind_of_line_the_hook_writes_is_said_in_its_own_words() {
     );
     // Another tool's run, which the record keeps while an asking for that tool is open: written here by hand.
     assert_eq!(
-        of_hook_line(&json!({ "event": "Ran", "tool": "mcp__x__y", "session": "s" })).unwrap(),
+        of_hook_line(&HookLine::of(
+            &json!({ "event": "Ran", "tool": "mcp__x__y", "session": "s" })
+        ))
+        .unwrap(),
         "mcp__x__y ran"
     );
     assert_eq!(
-        of_hook_line(&json!({ "event": "Ran", "tool": "mcp__x__y", "failed": true })).unwrap(),
+        of_hook_line(&HookLine::of(
+            &json!({ "event": "Ran", "tool": "mcp__x__y", "failed": true })
+        ))
+        .unwrap(),
         "mcp__x__y ran, and ended with an error"
     );
     // A kind this reader does not know, and a line with no kind: nothing is made up for it.
     assert_eq!(
-        of_hook_line(&json!({ "event": "SomethingNew", "tool": "Bash" })),
+        of_hook_line(&HookLine::of(
+            &json!({ "event": "SomethingNew", "tool": "Bash" })
+        )),
         None
     );
     assert_eq!(
-        of_hook_line(&json!({ "tool": "Bash", "command": "ls" })),
+        of_hook_line(&HookLine::of(&json!({ "tool": "Bash", "command": "ls" }))),
         None
     );
     assert_eq!(
-        of_hook_line(&json!({ "event": "Before", "tool": "Bash" })),
+        of_hook_line(&HookLine::of(&json!({ "event": "Before", "tool": "Bash" }))),
         None
     );
     // A message's line with no kind of claim on it, which the hook never writes: nothing is said for it.
     assert_eq!(
-        of_hook_line(&json!({ "event": "Said", "session": "s" })),
+        of_hook_line(&HookLine::of(&json!({ "event": "Said", "session": "s" }))),
         None
     );
     assert_eq!(
-        of_hook_line(&json!({ "event": "Said", "claims": [] })),
+        of_hook_line(&HookLine::of(&json!({ "event": "Said", "claims": [] }))),
         None
     );
 }

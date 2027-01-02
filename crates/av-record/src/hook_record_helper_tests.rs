@@ -4,6 +4,7 @@
 //! a helper's. Every input here is made up, with the fields Claude Code 2.1.345 handed the hook in the practice
 //! session of 11 December 2026.
 
+use crate::hook_line::HookLine;
 use crate::hook_record::{HELPER, SAYS, STARTS, append, helper_of, line_of, read};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -114,7 +115,7 @@ fn a_helper_s_call_is_kept_with_the_helper_s_id_and_never_its_kind() {
         let kept = line(&by("helper-one", handed(event, tool, input.clone())))
             .unwrap_or_else(|| panic!("the setup: no line for {event} {tool}"));
         assert_eq!(
-            helper_of(&kept),
+            helper_of(&HookLine::of(&kept)),
             Some("helper-one"),
             "{event} {tool}: {kept}"
         );
@@ -124,7 +125,11 @@ fn a_helper_s_call_is_kept_with_the_helper_s_id_and_never_its_kind() {
         );
         // Nothing else of the line changes: the same call by the session itself differs by the mark alone.
         let mut own = line(&handed(event, tool, input.clone())).expect("the setup: a line");
-        assert_eq!(helper_of(&own), None, "{event} {tool}: {own}");
+        assert_eq!(
+            helper_of(&HookLine::of(&own)),
+            None,
+            "{event} {tool}: {own}"
+        );
         own[HELPER] = json!("helper-one");
         assert_eq!(own, kept, "{event} {tool}");
     }
@@ -150,7 +155,8 @@ fn a_call_with_no_helper_s_id_has_no_mark() {
 fn a_helper_s_id_is_cut_short_and_put_on_one_line() {
     let long = format!("helper\n{}", "x".repeat(400));
     let kept = line(&by(&long, ran(TEST))).expect("the setup: a line");
-    let id = helper_of(&kept).expect("an id is kept");
+    let read = HookLine::of(&kept);
+    let id = helper_of(&read).expect("an id is kept");
     assert!(!id.contains('\n'), "{id:?}");
     assert!(
         id.chars().count() < 120,

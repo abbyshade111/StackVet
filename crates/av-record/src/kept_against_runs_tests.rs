@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::hook_record::RUNS;
-use serde_json::json;
+use serde_json::{Value, json};
 
 fn record(lines: &[Value]) -> Vec<u8> {
     let mut text = String::new();

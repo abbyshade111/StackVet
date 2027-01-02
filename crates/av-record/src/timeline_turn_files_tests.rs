@@ -2,12 +2,15 @@
 //! many changed and the first few by name, that a turn was not compared and why, and nothing at all for a line
 //! that holds no comparison.
 
+use crate::hook_line::HookLine;
 use crate::timeline::of_hook_line;
 use serde_json::json;
 
 fn ended(compared: serde_json::Value) -> String {
-    of_hook_line(&json!({ "event": "Stop", "session": "s", "compared": compared }))
-        .expect("a turn's end is a line the timeline knows")
+    of_hook_line(&HookLine::of(
+        &json!({ "event": "Stop", "session": "s", "compared": compared }),
+    ))
+    .expect("a turn's end is a line the timeline knows")
 }
 
 #[test]
@@ -42,14 +45,14 @@ fn a_turn_with_no_change_or_no_comparison_says_so() {
         json!({ "event": "Stop", "session": "s", "compared": "everything" }),
     ] {
         assert_eq!(
-            of_hook_line(&line).as_deref(),
+            of_hook_line(&HookLine::of(&line)).as_deref(),
             Some("the tool's turn ended")
         );
     }
     // The claims a turn's last message made are still said first.
-    let with_claims = of_hook_line(&json!({
+    let with_claims = of_hook_line(&HookLine::of(&json!({
         "event": "Stop", "claims": ["tests-pass"], "compared": { "since": "t", "files": 3, "changed": [] },
-    }))
+    })))
     .unwrap();
     assert!(
         with_claims.starts_with("the tool's turn ended, its last message saying: ")

@@ -17,6 +17,7 @@
 //! report in the next one.
 
 use crate::aside::Aside;
+use crate::hook_line::{self, Event, HookLine};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
@@ -331,27 +332,27 @@ impl Runs {
     /// What `line`, a command's line, says the command runs: the hook's own word when the line has one, taken as
     /// these three words and nothing else, and for a record from before the hook wrote it, what the line's copy of
     /// the command shows. A line that is not a command's runs none.
-    pub fn of_line(line: &Value) -> Runs {
-        if !matches!(line["tool"].as_str(), Some("Bash" | "PowerShell")) {
+    pub fn of_line(line: &HookLine) -> Runs {
+        if !line.of_a_shell() {
             return Runs::default();
         }
         // What the line's own copy of the command shows, cut short and on one line as it is.
         let copy = || {
-            line["command"]
-                .as_str()
+            line.command
+                .as_deref()
                 .map(Runs::of_command)
                 .unwrap_or_default()
         };
-        match line[RUNS].as_array() {
+        match &line.runs {
             Some(words) => {
-                let has = |word: &str| words.iter().any(|w| w.as_str() == Some(word));
+                let has = |word: &str| words.iter().any(|w| w == word);
                 let tests = has("tests");
                 Runs {
                     tests,
                     commit: has("commit"),
                     push: has("push"),
                     may_test: !tests
-                        && match line[TEST_RUN].as_str() {
+                        && match line.test_run.as_deref() {
                             Some(word) => word == TestRun::CannotTell.word(),
                             // A line from before the hook wrote that word: the hook then knew fewer test
                             // runners and never said "cannot tell", so its silence is not a "runs none". The
@@ -447,17 +448,17 @@ fn was_left_running(handed: &Value) -> bool {
 
 /// The helper that made the call a line of the record is of, when the hook was told one did. Only a text that is
 /// not empty: the record is a file on the person's computer, and what is in it could be anything.
-pub fn helper_of(line: &Value) -> Option<&str> {
-    line[HELPER].as_str().filter(|helper| !helper.is_empty())
+pub fn helper_of(line: &HookLine) -> Option<&str> {
+    line.helper.as_deref().filter(|helper| !helper.is_empty())
 }
 
 /// Whether a line of the record is a command's and says the command was left running, for a reader. Only an exact
 /// yes on a command's line: the record is a file on the person's computer, and what is in it could be anything.
-pub fn left_running_of(line: &Value) -> bool {
-    line["event"].as_str() == Some("PostToolUse")
-        && matches!(line["tool"].as_str(), Some("Bash" | "PowerShell"))
-        && line["command"].is_string()
-        && line[LEFT_RUNNING].as_bool() == Some(true)
+pub fn left_running_of(line: &HookLine) -> bool {
+    line.event == Some(Event::PostToolUse)
+        && line.of_a_shell()
+        && line.command.is_some()
+        && line.left_running
 }
 
 fn one_line(text: &str) -> String {
@@ -483,20 +484,17 @@ fn print_of(tool_input: &Value) -> String {
 pub(crate) fn asked_and_waiting(bytes: &[u8], session: &str, tool: &str) -> bool {
     // The fingerprint of each asking still open, oldest first.
     let mut open: Vec<String> = Vec::new();
-    for value in String::from_utf8_lossy(bytes)
-        .lines()
-        .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
-    {
-        if value["session"].as_str().unwrap_or_default() != session
-            || value["tool"].as_str() != Some(tool)
+    for value in hook_line::lines(&String::from_utf8_lossy(bytes)) {
+        if value.session.as_deref().unwrap_or_default() != session
+            || value.tool.as_deref() != Some(tool)
         {
             continue;
         }
-        let print = value["print"].as_str().unwrap_or_default();
-        match value["event"].as_str() {
-            Some(ASKED) => open.push(print.to_owned()),
+        let print = value.print.as_deref().unwrap_or_default();
+        match value.event {
+            Some(Event::Asked) => open.push(print.to_owned()),
             // Only ever asked of a tool with no line of its own, whose runs are all `RAN` lines.
-            Some(RAN) => {
+            Some(Event::Ran) => {
                 // One open asking for this very call, and no other. A line with no fingerprint answers nothing.
                 let answered = open
                     .iter()
@@ -505,7 +503,15 @@ pub(crate) fn asked_and_waiting(bytes: &[u8], session: &str, tool: &str) -> bool
                     open.remove(at);
                 }
             }
-            _ => {}
+            Some(
+                Event::Before
+                | Event::PostToolUse
+                | Event::PostToolUseFailure
+                | Event::Said
+                | Event::Stop
+                | Event::Other,
+            )
+            | None => {}
         }
     }
     !open.is_empty()
@@ -528,19 +534,16 @@ pub const HEAD: &str = "head";
 /// Whether `line` is the line of a command that the claim reader's own rule reads as a `git commit`
 /// (`claims::runs_git`), finished or failed. Taken from what the line says the command runs (`Runs::of_line`), as
 /// a reader takes it, so the hook notes a commit for exactly the lines a reader takes for one.
-pub fn commits(line: &Value) -> bool {
-    matches!(
-        line["event"].as_str(),
-        Some("PostToolUse" | "PostToolUseFailure")
-    ) && holds_a_commit_command(line)
+pub fn commits(line: &HookLine) -> bool {
+    line.after_a_call() && holds_a_commit_command(line)
 }
 
 /// Whether `line` is the line of such a command the tool went to run, written before it ran (backlog 0906).
-pub fn goes_to_commit(line: &Value) -> bool {
-    line["event"].as_str() == Some(BEFORE) && holds_a_commit_command(line)
+pub fn goes_to_commit(line: &HookLine) -> bool {
+    line.event == Some(Event::Before) && holds_a_commit_command(line)
 }
 
-fn holds_a_commit_command(line: &Value) -> bool {
+fn holds_a_commit_command(line: &HookLine) -> bool {
     Runs::of_line(line).commit
 }
 
@@ -555,8 +558,9 @@ fn holds_a_commit_command(line: &Value) -> bool {
 /// one the command made (`whose_commit`). Neither note alone says so.
 pub fn note_head(line: &mut Value, app: &Path) {
     // A `git commit` left running may not have committed yet when the hook looks: no note for it (backlog 0797).
-    let after = commits(line) && !left_running_of(line);
-    if !(after || goes_to_commit(line)) {
+    let read = HookLine::of(line);
+    let after = commits(&read) && !left_running_of(&read);
+    if !(after || goes_to_commit(&read)) {
         return;
     }
     if let Some(head) = sv_check::git::head_commit(app).filter(|head| is_full_name(head)) {
@@ -576,10 +580,11 @@ pub const REMOTE_HOLDS: &str = "remote_holds_head";
 /// line is left alone, and git is not run for it: not a push whose ending is its own, not one that failed, and not
 /// one left running, which may not have pushed yet. When git cannot say, the line is left as it was.
 pub fn note_remote(line: &mut Value, app: &Path) {
-    let after = line["event"].as_str() == Some("PostToolUse")
-        && matches!(line["tool"].as_str(), Some("Bash" | "PowerShell"))
-        && line[HIDES_PUSH].is_string()
-        && !left_running_of(line);
+    let read = HookLine::of(line);
+    let after = read.event == Some(Event::PostToolUse)
+        && read.of_a_shell()
+        && read.hides_push.is_some()
+        && !left_running_of(&read);
     if !after {
         return;
     }
@@ -598,13 +603,13 @@ pub fn note_remote(line: &mut Value, app: &Path) {
 
 /// What the line after a push noted (`note_remote`): the commit the folder stood at, and whether a note of a
 /// remote's branch held it. Only a commit's full name and a yes or a no are taken from the line.
-pub fn remote_note_of(line: &Value) -> Option<(String, bool)> {
-    Some((full_name_noted(line)?, line[REMOTE_HOLDS].as_bool()?))
+pub fn remote_note_of(line: &HookLine) -> Option<(String, bool)> {
+    Some((full_name_noted(line)?, line.remote_holds_head?))
 }
 
 /// The commit a line notes, for a reader: only from the line of a command that commits, and only a commit's full
 /// name. A record is a file on the person's computer; what is in it is still read as text that could be anything.
-pub fn head_of(line: &Value) -> Option<String> {
+pub fn head_of(line: &HookLine) -> Option<String> {
     if !commits(line) {
         return None;
     }
@@ -612,16 +617,16 @@ pub fn head_of(line: &Value) -> Option<String> {
 }
 
 /// The commit the line written before a command that commits notes: where the app's folder stood before it ran.
-pub fn head_before_of(line: &Value) -> Option<String> {
+pub fn head_before_of(line: &HookLine) -> Option<String> {
     if !goes_to_commit(line) {
         return None;
     }
     full_name_noted(line)
 }
 
-fn full_name_noted(line: &Value) -> Option<String> {
-    line[HEAD]
-        .as_str()
+fn full_name_noted(line: &HookLine) -> Option<String> {
+    line.head
+        .as_deref()
         .filter(|head| is_full_name(head))
         .map(str::to_owned)
 }
@@ -1398,23 +1403,23 @@ impl Hides {
 
     /// Which one a line of the record names, when it names one. Only these words are ever read from the record:
     /// nothing a line holds is put into a report as the reason.
-    pub fn of_line(line: &Value) -> Option<Hides> {
-        let word = line[HIDES_RESULT].as_str()?;
+    pub fn of_line(line: &HookLine) -> Option<Hides> {
+        let word = line.hides_result.as_deref()?;
         Hides::ALL.into_iter().find(|hides| hides.word() == word)
     }
 
     /// Which one a line names for its `git <verb>`, or else which one the command the line keeps shows: a record from
     /// before the hook wrote the field is read by its command (backlog 0861).
-    pub fn of_git(line: &Value, verb: &str) -> Option<Hides> {
+    pub fn of_git(line: &HookLine, verb: &str) -> Option<Hides> {
         let field = match verb {
-            "push" => HIDES_PUSH,
-            "commit" => HIDES_COMMIT,
+            "push" => &line.hides_push,
+            "commit" => &line.hides_commit,
             _ => return None,
         };
-        let noted = line[field]
-            .as_str()
+        let noted = field
+            .as_deref()
             .and_then(|word| Hides::ALL.into_iter().find(|hides| hides.word() == word));
-        noted.or_else(|| hides_git_result(line["command"].as_str()?, verb))
+        noted.or_else(|| hides_git_result(line.command.as_deref()?, verb))
     }
 
     /// The reason for a `git push` or a `git commit`, in `sv`'s words.
@@ -2222,7 +2227,9 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
             seen.broken_at.get_or_insert(lines);
             continue;
         };
-        calls.note(lines, &value);
+        // What the line says, by its fields. The chain below is over the value as it was parsed, and never over this.
+        let line = HookLine::of(&value);
+        calls.note(lines, &line);
         if seen.broken_at.is_none() {
             let stored = value
                 .get("chain")
@@ -2240,29 +2247,27 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
                 _ => seen.broken_at = Some(lines),
             }
         }
-        let at = value["at"].as_str().map(str::to_owned);
+        let at = line.at.clone();
         if seen.first.is_none() {
             seen.first = at.clone();
         }
         if at.is_some() {
             seen.last = at.clone();
         }
-        let session = value["session"].as_str().unwrap_or_default().to_owned();
-        let helper = helper_of(&value).map(str::to_owned);
-        let said_tests_pass = value["claims"]
-            .as_array()
-            .is_some_and(|claims| claims.iter().any(|c| c == TESTS_PASS));
-        match value["event"].as_str() {
+        let session = line.session.clone().unwrap_or_default();
+        let helper = helper_of(&line).map(str::to_owned);
+        let said_tests_pass = line.claims(TESTS_PASS);
+        match line.event {
             // A line kept before a call says nothing was done yet: nothing below reads it (backlog 0799), apart from
             // a test command the tool went to run, which stands until a test command's end follows it (backlog
             // 0803).
-            Some(BEFORE) => {
+            Some(Event::Before) => {
                 // By what the hook says it runs, as every line is: the copy has a command of several lines on
                 // one, where a test run on the last of them is no command of its own (backlog 0984). By the copy
                 // too, since a hook from before knew fewer test runners: either one leaves the claim in doubt.
-                let by_the_copy = matches!(value["tool"].as_str(), Some("Bash" | "PowerShell"))
-                    && value["command"].as_str().is_some_and(runs_tests);
-                if Runs::of_line(&value).tests || by_the_copy {
+                let by_the_copy =
+                    line.of_a_shell() && line.command.as_deref().is_some_and(runs_tests);
+                if Runs::of_line(&line).tests || by_the_copy {
                     sessions.entry(session).or_default().begun =
                         Some((at.unwrap_or_default(), helper.is_some()));
                 }
@@ -2271,15 +2276,15 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
             // A message the hook was handed as a helper's is not the tool's word to the person: it is counted and
             // set aside, and never read against the session's commands. None was seen in the practice session of
             // 11 December 2026, where no hook was handed a helper's words.
-            Some(SAID | "Stop") if helper.is_some() => {
+            Some(Event::Said | Event::Stop) if helper.is_some() => {
                 seen.helper_said += 1;
                 continue;
             }
-            Some(SAID) => {
+            Some(Event::Said) => {
                 // Read against the session as it stands now, when the tool said it; counted once it is known not
                 // to be the turn's last message.
                 if said_tests_pass {
-                    let message = value["message"].as_str().unwrap_or_default();
+                    let message = line.message.as_deref().unwrap_or_default();
                     let held = waiting.entry(session.clone()).or_default();
                     if message.is_empty() || held.iter().all(|w| w.message != message) {
                         held.push(Waiting {
@@ -2291,25 +2296,32 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
                     }
                 }
             }
-            Some(_) => {
+            Some(
+                Event::Stop
+                | Event::Asked
+                | Event::PostToolUse
+                | Event::PostToolUseFailure
+                | Event::Ran
+                | Event::Other,
+            ) => {
                 let mut held = waiting.remove(&session).unwrap_or_default();
                 // A turn that ends saying the tests pass was handed its last message twice: once as a message and
                 // once here. The last message waiting is that one, and is counted with the turn's end, below.
-                if value["event"].as_str() == Some("Stop") && said_tests_pass {
+                if line.event == Some(Event::Stop) && said_tests_pass {
                     held.pop();
                 }
                 count_mid_turn(&mut seen, held);
             }
             None => {}
         }
-        match (value["event"].as_str(), value["tool"].as_str()) {
-            (Some("Stop"), _) => {
+        match (line.event, line.tool.as_deref()) {
+            (Some(Event::Stop), _) => {
                 seen.turns += 1;
-                let claims = value["claims"].as_array().cloned().unwrap_or_default();
                 // The claims about security, counted by kind (backlog 0607); the report sets each beside its verdict.
-                for kind in claims
+                for kind in line
+                    .claims
                     .iter()
-                    .filter_map(|c| c.as_str())
+                    .map(String::as_str)
                     .filter(|c| *c != TESTS_PASS)
                 {
                     if !sv_report::hook::CLAIM_KINDS.iter().any(|k| k.kind == kind) {
@@ -2323,7 +2335,7 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
                         }),
                     }
                 }
-                if claims.iter().any(|c| c == TESTS_PASS) {
+                if said_tests_pass {
                     seen.claims += 1;
                     let at = at.clone().unwrap_or_default();
                     if let Some(what) = mismatch_of(sessions.get(&session)) {
@@ -2333,21 +2345,24 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
                     }
                 }
             }
-            (Some(event @ ("PostToolUse" | "PostToolUseFailure")), Some("Bash" | "PowerShell")) => {
+            (
+                Some(event @ (Event::PostToolUse | Event::PostToolUseFailure)),
+                Some("Bash" | "PowerShell"),
+            ) => {
                 seen.commands += 1;
                 if let Some(helper) = &helper {
                     seen.helper_commands += 1;
                     helpers.insert(helper.clone());
                 }
-                let command = value["command"].as_str().unwrap_or_default();
-                if Runs::of_line(&value).tests {
+                let command = line.command.as_deref().unwrap_or_default();
+                if Runs::of_line(&line).tests {
                     seen.tests += 1;
-                    let ended = if event == "PostToolUseFailure" {
+                    let ended = if event == Event::PostToolUseFailure {
                         Ended::Failed
-                    } else if left_running_of(&value) {
+                    } else if left_running_of(&line) {
                         Ended::NotRecorded
                     } else if let Some(hides) =
-                        Hides::of_line(&value).or_else(|| hides_tests_result(command))
+                        Hides::of_line(&line).or_else(|| hides_tests_result(command))
                     {
                         Ended::Hidden(hides)
                     } else {
@@ -2379,7 +2394,7 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
                     };
                     seen.written_after_last_test = 0;
                     state.may_since = None;
-                } else if Runs::of_line(&value).may_test {
+                } else if Runs::of_line(&line).may_test {
                     // It may have run the tests, and its words do not say (backlog 0967): the first such since
                     // the last test command, and how many.
                     let (_, commands) = sessions
@@ -2390,7 +2405,7 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
                     *commands += 1;
                 }
             }
-            (Some("PostToolUse" | "PostToolUseFailure"), Some(_)) => {
+            (Some(Event::PostToolUse | Event::PostToolUseFailure), Some(_)) => {
                 seen.writes += 1;
                 if let Some(helper) = &helper {
                     seen.helper_writes += 1;
@@ -2407,9 +2422,14 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
         }
     }
     // What a session's tool said last, with no line after it: its turn had not ended when the record was read.
-    for (_, held) in waiting {
-        count_mid_turn(&mut seen, held);
-    }
+    // Oldest first, and by the session's name where two are of one second: by nothing, a report on the same record
+    // would list them in another order each time it was made.
+    let mut held: Vec<(String, Waiting)> = waiting
+        .into_iter()
+        .flat_map(|(session, held)| held.into_iter().map(move |w| (session.clone(), w)))
+        .collect();
+    held.sort_by(|(a, x), (b, y)| (&x.at, a).cmp(&(&y.at, b)));
+    count_mid_turn(&mut seen, held.into_iter().map(|(_, w)| w).collect());
     calls.tell(&mut seen);
     seen.helpers = helpers.len();
     seen.tip = chains.last().map(|chain| Tip {
@@ -2649,24 +2669,19 @@ pub(crate) fn bytes_for(app_dir: &Path) -> Option<Vec<u8>> {
 /// read. Read only for a report the person asked to read the record for: `read_for`'s consent holds here too.
 pub fn done_for(app_dir: &Path) -> Option<Vec<Done>> {
     let bytes = bytes_for(app_dir)?;
-    let done = String::from_utf8_lossy(&bytes)
-        .lines()
-        .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
+    let done = hook_line::lines(&String::from_utf8_lossy(&bytes))
         .filter_map(|value| {
-            let at = value["at"].as_str().unwrap_or_default().to_owned();
-            if !matches!(
-                value["event"].as_str(),
-                Some("PostToolUse" | "PostToolUseFailure")
-            ) {
+            let at = value.at.clone().unwrap_or_default();
+            if !value.after_a_call() {
                 return None;
             }
-            if let Some(command) = value["command"].as_str() {
+            if let Some(command) = value.command.as_deref() {
                 Some(Done::Ran {
                     at,
                     command: command.to_owned(),
                 })
             } else {
-                value["file"].as_str().map(|file| Done::Wrote {
+                value.file.as_deref().map(|file| Done::Wrote {
                     at,
                     file: file.to_owned(),
                 })

@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::transcript;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::path::PathBuf;
 use sv_check::secrets::SecretRules;
 

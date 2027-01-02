@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::hook_record::line_of;
-use serde_json::json;
+use serde_json::{Value, json};
 
 fn rules() -> &'static sv_check::secrets::SecretRules {
     sv_check::secrets::SecretRules::shared().expect("the rules sv ships")

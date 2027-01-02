@@ -19,7 +19,7 @@
 //! the two differ. A flag that takes a value. Another program, a script, a renamed file, a file named by a path
 //! that is not the one asked about, or a file whose name has a space in it.
 
-use serde_json::Value;
+use crate::hook_line::{Event, HookLine};
 
 /// The most later runs listed for one asking; the rest are counted.
 pub const MOST_FOR_ONE: usize = 3;
@@ -114,7 +114,7 @@ pub fn names(command: &str, file: &str) -> bool {
 /// What ran later that is like the asking, oldest first and at most `MOST_FOR_ONE`, and how many more there were.
 /// `later` is the rest of the asking's session, in order. A run of the very same call is left out: that is
 /// counted on its own, as it was.
-pub fn after(tool: &str, summary: &str, print: &str, later: &[&Value]) -> (Vec<Later>, usize) {
+pub fn after(tool: &str, summary: &str, print: &str, later: &[&HookLine]) -> (Vec<Later>, usize) {
     let a_command = SHELLS.contains(&tool);
     // An asking for one of the tool's own file tools keeps the file's path and nothing else; any other tool of
     // its own keeps nothing, and a tool server's tool keeps the start of what it was given, which is no path.
@@ -123,20 +123,22 @@ pub fn after(tool: &str, summary: &str, print: &str, later: &[&Value]) -> (Vec<L
     // The fingerprint of each call asked about after the asking, so far.
     let mut asked_since: Vec<&str> = Vec::new();
     for value in later {
-        let failed = match value["event"].as_str() {
-            Some(crate::hook_record::ASKED) => {
-                asked_since.extend(value["print"].as_str());
+        let failed = match value.event {
+            Some(Event::Asked) => {
+                asked_since.extend(value.print.as_deref());
                 continue;
             }
-            Some("PostToolUse") => false,
-            Some("PostToolUseFailure") => true,
-            _ => continue,
+            Some(Event::PostToolUse) => false,
+            Some(Event::PostToolUseFailure) => true,
+            Some(Event::Before | Event::Ran | Event::Said | Event::Stop | Event::Other) | None => {
+                continue;
+            }
         };
-        if !print.is_empty() && value["print"].as_str() == Some(print) {
+        if !print.is_empty() && value.print.as_deref() == Some(print) {
             continue;
         }
-        let ran = value["tool"].as_str().unwrap_or_default();
-        let (how, added) = match (value["command"].as_str(), value["file"].as_str()) {
+        let ran = value.tool.as_deref().unwrap_or_default();
+        let (how, added) = match (value.command.as_deref(), value.file.as_deref()) {
             (Some(command), _) if a_command && SHELLS.contains(&ran) => {
                 match like(summary, command) {
                     Some(found) => found,
@@ -153,13 +155,14 @@ pub fn after(tool: &str, summary: &str, print: &str, later: &[&Value]) -> (Vec<L
         };
         found.push(Later {
             how,
-            at: value["at"].as_str().unwrap_or_default().to_owned(),
+            at: value.at.clone().unwrap_or_default(),
             tool: ran.to_owned(),
-            command: value["command"].as_str().unwrap_or_default().to_owned(),
+            command: value.command.clone().unwrap_or_default(),
             added,
             failed,
-            asked_too: value["print"]
-                .as_str()
+            asked_too: value
+                .print
+                .as_deref()
                 .is_some_and(|p| asked_since.contains(&p)),
         });
     }

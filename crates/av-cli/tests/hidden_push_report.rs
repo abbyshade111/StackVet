@@ -4,6 +4,7 @@
 //! pushed: a push that landed is in line with the record and says what the hook saw, one that did not is not
 //! supported, and neither is ever contradicted.
 
+use av_record::hook_line::HookLine;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -144,7 +145,7 @@ impl Place {
                     "{line}"
                 );
                 assert!(
-                    av_record::hook_record::remote_note_of(&line).is_some(),
+                    av_record::hook_record::remote_note_of(&HookLine::of(&line)).is_some(),
                     "{line}"
                 );
             }

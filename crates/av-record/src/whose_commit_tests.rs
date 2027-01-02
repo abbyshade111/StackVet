@@ -2,6 +2,7 @@
 //! a real checkout, and git is asked as a report asks it.
 
 use super::{noted_in, only_commit_moves, was_cut};
+use crate::hook_line::HookLine;
 use crate::hook_record::{self, HEAD, line_of, note_head};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -325,27 +326,43 @@ fn the_note_before_a_command_is_read_only_from_the_line_before_a_command_that_co
     let full = "0123456789abcdef0123456789abcdef01234567";
     let before = |command: &str, head: &str| json!({ "event": hook_record::BEFORE, "tool": "Bash", "command": command, "head": head });
     assert_eq!(
-        head_before_of(&before("git commit -m fix", full)),
+        head_before_of(&HookLine::of(&before("git commit -m fix", full))),
         Some(full.to_owned())
     );
     // The reader of the note after a command does not take the one before it, and the other way about.
-    assert_eq!(head_of(&before("git commit -m fix", full)), None);
-    let after = json!({ "event": "PostToolUse", "tool": "Bash", "command": "git commit -m fix", "head": full });
-    assert_eq!(head_of(&after), Some(full.to_owned()), "the setup");
-    assert_eq!(head_before_of(&after), None);
-    // Not a command that commits, not a commit's full name, and not a command at all.
-    assert_eq!(head_before_of(&before("git push", full)), None);
-    assert_eq!(head_before_of(&before("git commit --dry-run", full)), None);
     assert_eq!(
-        head_before_of(&before("git commit -m fix", "0123456")),
+        head_of(&HookLine::of(&before("git commit -m fix", full))),
+        None
+    );
+    let after = json!({ "event": "PostToolUse", "tool": "Bash", "command": "git commit -m fix", "head": full });
+    assert_eq!(
+        head_of(&HookLine::of(&after)),
+        Some(full.to_owned()),
+        "the setup"
+    );
+    assert_eq!(head_before_of(&HookLine::of(&after)), None);
+    // Not a command that commits, not a commit's full name, and not a command at all.
+    assert_eq!(
+        head_before_of(&HookLine::of(&before("git push", full))),
         None
     );
     assert_eq!(
-        head_before_of(&before("git commit -m fix", "main; rm -rf /")),
+        head_before_of(&HookLine::of(&before("git commit --dry-run", full))),
+        None
+    );
+    assert_eq!(
+        head_before_of(&HookLine::of(&before("git commit -m fix", "0123456"))),
+        None
+    );
+    assert_eq!(
+        head_before_of(&HookLine::of(&before(
+            "git commit -m fix",
+            "main; rm -rf /"
+        ))),
         None
     );
     let wrote = json!({ "event": hook_record::BEFORE, "tool": "Write", "file": "git commit", "head": full });
-    assert_eq!(head_before_of(&wrote), None);
+    assert_eq!(head_before_of(&HookLine::of(&wrote)), None);
 }
 
 #[test]

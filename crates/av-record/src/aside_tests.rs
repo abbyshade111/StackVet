@@ -1,6 +1,7 @@
 //! What is noted of a command, what a line keeps of it, and what a reader takes from a line (backlog 1084).
 
 use super::*;
+use crate::hook_line::HookLine;
 use crate::hook_record::line_of;
 use serde_json::json;
 
@@ -156,7 +157,7 @@ fn a_reader_takes_the_fixed_words_and_nothing_else() {
         "git push",
     ] {
         let kept = line("PostToolUse", command, json!(APP));
-        let read = Aside::of_line(&kept);
+        let read = Aside::of_line(&HookLine::of(&kept));
         assert_eq!(read.words(), noted(command), "{command}");
     }
     for forged in [
@@ -165,7 +166,7 @@ fn a_reader_takes_the_fixed_words_and_nothing_else() {
         json!({ "push-elsewhere": true }),
         Value::Null,
     ] {
-        let read = Aside::of_line(&json!({ ASIDE: forged }));
+        let read = Aside::of_line(&HookLine::of(&json!({ ASIDE: forged })));
         assert_eq!(read, Aside::default(), "{forged}");
     }
 }
