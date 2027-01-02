@@ -26,6 +26,8 @@ fn standing_in(
             "#!/bin/sh\ncd '{}' || exit 9\nn=$(cat n 2>/dev/null || echo 0)\n\
              case \"$1\" in\n\
              inspect) case \"$*\" in *RestartCount*) echo 'running 0 0 false'; exit ;; esac\n\
+               case \"$*\" in *sidecar) [ -f sidecar-gone ] && {{ echo 'Error: No such object' >&2; exit 1; }}\n\
+                 echo 'running 0 false'; exit ;; esac\n\
                if [ -f $n.out ]; then echo 'running 0 false'; else echo 'exited 3 false'; fi ;;\n\
              exec) echo $((n + 1)) > n; echo \"$*\" >> asked; case \"$*\" in *' -S '*) cat $n.out >&2 ;; esac; exit $(cat $n.code) ;;\n\
              esac\n",
@@ -134,4 +136,70 @@ fn the_reading_after_the_questions_goes_by_the_last_of_its_three_tries() {
     );
     // A page settles it, and leaves no other answer behind.
     assert_eq!(read_after("page", &[LIMITED, PAGE]), (true, None));
+}
+
+/// Why the app could not be asked after the questions, with the container they are sent from there or `gone`.
+fn why_not_asked(test: &str, answers: &[(&str, i32)], gone: bool) -> Option<String> {
+    let (backend, plan, dir) = standing_in(test, answers);
+    if gone {
+        std::fs::write(dir.join("sidecar-gone"), "").unwrap();
+    }
+    let reading = backend.liveness(&Via::Sidecar("sidecar"), "app", &plan, "the questions");
+    assert_eq!(reading.status, "running", "the setup");
+    assert_asked(&dir, answers.len());
+    assert!(!reading.answered && reading.turned_away.is_none());
+    reading.not_asked
+}
+
+#[test]
+fn a_question_that_never_left_is_told_from_an_app_that_gave_no_answer() {
+    const NO_CONTAINER: (&str, i32) = (
+        "Error response from daemon: No such container: sidecar\n",
+        1,
+    );
+    let why = why_not_asked("sidecar-gone", &[NO_CONTAINER; 3], true);
+    assert!(
+        why.as_deref().is_some_and(|w| w.contains("was gone")),
+        "{why:?}"
+    );
+    // The same words with the container there are the app's own to print, and it is the engine that is believed.
+    assert_eq!(why_not_asked("only-said", &[NO_CONTAINER; 3], false), None);
+    assert_eq!(why_not_asked("silent-after", &[REFUSED; 3], false), None);
+    const FULL: (&str, i32) = ("sh: can't fork: Resource temporarily unavailable\n", 2);
+    let why = why_not_asked("full", &[FULL; 3], false);
+    assert!(
+        why.as_deref()
+            .is_some_and(|w| w.contains("as many programs")),
+        "{why:?}"
+    );
+}
+
+#[test]
+fn an_engine_that_cannot_be_run_is_no_silence_of_the_app_s() {
+    let (mut backend, _, dir) = standing_in("no-engine", &[]);
+    backend.binary = dir.join("not-there").to_string_lossy().into_owned();
+    let Health::NotAsked(why) = backend.ask_health(&Via::Sidecar("sidecar"), "http://app:1/")
+    else {
+        panic!("it was not asked")
+    };
+    assert!(why.contains("could not be run"), "{why}");
+}
+
+#[test]
+fn a_container_that_has_stopped_is_told_from_one_the_engine_will_not_speak_of() {
+    // Nothing left to answer with: the stand-in's app has stopped, with the code it gives.
+    let (backend, _, _) = standing_in("stopped-state", &[]);
+    assert_eq!(
+        backend.stopped_state_of("app").as_deref(),
+        Some("`exited`, exit code 3")
+    );
+    let (backend, _, dir) = standing_in("running-state", &[REFUSED]);
+    assert_eq!(backend.stopped_state_of("app"), None);
+    std::fs::write(dir.join("sidecar-gone"), "").unwrap();
+    assert_eq!(
+        backend.stopped_state_of("sidecar"),
+        None,
+        "not known, so not said"
+    );
+    assert!(!backend.runs("sidecar"));
 }

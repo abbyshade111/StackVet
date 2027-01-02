@@ -70,6 +70,13 @@ pub(crate) fn report() -> Report {
         loosened("SESSION_COOKIE_SECURE=0", "V3.3.4"),
         loosened("DEBUG=1", "V13.4.2"),
         Gap {
+            why: "The copy `sv` ran had `WTF_CSRF_ENABLED=0` set in `dev.env`, the environment file its start \
+                  command reads, so what the run saw here is of a copy with that setting, and it is not credited."
+                .into(),
+            paths: vec!["dev.env".into()],
+            ..loosened("", "V3.5.1")
+        },
+        Gap {
             what: "The app's tests".into(),
             why: "They were not run.".into(),
             reason: GapReason::NotAsked,
@@ -156,6 +163,13 @@ fn each_part_holds_what_the_report_found_for_it_in_the_order_of_a_deployment() {
     assert!(
         host.iter()
             .any(|l| l.what.contains("`DEBUG=1`") && l.requirements == ["V13.4.2"])
+    );
+    // One set in an environment file the start command reads is named with its file (backlog 0923).
+    assert!(
+        host.iter().any(|l| l.what.contains("`WTF_CSRF_ENABLED=0`")
+            && l.what.contains("had it in `dev.env`")
+            && l.requirements == ["V3.5.1"]),
+        "{host:?}"
     );
     // The key in the code, at its place.
     let key = host
@@ -246,8 +260,8 @@ fn the_file_credits_nothing_and_ends_with_what_was_not_verified() {
         last.contains("25 of the 40 requirements that apply"),
         "{last}"
     );
-    // The three withheld credits and the tests not run.
-    assert!(last.contains("4 limits say"), "{last}");
+    // The four withheld credits and the tests not run.
+    assert!(last.contains("5 limits say"), "{last}");
     assert!(
         !last.contains("- [ ]"),
         "what was not verified has no box to tick"

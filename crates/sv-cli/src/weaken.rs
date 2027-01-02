@@ -99,6 +99,9 @@ fn seen(outcome: &RunOutcome, asked: &[ProbeRequest]) -> Result<Seen, String> {
             minutes(limit)
         ));
     }
+    if let Some(why) = &tests.not_started {
+        return Err(format!("your tests could not be started: {why}"));
+    }
     if let Some(lost) = &tests.database_lost {
         return Err(format!("the app's database had stopped: {lost}"));
     }

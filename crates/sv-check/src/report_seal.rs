@@ -209,6 +209,32 @@ pub fn marker_for(
     Ok((marker_text(sentence, &here, &seal), made))
 }
 
+/// Why a report is not shown to be the tool's. The words are the same either way, the end of a sentence beginning
+/// "<tool> cannot show it wrote this report:"; which of the two it is, is for a caller that acts on it (backlog 0923).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotShown {
+    /// This computer could not look: there is no folder for its keys, or what is where the report key belongs cannot be
+    /// read as one. It says nothing of the report, and nothing in the report can bring it about.
+    CouldNotLook(String),
+    /// It looked, and the report is not shown to be one the tool wrote here, unchanged. A seal made with another key is
+    /// this too, and so is a report on a computer with no report key: the one question is whether this computer wrote it.
+    Looked(String),
+}
+
+impl std::fmt::Display for NotShown {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (NotShown::CouldNotLook(why) | NotShown::Looked(why)) = self;
+        f.write_str(why)
+    }
+}
+
+/// What is wrong with a report, said of the report. What is wrong with the key is named `CouldNotLook` where it is read.
+impl From<String> for NotShown {
+    fn from(why: String) -> NotShown {
+        NotShown::Looked(why)
+    }
+}
+
 /// The SHA-256 of each sealed file in `dir` when the seal in `marker` holds under the report key in `keys`, whether it
 /// was sealed in this folder or another, and the bytes of `report.json` it was checked against; otherwise why not, as
 /// the end of a sentence beginning "<tool> cannot show it wrote this report:". Whatever else the folder holds is the
@@ -219,12 +245,12 @@ pub fn check(
     dir: &Path,
     marker: &Path,
     missing: &dyn Fn(&str) -> String,
-) -> Result<(Digests, Place, Vec<u8>), String> {
+) -> Result<(Digests, Place, Vec<u8>), NotShown> {
     let tool = kind.tool;
     let meta = std::fs::symlink_metadata(marker)
         .map_err(|_| format!("the folder holds no marker of {tool}'s"))?;
     if !meta.is_file() || meta.len() > MAX_MARKER_BYTES {
-        return Err(format!("its marker is not one {tool} writes"));
+        return Err(format!("its marker is not one {tool} writes").into());
     }
     let text = std::fs::read_to_string(marker)
         .map_err(|_| format!("its marker is not one {tool} writes"))?;
@@ -238,13 +264,14 @@ pub fn check(
                 kind.a_tool
             )
         })?;
-    let key = match Key::load_named(keys, REPORT_KEY_FILE)? {
+    let key = match Key::load_named(keys, REPORT_KEY_FILE).map_err(NotShown::CouldNotLook)? {
         Some(key) => key,
         None => {
             return Err(format!(
                 "this computer has no report key to check its seal with, so it was written on \
                  another computer, or not by {tool}"
-            ));
+            )
+            .into());
         }
     };
     // The folder it was sealed in, said in the marker and sealed with the files: a report copied from another app, or

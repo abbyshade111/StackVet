@@ -199,6 +199,7 @@ impl Services for Harness {
             out_of_memory: false,
             answered: true,
             turned_away: None,
+            not_asked: None,
         }
     }
 }

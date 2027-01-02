@@ -21,7 +21,7 @@ fn sealed(keys: &Path, dir: &Path, bytes: &[u8]) -> String {
     marker
 }
 
-fn place(keys: &Path, dir: &Path) -> Result<Place, String> {
+fn place(keys: &Path, dir: &Path) -> Result<Place, NotShown> {
     check(&KIND, keys, dir, &dir.join(MARKER), &|name| {
         format!("{name} is missing")
     })
@@ -119,4 +119,39 @@ fn what_is_kept_beside_the_key_is_the_owners_alone() {
         files[0].metadata().unwrap().permissions().mode() & 0o777,
         0o600
     );
+}
+
+#[test]
+fn only_this_computer_s_own_key_makes_it_could_not_look() {
+    // Backlog 0923. The report holds throughout; only what is where the key belongs changes.
+    let base = sv_frameworks::scratch::Scratch::new("sv-seal-could-not-look");
+    let (keys, dir) = (base.join("keys"), base.join("report"));
+    std::fs::create_dir_all(&dir).unwrap();
+    sealed(&keys, &dir, b"{}");
+    assert_eq!(place(&keys, &dir), Ok(Place::Here), "the setup");
+    let key = keys.join(REPORT_KEY_FILE);
+    let kept = std::fs::read(&key).unwrap();
+
+    std::fs::write(&key, "not a key\n").unwrap();
+    assert!(matches!(place(&keys, &dir), Err(NotShown::CouldNotLook(_))));
+    std::fs::remove_file(&key).unwrap();
+    std::fs::create_dir(&key).unwrap();
+    assert!(matches!(place(&keys, &dir), Err(NotShown::CouldNotLook(_))));
+    std::fs::remove_dir(&key).unwrap();
+
+    // No key at all: this computer has sealed nothing, so it did not write this. Looked at, and not shown.
+    assert!(matches!(place(&keys, &dir), Err(NotShown::Looked(_))));
+    // And with the key back, a changed file, a marker with no seal, and no marker are the report's own.
+    std::fs::write(&key, kept).unwrap();
+    assert_eq!(
+        place(&keys, &dir),
+        Ok(Place::Here),
+        "the setup: the key is back"
+    );
+    std::fs::write(dir.join("report.json"), b"{ }").unwrap();
+    assert!(matches!(place(&keys, &dir), Err(NotShown::Looked(_))));
+    std::fs::write(dir.join(MARKER), "A report.\n").unwrap();
+    assert!(matches!(place(&keys, &dir), Err(NotShown::Looked(_))));
+    std::fs::remove_file(dir.join(MARKER)).unwrap();
+    assert!(matches!(place(&keys, &dir), Err(NotShown::Looked(_))));
 }

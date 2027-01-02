@@ -159,7 +159,7 @@ fn the_cap_is_a_property_of_the_fetcher_not_of_the_caller() {
     let answer = c.get("https://example.test/", true);
     assert!(!answer.reached());
     assert!(
-        answer.failure.unwrap().contains("at most"),
+        answer.failure.unwrap().to_string().contains("at most"),
         "and it says why rather than looking like a network error"
     );
     assert!(

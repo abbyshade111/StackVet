@@ -773,11 +773,7 @@ fn say_probe_result(out: &sv_check::production::Outcome, reached: bool) {
         // Nothing was reached, so nothing about the site itself was asked. Saying "nothing came
         // back wrong" here reads as a pass, and a clean-looking answer from a site this never
         // touched is the worst thing this command could print.
-        if out
-            .not_assessed
-            .iter()
-            .any(|(_, why)| why.contains(sv_check::production::NOT_HELD))
-        {
+        if out.not_held {
             // Something answered, and not at an address this command had checked (backlog 0865). "Could not reach"
             // would be untrue, and would hide the one thing worth knowing here.
             println!(
@@ -1249,6 +1245,12 @@ fn cmd_run(args: &[String]) -> Result<i32> {
                     database_lost: Some(lost),
                     ..
                 }) => println!("\nThe app's own tests credit nothing. {lost}."),
+                Some(sv_run::TestResult {
+                    not_started: Some(why),
+                    ..
+                }) => println!(
+                    "\nThe app's own tests could not be started, so they credit nothing: {why}."
+                ),
                 Some(result) if result.stopped_after.is_some() => println!(
                     "\nThe app's own tests had not finished after {}, the most a test run may \
                      take, and were stopped. A suite cut short credits nothing.",

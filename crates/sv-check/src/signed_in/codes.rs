@@ -185,11 +185,7 @@ pub(super) fn email_code_lifetime(
     }
     // Quietly: the checks above already said why, if the flow cannot be started.
     let mut quiet = Outcome::default();
-    let not_made = out
-        .not_assessed
-        .iter()
-        .any(|(_, why)| why.contains(NOT_MADE));
-    let started = (!not_made)
+    let started = (!out.code_account_not_made)
         .then(|| EmailCode::start(http, users, accounts, confirm, ID, &mut quiet, false))
         .flatten();
     let Some(flow) = started else {
@@ -316,11 +312,7 @@ pub(super) fn email_code_guessing(
     };
     // Quietly: the checks above already said why, if the flow cannot be started.
     let mut quiet = Outcome::default();
-    let not_made = out
-        .not_assessed
-        .iter()
-        .any(|(_, why)| why.contains(NOT_MADE));
-    let started = (!not_made)
+    let started = (!out.code_account_not_made)
         .then(|| EmailCode::start(http, users, accounts, confirm, "V6.6.3", &mut quiet, false))
         .flatten();
     let Some(flow) = started else {
@@ -571,10 +563,6 @@ fn email_code_short_check(codes: &[String], out: &mut Outcome) {
     }
 }
 
-/// What the first emailed-code check says when the account it made for the flow could not sign in
-/// (ADR-119); the later checks read it rather than signing in again.
-const NOT_MADE: &str = "could not sign in with its password to begin with";
-
 /// The pieces every emailed-code check needs, found once.
 struct EmailCode<'a> {
     entry: &'a sv_manifest::ResetSection,
@@ -638,7 +626,7 @@ impl<'a> EmailCode<'a> {
                 sign_up(http, users, signup, "code", &account);
                 // The setup, asserted (ADR-119): an account that was never made gets no email, and
                 // that would read as the app not sending one. Once, by the first check: the later
-                // ones read what it said (`NOT_MADE`), so the run signs in no more often.
+                // ones read that it did (`code_account_not_made`), so the run signs in no more often.
                 if first
                     && !super::passwords::account_works(
                         http,
@@ -649,11 +637,12 @@ impl<'a> EmailCode<'a> {
                         &mut out.steps,
                     )
                 {
+                    out.code_account_not_made = true;
                     out.not_assessed.skip(
                         ids,
                         format!(
-                            "Signing in with an emailed code: the account made for it, {}, {NOT_MADE}, \
-                             so it was most likely not made. {}",
+                            "Signing in with an emailed code: the account made for it, {}, could not sign in with \
+                             its password to begin with, so it was most likely not made. {}",
                             account.user,
                             requests::sign_up_value_note(signup)
                         ),

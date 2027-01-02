@@ -32,7 +32,7 @@
 //! This is the one file of `av` that opens a connection (`crates/av-cli/tests/report.rs` holds that).
 
 use crate::proxy::{Record, now};
-use av_record::http_messages::{Framing, Reading, read_head};
+use av_record::http_messages::{Framing, HeadNotRead, Reading, read_head};
 use av_record::passthrough::{self, Answer};
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
@@ -253,7 +253,7 @@ fn one(mut client: TcpStream, shared: &Shared) {
     let _ = client.set_read_timeout(Some(WAIT));
     let (head, mut body) = match read_head(Vec::new(), &mut client) {
         Ok(got) => got,
-        Err("too large") => {
+        Err(HeadNotRead::TooLarge) => {
             shared.said.once(
                 "A request whose head is larger than 64 KiB was answered 431 and not sent on.",
             );
@@ -263,7 +263,7 @@ fn one(mut client: TcpStream, shared: &Shared) {
                 "the request's head is too large",
             );
         }
-        Err(_) => return,
+        Err(HeadNotRead::Ended) => return,
     };
     let first = String::from_utf8_lossy(&head.first).into_owned();
     let mut words = first.split(' ');

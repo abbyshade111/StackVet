@@ -43,7 +43,8 @@ fn an_answer_from_any_other_address_is_thrown_away_and_names_both() {
         ("somewhere", true),
     ] {
         let why = held(&format!("headers{MARK}{said}"), MARK, succeeded, &checked).unwrap_err();
-        assert!(why.starts_with(NOT_HELD), "{why}");
+        assert!(matches!(why, Failure::NotHeld(_)), "{why}");
+        let why = why.to_string();
         assert!(why.contains(&format!("`{said}`")), "{why}");
         assert!(why.contains("had checked 203.0.113.7"), "{why}");
     }
@@ -62,8 +63,11 @@ fn an_answer_that_names_no_address_is_thrown_away_and_a_failure_that_names_none_
         format!("HTTP/1.1 200 OK\r\n\r\n{MARK}"),
     ] {
         let why = held(&printed, MARK, true, &checked).unwrap_err();
-        assert!(why.starts_with(NOT_HELD), "{why}");
-        assert!(why.contains("without saying which address"), "{why}");
+        assert!(matches!(why, Failure::NotHeld(_)), "{why}");
+        assert!(
+            why.to_string().contains("without saying which address"),
+            "{why}"
+        );
         // A request that failed connected nowhere, as curl tells it: its own failure is what is read.
         assert!(held(&printed, MARK, false, &checked).is_ok());
     }
@@ -76,7 +80,7 @@ fn the_first_answer_from_elsewhere_ends_the_probe_with_one_line_and_one_request(
         revocation: None,
         status: 0,
         headers: Vec::new(),
-        failure: Some(format!("{NOT_HELD}curl connected to `10.0.0.5`")),
+        failure: Some(Failure::NotHeld("curl connected to `10.0.0.5`".to_owned())),
     };
     let mut http = site(&[("https://example.test/", elsewhere)]);
     let out = run(&mut http, &target());
@@ -91,6 +95,8 @@ fn the_first_answer_from_elsewhere_ends_the_probe_with_one_line_and_one_request(
         "{why}"
     );
     assert!(why.contains("nothing more was asked"), "{why}");
+    // What the command reads to say so, rather than that the site could not be reached.
+    assert!(out.not_held);
     // One request: not the second, without verification, that any other failure is given.
     assert_eq!(out.requested.len(), 1, "{:?}", out.requested);
 }
@@ -145,8 +151,15 @@ fn the_real_curl_says_where_it_connected_and_an_address_not_checked_loses_its_an
     curl.checked = ips(&["203.0.113.7"]);
     for verify in [true, false] {
         let answer = curl.get(&url, verify);
-        let why = answer.failure.as_deref().unwrap_or_default();
-        assert!(why.starts_with(NOT_HELD), "{answer:?}");
+        assert!(
+            matches!(answer.failure, Some(Failure::NotHeld(_))),
+            "{answer:?}"
+        );
+        let why = answer
+            .failure
+            .as_ref()
+            .map(ToString::to_string)
+            .unwrap_or_default();
         assert!(
             why.contains("`127.0.0.1`") && why.contains("203.0.113.7"),
             "{why}"

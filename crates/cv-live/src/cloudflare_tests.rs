@@ -310,3 +310,78 @@ fn a_zones_name_is_a_plain_domain() {
         assert!(Zone::parse(bad).is_err(), "{bad:?} was taken");
     }
 }
+
+/// A transport that answers as `Fake` does, but for the settings, which `curl` fails on in these words.
+struct FailsOnSettings(Fake, &'static str);
+
+impl Transport for FailsOnSettings {
+    fn get(&mut self, url: &str, token: &str) -> Result<Answer, String> {
+        if url.contains("/settings/") {
+            return Err(self.1.to_owned());
+        }
+        self.0.get(url, token)
+    }
+}
+
+#[test]
+fn a_failure_whose_words_hold_limit_stops_nothing_and_every_setting_not_read_is_named() {
+    // Backlog 0923: curl's own words held "limit", and the settings after it, the cache rules, and the DNS records were
+    // left unread with no word said.
+    let words = "curl failed: (28) Operation too slow. Less than the time limit";
+    let mut transport = FailsOnSettings(whole(), words);
+    let reading = read(&zone(), &user_token(), &mut transport);
+    assert_eq!(
+        reading.stopped, None,
+        "the setup: the zone and the token were read"
+    );
+    for id in SETTINGS {
+        assert!(
+            reading
+                .unread
+                .iter()
+                .any(|u| *u == format!("`{id}`: {words}")),
+            "{id} is not named: {:?}",
+            reading.unread
+        );
+    }
+    assert!(
+        reading.settings.cache_rules.is_some(),
+        "the cache rules were asked for"
+    );
+    assert!(
+        reading.settings.origins.is_some(),
+        "the DNS records were asked for"
+    );
+}
+
+#[test]
+fn past_its_own_limit_nothing_more_is_sent_and_all_it_did_not_get_to_is_named() {
+    // Every question after the token's answered with a redirect to itself, each given up on after three requests, so the
+    // limit falls while there are still some to ask.
+    let mut fake = whole();
+    let asked_of_the_zone: Vec<String> = fake
+        .answers
+        .keys()
+        .filter(|path| path.starts_with(&format!("{Z}/")))
+        .cloned()
+        .collect();
+    for path in asked_of_the_zone {
+        fake = fake.redirect(
+            &path,
+            &format!("https://api.cloudflare.com/client/v4{path}"),
+        );
+    }
+    let reading = read(&zone(), &user_token(), &mut fake);
+    assert_eq!(
+        fake.asked.len(),
+        crate::MOST_REQUESTS,
+        "the setup: the limit was reached, and nothing was sent past it"
+    );
+    let said = reading.unread.join("\n");
+    for what in ["The DKIM records", "DNSSEC's status"] {
+        assert!(
+            said.contains(&format!("{what}: cv stopped at its limit")),
+            "{what} is not named: {said}"
+        );
+    }
+}

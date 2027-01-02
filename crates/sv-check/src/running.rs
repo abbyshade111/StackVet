@@ -82,16 +82,23 @@ pub struct Liveness {
     /// The status of the last answer, when the last time it was asked it answered and not with a page (backlog 1090):
     /// a rate limiter's 429, say. `None` when it did answer with a page, or gave no answer at all.
     pub turned_away: Option<u16>,
+    /// Why the health path could not be asked, when it could not: the container the questions are sent from had gone,
+    /// or the container program would not run the question. `answered` is then false and says nothing of the app
+    /// (backlog 0923).
+    pub not_asked: Option<String>,
 }
 
 impl Liveness {
-    /// Whether the app was taken down: stopped, restarted, or silent. An answer of any kind comes from something that is
+    /// Whether the app was taken down: stopped, restarted, or silent when it was asked. An answer of any kind comes from
+    /// something that is
     /// up, which is the app itself, except for 502 and 504: those say that whatever answered stands in front of the app,
     /// and got nothing from it.
     fn taken_down(&self) -> bool {
         self.status != "running"
             || self.restarts > 0
-            || (!self.answered && matches!(self.turned_away, None | Some(502 | 504)))
+            || (!self.answered
+                && self.not_asked.is_none()
+                && matches!(self.turned_away, None | Some(502 | 504)))
     }
 
     /// Why an app that was up and gave no page is neither blamed nor credited.
@@ -588,7 +595,25 @@ fn stayed_up(liveness: &[Liveness], out: &mut Evidence) {
         );
         return;
     }
-    let Some((index, stopped)) = liveness.iter().enumerate().find(|(_, l)| l.taken_down()) else {
+    let down = liveness.iter().enumerate().find(|(_, l)| l.taken_down());
+    // Up as far as its container shows, and never asked: neither blamed nor credited. One that was taken down at another
+    // reading is still said, whatever could not be asked.
+    if down.is_none()
+        && let Some((reading, why)) = liveness
+            .iter()
+            .find_map(|l| l.not_asked.as_ref().map(|why| (l, why)))
+    {
+        out.not_assessed.skip(
+            APP_STOPPED_DURING_QUESTIONS_ABOUT.requirement_ids[0],
+            format!(
+                "After {}, the app's container was running, and `sv` could not ask the app whether it still answered: \
+                 {why}.",
+                reading.after
+            ),
+        );
+        return;
+    }
+    let Some((index, stopped)) = down else {
         // Up at every reading. Only one that gave its page each time is credited.
         if let Some((reading, status)) = liveness
             .iter()
@@ -946,6 +971,7 @@ mod tests {
             out_of_memory: false,
             answered: true,
             turned_away: None,
+            not_asked: None,
         }
     }
 

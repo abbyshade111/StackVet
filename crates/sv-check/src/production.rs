@@ -52,6 +52,26 @@ pub const MOST_REQUESTS: usize = 4;
 /// HTTP the way a program asks (V4.1.2). Never without it (ADR-027, Later, 6 October 2026).
 pub const MOST_REQUESTS_WITH_API: usize = MOST_REQUESTS + 1;
 
+/// Why a request brought no answer back. The words are for a person; which of the two it is, is for `run` and the
+/// command, which act on it (backlog 0923).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Failure {
+    /// Something answered, and not at an address this probe had checked, or curl would not say where: it was thrown
+    /// away. `NOT_HELD` begins what is said of it.
+    NotHeld(String),
+    /// Anything else, in the words of whatever said it: curl, most often.
+    Other(String),
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Failure::NotHeld(why) => write!(f, "{NOT_HELD}{why}"),
+            Failure::Other(why) => f.write_str(why),
+        }
+    }
+}
+
 /// What a request to the live site came back with, or why it could not be made.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
@@ -59,7 +79,7 @@ pub struct Answer {
     /// Header names lowercased.
     pub headers: Vec<(String, String)>,
     /// Absent when the request itself failed: a refused TLS handshake, no such host, a timeout.
-    pub failure: Option<String>,
+    pub failure: Option<Failure>,
     /// What the site's certificate says about checking whether it was revoked, from this same
     /// request's handshake. `None` when nothing reported the certificate's details.
     pub revocation: Option<Revocation>,
@@ -135,7 +155,9 @@ pub trait Fetch {
             revocation: None,
             status: 0,
             headers: Vec::new(),
-            failure: Some("this fetcher cannot ask as a program".to_owned()),
+            failure: Some(Failure::Other(
+                "this fetcher cannot ask as a program".to_owned(),
+            )),
         }
     }
 }
@@ -547,7 +569,10 @@ fn resolve_args(target: &Target, addresses: &[std::net::IpAddr]) -> Vec<String> 
 
 /// Whether curl's failure says the site refused the connection, rather than not answering in time,
 /// closing it without a word, or something on this computer's side.
-fn refused_connection(why: &str) -> bool {
+fn refused_connection(why: &Failure) -> bool {
+    let Failure::Other(why) = why else {
+        return false;
+    };
     let why = why.to_ascii_lowercase();
     why.contains("connection refused") || why.contains("couldn't connect to server")
 }
@@ -592,6 +617,9 @@ pub struct Outcome {
     pub verified: Vec<Verified>,
     /// What could not be asked, and why.
     pub not_assessed: crate::skips::Skips,
+    /// The first answer came from an address this probe had not checked and was thrown away, so nothing more was asked
+    /// (`Failure::NotHeld`).
+    pub not_held: bool,
     /// Every address that was fetched, in order, so the owner can see exactly what was sent.
     pub requested: Vec<String>,
 }
@@ -763,11 +791,8 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
     // 1. HTTPS, with verification on. The handshake is the check.
     out.requested.push(target.https.clone());
     let secure = http.get(&target.https, true);
-    if let Some(why) = secure
-        .failure
-        .as_deref()
-        .filter(|why| why.starts_with(NOT_HELD))
-    {
+    if let Some(why @ Failure::NotHeld(_)) = &secure.failure {
+        out.not_held = true;
         // Curl went somewhere `sv` had not checked. Nothing it brought back is the site's, and asking again
         // would go to the same place, so nothing more is asked.
         out.not_assessed.skip(
@@ -789,7 +814,7 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
         // A certificate problem only when curl said it was one. A timeout, or a host waking from
         // sleep, fails the first request and answers the second a moment later, and that says
         // nothing about the certificate (the review of 1 to 4 October, item 1).
-        let about_certificate = why.to_ascii_lowercase().contains("certificate");
+        let about_certificate = why.to_string().to_ascii_lowercase().contains("certificate");
         if unverified.reached() && !about_certificate {
             out.not_assessed.skip(
                 "V12.2.2, V12.1.1, V12.1.4, V3.4.1, V3.3.3",
@@ -1128,7 +1153,7 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
     // computer's side is no answer about the site (the review of 1 to 4 October, item 2).
     if let Some(why) = plain
         .failure
-        .as_deref()
+        .as_ref()
         .filter(|why| !refused_connection(why))
     {
         out.not_assessed.skip(
@@ -1322,7 +1347,7 @@ fn answer_from(out: &Printed, mark: &str) -> Answer {
             revocation: None,
             status: 0,
             headers: Vec::new(),
-            failure: Some(too_long()),
+            failure: Some(Failure::Other(too_long())),
         };
     }
     if !out.status.success() {
@@ -1330,12 +1355,12 @@ fn answer_from(out: &Printed, mark: &str) -> Answer {
             revocation: None,
             status: 0,
             headers: Vec::new(),
-            failure: Some(
+            failure: Some(Failure::Other(
                 String::from_utf8_lossy(&out.stderr)
                     .trim()
                     .trim_start_matches("curl: ")
                     .to_owned(),
-            ),
+            )),
         };
     }
     read_curl_output(&String::from_utf8_lossy(&out.stdout), mark)
@@ -1404,10 +1429,10 @@ impl Curl {
                 revocation: None,
                 status: 0,
                 headers: Vec::new(),
-                failure: Some(format!(
+                failure: Some(Failure::Other(format!(
                     "this check makes at most {} requests, and that is all of them",
                     self.most
-                )),
+                ))),
             };
         }
         self.made += 1;
@@ -1458,7 +1483,7 @@ impl Curl {
                     revocation: None,
                     status: 0,
                     headers: Vec::new(),
-                    failure: Some(format!("curl could not be run: {e}")),
+                    failure: Some(Failure::Other(format!("curl could not be run: {e}"))),
                 };
             }
         };
@@ -1491,6 +1516,7 @@ impl Curl {
             &self.checked,
         )
         .err()
+        .map(|why| why.to_string())
     }
 
     /// Whether `curl` is on this machine at all.
@@ -1693,12 +1719,12 @@ fn connected_mark() -> String {
     mark_for_one_request(CONNECTED_MARK)
 }
 
-/// How a failure begins when an answer was thrown away because curl connected to an address `sv` did not check, or
-/// answered without saying where it connected. `run` reads it to say so in its own line.
+/// How `Failure::NotHeld` begins: an answer was thrown away because curl connected to an address `sv` did not check, or
+/// answered without saying where it connected.
 pub const NOT_HELD: &str = "the probe could not be held to the address it checked: ";
 
 /// What curl printed with its word on the connection taken off the end, when that connection was to one of the
-/// `checked` addresses. An error, beginning with `NOT_HELD`, when it was to any other, or when curl brought an
+/// `checked` addresses. `Failure::NotHeld` when it was to any other, or when curl brought an
 /// answer back (`succeeded`) and named no address.
 ///
 /// `--resolve` holds curl to the checked addresses only while curl asks for the name as `sv` wrote it (backlog
@@ -1712,16 +1738,17 @@ fn held<'a>(
     mark: &str,
     succeeded: bool,
     checked: &[std::net::IpAddr],
-) -> Result<&'a str, String> {
+) -> Result<&'a str, Failure> {
     let (rest, said) = match printed.rsplit_once(mark) {
         Some((rest, said)) => (rest, said.trim()),
         None => (printed, ""),
     };
     if said.is_empty() {
         return if succeeded {
-            Err(format!(
-                "{NOT_HELD}curl brought back an answer without saying which address it connected to, so the \
-                 answer was thrown away"
+            Err(Failure::NotHeld(
+                "curl brought back an answer without saying which address it connected to, so the answer was \
+                 thrown away"
+                    .to_owned(),
             ))
         } else {
             Ok(rest)
@@ -1734,15 +1761,15 @@ fn held<'a>(
         Ok(ip) if checked.iter().any(|c| same(c, &ip)) => Ok(rest),
         _ => {
             let list: Vec<String> = checked.iter().map(|ip| ip.to_string()).collect();
-            Err(format!(
-                "{NOT_HELD}curl connected to `{}`, and `sv` had checked {}, so the answer was thrown away",
+            Err(Failure::NotHeld(format!(
+                "curl connected to `{}`, and `sv` had checked {}, so the answer was thrown away",
                 crate::finding::quoted(said),
                 if list.is_empty() {
                     "no address".to_owned()
                 } else {
                     list.join(", ")
                 }
-            ))
+            )))
         }
     }
 }

@@ -73,6 +73,7 @@ fn a_reading_of_the_container_says_what_it_was_doing() {
         out_of_memory: false,
         answered: false,
         answered_with: None,
+        not_asked: None,
     };
     assert_eq!(
         reading_line(&r),
@@ -92,6 +93,7 @@ fn a_finding_quotes_the_reading_it_names_and_no_other() {
         out_of_memory: false,
         answered: true,
         answered_with: None,
+        not_asked: None,
     };
     let mut report = crate::next_step_tests::empty_report(Vec::new());
     report.seen = Some(seen::Seen {
@@ -131,4 +133,30 @@ fn a_reply_that_just_fits_is_quoted_whole() {
         line(&format!("{words}w")),
         format!("GET / answered 200: \"{words}…\"")
     );
+}
+
+#[test]
+fn a_reading_that_could_not_be_asked_is_not_shown_as_a_silent_app() {
+    let mut reading = seen::Reading {
+        id: "container-1".into(),
+        after: "after the last questions".into(),
+        exit_code: 0,
+        status: "running".into(),
+        restarts: 0,
+        out_of_memory: false,
+        answered: false,
+        answered_with: None,
+        not_asked: None,
+    };
+    assert!(
+        reading_line(&reading).contains("did not answer"),
+        "the control"
+    );
+    reading.not_asked = Some("the container the questions are sent from was gone".into());
+    let line = reading_line(&reading);
+    assert!(
+        line.contains("it was running") && line.contains("could not be asked: the container the"),
+        "{line}"
+    );
+    assert!(!line.contains("did not answer"), "{line}");
 }

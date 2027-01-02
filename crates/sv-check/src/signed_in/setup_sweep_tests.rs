@@ -19,6 +19,7 @@ fn run(flaws: Flaws) -> super::Outcome {
     let policy = sv_manifest::PolicySection {
         failed_sign_ins: Some(3),
         within_minutes: Some(15),
+        failed_codes: Some(3),
         ..Default::default()
     };
     super::run(&mut app, &super::tests::with_signup(), &acc, true, &policy)
@@ -35,6 +36,8 @@ const NOT_MADE: &[(&str, &str)] = &[
         "V6.2.2, V6.2.3, V7.4.3, V6.3.7",
         "could not sign in to begin with",
     ),
+    // The later checks of an emailed code go by the first's setup, and ask for no code (backlog 0923).
+    ("V6.6.3", "could not be started, as said above"),
     ("V6.4.3, V6.3.8", "could not sign in to begin with"),
     ("V7.5.1", "could not sign in to begin with"),
     ("V7.4.2", "could not be signed in twice to begin with"),

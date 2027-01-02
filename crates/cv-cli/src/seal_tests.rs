@@ -63,7 +63,7 @@ fn a_file_changed_after_sealing_is_refused() {
     for file in CHECK_FILES {
         let dir = s.sealed(file, Report::Check, &CHECK_FILES);
         std::fs::write(dir.join(file), "changed since\n").unwrap();
-        let why = verify_with(&s.keys(), &dir).expect_err(file);
+        let why = verify_with(&s.keys(), &dir).expect_err(file).to_string();
         assert!(!why.is_empty(), "{file}");
     }
 }
@@ -92,7 +92,7 @@ fn a_folder_holding_anything_else_is_refused() {
     let s = Scratch::new("other");
     let dir = s.sealed("check", Report::Check, &CHECK_FILES);
     std::fs::write(dir.join("notes.txt"), "mine\n").unwrap();
-    let why = verify_with(&s.keys(), &dir).unwrap_err();
+    let why = verify_with(&s.keys(), &dir).unwrap_err().to_string();
     assert!(why.contains("notes.txt"), "{why}");
 }
 
@@ -130,13 +130,14 @@ fn without_this_computer_s_key_nothing_is_shown() {
     let dir = s.sealed("check", Report::Check, &CHECK_FILES);
     let elsewhere = s.base.join("other-keys");
     std::fs::create_dir_all(&elsewhere).unwrap();
-    let why = verify_with(&elsewhere, &dir).unwrap_err();
+    let why = verify_with(&elsewhere, &dir).unwrap_err().to_string();
     assert!(why.contains("no report key"), "{why}");
     let unmarked = s.base.join("unmarked");
     std::fs::create_dir_all(&unmarked).unwrap();
     assert!(
         verify_with(&s.keys(), &unmarked)
             .unwrap_err()
+            .to_string()
             .contains(MARKER)
     );
 }

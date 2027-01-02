@@ -44,7 +44,7 @@ impl Fetch for FakeSite {
             revocation: None,
             status: 0,
             headers: Vec::new(),
-            failure: Some("no such host".to_owned()),
+            failure: Some(Failure::Other("no such host".to_owned())),
         })
     }
 }
@@ -171,7 +171,7 @@ fn a_certificate_nothing_trusts_is_a_finding_and_never_a_pass() {
             revocation: None,
             status: 0,
             headers: Vec::new(),
-            failure: Some("self-signed certificate".to_owned()),
+            failure: Some(Failure::Other("self-signed certificate".to_owned())),
         },
     );
     // Without verification the same address answers.
@@ -241,7 +241,7 @@ impl Fetch for FailsOnce {
                 revocation: None,
                 status: 0,
                 headers: Vec::new(),
-                failure: Some(self.why.to_owned()),
+                failure: Some(Failure::Other(self.why.to_owned())),
             };
         }
         self.site.get(url, verify)
@@ -253,7 +253,7 @@ fn failure(why: &str) -> Answer {
         revocation: None,
         status: 0,
         headers: Vec::new(),
-        failure: Some(why.to_owned()),
+        failure: Some(Failure::Other(why.to_owned())),
     }
 }
 
@@ -453,7 +453,7 @@ fn an_api_that_refuses_plain_http_or_cannot_be_asked_credits_nothing() {
                 revocation: None,
                 status: 0,
                 headers: Vec::new(),
-                failure: Some("Connection refused".to_owned()),
+                failure: Some(Failure::Other("Connection refused".to_owned())),
             },
             "could not be asked",
         ),
@@ -1055,7 +1055,7 @@ fn a_certificate_nothing_trusts_is_never_asked_about_stapling() {
                     revocation: ocsp(),
                     status: 0,
                     headers: Vec::new(),
-                    failure: Some("self-signed certificate".to_owned()),
+                    failure: Some(Failure::Other("self-signed certificate".to_owned())),
                 }
             } else {
                 let mut a = ok(&[]);

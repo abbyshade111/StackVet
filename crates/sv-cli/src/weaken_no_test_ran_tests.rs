@@ -28,6 +28,7 @@ fn passing() -> TestResult {
         report_empty: false,
         stopped_after: None,
         database_lost: None,
+        not_started: None,
     }
 }
 
@@ -143,6 +144,27 @@ fn with_no_report_to_go_by_each_result_says_that_maybe_no_test_ran_and_how_to_ha
         assert!(
             !said.contains(&key) && !said.contains("violet-4711"),
             "{kind}: {said}"
+        );
+    }
+}
+
+/// Backlog 0923: a run that could not start the tests must not read as tests that noticed a taken-out control.
+#[test]
+fn tests_that_could_not_be_started_end_it_and_it_says_why() {
+    for exit_code in [-1, 0, 1] {
+        let (status, said) = said(
+            "ran-not-started",
+            REPORTING,
+            TestResult {
+                exit_code,
+                not_started: Some("the app's container had stopped before them".to_owned()),
+                ..passing()
+            },
+        );
+        assert_eq!(status, exit::NOT_ASSESSED, "{said}");
+        assert!(
+            said.contains("your tests could not be started: the app's container had stopped"),
+            "{said}"
         );
     }
 }

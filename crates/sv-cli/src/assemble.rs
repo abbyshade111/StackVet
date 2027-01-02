@@ -1375,6 +1375,7 @@ fn running_app(
                     database_lost: outcome.database_lost.as_ref().map(|lost| lost.when()),
                     tests: match &outcome.tests {
                         Some(t) if t.database_lost.is_some() => "database-stopped",
+                        Some(t) if t.not_started.is_some() => "could-not-start",
                         Some(t) if t.stopped_after.is_some() => "stopped",
                         Some(t)
                             if t.exit_code != 0
@@ -3324,6 +3325,7 @@ fn loosened_in(
     settings: &str,
     file: Option<&str>,
 ) -> Vec<sv_report::Gap> {
+    use sv_report::checklist::LOOSENED;
     let mut gaps = Vec::new();
     for (setting, rules) in sv_run::start_settings::loosened(settings) {
         let (withheld, kept): (Vec<_>, Vec<_>) = std::mem::take(verified)
@@ -3339,14 +3341,14 @@ fn loosened_in(
                 ),
                 why: match file {
                     None => format!(
-                        "The copy `sv` ran had `{setting}` set in its start command in stackvet.toml, so what the run \
+                        "{LOOSENED}{setting}` set in its start command in stackvet.toml, so what the run \
                          saw here is not what the app does as it is shipped, and it is not credited. Take the setting \
                          out of the start command, or set it as the shipped app has it, and run again."
                     ),
                     // The file may be the one the app ships with, or one for running it here: either way the copy had
                     // the setting, and the credit is not the shipped app's to claim unless the setting is taken out.
                     Some(file) => format!(
-                        "The copy `sv` ran had `{setting}` set in `{file}`, the environment file its start command \
+                        "{LOOSENED}{setting}` set in `{file}`, the environment file its start command \
                          reads, so what the run saw here is of a copy with that setting, and it is not credited. If \
                          the app ships with that file, the setting is loosened there too; if not, take it out of the \
                          file the run reads, or set it as the shipped app has it, and run again."

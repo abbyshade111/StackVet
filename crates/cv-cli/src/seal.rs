@@ -7,7 +7,7 @@
 //! them since. A report written on another computer cannot be checked here, and says so.
 
 use std::path::{Path, PathBuf};
-use sv_check::report_seal::{self as shared, Kind, Place};
+use sv_check::report_seal::{self as shared, Kind, NotShown, Place};
 
 /// The marker `cv` writes, last, into a report folder it sealed.
 pub const MARKER: &str = ".configvet-report";
@@ -106,15 +106,15 @@ fn seal_with(
 /// Whether `cv` on this computer wrote the report in `dir` and nothing has changed it since, and in which folder it
 /// was sealed; otherwise why not, as the end of a sentence beginning "cv cannot show it wrote this report:". The
 /// folder must hold the marker and one report's files and nothing else.
-pub fn verify(dir: &Path) -> Result<(Report, Place), String> {
-    verify_with(&shared::key_folder(&CHECK)?, dir)
+pub fn verify(dir: &Path) -> Result<(Report, Place), NotShown> {
+    verify_with(&keys()?, dir)
 }
 
 /// The bytes of `report.json` in a `cv check` report whose seal holds, as the seal was checked against them, with
 /// where it was sealed and its seal line: what `cv export --oscal` reads (backlog 0735), with no second read of a file
 /// that could have been replaced since.
 pub fn proven_check_report(dir: &Path) -> Result<(Vec<u8>, Place, String), String> {
-    let (report, place, bytes) = verify_keeping(&shared::key_folder(&CHECK)?, dir)?;
+    let (report, place, bytes) = proven(dir).map_err(|why| why.to_string())?;
     if report != Report::Check {
         return Err("it is a report of cv live, which has no requirements to export".to_owned());
     }
@@ -134,22 +134,25 @@ pub fn proven_check_report(dir: &Path) -> Result<(Vec<u8>, Place, String), Strin
 /// The report in `dir`, where its seal holds: which of `cv`'s it is, where it was sealed, and the bytes of
 /// `report.json` the seal was checked against. What the comparison with the last report reads (backlog 0900), with no
 /// second read of a file that could have been replaced since.
-pub fn proven(dir: &Path) -> Result<(Report, Place, Vec<u8>), String> {
-    verify_keeping(&shared::key_folder(&CHECK)?, dir)
+pub fn proven(dir: &Path) -> Result<(Report, Place, Vec<u8>), NotShown> {
+    verify_keeping(&keys()?, dir)
+}
+
+/// Where this computer's report key is kept, to check a seal with.
+fn keys() -> Result<PathBuf, NotShown> {
+    shared::key_folder(&CHECK).map_err(NotShown::CouldNotLook)
 }
 
 /// `verify`, with the report key kept in `keys`.
-fn verify_with(keys: &Path, dir: &Path) -> Result<(Report, Place), String> {
+fn verify_with(keys: &Path, dir: &Path) -> Result<(Report, Place), NotShown> {
     verify_keeping(keys, dir).map(|(report, place, _)| (report, place))
 }
 
 /// `verify_with`, with the bytes of `report.json` the seal was checked against.
-fn verify_keeping(keys: &Path, dir: &Path) -> Result<(Report, Place, Vec<u8>), String> {
+fn verify_keeping(keys: &Path, dir: &Path) -> Result<(Report, Place, Vec<u8>), NotShown> {
     let marker = dir.join(MARKER);
     if std::fs::symlink_metadata(&marker).is_err() {
-        return Err(format!(
-            "the folder holds no {MARKER}, the marker cv writes"
-        ));
+        return Err(format!("the folder holds no {MARKER}, the marker cv writes").into());
     }
     let names: Vec<String> = std::fs::read_dir(dir)
         .map_err(|e| format!("the folder could not be opened: {e}"))?
@@ -165,7 +168,8 @@ fn verify_keeping(keys: &Path, dir: &Path) -> Result<(Report, Place, Vec<u8>), S
     if let Some(other) = names.iter().find(|n| !report.files().contains(&n.as_str())) {
         return Err(format!(
             "the folder holds {other}, which cv does not write in a report folder"
-        ));
+        )
+        .into());
     }
     let missing = |name: &str| format!("{name} is missing");
     let (_, place, bytes) = shared::check(report.kind(), keys, dir, &marker, &missing)?;

@@ -230,7 +230,7 @@ fn check(dir: &Path) -> Result<(BTreeMap<&'static str, String>, Place), String> 
 fn check_keeping_report(dir: &Path) -> Result<(Digests, Place, Vec<u8>), String> {
     let marker = sv_scan::ecosystems::report_marker_in(dir)
         .ok_or_else(|| "the folder holds no marker of sv's".to_owned())?;
-    shared::check(&SV, &key_folder()?, dir, &marker, &missing)
+    shared::check(&SV, &key_folder()?, dir, &marker, &missing).map_err(|why| why.to_string())
 }
 
 #[cfg(test)]

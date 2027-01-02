@@ -38,6 +38,22 @@ pub(super) fn own_tests(
                 paths: Vec::new(),
             });
         }
+        // Nothing ran, so nothing passed or failed (backlog 0923).
+        Some(sv_run::TestResult {
+            not_started: Some(why),
+            ..
+        }) => {
+            tests_examined =
+                sv_report::Examined::not_run("tests.", "the app's own tests could not be started");
+            gaps.push(sv_report::Gap {
+                what: "anything the app's own tests would have shown".to_owned(),
+                why: format!("they could not be started: {why}."),
+                reason: sv_report::GapReason::Stopped,
+                requirements: Vec::new(),
+                kind: None,
+                paths: Vec::new(),
+            });
+        }
         Some(result) if result.stopped_after.is_some() => {
             let after = result.stopped_after.unwrap_or(sv_run::TEST_LIMIT);
             tests_examined = sv_report::Examined::not_run(

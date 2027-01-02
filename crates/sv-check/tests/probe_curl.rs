@@ -62,6 +62,8 @@ fn the_api_question_asks_as_a_program_and_the_cap_holds_at_five() {
     assert!(
         sixth
             .failure
+            .as_ref()
+            .map(ToString::to_string)
             .as_deref()
             .is_some_and(|f| f.contains(&format!("at most {MOST_REQUESTS_WITH_API}"))),
         "{sixth:?}"

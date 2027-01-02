@@ -35,6 +35,7 @@ pub(super) fn result(exit_code: i32, stopped: bool) -> sv_run::TestResult {
         report_empty: false,
         stopped_after: stopped.then(|| std::time::Duration::from_secs(600)),
         database_lost: None,
+        not_started: None,
     }
 }
 
@@ -181,5 +182,39 @@ fn a_suite_whose_database_had_stopped_credits_nothing_and_blames_nothing() {
         let [gap] = &gaps[..] else { panic!("{gaps:?}") };
         assert_eq!(gap.why, format!("{lost}."));
         assert_eq!(gap.reason, sv_report::GapReason::Stopped);
+    }
+}
+
+#[test]
+fn tests_that_could_not_be_started_are_neither_passed_nor_failed_and_the_report_says_why() {
+    let loaded = Loaded::load().unwrap();
+    let (_dir, listing) = app("not-started");
+    for exit_code in [-1, 0] {
+        let none = sv_run::TestResult {
+            not_started: Some("the app's container had stopped before them".into()),
+            ..result(exit_code, false)
+        };
+        let (mut findings, mut gaps) = (Vec::new(), Vec::new());
+        let (examined, output, verified) = own_tests(
+            &Some(none),
+            &listing,
+            &loaded.frameworks,
+            loaded.secret_rules,
+            &mut findings,
+            &mut gaps,
+        );
+        assert!(verified.is_empty(), "{verified:?}");
+        assert!(output.is_none(), "no test's words are shown: {output:?}");
+        assert!(findings.is_empty(), "{findings:?}");
+        assert!(
+            format!("{examined:?}").contains("could not be started"),
+            "{examined:?}"
+        );
+        assert_eq!(gaps.len(), 1, "{gaps:?}");
+        assert_eq!(gaps[0].reason, sv_report::GapReason::Stopped);
+        assert_eq!(
+            gaps[0].why,
+            "they could not be started: the app's container had stopped before them."
+        );
     }
 }

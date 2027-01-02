@@ -35,6 +35,7 @@ mod databases;
 mod helpers;
 
 mod install;
+mod own_tests;
 
 mod containers;
 use containers::*;
@@ -262,6 +263,8 @@ mod databases_stopped_tests;
 mod health_answered_tests;
 #[cfg(test)]
 mod listening_tests;
+#[cfg(all(test, unix))]
+mod own_tests_tests;
 #[cfg(all(test, unix))]
 mod reached_tests;
 #[cfg(all(test, unix))]
@@ -494,15 +497,6 @@ impl DockerBackend {
         let mut c = Command::new(&self.binary);
         c.args(self.prepared(args));
         output_of(&mut c)
-    }
-
-    /// Removes a test report left in the app's container, before its tests run, and says whether `rm` succeeded. The
-    /// path, from `[stack.run] test_report`, is an argument of its own and no shell reads it, so a quote in it is part
-    /// of the name (backlog 0646): until 23 October 2026 it went through `sh -c "rm -f -- '<path>'"`.
-    fn remove_stale_report(&self, app: &str, path: &str) -> bool {
-        self.docker(&["exec", app, "rm", "-f", "--", path])
-            .map(|(code, _)| code == 0)
-            .unwrap_or(false)
     }
 
     /// What the engine says of the app's container now: one `docker stats` reading and the limits it started
@@ -1231,90 +1225,16 @@ impl DockerBackend {
 
         // 5. The declared tests, inside the app container so they see what the app sees.
         let tests_began = std::time::Instant::now();
-        let tests = plan.test.as_ref().and_then(|test_command| {
+        let tests = plan.test.as_ref().map(|test_command| {
             if let Some(lost) = &database_lost {
-                return Some(TestResult {
-                    exit_code: -1,
-                    output: String::new(),
-                    report: None,
-                    report_note: None,
-                    report_empty: false,
-                    stopped_after: None,
-                    database_lost: Some(format!("{}, so they were not run", lost.when())),
+                return TestResult::that_never_ran(|t| {
+                    t.database_lost = Some(format!("{}, so they were not run", lost.when()));
                 });
             }
             if let Some(crate::OnStep(say)) = plan.on_step {
                 say("the app's own tests");
             }
-            // A report left over from a previous run — committed into the repository, or baked into
-            // the image — would be read as this run's result and credit tests that never ran here.
-            // So it is removed first, and after the run the file must be there or nothing is read.
-            // This is the same rule as a missing tool in the adapters: absent never reads as clean.
-            let report_path = plan.test_report.as_ref().map(|p| crate::report_path(p));
-            let removed_stale = report_path
-                .as_ref()
-                .map(|path| self.remove_stale_report(&app, path));
-            // At most `TEST_LIMIT`: a suite that hangs would otherwise hang the whole run. Stopping
-            // the `docker exec` leaves the suite running in the app's container, which the
-            // teardown then removes.
-            let ran = crate::run_bounded(
-                Command::new(&self.binary).args(["exec", &app, "sh", "-c", test_command]),
-                plan.test_limit,
-                false,
-            )
-            .ok()?;
-            if ran.stopped {
-                return Some(TestResult {
-                    exit_code: ran.code,
-                    output: ran.text,
-                    report: None,
-                    report_note: None,
-                    report_empty: false,
-                    stopped_after: Some(plan.test_limit),
-                    database_lost: None,
-                });
-            }
-            let (exit_code, output) = (ran.code, ran.text);
-            let mut report_empty = false;
-            let (report, report_note) = match (&report_path, removed_stale) {
-                (None, _) => (
-                    None,
-                    Some(
-                        crate::NO_REPORT_DECLARED.to_owned(),
-                    ),
-                ),
-                (Some(path), Some(false)) => (
-                    None,
-                    Some(format!(
-                        "a report left over from an earlier run could not be removed from {path}, so anything found there now cannot be trusted to be this run's"
-                    )),
-                ),
-                (Some(path), _) => match self.docker(&["exec", &app, "cat", "--", path]) {
-                    Ok((0, xml)) if !xml.trim().is_empty() => (Some(xml), None),
-                    Ok((0, _)) => {
-                        report_empty = true;
-                        (
-                            None,
-                            Some(format!("the test runner wrote nothing to {path}")),
-                        )
-                    }
-                    _ => (
-                        None,
-                        Some(format!(
-                            "the test runner wrote no report to {path}; only the exit code is known"
-                        )),
-                    ),
-                },
-            };
-            Some(TestResult {
-                exit_code,
-                output,
-                report,
-                report_note,
-                report_empty,
-                stopped_after: None,
-                database_lost: None,
-            })
+            self.run_own_tests(&app, plan, test_command)
         });
         let look = |after| {
             self.databases_stopped(&databases)
@@ -2051,20 +1971,25 @@ impl DockerBackend {
             _ => (String::new(), 0, 0, false),
         };
         let url = format!("http://{app}:{}{}", plan.port, plan.health_path);
-        let mut turned_away = None;
-        let answered = status == "running"
-            && (0..3).any(|attempt| {
+        // What the last asking showed, which is the one that is kept.
+        let mut last = Health::Silent;
+        if status == "running" {
+            for attempt in 0..3 {
                 if attempt > 0 {
                     std::thread::sleep(std::time::Duration::from_secs(2));
                 }
-                let asked = ["wget", "-q", "-S", "-T", "5", "-O", "/dev/null", &url];
-                let (code, printed) = self.inside_fence(via, &asked).unwrap_or((1, String::new()));
-                turned_away = (code != 0)
-                    .then(|| crate::HealthAnswer::read(&printed))
-                    .flatten()
-                    .map(|answer| answer.last);
-                code == 0
-            });
+                last = self.ask_health(via, &url);
+                if matches!(last, Health::Page) {
+                    break;
+                }
+            }
+        }
+        let (answered, turned_away, not_asked) = match last {
+            Health::Page => (true, None, None),
+            Health::TurnedAway(status) => (false, Some(status), None),
+            Health::Silent => (false, None, None),
+            Health::NotAsked(why) => (false, None, Some(why)),
+        };
         sv_check::running::Liveness {
             after: after.to_owned(),
             status,
@@ -2073,7 +1998,58 @@ impl DockerBackend {
             out_of_memory,
             answered,
             turned_away,
+            not_asked,
         }
+    }
+
+    /// Asks the health path once, from inside the fence. A question that never left is told from one the app let go by:
+    /// until backlog 0923 both read as silence, and silence was written down as a fault in the app.
+    fn ask_health(&self, via: &Via, url: &str) -> Health {
+        let asked = ["wget", "-q", "-S", "-T", "5", "-O", "/dev/null", url];
+        let (code, printed) = match self.inside_fence(via, &asked) {
+            Ok(said) => said,
+            Err(why) => {
+                return Health::NotAsked(format!("the container program could not be run: {why}"));
+            }
+        };
+        if code == 0 {
+            return Health::Page;
+        }
+        if let Some(answer) = crate::HealthAnswer::read(&printed) {
+            return Health::TurnedAway(answer.last);
+        }
+        // The engine is asked whether the container is there, rather than its words looked for in what was printed,
+        // which holds the app's own too.
+        let gone = match via {
+            Via::Sidecar(name) => !self.runs(name),
+            // `docker run` ends with 125 when it could not start the container at all.
+            Via::FreshContainer(_) => code == 125,
+        };
+        if gone {
+            Health::NotAsked("the container the questions are sent from was gone".to_owned())
+        } else if sidecar_full(&printed) {
+            Health::NotAsked(
+                "the container the questions are sent from held as many programs as it is allowed"
+                    .to_owned(),
+            )
+        } else {
+            Health::Silent
+        }
+    }
+
+    /// Whether the engine says this container is running.
+    fn runs(&self, container: &str) -> bool {
+        self.state_of(container)
+            .is_some_and(|state| state.starts_with("running "))
+    }
+
+    /// What the engine says of a container that is there and not running, in words: "`exited`, exit code 1". `None` for
+    /// one that runs, and when the engine will not say.
+    fn stopped_state_of(&self, container: &str) -> Option<String> {
+        let state = self.state_of(container)?;
+        let mut words = state.split_whitespace();
+        let (status, code) = (words.next()?, words.next()?);
+        (status != "running").then(|| format!("`{status}`, exit code {code}"))
     }
 
     /// Polls the health path from inside the fence.
@@ -2151,6 +2127,18 @@ fn sidecar_seconds(plan: &RunPlan) -> u64 {
         0
     };
     SIDECAR_SECONDS + u64::from(minutes.min(180) + code_minutes) * 60 + 120 + rate
+}
+
+/// What came of asking the app's health path once.
+enum Health {
+    /// It gave its page.
+    Page,
+    /// It answered, and not with its page.
+    TurnedAway(u16),
+    /// It was asked and gave no answer.
+    Silent,
+    /// It could not be asked, and why: that says nothing of the app.
+    NotAsked(String),
 }
 
 /// Where requests to the app are sent from.

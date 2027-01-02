@@ -166,15 +166,23 @@ fn open(report: &Report, ids: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// The setting a gap says the run's copy of the app was loosened with (`loosened_for_the_run` in `sv-cli`), if it is
-/// one of those gaps.
-fn loosened_setting(gap: &crate::Gap) -> Option<&str> {
-    if gap.reason != crate::GapReason::LeftOut {
+/// How the words of a gap for a credit withheld from a loosened run begin, before the setting's name between backticks:
+/// written by `loosened_for_the_run` in `sv-cli`, and read here.
+pub const LOOSENED: &str = "The copy `sv` ran had `";
+
+/// A setting the run's copy of the app was loosened with, and the environment file it was set in, if one.
+pub type Loosened<'a> = (&'a str, Option<&'a str>);
+
+/// The setting a gap says the run's copy of the app was loosened with, if it is one of those gaps, and the environment
+/// file it was set in when it was not the start command itself. Which gaps those are is their kind, not their words:
+/// until backlog 0923 only one of the two ways such a gap is worded was known here, and a setting from a file was left
+/// off the page.
+pub fn loosened_setting(gap: &crate::Gap) -> Option<Loosened<'_>> {
+    if gap.kind != Some(crate::GapKind::LoosenedSetting) {
         return None;
     }
-    let rest = gap.why.strip_prefix("The copy `sv` ran had `")?;
-    let (setting, _) = rest.split_once("` set in its start command")?;
-    Some(setting)
+    let (setting, _) = gap.why.strip_prefix(LOOSENED)?.split_once('`')?;
+    Some((setting, gap.paths.first().map(String::as_str)))
 }
 
 /// The findings whose rule is one of `rules`, or starts with one ending in a dot.
@@ -228,7 +236,7 @@ fn at_the_host(report: &Report, lines: &mut Vec<Line>, handled: &mut Vec<String>
     }
 
     // The settings the copy `sv` ran was started with, which the live copy must not have.
-    let mut settings: Vec<(&str, Vec<String>)> = Vec::new();
+    let mut settings: Vec<(Loosened, Vec<String>)> = Vec::new();
     for gap in &report.gaps {
         let Some(setting) = loosened_setting(gap) else {
             continue;
@@ -238,13 +246,14 @@ fn at_the_host(report: &Report, lines: &mut Vec<Line>, handled: &mut Vec<String>
             None => settings.push((setting, gap.requirements.clone())),
         }
     }
-    for (setting, mut requirements) in settings {
+    for ((setting, file), mut requirements) in settings {
         requirements.sort();
         requirements.dedup();
         line(
             format!(
-                "Make sure the live app does not run with `{setting}`. The copy `sv` ran had it in its start \
-                 command, which loosens the app, so the checks it bears on were not credited."
+                "Make sure the live app does not run with `{setting}`. The copy `sv` ran had it in {}, which loosens \
+                 the app, so the checks it bears on were not credited.",
+                file.map_or("its start command".to_owned(), |file| format!("`{file}`"))
             ),
             None,
             requirements,

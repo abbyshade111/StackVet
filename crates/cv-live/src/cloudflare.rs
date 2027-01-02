@@ -352,12 +352,10 @@ fn read_into(client: &mut Client, zone: &Zone, reading: &mut Reading) {
                     .unread
                     .push(unanswered(&format!("`{id}`"), status, &answer))
             }
-            Err(why) => {
-                reading.unread.push(format!("`{id}`: {why}"));
-                if why.contains("limit") {
-                    return;
-                }
-            }
+            // And the next is asked for. Once `cv`'s own limit is reached nothing more is sent, and each thing it did
+            // not get to says so itself (backlog 0923: this stopped at any failure whose words held "limit", curl's
+            // among them, and said nothing of what came after).
+            Err(why) => reading.unread.push(format!("`{id}`: {why}")),
         }
     }
 
