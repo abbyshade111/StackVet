@@ -1632,8 +1632,15 @@ fn say_what_was_not_read(static_scan: &static_scan::StaticScan) {
         println!(
             "\nMarked as a report of `sv`'s but holding other files, so read as the app's own code:"
         );
-        for dir in listing.refused_markers.iter().take(10) {
-            println!("  {}/", sv_report::one_line(dir));
+        for refused in listing.refused_markers.iter().take(10) {
+            println!(
+                "  {}/ (holds {})",
+                sv_report::one_line(&refused.folder),
+                sv_report::one_line(&refused.said())
+            );
+        }
+        if listing.refused_markers.len() > 10 {
+            println!("  … and {} more", listing.refused_markers.len() - 10);
         }
     }
 

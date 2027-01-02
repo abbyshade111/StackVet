@@ -63,11 +63,10 @@ fn a_file_at_any_depth_in_a_report_folder_makes_it_the_apps_own() {
     assert!(!is_sv_output(&report));
     assert!(marker_refused(&report));
     let listing = Listing::of(&root);
-    assert_eq!(
-        listing.refused_markers,
-        ["stackvet-report-mcp-904046d"],
-        "the folder is named as read"
-    );
+    assert_eq!(listing.refused_markers.len(), 1);
+    let refused = &listing.refused_markers[0];
+    assert_eq!(refused.folder, "stackvet-report-mcp-904046d");
+    assert_eq!(refused.holds, ["`.claude/.cc-writes/notes.md`"]);
     assert!(
         files(&listing).contains(&"stackvet-report-mcp-904046d/report.html".to_owned()),
         "{:?}",

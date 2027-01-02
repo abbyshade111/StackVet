@@ -1697,6 +1697,8 @@ fn what_was_not_read(
     } = static_scan;
     let Loaded { config_rules, .. } = loaded;
 
+    // First: a report read as the app's code is why some of what follows is there at all.
+    gaps.extend(crate::read_as_the_app::gap(&listing.refused_markers));
     if !listing.links.is_empty() {
         let shown: Vec<&str> = listing.links.iter().take(5).map(String::as_str).collect();
         gaps.push(sv_report::Gap {

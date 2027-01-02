@@ -24,7 +24,7 @@
 //! Every check keeps a function that takes the app folder and walks it, for a caller that has only
 //! one thing to ask; `sv report` and `sv check` build the listing once and hand it to each.
 
-use crate::ecosystems::{EDITOR_DIRS, Skip, language_of, marker_refused, skip_reason};
+use crate::ecosystems::{EDITOR_DIRS, ReadAsTheApp, Skip, language_of, refused_for, skip_reason};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -377,8 +377,9 @@ pub struct Listing {
     /// `note_tracked`; empty when git was not asked.
     pub skipped_tracked: Vec<(String, usize)>,
     /// Folders carrying `sv`'s report marker, or named as its report folder, that hold something `sv`
-    /// does not write. They were read as the app's own code, since the marker proves nothing there.
-    pub refused_markers: Vec<String>,
+    /// does not write, each with what that is. They were read as the app's own code, since the marker proves nothing
+    /// there, and the report says so (backlog 0842).
+    pub refused_markers: Vec<ReadAsTheApp>,
     /// What is known of which Rust files are compiled only for tests, read as checks ask (`Listing::is_test_code`) and
     /// shared by every copy of this listing.
     rust_tests: std::sync::Arc<std::sync::Mutex<crate::rust_tests::TestModules>>,
@@ -449,7 +450,9 @@ impl Listing {
         listing.unopened.sort();
         listing.special.sort();
         listing.skipped.sort();
-        listing.refused_markers.sort();
+        listing
+            .refused_markers
+            .sort_by(|a, b| a.folder.cmp(&b.folder));
         listing
     }
 
@@ -591,10 +594,14 @@ fn walk(root: &Path, dir: &Path, in_editor: bool, out: &mut Listing) {
                         continue;
                     }
                     Some(_) => continue,
-                    None if marker_refused(&path) => {
-                        out.refused_markers.push(relative(root, &path));
+                    None => {
+                        if let Some(holds) = refused_for(&path) {
+                            out.refused_markers.push(ReadAsTheApp {
+                                folder: relative(root, &path),
+                                holds,
+                            });
+                        }
                     }
-                    None => {}
                 }
             }
             if !editor {
@@ -979,7 +986,18 @@ mod tests {
         assert!(!files.contains(&"reports/Report.JSON"), "{files:?}");
         assert!(files.contains(&"hidden/admin.py"), "{files:?}");
         assert!(files.contains(&"stackvet-report/notes.py"), "{files:?}");
-        assert_eq!(listing.refused_markers, ["hidden", "stackvet-report"]);
+        let refused: Vec<(&str, String)> = listing
+            .refused_markers
+            .iter()
+            .map(|r| (r.folder.as_str(), r.said()))
+            .collect();
+        assert_eq!(
+            refused,
+            [
+                ("hidden", "`admin.py`".to_owned()),
+                ("stackvet-report", "`notes.py`".to_owned())
+            ]
+        );
         assert!(listing.skipped.is_empty(), "{:?}", listing.skipped);
     }
 

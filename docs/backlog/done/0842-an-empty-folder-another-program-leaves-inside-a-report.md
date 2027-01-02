@@ -1,6 +1,6 @@
 # An empty folder another program leaves inside a report folder makes sv read the report as the app's code
 
-**Status:** claimed by user-and-rmf, 1 January 2027
+**Status:** done, 1 January 2027
 
 Found 19 December 2026, at the owner's word, by the session building Watch Later (`/Users/abigail/watch-later`; see
 backlogs 0820 to 0840), using `sv`'s MCP image `904046d`. Checked against `main` at `133daaced` before filing. The
@@ -50,3 +50,20 @@ taken to hold something). A file or a link anywhere inside, whatever its name, s
 `crates/sv-scan/tests/report_folder_empty_subfolder.rs` (an empty folder changes nothing; a file at depth is read and
 the folder named in `refused_markers`; a link to a file or a folder is read). Part 2, naming the folder and its first
 entry in the MCP check, is what remains; the terminal's file listing already names the folder.
+
+**Part 2 built, 1 January 2027.** "What was not examined", in the report and in the check's answer, now starts with each
+folder that looks like a report of `sv`'s and was read as the app's own code, and names up to three things in it that
+`sv` does not write, what reading it can do to the rest of the report, and what to do. `sv check`'s own list names them
+too. The reading that names them is the one that decides (`crates/sv-scan/src/ecosystems/not_svs.rs`), so the two cannot
+disagree, and what is accepted in a report folder is as it was. The words are in `crates/sv-cli/src/read_as_the_app.rs`;
+the decision is ADR-034, Later, 1 January 2027.
+
+The words the MCP server gives when it refuses to hand over such a report still say only that the folder holds files
+`sv` does not write: they are given outside the tags that mark the app's own text, and a file's name is the app's text.
+
+Found on the way, and fixed here: the shape `stackvet_check` declares for a gap did not name two fields (`kind` and
+`paths`) and one reason (`crashed`) that a gap can have, so the answer for an app with one symbolic link in it did not
+have its declared shape (ADR-066, Later, 1 January 2027).
+
+Tests: `crates/sv-scan/tests/report_folder_named_entries.rs`, `crates/sv-cli/tests/report_folder_named.rs` (the case this
+was found in, start to finish, and code put behind a report's marker), and `crates/sv-cli/src/mcp/gap_shape_tests.rs`.
