@@ -1,6 +1,6 @@
 # AgentVet reads its records by string key in 265 places, so a misspelled key compiles and reads as not there
 
-**Status:** open
+**Status:** partly done: part 1 is under way, and parts 2 (the writer) and 3 (the other records) are open
 
 **Found,** 25 December 2026, by a cloud session, when the owner asked which features of Rust the code does not
 yet use. Counted the same day on `main`, over program code only (tests left out). Filed at the owner's word.
@@ -26,7 +26,7 @@ every kind of event, so a new kind cannot be forgotten by a reader.
 
 1. **The hook record's line as it is read.** One type for a line read back, with every field that may be missing
    marked so, and every reader in `av-record` taking that type. The writer is left alone at first.
-   **Part status:** open
+   **Part status:** claimed by cloud session funny-thompson, 2027-01-02
 2. **The writer.** The hook then builds its line from the same type.
    **Part status:** open
 3. **The transcript, the pass-through's record, and the build-loop record,** in turn.
