@@ -4,8 +4,8 @@
 //! own (`crate::state_home_for_tests`).
 
 use crate::hook_record::{
-    ASKED, Done, MAX_BYTES, RAN, append, bytes_for, command, done_for, read, read_for, read_in,
-    record_of, tip_in,
+    ASKED, Done, KeptEnd, MAX_BYTES, RAN, append, bytes_for, command, done_for, end_in, read,
+    read_for, read_in, record_of,
 };
 use crate::state_home_for_tests::StateHome;
 use serde_json::{Value, json};
@@ -311,15 +311,24 @@ fn a_computer_with_no_folder_for_records_is_said_to_have_none() {
 }
 
 #[test]
-fn the_tip_a_report_kept_is_read_from_its_bytes() {
+fn the_end_a_report_kept_is_read_from_its_bytes() {
     let report = json!({ "hook_record": { "tip": { "lines": 3, "chain": "abc" } } }).to_string();
     assert_eq!(
-        tip_in(report.as_bytes()),
-        Some(sv_report::hook::Tip {
+        end_in(report.as_bytes()),
+        KeptEnd::At(sv_report::hook::Tip {
             lines: 3,
             chain: "abc".to_owned()
         })
     );
-    assert_eq!(tip_in(b"{}"), None);
-    assert_eq!(tip_in(b"not a report"), None);
+    assert_eq!(end_in(b"{}"), KeptEnd::NoRecord);
+    assert_eq!(end_in(b"not a report"), KeptEnd::NoRecord);
+    assert_eq!(
+        end_in(br#"{"hook_record":{"not_read":"there is none"}}"#),
+        KeptEnd::NoRecord
+    );
+    // It read one, and its chain held over no line.
+    assert_eq!(
+        end_in(br#"{"hook_record":{"commands":2,"broken_at":1}}"#),
+        KeptEnd::NoEnd
+    );
 }

@@ -59,6 +59,15 @@ pub enum Failure {
     /// Something answered, and not at an address this probe had checked, or curl would not say where: it was thrown
     /// away. `NOT_HELD` begins what is said of it.
     NotHeld(String),
+    /// Every address curl tried refused the connection, by the words the system gave for each (backlog 1102). `words` is
+    /// what curl says at the end, which is the same when an address could not be reached at all.
+    Refused {
+        words: String,
+        /// The addresses that refused.
+        at: Vec<std::net::IpAddr>,
+        /// The site's other addresses, which curl did not try, as one IPv6 address where this computer has none.
+        not_tried: Vec<std::net::IpAddr>,
+    },
     /// Anything else, in the words of whatever said it: curl, most often.
     Other(String),
 }
@@ -67,6 +76,7 @@ impl std::fmt::Display for Failure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Failure::NotHeld(why) => write!(f, "{NOT_HELD}{why}"),
+            Failure::Refused { words, .. } => f.write_str(words),
             Failure::Other(why) => f.write_str(why),
         }
     }
@@ -567,14 +577,73 @@ fn resolve_args(target: &Target, addresses: &[std::net::IpAddr]) -> Vec<String> 
     out
 }
 
-/// Whether curl's failure says the site refused the connection, rather than not answering in time,
-/// closing it without a word, or something on this computer's side.
-fn refused_connection(why: &Failure) -> bool {
-    let Failure::Other(why) = why else {
-        return false;
-    };
-    let why = why.to_ascii_lowercase();
-    why.contains("connection refused") || why.contains("couldn't connect to server")
+/// Addresses in a sentence.
+fn listed(addresses: &[std::net::IpAddr]) -> String {
+    let named: Vec<String> = addresses.iter().map(ToString::to_string).collect();
+    match &named[..] {
+        [] => String::new(),
+        [one] => one.clone(),
+        [one, other] => format!("{one} and {other}"),
+        [first @ .., last] => format!("{}, and {last}", first.join(", ")),
+    }
+}
+
+/// Curl's own error in what it printed with `--verbose`, whose other lines each begin with a mark of their own.
+fn curl_words(stderr: &str) -> String {
+    let own: Vec<&str> = stderr
+        .lines()
+        .filter(|line| {
+            !matches!(
+                line.as_bytes(),
+                [b'*' | b'<' | b'>' | b'{' | b'}', b' ', ..]
+            )
+        })
+        .collect();
+    own.join("\n")
+        .trim()
+        .trim_start_matches("curl: ")
+        .to_owned()
+}
+
+/// Each address curl says it tried, and what the system said of it. The lines are curl's, one for the trying and one for
+/// how it ended, as curl 7 and 8 write them:
+///
+/// ```text
+/// *   Trying 203.0.113.7:80...
+/// * connect to 203.0.113.7 port 80 from 192.0.2.1 port 50000 failed: Connection refused
+/// *   Trying 203.0.113.8:80...
+/// * Immediate connect fail for 203.0.113.8: Network is unreachable
+/// ```
+///
+/// An address with no end to it, or one in words this does not know, is listed with no address, so it is never read as a
+/// refusal.
+fn tried_addresses(stderr: &str) -> Vec<(Option<std::net::IpAddr>, String)> {
+    let mut tried = 0;
+    let mut ended = Vec::new();
+    for line in stderr.lines() {
+        let Some(line) = line.strip_prefix("* ").map(str::trim) else {
+            continue;
+        };
+        if line.starts_with("Trying ") {
+            tried += 1;
+        } else if let Some(rest) = line.strip_prefix("connect to ")
+            && let Some((to, why)) = rest.rsplit_once(" failed: ")
+        {
+            let at = to.split(' ').next().and_then(|at| at.parse().ok());
+            ended.push((at, why.to_owned()));
+        } else if let Some(rest) = line.strip_prefix("Immediate connect fail for ")
+            && let Some((at, why)) = rest.split_once(": ")
+        {
+            ended.push((at.parse().ok(), why.to_owned()));
+        }
+    }
+    for _ in ended.len()..tried {
+        ended.push((
+            None,
+            "an address tried with no word on how it ended".to_owned(),
+        ));
+    }
+    ended
 }
 
 /// A redirect's destination, when it names one.
@@ -1151,32 +1220,44 @@ pub fn run(http: &mut dyn Fetch, target: &Target) -> Outcome {
     let plain = http.get(&target.http, true);
     // Credited only for a connection refused: a timeout, an empty reply, or port 80 blocked on this
     // computer's side is no answer about the site (the review of 1 to 4 October, item 2).
-    if let Some(why) = plain
-        .failure
-        .as_ref()
-        .filter(|why| !refused_connection(why))
-    {
-        out.not_assessed.skip(
-            "V12.2.1",
-            format!(
-                "{} could not be asked ({why}), which is not the site refusing plain HTTP, so \
-                 whether it is served was not settled.",
-                target.http
-            ),
-        );
-        return out;
-    }
+    let refused = match &plain.failure {
+        None => None,
+        Some(Failure::Refused { at, not_tried, .. }) => Some((at, not_tried)),
+        Some(why) => {
+            out.not_assessed.skip(
+                "V12.2.1",
+                format!(
+                    "{} could not be asked ({why}), which is not the site refusing plain HTTP, so \
+                     whether it is served was not settled.",
+                    target.http
+                ),
+            );
+            return out;
+        }
+    };
     // In part, as the permanent redirect below is: one host's port 80 asked once is one sample of
     // the connections V12.2.1 names, and says nothing of an API host, another port, or the app's own
     // calls out (backlog 0466; ADR-090, Later, 14 October 2026).
-    if !plain.reached() {
+    if let Some((at, not_tried)) = refused {
+        // Who refused cannot be told from here: a firewall on the way, at this computer's end or the site's, may answer
+        // as the site would (backlog 1102).
+        let untried = match &not_tried[..] {
+            [] => String::new(),
+            [one] => format!("; its other address, {one}, was not tried from this computer"),
+            many => format!(
+                "; its other addresses, {}, were not tried from this computer",
+                listed(many)
+            ),
+        };
         out.verified.push(
             Verified::new(
                 PLAIN_HTTP_SERVED.rule_id,
                 PLAIN_HTTP_SERVED.requirement_ids,
                 format!(
-                    "{} refused the connection, so there is no plain-HTTP way in",
-                    target.http
+                    "{} refused the connection at {}, so there is no plain-HTTP way in there{untried}; a firewall \
+                     between this computer and the site can refuse in its place, which looks the same",
+                    target.http,
+                    listed(at)
                 ),
             )
             .in_part(),
@@ -1419,6 +1500,42 @@ impl Curl {
         args
     }
 
+    /// What a failed plain-HTTP request says, from everything curl printed with `--verbose`: a refusal when every address
+    /// it tried refused, and otherwise curl's own words, with what the system said of each address.
+    fn why_not_connected(&self, code: Option<i32>, stderr: &str) -> Failure {
+        let words = curl_words(stderr);
+        let tried = tried_addresses(stderr);
+        // 7 is curl's code for no connection made, so nothing printed here came from the site.
+        if code != Some(7) || tried.is_empty() {
+            return Failure::Other(words);
+        }
+        let refused = tried.iter().all(|(at, why)| {
+            why == "Connection refused" && at.is_some_and(|at| self.checked.contains(&at))
+        });
+        let at: Vec<std::net::IpAddr> = tried.iter().filter_map(|(at, _)| *at).collect();
+        if refused {
+            let not_tried = self
+                .checked
+                .iter()
+                .filter(|one| !at.contains(one))
+                .copied()
+                .collect();
+            return Failure::Refused {
+                words,
+                at,
+                not_tried,
+            };
+        }
+        let each: Vec<String> = tried
+            .iter()
+            .map(|(at, why)| match at {
+                Some(at) => format!("{at}: {why}"),
+                None => why.clone(),
+            })
+            .collect();
+        Failure::Other(format!("{words}; {}", each.join("; ")))
+    }
+
     /// One read-only request, with the cap enforced here: `get`, and `get_as_program` with its
     /// `extra` header.
     fn fetch(&mut self, url: &str, verify: bool, extra: &[&str]) -> Answer {
@@ -1470,13 +1587,19 @@ impl Curl {
         if !verify {
             args.push("--insecure");
         }
+        // Over plain HTTP a refused connection is itself the answer, and only `--verbose` tells it from an address that
+        // could not be reached: a line for each address curl tried, with the system's own word on it.
+        let plain = url.starts_with("http://");
+        if plain {
+            args.push("--verbose");
+        }
         args.extend(extra.iter().copied());
         args.push(url);
 
-        let mut out = match run_capped(
-            std::process::Command::new(curl_program()).args(self.args(&args)),
-            CURL_OUTPUT_LIMIT,
-        ) {
+        let mut curl = std::process::Command::new(curl_program());
+        // The system's words in English, whatever language this computer speaks.
+        curl.args(self.args(&args)).env("LC_ALL", "C");
+        let mut out = match run_capped(&mut curl, CURL_OUTPUT_LIMIT) {
             Ok(out) => out,
             Err(e) => {
                 return Answer {
@@ -1502,7 +1625,13 @@ impl Curl {
                 }
             }
         }
-        answer_from(&out, &mark)
+        let mut answer = answer_from(&out, &mark);
+        if plain && !out.cut && !out.status.success() {
+            answer.failure = Some(
+                self.why_not_connected(out.status.code(), &String::from_utf8_lossy(&out.stderr)),
+            );
+        }
+        answer
     }
 
     /// For a request whose answer is thrown away and only curl's exit and its own words are read (the stapling
