@@ -1,6 +1,7 @@
 //! What the pass-through's record keeps of a call and its answer (backlog 0716, part 1).
 
 use super::*;
+use serde_json::json;
 
 fn rules() -> &'static sv_check::secrets::SecretRules {
     sv_check::secrets::SecretRules::shared().expect("the rules sv ships")
@@ -126,16 +127,17 @@ fn an_answer_is_ok_a_tool_s_own_failure_or_a_refusal_with_the_server_s_number() 
 #[test]
 fn a_record_s_line_holds_the_answer_and_never_its_text() {
     let (_, c) = call_in(&call("1", "read_file", json!({ "path": "a" })), rules()).unwrap();
-    let ok = line_of("T", &c, Some(Answer::Ok));
+    let line_of = |answer| line_of("T", &c, answer).written().unwrap();
+    let ok = line_of(Some(Answer::Ok));
     assert_eq!(ok["answer"], "ok");
     assert_eq!(ok["tool"], "read_file");
     assert!(ok.get("code").is_none());
-    let refused = line_of("T", &c, Some(Answer::Refused { code: -32001 }));
+    let refused = line_of(Some(Answer::Refused { code: -32001 }));
     assert_eq!(
         (refused["answer"].as_str(), refused["code"].as_i64()),
         (Some("refused"), Some(-32001))
     );
-    assert_eq!(line_of("T", &c, None)["answer"], "unanswered");
+    assert_eq!(line_of(None)["answer"], "unanswered");
     let keys: Vec<&str> = ok.as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(
         keys,

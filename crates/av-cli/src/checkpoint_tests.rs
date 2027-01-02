@@ -85,7 +85,9 @@ impl Scratch {
         let path = av_record::passthrough::record_of(&self.app).unwrap();
         av_record::passthrough::append(
             &path,
-            serde_json::json!({ "at": "T", "tool": tool, "answer": "ok" }),
+            &av_record::proxy_line::ProxyLine::of(
+                serde_json::json!({ "at": "T", "tool": tool, "answer": "ok" }),
+            ),
         )
         .unwrap();
     }

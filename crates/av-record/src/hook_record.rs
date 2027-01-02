@@ -19,7 +19,7 @@
 use crate::aside::Aside;
 use crate::hook_line::{self, Event, HookLine, owned};
 use anyhow::{Context, Result, bail};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use sv_frameworks::paths::Canonical;
@@ -718,13 +718,10 @@ pub fn append(path: &Path, mut line: Value) -> Result<()> {
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes)
         .with_context(|| format!("reading {}", path.display()))?;
-    let previous = String::from_utf8_lossy(&bytes)
-        .lines()
-        .rev()
-        .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
-        .find_map(|v| v.get("chain")?.as_str().map(str::to_owned))
+    let previous = crate::chained::last_in(&String::from_utf8_lossy(&bytes))
         .unwrap_or_else(|| GENESIS.to_owned());
-    line["chain"] = json!(chain_of(&previous, &line.to_string()));
+    let chain = chain_of(&previous, &line.to_string());
+    crate::chained::give(&mut line, chain);
     let mut text = line.to_string();
     text.push('\n');
     file.write_all(text.as_bytes())
@@ -2185,14 +2182,7 @@ pub fn read(path: &Path, earlier: Option<&sv_report::hook::Tip>) -> sv_report::h
         let line = HookLine::of(&value);
         calls.note(lines, &line);
         if seen.broken_at.is_none() {
-            let stored = value
-                .get("chain")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            if let Some(object) = value.as_object_mut() {
-                object.remove("chain");
-            }
-            match stored {
+            match crate::chained::take(&mut value) {
                 Some(stored) if chain_of(&previous, &value.to_string()) == stored => {
                     seen.chained += 1;
                     previous = stored.clone();

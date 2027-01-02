@@ -16,6 +16,7 @@
 //! - **What is not JSON is no line** (`HookLine::parse`), and `hook_record::read` still says where the first one is.
 
 use crate::hook_record::{ASKED, BEFORE, RAN, SAID};
+use crate::loose::{count, is_no, is_zero, text, yes, yes_or_no};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
@@ -280,43 +281,13 @@ pub fn lines(text: &str) -> impl Iterator<Item = HookLine> {
     text.lines().filter_map(HookLine::parse)
 }
 
-fn text<'de, D: Deserializer<'de>>(field: D) -> Result<Option<String>, D::Error> {
-    Ok(match Value::deserialize(field)? {
-        Value::String(text) => Some(text),
-        _ => None,
-    })
-}
-
 fn event<'de, D: Deserializer<'de>>(field: D) -> Result<Option<Event>, D::Error> {
     Ok(text(field)?.as_deref().map(Event::of))
-}
-
-fn yes_or_no<'de, D: Deserializer<'de>>(field: D) -> Result<Option<bool>, D::Error> {
-    Ok(Value::deserialize(field)?.as_bool())
-}
-
-/// Only an exact yes is one.
-fn yes<'de, D: Deserializer<'de>>(field: D) -> Result<bool, D::Error> {
-    Ok(yes_or_no(field)? == Some(true))
-}
-
-fn is_no(said: &bool) -> bool {
-    !said
-}
-
-fn count<'de, D: Deserializer<'de>>(field: D) -> Result<Option<usize>, D::Error> {
-    Ok(Value::deserialize(field)?
-        .as_u64()
-        .map(|n| usize::try_from(n).unwrap_or(usize::MAX)))
 }
 
 /// A count that a line leaves off when it is none.
 fn count_or_none<'de, D: Deserializer<'de>>(field: D) -> Result<usize, D::Error> {
     Ok(count(field)?.unwrap_or_default())
-}
-
-fn is_zero(count: &usize) -> bool {
-    *count == 0
 }
 
 /// The texts of a list; whatever else is in it is passed over. `None` when it is not a list.

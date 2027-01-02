@@ -39,10 +39,10 @@ fn call(tool: &str) -> Call {
     }
 }
 
-fn record(lines: &[Value]) -> Vec<u8> {
+fn record(lines: &[ProxyLine]) -> Vec<u8> {
     lines
         .iter()
-        .map(|line| format!("{line}\n"))
+        .map(|line| format!("{}\n", line.written().unwrap()))
         .collect::<String>()
         .into_bytes()
 }
@@ -117,7 +117,7 @@ fn an_app_s_timeline_holds_the_records_asked_for_and_says_which_were_not_read() 
     }
     let ran = json!({ "at": "2026-12-28T10:00:01Z", "event": "PostToolUse", "session": "s",
                       "tool": "Bash", "command": "ls" });
-    std::fs::write(&hook, record(&[ran])).unwrap();
+    std::fs::write(&hook, format!("{ran}\n")).unwrap();
     std::fs::write(&proxy, record(&[started_line("2026-12-28T10:00:02Z")])).unwrap();
 
     let both = read_for(&app, true, true, AlreadyRead::default());

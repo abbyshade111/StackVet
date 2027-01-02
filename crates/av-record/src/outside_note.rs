@@ -137,16 +137,11 @@ pub enum Standing {
 fn links(bytes: &[u8]) -> Vec<String> {
     let whole = crate::build_loop::check_chain(bytes);
     let mut out = Vec::new();
-    for (number, raw) in String::from_utf8_lossy(bytes).lines().enumerate() {
+    for (number, chain) in crate::chained::each_in(&String::from_utf8_lossy(bytes)) {
         if whole.broken_at.is_some_and(|broken| number + 1 >= broken) {
             break;
         }
-        if let Some(chain) = serde_json::from_str::<Value>(raw)
-            .ok()
-            .and_then(|v| v.get("chain")?.as_str().map(str::to_owned))
-        {
-            out.push(chain);
-        }
+        out.push(chain);
     }
     out
 }

@@ -85,7 +85,7 @@ fn a_record_that_is_there_is_read_for_what_it_holds() {
 
     write(
         &passthrough::record_of(&app).unwrap(),
-        &[json!({ "at": "T1", "event": passthrough::UNREAD })],
+        &[json!({ "at": "T1", "event": "unread" })],
     );
     let proxy = proxy_seen::read_for(&app, None);
     assert_eq!((proxy.not_read, proxy.unread), (None, 1));
@@ -103,11 +103,7 @@ fn a_record_one_byte_past_the_most_is_read_to_its_last_byte() {
     filled(&hook, most + 1, &says());
     assert_eq!(kept_claims::read_for(&app).map(|kept| kept.len()), Some(1));
     let proxy = passthrough::record_of(&app).unwrap();
-    filled(
-        &proxy,
-        most + 1,
-        &json!({ "at": "T1", "event": passthrough::UNREAD }),
-    );
+    filled(&proxy, most + 1, &json!({ "at": "T1", "event": "unread" }));
     assert_eq!(proxy_seen::read_for(&app, None).unread, 1);
 }
 

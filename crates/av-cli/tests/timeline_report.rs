@@ -50,7 +50,9 @@ fn session(
         .join("proxy-records")
         .join(format!("{}.jsonl", &key[..16]));
     for line in [
-        av_record::passthrough::started_line("2026-12-11T07:00:00Z"),
+        av_record::passthrough::started_line("2026-12-11T07:00:00Z")
+            .written()
+            .unwrap(),
         json!({ "at": "2026-12-11T07:00:03Z", "tool": "create_issue", "answer": "refused", "code": -32000,
             "args_sha256": "0".repeat(64), "args_bytes": 2, "summary": "{}" }),
     ] {

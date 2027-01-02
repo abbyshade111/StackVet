@@ -12,6 +12,7 @@
 //!   that program's standard input and output. This is the one place `av` starts a program.
 
 use av_record::passthrough::{self, Answer, Call};
+use av_record::proxy_line::ProxyLine;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -54,11 +55,12 @@ impl Record {
     /// record all the same.
     pub(crate) fn asked(&mut self, call: &Call, http: bool) -> u64 {
         self.asked += 1;
-        let mut line = passthrough::asked_line(&now(), self.asked, call);
-        if http {
-            line[passthrough::VIA] = serde_json::json!(passthrough::HTTP);
-        }
-        self.write_line(line);
+        let line = passthrough::asked_line(&now(), self.asked, call);
+        self.write_line(if http {
+            passthrough::over_http(line)
+        } else {
+            line
+        });
         self.asked
     }
 
@@ -84,18 +86,18 @@ impl Record {
     }
 
     /// Writes `line`, after the line that says this run began when it is the run's first.
-    pub(crate) fn write_line(&mut self, line: serde_json::Value) {
-        let number = line[passthrough::CALL].as_u64();
+    pub(crate) fn write_line(&mut self, line: ProxyLine) {
+        let number = line.call;
         let Some(path) = &self.path else {
             self.unwritten += 1;
             self.short.extend(number);
             return;
         };
         let start = match self.started.take() {
-            Some(at) => passthrough::append(path, passthrough::started_line(&at)),
+            Some(at) => passthrough::append(path, &passthrough::started_line(&at)),
             None => Ok(()),
         };
-        if let Err(why) = start.and_then(|()| passthrough::append(path, line)) {
+        if let Err(why) = start.and_then(|()| passthrough::append(path, &line)) {
             if self.unwritten == 0 {
                 eprintln!(
                     "av proxy: a call could not be written down ({}); relaying goes on, and the record is short \

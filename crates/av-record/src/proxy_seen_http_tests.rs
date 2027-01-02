@@ -61,7 +61,7 @@ fn calls_over_http_are_counted_with_their_own_two_answers_apart() {
         } else {
             line_of(&at, &call(tool), *answer)
         };
-        append(&path, line).expect("the line is written");
+        append(&path, &line).expect("the line is written");
     }
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(
@@ -104,7 +104,7 @@ fn a_record_with_no_call_over_http_says_none_of_it_in_json() {
     let path = record("none");
     append(
         &path,
-        line_of("2026-12-11T00:00:00Z", &call("t"), Some(Answer::Ok)),
+        &line_of("2026-12-11T00:00:00Z", &call("t"), Some(Answer::Ok)),
     )
     .unwrap();
     let seen = read(&path, None);

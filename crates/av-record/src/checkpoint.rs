@@ -116,13 +116,7 @@ pub fn still_passes(app: &Path, kind: Kind, at: &Head) -> Option<bool> {
             let whole = crate::build_loop::check_chain(&bytes);
             // The line the checkpoint ended at: the `at.lines`-th line that carries a chain.
             let mut chained = 0;
-            for (number, raw) in String::from_utf8_lossy(&bytes).lines().enumerate() {
-                let Some(chain) = serde_json::from_str::<Value>(raw)
-                    .ok()
-                    .and_then(|v| v.get("chain")?.as_str().map(str::to_owned))
-                else {
-                    continue;
-                };
+            for (number, chain) in crate::chained::each_in(&String::from_utf8_lossy(&bytes)) {
                 chained += 1;
                 if chained == at.lines {
                     let before_any_break = whole.broken_at.is_none_or(|broken| broken > number + 1);

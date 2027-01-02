@@ -39,6 +39,7 @@
 #![cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::string_slice))]
 
 use crate::claims::{Claim, Step};
+use crate::transcript_line::{Block, BlockKind, Content, Kind, TranscriptLine};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -368,7 +369,8 @@ fn read_opened(
             seen.not_json += 1;
             continue;
         };
-        take(&mut seen, &value, app, rules, &mut carried, limits);
+        let line = TranscriptLine::of(value);
+        take(&mut seen, &line, app, rules, &mut carried, limits);
     }
     let mut past = reader.into_inner().into_inner();
     if seen.cut_short.is_none() && past.read(&mut [0]).is_ok_and(|n| n > 0) {
@@ -508,13 +510,17 @@ fn within(cwd: &str, app: &Path) -> bool {
     !cwd.is_empty() && Path::new(cwd).starts_with(app)
 }
 
-/// Whether `value` is a line of the one this read is for: for a session's own file, a line that is not a helper's;
+/// Whether `line` names the app's folder or one below it as the folder it is about.
+fn about(line: &TranscriptLine, app: &Path) -> bool {
+    line.cwd.as_deref().is_some_and(|cwd| within(cwd, app))
+}
+
+/// Whether `line` is a line of the one this read is for: for a session's own file, a line that is not a helper's;
 /// for a helper's file, a line of that helper's and of no other's (backlog 0785).
-fn ours(seen: &Seen, value: &Value) -> bool {
-    let helpers = value["isSidechain"].as_bool() == Some(true);
+fn ours(seen: &Seen, line: &TranscriptLine) -> bool {
     match &seen.helper {
-        None => !helpers,
-        Some(id) => helpers && value["agentId"].as_str() == Some(id.as_str()),
+        None => !line.is_sidechain,
+        Some(id) => line.is_sidechain && line.agent_id.as_ref() == Some(id),
     }
 }
 
@@ -528,18 +534,16 @@ pub fn helper_id_is_plain(id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
-/// Notes a helper the session started, when `value` is the answer to the call that started one: Claude Code's id
+/// Notes a helper the session started, when `line` is the answer to the call that started one: Claude Code's id
 /// for the helper, and nothing else of the answer (backlog 0785).
-fn note_helper(seen: &mut Seen, value: &Value, app: &Path) {
-    if seen.helper.is_some()
-        || !ours(seen, value)
-        || !value["cwd"].as_str().is_some_and(|cwd| within(cwd, app))
-    {
+fn note_helper(seen: &mut Seen, line: &TranscriptLine, app: &Path) {
+    if seen.helper.is_some() || !ours(seen, line) || !about(line, app) {
         return;
     }
-    let Some(id) = value
-        .pointer("/toolUseResult/agentId")
-        .and_then(Value::as_str)
+    let Some(id) = line
+        .tool_use_result
+        .agent_id
+        .as_deref()
         .filter(|id| helper_id_is_plain(id))
     else {
         return;
@@ -551,7 +555,7 @@ fn note_helper(seen: &mut Seen, value: &Value, app: &Path) {
     }
 }
 
-/// Notes that the person wrote to the tool, when `value` is such a line: a turn begins. A line that carries what a
+/// Notes that the person wrote to the tool, when `line` is such a line: a turn begins. A line that carries what a
 /// tool answered is not one. Nothing of what the person wrote is read.
 ///
 /// Two more kinds of line are on the file as if the person had written them, and are not the person writing (seen
@@ -559,26 +563,25 @@ fn note_helper(seen: &mut Seen, value: &Value, app: &Path) {
 /// Code writes of the session so far, when the conversation has grown too long, carries `isCompactSummary`. A line
 /// Claude Code writes on its own, such as a reminder or a helper's report coming back, carries `isMeta`. Neither
 /// begins a turn: the tool is still on what the person last asked for.
-fn note_turn(seen: &mut Seen, value: &Value, app: &Path, most: usize) {
-    if !ours(seen, value) || !value["cwd"].as_str().is_some_and(|cwd| within(cwd, app)) {
+fn note_turn(seen: &mut Seen, line: &TranscriptLine, app: &Path, most: usize) {
+    if !ours(seen, line) || !about(line, app) {
         return;
     }
-    if value["isCompactSummary"].as_bool() == Some(true) || value["isMeta"].as_bool() == Some(true)
-    {
+    if line.is_compact_summary || line.is_meta {
         return;
     }
-    let Some(session) = value["sessionId"].as_str() else {
+    let Some(session) = line.session_id.as_deref() else {
         return;
     };
-    let wrote = match value.pointer("/message/content") {
-        Some(Value::String(_)) => true,
-        Some(Value::Array(blocks)) => {
+    let wrote = match &line.message.content {
+        Content::Words(_) => true,
+        Content::Blocks(blocks) => {
             !blocks.is_empty()
                 && blocks
                     .iter()
-                    .all(|block| block["type"].as_str() != Some("tool_result"))
+                    .all(|block| block.kind != BlockKind::ToolResult)
         }
-        _ => false,
+        Content::Other => false,
     };
     if !wrote {
         return;
@@ -599,17 +602,22 @@ fn note(seen: &mut Seen, step: Step, most: usize) {
     seen.steps.push(step);
 }
 
-/// Notes what Claude Code marks beside its answer to a call, when `value` is a line that holds one answer and
+/// Notes what Claude Code marks beside its answer to a call, when `line` is a line that holds one answer and
 /// carries a mark: that the call was refused before it ran, or stopped while it ran. Only for a call to the shell
 /// or the editor that this file showed being made, in this session. Nothing of the answer itself is read: not its
 /// words, and not whether it is an error. A mark in any other form is counted and read as nothing.
-fn note_mark(seen: &mut Seen, value: &Value, app: &Path, calls: &mut HashMap<String, Noted>) {
-    let (ended, kind) = (&value["toolCallEnded"], &value["toolDenialKind"]);
+fn note_mark(
+    seen: &mut Seen,
+    line: &TranscriptLine,
+    app: &Path,
+    calls: &mut HashMap<String, Noted>,
+) {
+    let (ended, kind) = (&line.tool_call_ended, &line.tool_denial_kind);
     if ended.is_null() && kind.is_null() {
         return;
     }
     // A helper's line, and one about another folder, are passed over here as everywhere.
-    if !ours(seen, value) || !value["cwd"].as_str().is_some_and(|cwd| within(cwd, app)) {
+    if !ours(seen, line) || !about(line, app) {
         return;
     }
     let how = match (ended.as_str(), kind.as_str()) {
@@ -621,16 +629,14 @@ fn note_mark(seen: &mut Seen, value: &Value, app: &Path, calls: &mut HashMap<Str
         }
     };
     // Which call: the line must hold one answer and nothing else, so that the mark can only be that call's.
-    let answered = match value.pointer("/message/content") {
-        Some(Value::Array(blocks)) => match blocks.as_slice() {
-            [block] if block["type"].as_str() == Some("tool_result") => {
-                block["tool_use_id"].as_str()
-            }
+    let answered = match &line.message.content {
+        Content::Blocks(blocks) => match blocks.as_slice() {
+            [block] if block.kind == BlockKind::ToolResult => block.tool_use_id.as_deref(),
             _ => None,
         },
-        _ => None,
+        Content::Words(_) | Content::Other => None,
     };
-    let (Some(answered), Some(session)) = (answered, value["sessionId"].as_str()) else {
+    let (Some(answered), Some(session)) = (answered, line.session_id.as_deref()) else {
         seen.marks_not_known += 1;
         return;
     };
@@ -651,7 +657,7 @@ fn note_mark(seen: &mut Seen, value: &Value, app: &Path, calls: &mut HashMap<Str
     }
     seen.marked.push(Marked {
         line: seen.lines,
-        at: short(value["timestamp"].as_str().unwrap_or_default(), 40),
+        at: short(line.timestamp.as_deref().unwrap_or_default(), 40),
         session,
         print: call.print.clone(),
         command: call.command,
@@ -663,90 +669,89 @@ fn note_mark(seen: &mut Seen, value: &Value, app: &Path, calls: &mut HashMap<Str
 /// What one of the tool's lines holds, in the order it holds it.
 enum Part<'v> {
     Words(&'v str),
-    Call(&'v Value),
+    Call(&'v Block),
 }
 
 /// Takes what one line of JSON holds into `seen`.
 fn take(
     seen: &mut Seen,
-    value: &Value,
+    line: &TranscriptLine,
     app: &Path,
     rules: &SecretRules,
     carried: &mut Carried,
     limits: Limits,
 ) {
-    if value["type"].as_str() != Some("assistant") {
-        if value["type"].as_str() == Some("user") {
-            note_turn(seen, value, app, limits.steps);
-            note_helper(seen, value, app);
+    match line.kind {
+        Kind::Assistant => {}
+        Kind::User => {
+            note_turn(seen, line, app, limits.steps);
+            note_helper(seen, line, app);
             if seen.marks_read {
-                note_mark(seen, value, app, &mut carried.calls);
+                note_mark(seen, line, app, &mut carried.calls);
             }
+            seen.other_lines += 1;
+            return;
         }
-        seen.other_lines += 1;
-        return;
+        Kind::Other => {
+            seen.other_lines += 1;
+            return;
+        }
     }
     seen.tool_lines += 1;
-    if let Some(version) = value["version"].as_str() {
+    if let Some(version) = line.version.as_deref() {
         let version = short(version, 20);
         if !version.is_empty() && !seen.versions.contains(&version) && seen.versions.len() < 8 {
             seen.versions.push(version);
         }
     }
     // In a session's file, a helper's line; in a helper's file, the session's or another helper's.
-    if !ours(seen, value) {
+    if !ours(seen, line) {
         seen.helpers += 1;
         return;
     }
-    if !value["cwd"].as_str().is_some_and(|cwd| within(cwd, app)) {
+    if !about(line, app) {
         seen.elsewhere += 1;
         return;
     }
-    let (Some(at), Some(session)) = (value["timestamp"].as_str(), value["sessionId"].as_str())
-    else {
+    let (Some(at), Some(session)) = (line.timestamp.as_deref(), line.session_id.as_deref()) else {
         seen.not_understood += 1;
         return;
     };
-    let message = &value["message"];
-    if message["role"].as_str() != Some("assistant") {
+    if line.message.role.as_deref() != Some("assistant") {
         seen.not_understood += 1;
         return;
     }
     // What the line holds, in order, and whether every part of it was in a form the reader knows.
     let mut parts: Vec<Part> = Vec::new();
     let mut understood = true;
-    match &message["content"] {
-        Value::String(text) => parts.push(Part::Words(text)),
-        Value::Array(blocks) => {
+    match &line.message.content {
+        Content::Words(text) => parts.push(Part::Words(text)),
+        Content::Blocks(blocks) => {
             for block in blocks {
-                match block["type"].as_str() {
-                    Some("text") => match block["text"].as_str() {
+                match block.kind {
+                    BlockKind::Text => match &block.text {
                         Some(text) => parts.push(Part::Words(text)),
                         None => understood = false,
                     },
-                    Some("tool_use") => {
+                    BlockKind::ToolUse => {
                         parts.push(Part::Call(block));
                         // A helper's words, handed back (`HELPER_HANDS_BACK`): read as words, in its own file only.
                         if seen.helper.is_some()
-                            && block["name"].as_str() == Some(HELPER_HANDS_BACK.0)
+                            && block.name.as_deref() == Some(HELPER_HANDS_BACK.0)
                         {
-                            match block
-                                .get("input")
-                                .and_then(|given| given.get(HELPER_HANDS_BACK.1)?.as_str())
-                            {
+                            match block.input.get(HELPER_HANDS_BACK.1).and_then(Value::as_str) {
                                 Some(text) => parts.push(Part::Words(text)),
                                 None => understood = false,
                             }
                         }
                     }
-                    // The tool's reasoning is not words to the person, and a call the service itself makes is not
-                    // one the hook is handed.
-                    Some("thinking" | "redacted_thinking" | "server_tool_use") => {}
-                    _ => understood = false,
+                    BlockKind::PassedOver => {}
+                    // An answer is not something the tool's own line holds.
+                    BlockKind::ToolResult | BlockKind::Other => understood = false,
                 }
             }
         }
-        _ => understood = false,
+        Content::Other => understood = false,
     }
     if !understood {
         seen.not_understood += 1;
@@ -759,14 +764,15 @@ fn take(
                 seen.calls += 1;
                 // Only the calls the hook records, and only the fingerprint it keeps for one: the same bytes, made
                 // the same way (`hook_record::line_of`), so the two can be set side by side.
-                let name = block["name"].as_str().unwrap_or_default();
-                if crate::hook_record::TOOLS.contains(&name) && block["input"].is_object() {
-                    let print = crate::plain::sha256(block["input"].to_string().as_bytes());
+                let name = block.name.as_deref().unwrap_or_default();
+                if crate::hook_record::TOOLS.contains(&name) && block.input.is_object() {
+                    let print = crate::plain::sha256(block.input.to_string().as_bytes());
                     let command = matches!(name, "Bash" | "PowerShell");
                     // The file's own name for the call, kept only while the file is read, so that a mark on its
                     // answer can be tied to it. A name too long to be one, or one met twice, ties nothing.
-                    if let Some(id) = block["id"]
-                        .as_str()
+                    if let Some(id) = block
+                        .id
+                        .as_deref()
                         .filter(|id| seen.marks_read && !id.is_empty() && id.len() <= 200)
                         && carried.calls.len() < limits.steps
                     {
