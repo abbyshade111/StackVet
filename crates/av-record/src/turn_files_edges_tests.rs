@@ -122,9 +122,11 @@ fn a_note_is_read_up_to_its_limit_and_one_past_it_is_not_taken_as_read() {
         text.push_str(&" ".repeat(usize::try_from(size).unwrap() - text.len()));
         std::fs::write(&note, &text).unwrap();
         assert_eq!(std::fs::metadata(&note).unwrap().len(), size, "the setup");
-        end(&app, &note, rules())
-            .unwrap()
-            .expect("a first look was noted")
+        json!(
+            end(&app, &note, rules())
+                .unwrap()
+                .expect("a first look was noted")
+        )
     };
     let whole = second_look_at(MOST_NOTE);
     assert_eq!(whole.get("not"), None, "{whole}");
@@ -145,16 +147,29 @@ fn a_line_that_names_every_changed_file_says_nothing_of_more_or_of_any_gone() {
     for name in &names {
         std::fs::write(app.join(name), "two\n").unwrap();
     }
-    let held = end(&app, &note, rules()).unwrap().unwrap();
+    let held = json!(end(&app, &note, rules()).unwrap().unwrap());
     assert_eq!(held["changed"].as_array().map(Vec::len), Some(MOST_NAMED));
     assert_eq!(held.get("more"), None, "{held}");
     assert_eq!(held.get("gone"), None, "{held}");
 }
 
 #[test]
+fn a_turn_that_changed_no_file_is_written_with_an_empty_list_and_not_with_none() {
+    // The empty list is what says the two looks were set side by side and no file differed.
+    let dir = scratch("nothing-changed");
+    let Some(app) = app(&dir, &["a.txt".to_owned()]) else {
+        return;
+    };
+    let note = dir.join("n.turn");
+    assert!(begin(&app, &note, "t").unwrap());
+    let held = json!(end(&app, &note, rules()).unwrap().unwrap());
+    assert_eq!(held, json!({ "since": "t", "files": 1, "changed": [] }));
+}
+
+#[test]
 fn each_reason_a_turn_was_not_compared_is_said_in_its_own_words() {
     let why = |not: &str| {
-        compared_of(&HookLine::of(&json!({ COMPARED: { "not": not } })))
+        compared_of(&HookLine::of(&json!({ "compared": { "not": not } })))
             .unwrap()
             .why_not()
             .expect("a reason was given")

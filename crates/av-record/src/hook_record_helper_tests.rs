@@ -5,7 +5,7 @@
 //! session of 11 December 2026.
 
 use crate::hook_line::HookLine;
-use crate::hook_record::{HELPER, SAYS, STARTS, append, helper_of, line_of, read};
+use crate::hook_record::{SAYS, STARTS, append, helper_of, line_of, read};
 use serde_json::{Value, json};
 use std::path::Path;
 use sv_report::hook::{HookSeen, Mismatch};
@@ -130,7 +130,7 @@ fn a_helper_s_call_is_kept_with_the_helper_s_id_and_never_its_kind() {
             None,
             "{event} {tool}: {own}"
         );
-        own[HELPER] = json!("helper-one");
+        own["helper"] = json!("helper-one");
         assert_eq!(own, kept, "{event} {tool}");
     }
 }
@@ -146,7 +146,7 @@ fn a_call_with_no_helper_s_id_has_no_mark() {
     kind_alone["agent_type"] = json!(KIND);
     for input in [ran(TEST), blank, not_text, kind_alone] {
         let kept = line(&input).expect("the setup: a line");
-        assert!(kept.get(HELPER).is_none(), "{kept}");
+        assert!(kept.get("helper").is_none(), "{kept}");
         assert!(!kept.to_string().contains(KIND), "{kept}");
     }
 }

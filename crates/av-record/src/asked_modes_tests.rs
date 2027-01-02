@@ -2,7 +2,7 @@
 //! ran by mode (backlog 0908; ADR-122 and ADR-159, Later, 25 December 2026).
 
 use super::of;
-use crate::hook_record::{MODE, MODES, OTHER_MODE, line_of};
+use crate::hook_record::{MODES, OTHER_MODE, line_of};
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -23,10 +23,10 @@ fn kept(mode: Option<&str>) -> Value {
 #[test]
 fn a_line_keeps_the_modes_name_when_it_is_one_claude_code_names() {
     for mode in MODES {
-        assert_eq!(kept(Some(mode))[MODE], mode, "{mode}");
+        assert_eq!(kept(Some(mode))["mode"], mode, "{mode}");
     }
     // The setup of the next test: with no mode handed over, a line has no such key.
-    assert!(kept(None).get(MODE).is_none());
+    assert!(kept(None).get("mode").is_none());
 }
 
 #[test]
@@ -39,7 +39,7 @@ fn a_mode_that_is_not_on_the_list_is_never_kept_as_handed() {
         "DEFAULT",
     ] {
         let line = kept(Some(handed));
-        assert_eq!(line[MODE], OTHER_MODE, "{handed:?}");
+        assert_eq!(line["mode"], OTHER_MODE, "{handed:?}");
         if !handed.is_empty() {
             assert!(
                 !line.to_string().contains(handed),
@@ -54,7 +54,7 @@ fn runs_are_counted_by_mode_and_those_from_before_it_was_kept_on_their_own() {
     let line = |event: &str, mode: Option<&str>| {
         let mut l = json!({ "at": "t", "event": event, "session": "s1", "tool": "Bash", "print": "p", "command": "ls" });
         if let Some(mode) = mode {
-            l[MODE] = json!(mode);
+            l["mode"] = json!(mode);
         }
         l.to_string()
     };

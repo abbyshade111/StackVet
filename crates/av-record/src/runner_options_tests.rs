@@ -198,10 +198,10 @@ fn a_runner_told_to_end_well_whatever_its_tests_did_hides_its_result() {
 fn each_new_reason_has_a_word_of_its_own() {
     use serde_json::json;
     for hides in [Hides::IfPresent, Hides::IgnoresFailures] {
-        let line = json!({ crate::hook_record::HIDES_RESULT: hides.word() });
+        let line = json!({ "hides_result": hides.word() });
         assert_eq!(Hides::of_line(&HookLine::of(&line)), Some(hides));
     }
-    let line = json!({ crate::hook_record::HIDES_RESULT: "ignores-failure" });
+    let line = json!({ "hides_result": "ignores-failure" });
     assert_eq!(Hides::of_line(&HookLine::of(&line)), None);
 }
 

@@ -17,7 +17,7 @@ impl Session {
             hook_record::commits(&HookLine::of(line)),
             "the setup: a note goes on a command that commits: {line}"
         );
-        line[hook_record::HEAD] = json!(head);
+        line["head"] = json!(head);
         self
     }
 
@@ -342,15 +342,15 @@ fn what_is_written_on_a_record_s_line_is_taken_for_a_note_only_when_it_is_one() 
         .prompt()
         .ran("pytest -q")
         .ran("git commit -m fix");
-    session.hook[0][hook_record::HEAD] = json!(A);
-    session.hook[1][hook_record::HEAD] = json!(&A[..39]);
+    session.hook[0]["head"] = json!(A);
+    session.hook[1]["head"] = json!(&A[..39]);
     let (dir, _, hook) = session.written("planted");
     let record = record_at(&hook);
     assert_eq!(record.facts.len(), 2);
     assert!(record.facts.iter().all(|f| f.head.is_none()), "{record:?}");
     std::fs::remove_dir_all(&dir).ok();
     // The setup: the same record with a real note has it.
-    session.hook[1][hook_record::HEAD] = json!(A);
+    session.hook[1]["head"] = json!(A);
     let (dir, _, hook) = session.written("planted-setup");
     let record = record_at(&hook);
     assert_eq!(record.facts[1].head.as_deref(), Some(A));

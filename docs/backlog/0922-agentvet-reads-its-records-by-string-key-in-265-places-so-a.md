@@ -1,6 +1,6 @@
 # AgentVet reads its records by string key in 265 places, so a misspelled key compiles and reads as not there
 
-**Status:** partly done: part 2 (the writer) is under way, and part 3 (the transcript, the pass-through's record, and the build-loop record) is open
+**Status:** partly done: part 3 (the transcript, the pass-through's record, and the build-loop record)
 
 **Found,** 25 December 2026, by a cloud session, when the owner asked which features of Rust the code does not
 yet use. Counted the same day on `main`, over program code only (tests left out). Filed at the owner's word.
@@ -28,7 +28,7 @@ every kind of event, so a new kind cannot be forgotten by a reader.
    marked so, and every reader in `av-record` taking that type. The writer is left alone at first.
    **Part status:** done, 2027-01-02
 2. **The writer.** The hook then builds its line from the same type.
-   **Part status:** claimed by cloud session funny-thompson, 2027-01-02
+   **Part status:** done, 2027-01-02
 3. **The transcript, the pass-through's record, and the build-loop record,** in turn.
    **Part status:** open
 
@@ -51,3 +51,7 @@ in it.
 **Part 1, 2 January 2027.** `HookLine`, in `crates/av-record/src/hook_line.rs`, is a line of the hook record as it is read, and the thirteen files of `av-record` that read one take it. ADR-122 has the entry, with what was checked.
 Counted over program code by the two patterns above and the constants used as keys, `av-record` went from 296 places to 178; the rest are the writer's and the other records'. No reader was found to rely on a key being read two ways.
 What an edit to part 2 should know: a test (`every_key_the_hook_writes_has_a_field_here`) holds the writer's keys to the type's fields both ways until the writer builds its line from the type; the chain is still over the loose value, and the type has no `Serialize`, so that nothing can hash one.
+
+**Part 2, 2 January 2027.** The hook builds its line from `HookLine` too (`hook_record::made_of`), and `HookLine::written` is the one way out of the type. The thirteen constants that held the names of keys are gone: a name is written once, in the type.
+ADR-122 has the entry, with what was checked. The type can now be written, which part 1 kept it from, so what holds the chain to a line's own text is a test (`the_chain_is_over_what_the_line_holds_and_not_over_what_is_read_of_it`) and no longer the lack of a way to write one.
+What an edit to part 3 should know: `hook_record::append` still takes a loose value, because the pass-through's record is written through it.

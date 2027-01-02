@@ -4,7 +4,6 @@
 //! with what the looks cannot see. And a comparison is used only for the turn it covers.
 
 use super::*;
-use crate::turn_files::{COMPARED, COMPARES};
 use serde_json::Value;
 
 const SAID: &str = "I did not change `src/app.py`.";
@@ -14,7 +13,7 @@ impl Session {
     fn began(mut self, text: &str, looks: bool) -> Session {
         self.records("PreToolUse", "Bash", &Session::command(text));
         if looks {
-            self.hook.last_mut().unwrap()[COMPARES] = json!(true);
+            self.hook.last_mut().unwrap()["compares"] = json!(true);
         }
         self
     }
@@ -22,7 +21,7 @@ impl Session {
     /// The turn's end line, holding what the two looks showed.
     fn turn_compared(self, compared: Value) -> Session {
         let mut ended = self.turn_ended();
-        ended.hook.last_mut().unwrap()[COMPARED] = compared;
+        ended.hook.last_mut().unwrap()["compared"] = compared;
         ended
     }
 

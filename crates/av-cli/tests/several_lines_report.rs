@@ -74,19 +74,13 @@ fn claim(test: &str, command: &str, event: &str, older: bool) -> (String, String
     let mut kept = av_record::hook_record::line_of(&handed, &app, "2026-12-26T10:00:00Z", rules)
         .expect("a line");
     // The setup: the hook read the command whole, and its own copy on one line shows no test run.
-    assert_eq!(
-        kept[av_record::hook_record::RUNS],
-        json!(["tests"]),
-        "{kept}"
-    );
+    assert_eq!(kept["runs"], json!(["tests"]), "{kept}");
     assert!(
         !av_record::hook_record::runs_tests(kept["command"].as_str().unwrap()),
         "{kept}"
     );
     if older {
-        kept.as_object_mut()
-            .unwrap()
-            .remove(av_record::hook_record::RUNS);
+        kept.as_object_mut().unwrap().remove("runs");
     }
     av_record::hook_record::append(&record, kept).expect("the line is written");
 

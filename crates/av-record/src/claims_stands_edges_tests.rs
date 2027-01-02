@@ -15,7 +15,7 @@ impl Session {
             hook_record::commits(&HookLine::of(line)),
             "the setup: a note goes on a command that commits: {line}"
         );
-        line[hook_record::HEAD] = json!(head);
+        line["head"] = json!(head);
         self
     }
 

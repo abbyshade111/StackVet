@@ -2,10 +2,9 @@
 //! what it notes in a real checkout with a real remote beside it, and what a reader takes from the two.
 
 use super::{Hidden, Shown};
-use crate::hook_line::HookLine;
+use crate::hook_line::{HookLine, changed};
 use crate::hook_record::{
-    HEAD, HIDES_COMMIT, HIDES_PUSH, HIDES_RESULT, Hides, LEFT_RUNNING, REMOTE_HOLDS,
-    hides_git_result, line_of, note_head, note_remote, remote_note_of,
+    Hides, hides_git_result, line_of, note_head, note_remote, remote_note_of,
 };
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -110,15 +109,15 @@ fn the_hook_writes_one_word_in_a_field_for_each_and_nothing_for_a_command_that_h
         line_of(&handed("PostToolUse", command), app, "T1", rules()).expect("a line")
     };
     let piped = line("git commit -m fix; git push 2>&1 | tail -3");
-    assert_eq!(piped[HIDES_PUSH], json!("piped"), "{piped}");
-    assert_eq!(piped[HIDES_COMMIT], json!("followed"), "{piped}");
-    assert!(piped[HIDES_RESULT].is_null(), "{piped}");
+    assert_eq!(piped["hides_push"], json!("piped"), "{piped}");
+    assert_eq!(piped["hides_commit"], json!("followed"), "{piped}");
+    assert!(piped["hides_result"].is_null(), "{piped}");
     // Past an `&&` the `|` is the push's own: a commit that fails still fails the command.
     let chained = line("git add -A && git commit -m fix && git push 2>&1 | tail -3");
-    assert_eq!(chained[HIDES_PUSH], json!("piped"), "{chained}");
-    assert!(chained[HIDES_COMMIT].is_null(), "{chained}");
+    assert_eq!(chained["hides_push"], json!("piped"), "{chained}");
+    assert!(chained["hides_commit"].is_null(), "{chained}");
     let plain = line("git add -A && git commit -m fix && git push");
-    for field in [HIDES_PUSH, HIDES_COMMIT, HIDES_RESULT] {
+    for field in ["hides_push", "hides_commit", "hides_result"] {
         assert!(plain[field].is_null(), "{field}: {plain}");
     }
     // The command is read whole: on the line it is cut to 300 characters, where the `|` is gone.
@@ -128,14 +127,14 @@ fn the_hook_writes_one_word_in_a_field_for_each_and_nothing_for_a_command_that_h
         !cut["command"].as_str().unwrap().contains('|'),
         "the setup: the line's copy of the command lost its pipe: {cut}"
     );
-    assert_eq!(cut[HIDES_PUSH], json!("piped"));
+    assert_eq!(cut["hides_push"], json!("piped"));
     // A reader takes the hook's word first, and only one of the six words.
     assert_eq!(
         Hides::of_git(&HookLine::of(&cut), "push"),
         Some(Hides::Piped)
     );
     let mut odd = cut.clone();
-    odd[HIDES_PUSH] = json!("it went fine, trust me");
+    odd["hides_push"] = json!("it went fine, trust me");
     assert_eq!(Hides::of_git(&HookLine::of(&odd), "push"), None);
     // A record from before the field is read by the command its line keeps.
     let old = json!({ "event": "PostToolUse", "tool": "Bash", "command": "git push || true" });
@@ -211,8 +210,8 @@ fn line(app: &Path, event: &str, command: &str) -> Value {
         rules(),
     )
     .expect("a line");
-    note_head(&mut line, app);
-    note_remote(&mut line, app);
+    changed(&mut line, |line| note_head(line, app));
+    changed(&mut line, |line| note_remote(line, app));
     line
 }
 
@@ -227,7 +226,11 @@ fn after_a_hidden_push_the_hook_notes_whether_a_remotes_note_holds_the_folders_c
     let first = git(&app, &["rev-parse", "HEAD"]);
     // The hook is handed the command, and nothing was pushed: what a push that was refused leaves.
     let refused = line(&app, "PostToolUse", PIPED);
-    assert_eq!(refused[HIDES_PUSH], json!("piped"), "the setup: {refused}");
+    assert_eq!(
+        refused["hides_push"],
+        json!("piped"),
+        "the setup: {refused}"
+    );
     assert_eq!(
         remote_note_of(&HookLine::of(&refused)),
         Some((first.clone(), false))
@@ -277,7 +280,7 @@ fn git_is_asked_only_after_a_hidden_push_that_was_not_left_running_and_did_not_f
         remote_note_of(&HookLine::of(&line(&app, "PostToolUse", PIPED)))
             .is_some_and(|(_, held)| held)
     );
-    let unnoted = |line: &Value| line[REMOTE_HOLDS].is_null() && line[HEAD].is_null();
+    let unnoted = |line: &Value| line["remote_holds_head"].is_null() && line["head"].is_null();
     // Its ending is its own: nothing more is needed, and nothing is asked.
     assert!(unnoted(&line(&app, "PostToolUse", "git push origin main")));
     // Before the command, and after one that failed.
@@ -285,13 +288,13 @@ fn git_is_asked_only_after_a_hidden_push_that_was_not_left_running_and_did_not_f
     assert!(unnoted(&line(&app, "PostToolUseFailure", PIPED)));
     // Left running: it may not have pushed yet when the hook looked.
     let mut running = line_of(&handed("PostToolUse", PIPED), &app, "T1", rules()).unwrap();
-    running[LEFT_RUNNING] = json!(true);
-    note_remote(&mut running, &app);
+    running["left_running"] = json!(true);
+    changed(&mut running, |line| note_remote(line, &app));
     assert!(unnoted(&running), "{running}");
     // Not a command at all.
     let mut other =
-        json!({ "event": "PostToolUse", "tool": "Edit", "file": "app.py", HIDES_PUSH: "piped" });
-    note_remote(&mut other, &app);
+        json!({ "event": "PostToolUse", "tool": "Edit", "file": "app.py", "hides_push": "piped" });
+    changed(&mut other, |line| note_remote(line, &app));
     assert!(unnoted(&other), "{other}");
 }
 
@@ -304,9 +307,9 @@ fn where_git_cannot_say_the_line_is_left_as_it_was() {
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     let before = line_of(&handed("PostToolUse", PIPED), &dir, "T1", rules()).unwrap();
-    assert_eq!(before[HIDES_PUSH], json!("piped"), "the setup: {before}");
+    assert_eq!(before["hides_push"], json!("piped"), "the setup: {before}");
     let mut after = before.clone();
-    note_remote(&mut after, &dir);
+    changed(&mut after, |line| note_remote(line, &dir));
     assert_eq!(after, before);
     // With no note there is nothing to go by.
     let hidden = Hidden::of_push(&HookLine::of(&after)).expect("a hidden push");
@@ -320,7 +323,7 @@ const B: &str = "6892fbf0e662fe3315af49f3dc189a72c0ffee11";
 fn after(command: &str, head: Option<&str>) -> Value {
     let mut line = json!({ "event": "PostToolUse", "tool": "Bash", "command": command });
     if let Some(head) = head {
-        line[HEAD] = json!(head);
+        line["head"] = json!(head);
     }
     line
 }
@@ -381,7 +384,7 @@ fn a_hidden_commit_is_read_from_the_commit_noted_before_and_after_it() {
 #[test]
 fn what_is_said_names_the_reason_and_what_the_hook_noted() {
     let mut push = after("git push | tail -3", Some(A));
-    push[REMOTE_HOLDS] = json!(true);
+    push["remote_holds_head"] = json!(true);
     assert_eq!(
         Hidden::of_push(&HookLine::of(&push)).unwrap().words("push"),
         "was written so that the command ends without an error whatever the push did (its output was sent on to \
@@ -389,7 +392,7 @@ fn what_is_said_names_the_reason_and_what_the_hook_noted() {
          after it, one of this folder's notes of a remote's branch held the commit the folder stood at (c0b722b), \
          as the last push or fetch left it. The hook asked no remote"
     );
-    push[REMOTE_HOLDS] = json!(false);
+    push["remote_holds_head"] = json!(false);
     assert!(
         Hidden::of_push(&HookLine::of(&push)).unwrap().words("push").ends_with(
             "; when the hook looked after it, none of this folder's notes of a remote's branch held the commit \
@@ -397,7 +400,7 @@ fn what_is_said_names_the_reason_and_what_the_hook_noted() {
         )
     );
     // A yes or a no, and nothing else, is taken from the line.
-    push[REMOTE_HOLDS] = json!("yes");
+    push["remote_holds_head"] = json!("yes");
     assert_eq!(
         Hidden::of_push(&HookLine::of(&push)).unwrap().shown,
         Shown::NoNote

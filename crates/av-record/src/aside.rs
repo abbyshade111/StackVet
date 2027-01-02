@@ -8,13 +8,10 @@
 //! Noted when the line is written, from the command whole and the folder it started in: the line's own copy is on one
 //! line and cut short, and holds no folder.
 
-use crate::hook_line::HookLine;
+use crate::hook_line::{HookLine, owned};
 use crate::ran_in::{self, Start};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-
-/// The name, on a command's line, for what is noted: a list of the words below, and left out when there are none.
-pub const ASIDE: &str = "aside";
 
 const SOME_TESTS: &str = "names-tests";
 
@@ -141,7 +138,7 @@ impl Aside {
     }
 
     /// Puts on `line` what is noted of the command the hook was handed, when there is anything.
-    pub fn note(line: &mut Value, input: &Value, app: &Path) {
+    pub fn note(line: &mut HookLine, input: &Value, app: &Path) {
         let Some(command) = input["tool_input"]["command"].as_str() else {
             return;
         };
@@ -153,10 +150,7 @@ impl Aside {
                 .map_or(app, Path::new),
             home: home.as_deref(),
         };
-        let words = Aside::of_command(command, app, &start).words();
-        if !words.is_empty() {
-            line[ASIDE] = serde_json::json!(words);
-        }
+        line.aside = owned(Aside::of_command(command, app, &start).words());
     }
 
     /// What `line` holds of it: the fixed words, and nothing else a line may say.

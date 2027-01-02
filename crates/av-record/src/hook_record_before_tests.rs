@@ -112,22 +112,13 @@ fn before_a_command_a_line_is_kept_with_what_the_line_after_it_holds_and_no_more
             "tool"
         ]
     );
-    assert_eq!(kept[crate::hook_record::TEST_RUN], "yes");
-    assert_eq!(
-        kept[crate::hook_record::TEST_RUN],
-        later[crate::hook_record::TEST_RUN]
-    );
-    assert_eq!(
-        kept[crate::hook_record::RUNS],
-        later[crate::hook_record::RUNS]
-    );
-    assert_eq!(kept[crate::hook_record::RUNS], serde_json::json!(["tests"]));
-    assert_eq!(
-        kept[crate::aside::ASIDE],
-        serde_json::json!(["names-tests"])
-    );
-    assert_eq!(kept[crate::aside::ASIDE], later[crate::aside::ASIDE]);
-    assert_eq!(kept[crate::hook_record::MODE], "default");
+    assert_eq!(kept["test_run"], "yes");
+    assert_eq!(kept["test_run"], later["test_run"]);
+    assert_eq!(kept["runs"], later["runs"]);
+    assert_eq!(kept["runs"], serde_json::json!(["tests"]));
+    assert_eq!(kept["aside"], serde_json::json!(["names-tests"]));
+    assert_eq!(kept["aside"], later["aside"]);
+    assert_eq!(kept["mode"], "default");
     // Nothing else Claude Code handed over is in it.
     let text = kept.to_string();
     for never in ["toolu_01", "x.jsonl", "permission_mode"] {

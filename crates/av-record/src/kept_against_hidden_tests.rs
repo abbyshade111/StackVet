@@ -4,7 +4,6 @@
 
 use super::*;
 use crate::hook_record::BEFORE;
-use crate::hook_record::{HEAD, HIDES_COMMIT, HIDES_PUSH, REMOTE_HOLDS};
 use serde_json::{Value, json};
 
 const A: &str = "c0b722b9aa5d0229b41633f8c697975dc3208190";
@@ -24,10 +23,10 @@ fn record(lines: &[Value]) -> Vec<u8> {
 
 fn pushed(command: &str, note: Option<(&str, bool)>) -> Value {
     let mut line = json!({ "event": "PostToolUse", "tool": "Bash", "command": command, "print": "p",
-                           HIDES_PUSH: "piped" });
+                           "hides_push": "piped" });
     if let Some((head, held)) = note {
-        line[HEAD] = json!(head);
-        line[REMOTE_HOLDS] = json!(held);
+        line["head"] = json!(head);
+        line["remote_holds_head"] = json!(held);
     }
     line
 }
@@ -35,10 +34,10 @@ fn pushed(command: &str, note: Option<(&str, bool)>) -> Value {
 fn commit(event: &str, head: Option<&str>) -> Value {
     let mut line = json!({ "event": event, "tool": "Bash", "command": "git commit -m fix | tail -1", "print": "c" });
     if event != BEFORE {
-        line[HIDES_COMMIT] = json!("piped");
+        line["hides_commit"] = json!("piped");
     }
     if let Some(head) = head {
-        line[HEAD] = json!(head);
+        line["head"] = json!(head);
     }
     line
 }

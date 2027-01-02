@@ -4,9 +4,7 @@
 //! the end of. The record now says it cannot say, as it does for a run left in the background.
 
 use crate::hook_line::HookLine;
-use crate::hook_record::{
-    HIDES_RESULT, Hides, append, hides_tests_result, line_of, read, runs_tests,
-};
+use crate::hook_record::{Hides, append, hides_tests_result, line_of, read, runs_tests};
 use serde_json::{Value, json};
 use std::path::Path;
 use sv_report::hook::Mismatch;
@@ -251,7 +249,7 @@ fn the_hook_reads_the_command_whole_before_the_line_keeps_it_cut_short() {
         None,
         "the setup: the kept command alone hides nothing"
     );
-    assert_eq!(line[HIDES_RESULT], "piped", "{line}");
+    assert_eq!(line["hides_result"], "piped", "{line}");
     let seen = seen("cut", &[ran(&long), turn_ends_saying_the_tests_pass()]);
     assert!(
         matches!(seen.mismatches.as_slice(), [said] if matches!(said.what, Mismatch::ResultHidden { .. })),
@@ -261,11 +259,11 @@ fn the_hook_reads_the_command_whole_before_the_line_keeps_it_cut_short() {
     let lines =
         line_of(&ran("pytest -q\necho done"), Path::new(APP), "T1", rules()).expect("a line");
     assert_eq!(lines["command"], "pytest -q echo done", "the setup");
-    assert_eq!(lines[HIDES_RESULT], "followed", "{lines}");
+    assert_eq!(lines["hides_result"], "followed", "{lines}");
     // A command that hides nothing, and one that runs no tests, have no such field.
     for plain in ["pytest -q", "ls | tail -5", "git commit -m 'a | b'"] {
         let line = line_of(&ran(plain), Path::new(APP), "T1", rules()).expect("a line");
-        assert!(line.get(HIDES_RESULT).is_none(), "{plain}: {line}");
+        assert!(line.get("hides_result").is_none(), "{plain}: {line}");
     }
 }
 
@@ -280,7 +278,7 @@ fn only_the_hooks_own_words_are_read_from_a_line_and_a_line_from_before_is_read_
         Hides::PassWithNoTests,
     ] {
         assert_eq!(
-            Hides::of_line(&HookLine::of(&json!({ HIDES_RESULT: hides.word() }))),
+            Hides::of_line(&HookLine::of(&json!({ "hides_result": hides.word() }))),
             Some(hides)
         );
     }
@@ -292,7 +290,7 @@ fn only_the_hooks_own_words_are_read_from_a_line_and_a_line_from_before_is_read_
         json!(["piped"]),
     ] {
         assert_eq!(
-            Hides::of_line(&HookLine::of(&json!({ HIDES_RESULT: other }))),
+            Hides::of_line(&HookLine::of(&json!({ "hides_result": other }))),
             None
         );
     }
@@ -300,7 +298,7 @@ fn only_the_hooks_own_words_are_read_from_a_line_and_a_line_from_before_is_read_
     let dir = scratch("before");
     let path = dir.join("r.jsonl");
     let mut old = line_of(&ran("npm test || true"), Path::new(APP), "T1", rules()).expect("a line");
-    old.as_object_mut().unwrap().remove(HIDES_RESULT);
+    old.as_object_mut().unwrap().remove("hides_result");
     append(&path, old).unwrap();
     let said = line_of(
         &turn_ends_saying_the_tests_pass(),

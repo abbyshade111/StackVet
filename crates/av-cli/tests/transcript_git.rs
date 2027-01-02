@@ -159,11 +159,11 @@ impl Place {
         let rules = sv_check::secrets::SecretRules::shared().expect("the rules sv ships");
         let at = format!("2026-12-10T10:00:{:02}Z", self.hook.len());
         let mut line =
-            av_record::hook_record::line_of(&handed, &self.app, &at, rules).expect("a line");
+            av_record::hook_record::made_of(&handed, &self.app, &at, rules).expect("a line");
         if self.hook_notes {
             av_record::hook_record::note_head(&mut line, &self.app);
         }
-        self.hook.push(line);
+        self.hook.push(line.written().expect("the line"));
         self
     }
 

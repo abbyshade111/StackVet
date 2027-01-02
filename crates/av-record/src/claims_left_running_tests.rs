@@ -31,7 +31,7 @@ impl Session {
         let line = hook_record::line_of(&handed, Path::new(APP), WHEN, rules())
             .expect("the hook writes a line for this");
         assert_eq!(
-            line[hook_record::LEFT_RUNNING],
+            line["left_running"],
             json!(true),
             "the setup: the hook kept that it was left running: {line}"
         );
@@ -46,7 +46,7 @@ impl Session {
             hook_record::commits(&HookLine::of(line)),
             "the setup: {line}"
         );
-        line[hook_record::HEAD] = json!(head);
+        line["head"] = json!(head);
         self
     }
 }

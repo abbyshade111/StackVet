@@ -2,8 +2,8 @@
 //! a real checkout, and git is asked as a report asks it.
 
 use super::{noted_in, only_commit_moves, was_cut};
-use crate::hook_line::HookLine;
-use crate::hook_record::{self, HEAD, line_of, note_head};
+use crate::hook_line::{HookLine, changed};
+use crate::hook_record::{self, line_of, note_head};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::process::Command;
@@ -76,7 +76,7 @@ fn line(app: &Path, event: &str, command: &str) -> Value {
         "tool_input": { "command": command },
     });
     let mut line = line_of(&handed, app, "2026-12-24T10:00:00Z", rules()).expect("a line");
-    note_head(&mut line, app);
+    changed(&mut line, |line| note_head(line, app));
     line
 }
 
@@ -116,8 +116,8 @@ fn a_commit_the_tool_s_command_made_counts_as_the_tool_s_though_its_message_name
     let tools = head(&app);
     assert_ne!(tools, persons, "the setup: the command made a commit");
     // The setup: the hook noted both, on the line before and the line after.
-    assert_eq!(lines[0][HEAD], json!(persons), "{}", lines[0]);
-    assert_eq!(lines[1][HEAD], json!(tools), "{}", lines[1]);
+    assert_eq!(lines[0]["head"], json!(persons), "{}", lines[0]);
+    assert_eq!(lines[1]["head"], json!(tools), "{}", lines[1]);
 
     let commits = read(&app, &lines);
     assert_eq!(commits.len(), 2, "{commits:?}");
@@ -171,7 +171,7 @@ fn a_person_s_commit_is_never_put_down_as_the_tool_s() {
 
     // The command made no commit: the two notes are the same, and name a commit that was already there.
     let nothing = runs(&app, "git commit -m 'nothing to commit'", || {});
-    assert_eq!(nothing[0][HEAD], nothing[1][HEAD], "the setup");
+    assert_eq!(nothing[0]["head"], nothing[1]["head"], "the setup");
     assert!(noted_in(&bytes(&nothing)).is_empty());
 
     // The command also asks git for something that can bring a commit in: the person's commit came by the pull.
@@ -179,7 +179,7 @@ fn a_person_s_commit_is_never_put_down_as_the_tool_s() {
         a_persons_commit("pulled\n")
     });
     assert_ne!(
-        pulled[0][HEAD], pulled[1][HEAD],
+        pulled[0]["head"], pulled[1]["head"],
         "the setup: the branch moved"
     );
     assert!(noted_in(&bytes(&pulled)).is_empty());
@@ -203,7 +203,7 @@ fn a_person_s_commit_is_never_put_down_as_the_tool_s() {
     only_after.remove(0);
     assert!(noted_in(&bytes(&only_after)).is_empty());
     let mut no_note = runs(&app, "git commit -m fix", || a_persons_commit("fourth\n"));
-    no_note[0].as_object_mut().unwrap().remove(HEAD);
+    no_note[0].as_object_mut().unwrap().remove("head");
     assert!(noted_in(&bytes(&no_note)).is_empty());
 
     // The same command twice: the first was stopped with its note written, and before the second git could not
@@ -211,10 +211,10 @@ fn a_person_s_commit_is_never_put_down_as_the_tool_s() {
     let stopped = line(&app, "PreToolUse", "git commit -m again");
     let mut second = runs(&app, "git commit -m again", || a_persons_commit("again\n"));
     assert!(
-        stopped[HEAD].is_string() && stopped[HEAD] != second[1][HEAD],
+        stopped["head"].is_string() && stopped["head"] != second[1]["head"],
         "the setup"
     );
-    second[0].as_object_mut().unwrap().remove(HEAD);
+    second[0].as_object_mut().unwrap().remove("head");
     second.insert(0, stopped);
     assert!(noted_in(&bytes(&second)).is_empty());
 
@@ -224,12 +224,12 @@ fn a_person_s_commit_is_never_put_down_as_the_tool_s() {
     assert!(noted_in(&bytes(&another_session)).is_empty());
     let mut another_command = runs(&app, "git commit -m fix", || a_persons_commit("sixth\n"));
     another_command[0] = line(&app, "PreToolUse", "git commit -m other");
-    another_command[0][HEAD] = two[0][HEAD].clone();
+    another_command[0]["head"] = two[0]["head"].clone();
     assert!(noted_in(&bytes(&another_command)).is_empty());
 
     // A commit left running: its line has no note, and one written onto it is not taken.
     let mut left = runs(&app, "git commit -m fix", || a_persons_commit("seventh\n"));
-    left[1][hook_record::LEFT_RUNNING] = json!(true);
+    left[1]["left_running"] = json!(true);
     assert!(noted_in(&bytes(&left)).is_empty());
     std::fs::remove_dir_all(&app).ok();
 }

@@ -18,11 +18,11 @@ impl Session {
     fn remote_noted(mut self, head: &str, held: bool) -> Session {
         let line = self.hook.last_mut().expect("a line to note it on");
         assert!(
-            line[hook_record::HIDES_PUSH].is_string(),
+            line["hides_push"].is_string(),
             "the setup: the note goes on a push that hides its result: {line}"
         );
-        line[hook_record::HEAD] = json!(head);
-        line[hook_record::REMOTE_HOLDS] = json!(held);
+        line["head"] = json!(head);
+        line["remote_holds_head"] = json!(held);
         self
     }
 
@@ -40,7 +40,7 @@ impl Session {
                 "the setup: {line}"
             );
             if let Some(head) = head {
-                line[hook_record::HEAD] = json!(head);
+                line["head"] = json!(head);
             }
         }
         self

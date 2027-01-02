@@ -134,16 +134,13 @@ impl Place {
         for (n, handed) in handed.iter().enumerate() {
             let at = format!("2026-12-26T10:00:0{n}Z");
             let mut line =
-                av_record::hook_record::line_of(handed, &self.app, &at, rules).expect("a line");
+                av_record::hook_record::made_of(handed, &self.app, &at, rules).expect("a line");
             av_record::hook_record::note_head(&mut line, &self.app);
             av_record::hook_record::note_remote(&mut line, &self.app);
+            let line = line.written().expect("the line is written");
             if n == 0 {
                 // The setup: the hook read the push as one that hides its result, and git answered it.
-                assert_eq!(
-                    line[av_record::hook_record::HIDES_PUSH],
-                    json!("piped"),
-                    "{line}"
-                );
+                assert_eq!(line["hides_push"], json!("piped"), "{line}");
                 assert!(
                     av_record::hook_record::remote_note_of(&HookLine::of(&line)).is_some(),
                     "{line}"

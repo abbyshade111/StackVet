@@ -4,9 +4,7 @@
 //! test run whose ending was the command's own was enough, so `pytest tests/unit | tail -5; pytest tests/api`
 //! was said to hide nothing, though nobody saw how the first suite ended.
 
-use crate::hook_record::{
-    HIDES_PUSH, HIDES_RESULT, Hides, hides_git_result, hides_tests_result, line_of, runs_tests,
-};
+use crate::hook_record::{Hides, hides_git_result, hides_tests_result, line_of, runs_tests};
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -31,8 +29,8 @@ fn a_pipe_past_an_and_belongs_to_a_command_that_never_ran_and_hides_nothing_of_t
     }
     // The line says the same, and says whose the `|` is.
     let kept = line("npm test && git push 2>&1 | tail -3");
-    assert!(kept[HIDES_RESULT].is_null(), "{kept}");
-    assert_eq!(kept[HIDES_PUSH], "piped", "{kept}");
+    assert!(kept["hides_result"].is_null(), "{kept}");
+    assert_eq!(kept["hides_push"], "piped", "{kept}");
 }
 
 #[test]
@@ -73,7 +71,7 @@ fn each_different_test_run_must_show_its_own_ending() {
         assert_eq!(hides_tests_result(command), Some(hides), "{command}");
     }
     let kept = line("pytest tests/unit | tail -5; pytest tests/api");
-    assert_eq!(kept[HIDES_RESULT], "piped", "{kept}");
+    assert_eq!(kept["hides_result"], "piped", "{kept}");
 }
 
 #[test]

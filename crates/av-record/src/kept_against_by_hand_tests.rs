@@ -4,7 +4,6 @@
 
 use super::*;
 use crate::hook_record::BEFORE;
-use crate::hook_record::{HEAD, HIDES_PUSH, REMOTE_HOLDS};
 use serde_json::{Value, json};
 
 const A: &str = "c0b722b9aa5d0229b41633f8c697975dc3208190";
@@ -29,9 +28,9 @@ fn ran(event: &str, command: &str) -> Value {
 /// A push whose command hides how it went, after which the hook noted that a remote's branch held the commit.
 fn pushed() -> Value {
     let mut line = ran("PostToolUse", "git push origin main 2>&1 | tail -3");
-    line[HIDES_PUSH] = json!("piped");
-    line[HEAD] = json!(A);
-    line[REMOTE_HOLDS] = json!(true);
+    line["hides_push"] = json!("piped");
+    line["head"] = json!(A);
+    line["remote_holds_head"] = json!(true);
     line
 }
 

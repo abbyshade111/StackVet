@@ -2,8 +2,8 @@
 //! 10 December 2026): which lines get the note, what it is, what happens when git cannot say, and what a reader
 //! takes for a note.
 
-use crate::hook_line::HookLine;
-use crate::hook_record::{self, HEAD, commits, head_of, line_of, note_head};
+use crate::hook_line::{HookLine, changed};
+use crate::hook_record::{self, commits, head_of, line_of, note_head};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::process::Command;
@@ -139,11 +139,11 @@ fn the_line_of_a_command_that_commits_gains_the_commit_s_full_name_and_nothing_e
     assert_eq!(head.len(), 40, "the setup: {head}");
     let before = ran(&app, "git commit -m fix");
     let mut after = before.clone();
-    note_head(&mut after, &app);
-    assert_eq!(after[HEAD], json!(head));
+    changed(&mut after, |line| note_head(line, &app));
+    assert_eq!(after["head"], json!(head));
     // Nothing else on the line changed, and nothing else was added.
     let mut without = after.clone();
-    without.as_object_mut().unwrap().remove(HEAD);
+    without.as_object_mut().unwrap().remove("head");
     assert_eq!(without, before);
     assert_eq!(head_of(&HookLine::of(&after)), Some(head.clone()));
 
@@ -154,8 +154,8 @@ fn the_line_of_a_command_that_commits_gains_the_commit_s_full_name_and_nothing_e
         "Bash",
         json!({ "command": "git commit -m fix" }),
     );
-    note_head(&mut failed, &app);
-    assert_eq!(failed[HEAD], json!(head));
+    changed(&mut failed, |line| note_head(line, &app));
+    assert_eq!(failed["head"], json!(head));
 
     // The branch moves, and the next note is the new commit.
     std::fs::write(app.join("app.py"), "two\n").unwrap();
@@ -163,8 +163,8 @@ fn the_line_of_a_command_that_commits_gains_the_commit_s_full_name_and_nothing_e
     let moved = git(&app, &["rev-parse", "HEAD"]);
     assert_ne!(moved, head);
     let mut next = ran(&app, "git commit -qam two");
-    note_head(&mut next, &app);
-    assert_eq!(next[HEAD], json!(moved));
+    changed(&mut next, |line| note_head(line, &app));
+    assert_eq!(next["head"], json!(moved));
     std::fs::remove_dir_all(&app).ok();
 }
 
@@ -177,8 +177,8 @@ fn a_commit_left_running_in_the_background_gains_no_note_though_git_could_answer
     }
     let (app, head) = checkout("left-running");
     let mut ended = ran(&app, "git commit -m fix");
-    note_head(&mut ended, &app);
-    assert_eq!(ended[HEAD], json!(head), "the setup: git can answer here");
+    changed(&mut ended, |line| note_head(line, &app));
+    assert_eq!(ended["head"], json!(head), "the setup: git can answer here");
 
     let handed = json!({
         "hook_event_name": "PostToolUse",
@@ -188,9 +188,9 @@ fn a_commit_left_running_in_the_background_gains_no_note_though_git_could_answer
         "tool_response": { "backgroundTaskId": "b1" },
     });
     let mut left = line_of(&handed, &app, "2026-12-10T10:00:00Z", rules()).expect("a line");
-    assert_eq!(left[hook_record::LEFT_RUNNING], json!(true), "the setup");
+    assert_eq!(left["left_running"], json!(true), "the setup");
     let before = left.clone();
-    note_head(&mut left, &app);
+    changed(&mut left, |line| note_head(line, &app));
     assert_eq!(left, before, "nothing was added");
     assert_eq!(head_of(&HookLine::of(&left)), None);
     // A note someone wrote onto such a line is still only text: a reader takes it as the line gives it.
@@ -205,8 +205,8 @@ fn no_other_line_gains_a_note_though_git_could_answer() {
     let (app, head) = checkout("others");
     // The setup: for a command that commits, in this very folder, git answers.
     let mut commit = ran(&app, "git commit -m fix");
-    note_head(&mut commit, &app);
-    assert_eq!(commit[HEAD], json!(head));
+    changed(&mut commit, |line| note_head(line, &app));
+    assert_eq!(commit["head"], json!(head));
 
     let handed_stop = json!({
         "hook_event_name": "Stop",
@@ -227,7 +227,7 @@ fn no_other_line_gains_a_note_though_git_could_answer() {
     ];
     for before in others {
         let mut after = before.clone();
-        note_head(&mut after, &app);
+        changed(&mut after, |line| note_head(line, &app));
         assert_eq!(after, before);
     }
     std::fs::remove_dir_all(&app).ok();
@@ -264,7 +264,7 @@ fn when_git_cannot_say_the_line_is_left_exactly_as_it_was() {
     for app in apps {
         let before = ran(app, "git commit -m fix");
         let mut after = before.clone();
-        note_head(&mut after, app);
+        changed(&mut after, |line| note_head(line, app));
         assert_eq!(after, before, "{}", app.display());
         assert_eq!(head_of(&HookLine::of(&after)), None);
     }
@@ -279,7 +279,7 @@ fn a_reader_takes_a_note_only_from_a_command_that_commits_and_only_a_commit_s_fu
     let sixty_four = "8c697975dc320819e662fe3315af49f3dc189a728c697975dc320819e662fe33";
     let noted = |command: &str, head: Value| {
         let mut line = ran(app, command);
-        line[HEAD] = head;
+        line["head"] = head;
         head_of(&HookLine::of(&line))
     };
     assert_eq!(
@@ -323,7 +323,7 @@ fn a_line_with_a_note_is_chained_like_any_other_and_the_record_still_checks_out(
     let records = fresh("chained-record");
     let record = records.join("hook.jsonl");
     let mut commit = ran(&app, "git commit -m fix");
-    note_head(&mut commit, &app);
+    changed(&mut commit, |line| note_head(line, &app));
     for line in [ran(&app, "pytest -q"), commit, ran(&app, "git status")] {
         hook_record::append(&record, line).expect("the line is written");
     }
