@@ -53,6 +53,49 @@ pub fn shows_no_record(
             .all(|((real, first), second)| real == first || first != second)
 }
 
+/// Whether `other`, the page as a second person was shown it, is the one its `owner` was shown, before and after (ADR-196).
+/// Each of `names` is what one of the two is called, and is not counted. Nor is what was new between the owner's two,
+/// such as a form's one-time code, when the second person has something as long in its place.
+///
+/// Something that stayed the same for all three must be missing from the page of a `made_up` record. Otherwise all they
+/// share is what any page of the app has.
+pub fn same_page(
+    owner: [&ProbeResponse; 2],
+    other: &ProbeResponse,
+    made_up: &ProbeResponse,
+    names: &[String],
+) -> bool {
+    let all = [owner[0], owner[1], other, made_up];
+    if all
+        .iter()
+        .any(|r| r.body.chars().count() >= crate::probes::KEPT_WHOLE_CHARS)
+    {
+        return false;
+    }
+    let [first, second, other, made_up] = all.map(|r| {
+        let unnamed = names.iter().fold(r.body.clone(), |page, name| {
+            page.replace(name.as_str(), "\0")
+        });
+        pieces(&unnamed, &BTreeSet::new())
+    });
+    if first.len() != second.len() || first.len() != other.len() {
+        return false;
+    }
+    let anywhere: BTreeSet<&String> = made_up.iter().collect();
+    let mut of_the_record = false;
+    for ((first, second), other) in first.iter().zip(&second).zip(&other) {
+        if first == second {
+            if first != other {
+                return false;
+            }
+            of_the_record |= !anywhere.contains(first);
+        } else if first.chars().count() != other.chars().count() {
+            return false;
+        }
+    }
+    of_the_record
+}
+
 /// A page cut where its words and its marks end: at white space, quotation marks, and `<` and `>`. Never at the `-`, `_`,
 /// or `.` that a one-time code may or may not have, or the same page would come to a different number of pieces each time
 /// and read as another. In each piece, the words in `own` are left out.

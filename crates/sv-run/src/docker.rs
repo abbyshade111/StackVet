@@ -1099,20 +1099,31 @@ impl DockerBackend {
         let every = !plan.only_given_questions;
         // For `sv weaken`, the setup step first, and the questions with what it printed (ADR-192). In `sv run` the
         // suite of the test users runs it, after the questions asked as a stranger.
-        let mut setup_values = Default::default();
+        let mut setup_values = std::collections::BTreeMap::new();
         let mut with_values = Vec::new();
+        let mut as_two = plan.as_two_people.clone();
+        let mut set_up_with = None;
         if let Some(setup) = plan.setup.as_ref().filter(|_| !every) {
             let accounts = plan
                 .users
                 .as_ref()
                 .map_or_else(|| crate::new_accounts(false, false), crate::accounts_for);
             let filled = self.seed(&app, setup, &accounts).and_then(|values| {
-                let probes = sv_check::route_guards::removable::records::filled_in(probes, &values)
-                    .map_err(|why| format!("{why}."))?;
+                use sv_check::route_guards::removable::records::{filled, filled_in};
+                let probes = filled_in(probes, &values).map_err(|why| format!("{why}."))?;
+                for page in &mut as_two {
+                    for address in [&mut page.address, &mut page.made_up] {
+                        *address = filled(address, &values).map_err(|why| format!("{why}."))?;
+                    }
+                }
                 Ok((values, probes))
             });
             match filled {
                 Ok((values, probes)) => {
+                    set_up_with = Some(sv_check::signed_in::Accounts {
+                        seed_values: values.clone(),
+                        ..accounts
+                    });
                     setup_values = values;
                     with_values = probes;
                 }
@@ -1183,6 +1194,22 @@ impl DockerBackend {
             drop(guard);
             return Err(CannotRun::ServiceStopped { lost });
         }
+
+        // For `sv weaken`, the pages about a record as both test users (ADR-196), as the accounts the setup step was given.
+        let as_two_people = plan
+            .users
+            .as_ref()
+            .filter(|_| !every && !as_two.is_empty())
+            .map(|users| {
+                let accounts = set_up_with.unwrap_or_else(|| crate::accounts_for(users));
+                let with = sv_check::script::With {
+                    mail: true,
+                    ..Default::default()
+                };
+                let mut http =
+                    sv_check::script::Services::http(&harness, sv_check::script::Target::App, with);
+                sv_check::signed_in::second_person::ask(&mut *http, users, &accounts, &as_two)
+            });
 
         // What the stand-ins received, read before they go (ADR-082), with the run's test secrets
         // blanked by value.
@@ -1346,6 +1373,7 @@ impl DockerBackend {
             reached,
             answered_last,
             setup_values,
+            as_two_people,
         })
     }
 }

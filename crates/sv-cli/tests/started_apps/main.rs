@@ -18,3 +18,4 @@ mod routes_left;
 mod seen_record;
 mod weakened;
 mod weakened_express;
+mod weakened_two_people;

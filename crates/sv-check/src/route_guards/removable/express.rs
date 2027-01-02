@@ -102,7 +102,7 @@ pub(super) struct Group {
 
 #[derive(Default)]
 pub(super) struct Express {
-    /// The routes with a check of their own.
+    /// The routes, each with the check of its own, if it has one.
     pub pages: Vec<OnRoute>,
     pub groups: Vec<Group>,
     /// Every sign-in check seen, on a page or not.
@@ -1207,7 +1207,7 @@ fn lay<'e>(
     }
 }
 
-/// The pages with a check of their own in one app, and what each check on more than one page is in front of.
+/// The pages of one app, and what each check on more than one page is in front of.
 fn in_front(line: &[Laid], pages: &mut Vec<OnRoute>, groups: &mut BTreeMap<Place, Group>) {
     let mut before: Vec<(Place, &str, bool)> = Vec::new();
     for laid in line {
@@ -1238,14 +1238,12 @@ fn in_front(line: &[Laid], pages: &mut Vec<OnRoute>, groups: &mut BTreeMap<Place
                         group.routes.push(route.clone());
                     }
                 }
-                if !guard.written.is_empty() {
-                    pages.push(OnRoute {
-                        route,
-                        guard: On::One(guard.clone()),
-                        address_known: laid.path.is_some(),
-                        behind: !behind.is_empty(),
-                    });
-                }
+                pages.push(OnRoute {
+                    route,
+                    guard: On::One(guard.clone()),
+                    address_known: laid.path.is_some(),
+                    behind: !behind.is_empty(),
+                });
             }
             What::Check { guard, exact } => {
                 let group = groups.entry(place.clone()).or_insert_with(|| Group {

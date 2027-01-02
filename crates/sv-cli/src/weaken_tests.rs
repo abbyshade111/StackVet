@@ -88,6 +88,7 @@ pub(super) fn weakened(dir: &Path, most: usize, start: &Start) -> (i32, String) 
         &dir.join("kept"),
         most,
         start,
+        &|_| panic!("asked as two people, with no test users"),
         &mut |l| {
             said.push_str(l);
             said.push('\n');
@@ -322,6 +323,7 @@ fn an_app_whose_folder_holds_the_copies_is_refused() {
         &app_dir.join("kept"),
         5,
         &as_the_copy_says,
+        &|_| panic!("asked as two people, with no test users"),
         &mut |_| {},
     );
     assert!(

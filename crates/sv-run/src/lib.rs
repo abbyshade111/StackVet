@@ -759,6 +759,9 @@ pub struct RunPlan {
     /// With `only_given_questions`, the app's setup step, run before the questions, whose addresses may cite what it
     /// prints (ADR-192). `None` runs none.
     pub setup: Option<String>,
+    /// With `setup`, the pages to ask for as both test users (ADR-196), whose addresses may cite what it prints. Empty
+    /// signs nobody in.
+    pub as_two_people: Vec<sv_check::signed_in::second_person::AtRecord>,
 }
 
 /// The port the app is told to listen on. Fixed rather than chosen: nothing is published to the
@@ -851,6 +854,7 @@ impl RunPlan {
             public_keys: Vec::new(),
             only_given_questions: false,
             setup: None,
+            as_two_people: Vec::new(),
         })
     }
 }
@@ -1056,6 +1060,9 @@ pub struct RunOutcome {
     /// What the setup step printed as `NAME=value` lines, when `RunPlan::setup` was run (ADR-192). Values the app may mean
     /// to keep to itself: for working out what was asked, never to be printed or written down.
     pub setup_values: std::collections::BTreeMap<String, String>,
+    /// What each page of `RunPlan::as_two_people` came to, in order, or why they could not be asked for. `None` when there
+    /// were none.
+    pub as_two_people: Option<Result<Vec<sv_check::signed_in::second_person::Shown>, String>>,
 }
 
 impl RunOutcome {
@@ -1091,6 +1098,7 @@ impl RunOutcome {
             reached: _,
             answered_last: _,
             setup_values: _,
+            as_two_people: _,
         } = self;
         [
             ("as two test users", signed_in),
