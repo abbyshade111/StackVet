@@ -16,8 +16,8 @@
 //! Without a note there is nothing to go by, and the claim is not supported by the record. It is never contradicted
 //! by this: the push may well have landed.
 
+use crate::hook_line::HookLine;
 use crate::hook_record::{self, Hides};
-use serde_json::Value;
 
 /// What the hook's notes show of a push or a commit whose ending its command hides.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,7 +56,7 @@ fn brief(name: &str) -> &str {
 impl Hidden {
     /// Of the `git push` on `line`, the line written after a command: `None` when the command does not push, or
     /// the push's ending is the command's own.
-    pub fn of_push(line: &Value) -> Option<Hidden> {
+    pub fn of_push(line: &HookLine) -> Option<Hidden> {
         let hides = Hides::of_git(line, "push")?;
         let shown = match hook_record::remote_note_of(line) {
             Some((head, true)) => Shown::RemoteHolds { head },
@@ -80,14 +80,15 @@ impl Hidden {
     }
 
     /// Of the `git commit` on `line`, with the commit the hook noted on the line written before the same call.
-    pub fn of_commit(line: &Value, before: Option<&str>) -> Option<Hidden> {
+    pub fn of_commit(line: &HookLine, before: Option<&str>) -> Option<Hidden> {
         let hides = Hides::of_git(line, "commit")?;
         let shown = match (before, hook_record::head_of(line)) {
             (Some(before), Some(after)) if before == after => Shown::Stayed { at: after },
             (Some(before), Some(after)) => {
                 let (before, after) = (before.to_owned(), after);
-                if line["command"]
-                    .as_str()
+                if line
+                    .command
+                    .as_deref()
                     .is_some_and(crate::whose_commit::only_commit_moves)
                 {
                     Shown::Moved { before, after }

@@ -20,7 +20,7 @@
 //!
 //! Nothing here judges anything: a timeline is for reading, and a report with one concludes what it did without.
 
-use crate::hook_record::{ASKED, BEFORE, RAN, SAID};
+use crate::hook_line::HookLine;
 use serde_json::Value;
 use std::io::Read as _;
 use std::path::Path;
@@ -141,41 +141,38 @@ fn claim(kind: &str) -> String {
     }
 }
 
-fn claims(line: &Value) -> Option<String> {
-    let kinds: Vec<String> = line["claims"]
-        .as_array()?
-        .iter()
-        .filter_map(Value::as_str)
-        .map(claim)
-        .collect();
+fn claims(line: &HookLine) -> Option<String> {
+    let kinds: Vec<String> = line.claims.iter().map(|kind| claim(kind)).collect();
     (!kinds.is_empty()).then(|| kinds.join(", "))
 }
 
 /// What a line of the hook record says happened, or `None` for a kind of line this reader does not know.
-pub fn of_hook_line(line: &Value) -> Option<String> {
-    let tool = line["tool"].as_str().unwrap_or("a tool");
-    let given = match (line["command"].as_str(), line["file"].as_str()) {
+pub fn of_hook_line(line: &HookLine) -> Option<String> {
+    // The record's kinds of line, and not this module's `Event`, a line of the timeline.
+    use crate::hook_line::Event;
+    let tool = line.tool.as_deref().unwrap_or("a tool");
+    let given = match (line.command.as_deref(), line.file.as_deref()) {
         (Some(command), _) => Some(format!("run: {command}")),
         (None, Some(file)) => Some(format!("write {file}")),
         (None, None) => None,
     };
-    Some(match line["event"].as_str()? {
-        BEFORE => format!("the tool went to {}", given?),
-        ASKED => match line["summary"].as_str().unwrap_or_default() {
+    Some(match line.event? {
+        Event::Before => format!("the tool went to {}", given?),
+        Event::Asked => match line.summary.as_deref().unwrap_or_default() {
             "" => format!("you were asked to let {tool} run"),
             summary => format!("you were asked to let {tool} run, given: {summary}"),
         },
-        "PostToolUse" if line["left_running"].as_bool() == Some(true) => {
+        Event::PostToolUse if line.left_running => {
             format!(
                 "the tool started this and left it running: {}",
-                line["command"].as_str()?
+                line.command.as_deref()?
             )
         }
-        "PostToolUse" => match (line["command"].as_str(), line["file"].as_str()) {
+        Event::PostToolUse => match (line.command.as_deref(), line.file.as_deref()) {
             (Some(command), _) => format!("the tool ran: {command}"),
             (None, file) => format!("the tool wrote {}", file?),
         },
-        "PostToolUseFailure" => match (line["command"].as_str(), line["file"].as_str()) {
+        Event::PostToolUseFailure => match (line.command.as_deref(), line.file.as_deref()) {
             (Some(command), _) => {
                 format!("the tool ran this, and it ended with an error: {command}")
             }
@@ -184,12 +181,12 @@ pub fn of_hook_line(line: &Value) -> Option<String> {
                 file?
             ),
         },
-        RAN if line["failed"].as_bool() == Some(true) => {
+        Event::Ran if line.failed => {
             format!("{tool} ran, and ended with an error")
         }
-        RAN => format!("{tool} ran"),
-        SAID => format!("the tool wrote you a message that says: {}", claims(line)?),
-        "Stop" => {
+        Event::Ran => format!("{tool} ran"),
+        Event::Said => format!("the tool wrote you a message that says: {}", claims(line)?),
+        Event::Stop => {
             let ended = match claims(line) {
                 Some(said) => format!("the tool's turn ended, its last message saying: {said}"),
                 None => "the tool's turn ended".to_owned(),
@@ -199,7 +196,7 @@ pub fn of_hook_line(line: &Value) -> Option<String> {
                 None => ended,
             }
         }
-        _ => return None,
+        Event::Other => return None,
     })
 }
 
@@ -440,7 +437,7 @@ pub fn of_sources(sources: Sources) -> Timeline {
                 }
             }
             let what = match from {
-                From::Hook => of_hook_line(&line),
+                From::Hook => of_hook_line(&HookLine::of(&line)),
                 _ => of_proxy_line(&line),
             };
             let Some(what) = what else {

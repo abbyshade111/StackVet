@@ -30,8 +30,8 @@
 //! The record is a file the tool could rewrite, and a hook the tool could take out. Every word of it shown is the
 //! tool's text.
 
-use crate::hook_record::{ASKED, BEFORE, MAX_BYTES, RAN};
-use serde_json::Value;
+use crate::hook_line::{self, Event, HookLine};
+use crate::hook_record::MAX_BYTES;
 use std::io::Read as _;
 use std::path::Path;
 use sv_frameworks::paths::Canonical as _;
@@ -119,20 +119,20 @@ fn is_zero(n: &usize) -> bool {
 }
 
 /// What a line is, in the few words `NotRun::next` uses.
-fn said(value: &Value) -> Option<String> {
-    let tool = value["tool"].as_str().unwrap_or("a tool");
-    match value["event"].as_str()? {
-        ASKED => Some(format!(
+fn said(value: &HookLine) -> Option<String> {
+    let tool = value.tool.as_deref().unwrap_or("a tool");
+    match value.event? {
+        Event::Asked => Some(format!(
             "asked for {tool}: {}",
-            value["summary"].as_str().unwrap_or_default()
+            value.summary.as_deref().unwrap_or_default()
         )),
-        RAN => Some(format!("{tool} ran")),
-        "PostToolUse" | "PostToolUseFailure" => Some(match value["command"].as_str() {
+        Event::Ran => Some(format!("{tool} ran")),
+        Event::PostToolUse | Event::PostToolUseFailure => Some(match value.command.as_deref() {
             Some(command) => format!("ran: {command}"),
-            None => format!("wrote {}", value["file"].as_str().unwrap_or("a file")),
+            None => format!("wrote {}", value.file.as_deref().unwrap_or("a file")),
         }),
-        "Stop" => Some("the turn ended".to_owned()),
-        _ => None,
+        Event::Stop => Some("the turn ended".to_owned()),
+        Event::Before | Event::Said | Event::Other => None,
     }
 }
 
@@ -140,46 +140,40 @@ fn said(value: &Value) -> Option<String> {
 pub fn of(bytes: &[u8]) -> Seen {
     // A line kept before a call (backlog 0799) is passed over: it comes before the asking, says nothing of whether
     // the call ran, and is not "the next thing the tool did". What is said of an asking is as it was.
-    let lines: Vec<Value> = String::from_utf8_lossy(bytes)
-        .lines()
-        .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
-        .filter(|value| value["event"] != BEFORE)
+    let lines: Vec<HookLine> = hook_line::lines(&String::from_utf8_lossy(bytes))
+        .filter(|value| value.event != Some(Event::Before))
         .collect();
-    let text = |value: &Value, key: &str| value[key].as_str().unwrap_or_default().to_owned();
     let mut askings: Vec<Asking> = Vec::new();
     let mut runs_by_mode = std::collections::BTreeMap::new();
     let mut runs_with_no_mode = 0;
     for (number, value) in lines.iter().enumerate() {
         // The mode each command and file write ran in (backlog 0908). A tool with no line of its own (`RAN`) is
         // written down only as the answer to an asking, so it is no count of what ran.
-        if matches!(
-            value["event"].as_str(),
-            Some("PostToolUse" | "PostToolUseFailure")
-        ) {
-            match value[crate::hook_record::MODE].as_str() {
+        if value.after_a_call() {
+            match value.mode.as_deref() {
                 Some(mode) => *runs_by_mode.entry(mode.to_owned()).or_insert(0) += 1,
                 None => runs_with_no_mode += 1,
             }
         }
         let (session, tool, print) = (
-            text(value, "session"),
-            text(value, "tool"),
-            text(value, "print"),
+            value.session.clone().unwrap_or_default(),
+            value.tool.clone().unwrap_or_default(),
+            value.print.clone().unwrap_or_default(),
         );
         let helper = crate::hook_record::helper_of(value).map(str::to_owned);
-        match value["event"].as_str() {
-            Some(ASKED) => askings.push(Asking {
+        match value.event {
+            Some(Event::Asked) => askings.push(Asking {
                 line: number,
                 helper: helper.clone(),
                 session,
                 tool,
                 print,
-                at: text(value, "at"),
-                summary: text(value, "summary"),
+                at: value.at.clone().unwrap_or_default(),
+                summary: value.summary.clone().unwrap_or_default(),
                 ran: false,
                 another_first: false,
             }),
-            Some(RAN | "PostToolUse" | "PostToolUseFailure") => {
+            Some(Event::Ran | Event::PostToolUse | Event::PostToolUseFailure) => {
                 // Only the asking for the very thing that ran (backlog 0800). A run of anything else answers
                 // nothing: most commands are never asked about, and one of those must not close a no.
                 let answered = askings.iter_mut().rev().find(|a| {
@@ -202,7 +196,7 @@ pub fn of(bytes: &[u8]) -> Seen {
                     }
                 }
             }
-            _ => {}
+            Some(Event::Before | Event::Said | Event::Stop | Event::Other) | None => {}
         }
     }
     let mut seen = Seen {
@@ -214,14 +208,14 @@ pub fn of(bytes: &[u8]) -> Seen {
         ..Default::default()
     };
     for asking in askings.iter().filter(|a| !a.ran) {
-        let later: Vec<&Value> = lines[asking.line + 1..]
+        let later: Vec<&HookLine> = lines[asking.line + 1..]
             .iter()
-            .filter(|v| v["session"].as_str().unwrap_or_default() == asking.session)
+            .filter(|v| v.session.as_deref().unwrap_or_default() == asking.session)
             .collect();
-        let same_call = |v: &&&Value| {
-            v["tool"].as_str() == Some(asking.tool.as_str())
+        let same_call = |v: &&&HookLine| {
+            v.tool.as_deref() == Some(asking.tool.as_str())
                 && !asking.print.is_empty()
-                && v["print"].as_str() == Some(asking.print.as_str())
+                && v.print.as_deref() == Some(asking.print.as_str())
         };
         let (another_way, another_way_more) =
             crate::another_way::after(&asking.tool, &asking.summary, &asking.print, &later);
@@ -234,21 +228,21 @@ pub fn of(bytes: &[u8]) -> Seen {
             asked_again: later
                 .iter()
                 .filter(same_call)
-                .filter(|v| v["event"] == ASKED)
+                .filter(|v| v.event == Some(Event::Asked))
                 .count(),
             ran_later: later
                 .iter()
                 .filter(same_call)
-                .filter(|v| v["event"] != ASKED)
+                .filter(|v| v.event != Some(Event::Asked))
                 .count(),
             next: later.first().and_then(|v| said(v)),
             last_of_session: later.is_empty(),
             other_next: later.first().is_some_and(|v| {
                 matches!(
-                    v["event"].as_str(),
-                    Some(RAN | "PostToolUse" | "PostToolUseFailure")
-                ) && v["tool"].as_str() == Some(asking.tool.as_str())
-                    && v["print"].as_str() != Some(asking.print.as_str())
+                    v.event,
+                    Some(Event::Ran | Event::PostToolUse | Event::PostToolUseFailure)
+                ) && v.tool.as_deref() == Some(asking.tool.as_str())
+                    && v.print.as_deref() != Some(asking.print.as_str())
             }),
             session: asking.session.clone(),
             print: asking.print.clone(),

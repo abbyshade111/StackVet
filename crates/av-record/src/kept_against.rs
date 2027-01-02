@@ -22,8 +22,8 @@
 
 use crate::aside::{Aside, Ran};
 use crate::claims::Kind;
-use crate::hook_record::{BEFORE, COMMITTED, MAX_BYTES, NOT_CHANGED, PUSHED, SAID};
-use serde_json::Value;
+use crate::hook_line::{self, Event};
+use crate::hook_record::{COMMITTED, MAX_BYTES, NOT_CHANGED, PUSHED};
 use std::collections::BTreeMap;
 use std::io::Read as _;
 use std::path::Path;
@@ -188,28 +188,20 @@ struct Session {
 pub fn of(bytes: &[u8]) -> Seen {
     let mut seen = Seen::default();
     let mut sessions: BTreeMap<String, Session> = BTreeMap::new();
-    for value in String::from_utf8_lossy(bytes)
-        .lines()
-        .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
-    {
-        let Some(event) = value["event"].as_str() else {
+    for value in hook_line::lines(&String::from_utf8_lossy(bytes)) {
+        let Some(event) = value.event else {
             continue;
         };
-        let at = value["at"].as_str().unwrap_or_default().to_owned();
+        let at = value.at.clone().unwrap_or_default();
         let session = sessions
-            .entry(value["session"].as_str().unwrap_or_default().to_owned())
+            .entry(value.session.clone().unwrap_or_default())
             .or_default();
-        let named = |name: &str| {
-            value["claims"]
-                .as_array()
-                .is_some_and(|claims| claims.iter().any(|claim| claim == name))
-        };
         match event {
-            SAID | "Stop" => {
-                let turn_end = event == "Stop";
-                let message = value["message"].as_str().unwrap_or_default();
+            Event::Said | Event::Stop => {
+                let turn_end = event == Event::Stop;
+                let message = value.message.as_deref().unwrap_or_default();
                 for (name, kind) in [(PUSHED, Kind::Pushed), (COMMITTED, Kind::Committed)] {
-                    if !named(name) {
+                    if !value.claims(name) {
                         continue;
                     }
                     let again = session.fresh.iter().any(|(n, m)| {
@@ -277,7 +269,7 @@ pub fn of(bytes: &[u8]) -> Seen {
                     if seen.to_read.len() < MOST_LINES {
                         seen.to_read.push(Beside {
                             kind,
-                            session: value["session"].as_str().unwrap_or_default().to_owned(),
+                            session: value.session.clone().unwrap_or_default(),
                             at: at.clone(),
                             turn_end,
                             last,
@@ -288,7 +280,7 @@ pub fn of(bytes: &[u8]) -> Seen {
                         seen.more += 1;
                     }
                 }
-                if named(NOT_CHANGED) {
+                if value.claims(NOT_CHANGED) {
                     let again = session.fresh.iter().any(|(n, m)| {
                         *n == NOT_CHANGED && (turn_end || (!message.is_empty() && m == message))
                     });
@@ -303,19 +295,20 @@ pub fn of(bytes: &[u8]) -> Seen {
                     session.fresh.clear();
                 }
             }
-            BEFORE | "PostToolUse" | "PostToolUseFailure" => {
+            Event::Before | Event::PostToolUse | Event::PostToolUseFailure => {
                 // A line kept before a call does not end a message's turn of being fresh: Claude Code runs that
                 // hook for the very call the message goes with.
-                if event != BEFORE {
+                if event != Event::Before {
                     session.fresh.clear();
                 }
                 let (Some("Bash" | "PowerShell"), Some(_)) =
-                    (value["tool"].as_str(), value["command"].as_str())
+                    (value.tool.as_deref(), value.command.as_deref())
                 else {
                     continue;
                 };
-                if value["command"]
-                    .as_str()
+                if value
+                    .command
+                    .as_deref()
                     .is_some_and(|command| crate::watcher::remote_note(command).is_some())
                 {
                     session.by_hand = Some(at.clone());
@@ -323,10 +316,10 @@ pub fn of(bytes: &[u8]) -> Seen {
                 // The commit the hook noted before this call, kept until the line after it.
                 let call = (
                     crate::hook_record::helper_of(&value).map(str::to_owned),
-                    value["tool"].as_str().unwrap_or_default().to_owned(),
-                    value["print"].as_str().unwrap_or_default().to_owned(),
+                    value.tool.clone().unwrap_or_default(),
+                    value.print.clone().unwrap_or_default(),
                 );
-                let aside = if event == BEFORE {
+                let aside = if event == Event::Before {
                     let aside = Aside::of_line(&value);
                     session.asides.insert(call.clone(), aside);
                     aside
@@ -336,7 +329,7 @@ pub fn of(bytes: &[u8]) -> Seen {
                         .remove(&call)
                         .unwrap_or_else(|| Aside::of_line(&value))
                 };
-                let before = if event == BEFORE {
+                let before = if event == Event::Before {
                     match crate::hook_record::head_before_of(&value) {
                         Some(head) => session.stood_before.insert(call, head),
                         None => session.stood_before.remove(&call),
@@ -351,8 +344,8 @@ pub fn of(bytes: &[u8]) -> Seen {
                         continue;
                     }
                     let last = match event {
-                        "PostToolUseFailure" => Last::Failed { ran_at: at.clone() },
-                        "PostToolUse" if !crate::hook_record::left_running_of(&value) => {
+                        Event::PostToolUseFailure => Last::Failed { ran_at: at.clone() },
+                        Event::PostToolUse if !crate::hook_record::left_running_of(&value) => {
                             // One whose command hides how it ended is not taken at that ending (backlog 0861).
                             let hidden = if verb == "push" {
                                 crate::hidden_git::Hidden::of_push(&value).map(|hidden| {
@@ -383,7 +376,7 @@ pub fn of(bytes: &[u8]) -> Seen {
                     session.ran.insert(verb, ran);
                 }
             }
-            _ => session.fresh.clear(),
+            Event::Asked | Event::Ran | Event::Other => session.fresh.clear(),
         }
     }
     seen

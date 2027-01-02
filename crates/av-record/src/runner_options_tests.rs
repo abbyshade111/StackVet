@@ -1,6 +1,7 @@
 //! A runner told by its own options to run nothing, or to end without an error whatever its tests did (backlog 1081).
 //! What each option does was tried with the real programs, and one failing test; the record's entry names them.
 
+use crate::hook_line::HookLine;
 use crate::hook_record::{Hides, TestRun, hides_tests_result, runs_tests};
 
 #[test]
@@ -198,10 +199,10 @@ fn each_new_reason_has_a_word_of_its_own() {
     use serde_json::json;
     for hides in [Hides::IfPresent, Hides::IgnoresFailures] {
         let line = json!({ crate::hook_record::HIDES_RESULT: hides.word() });
-        assert_eq!(Hides::of_line(&line), Some(hides));
+        assert_eq!(Hides::of_line(&HookLine::of(&line)), Some(hides));
     }
     let line = json!({ crate::hook_record::HIDES_RESULT: "ignores-failure" });
-    assert_eq!(Hides::of_line(&line), None);
+    assert_eq!(Hides::of_line(&HookLine::of(&line)), None);
 }
 
 #[test]

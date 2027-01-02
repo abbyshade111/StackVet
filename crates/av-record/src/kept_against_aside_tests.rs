@@ -2,8 +2,9 @@
 
 use super::*;
 use crate::aside::ASIDE;
+use crate::hook_record::BEFORE;
 use crate::hook_record::RUNS;
-use serde_json::json;
+use serde_json::{Value, json};
 
 fn counted(lines: &[Value]) -> (usize, usize, usize) {
     let text: String = lines

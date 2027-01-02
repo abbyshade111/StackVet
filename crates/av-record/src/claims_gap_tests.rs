@@ -5,6 +5,7 @@
 //! with no line at all is a gap, and what the record does not hold after it shows nothing.
 
 use super::*;
+use serde_json::Value;
 
 impl Session {
     /// The tool's editor writes `file`, with the line the hook keeps before the call as well as the one after.

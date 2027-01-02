@@ -3,8 +3,9 @@
 //! commit is not counted as bearing the push out.
 
 use super::*;
+use crate::hook_record::BEFORE;
 use crate::hook_record::{HEAD, HIDES_PUSH, REMOTE_HOLDS};
-use serde_json::json;
+use serde_json::{Value, json};
 
 const A: &str = "c0b722b9aa5d0229b41633f8c697975dc3208190";
 const BY_HAND: &str = "git update-ref refs/remotes/origin/main HEAD";

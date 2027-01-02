@@ -1,6 +1,6 @@
 # AgentVet reads its records by string key in 265 places, so a misspelled key compiles and reads as not there
 
-**Status:** partly done: part 1 is under way, and parts 2 (the writer) and 3 (the other records) are open
+**Status:** partly done: parts 2 (the writer) and 3 (the transcript, the pass-through's record, and the build-loop record)
 
 **Found,** 25 December 2026, by a cloud session, when the owner asked which features of Rust the code does not
 yet use. Counted the same day on `main`, over program code only (tests left out). Filed at the owner's word.
@@ -26,7 +26,7 @@ every kind of event, so a new kind cannot be forgotten by a reader.
 
 1. **The hook record's line as it is read.** One type for a line read back, with every field that may be missing
    marked so, and every reader in `av-record` taking that type. The writer is left alone at first.
-   **Part status:** claimed by cloud session funny-thompson, 2027-01-02
+   **Part status:** done, 2027-01-02
 2. **The writer.** The hook then builds its line from the same type.
    **Part status:** open
 3. **The transcript, the pass-through's record, and the build-loop record,** in turn.
@@ -47,3 +47,7 @@ every kind of event, so a new kind cannot be forgotten by a reader.
 **Not measured:** how many of the 265 places a typed line would remove, and whether any reader relies today on a
 key being read two ways. The count is of the patterns `name["key"]` and `.get("key")`; a key read another way is not
 in it.
+
+**Part 1, 2 January 2027.** `HookLine`, in `crates/av-record/src/hook_line.rs`, is a line of the hook record as it is read, and the thirteen files of `av-record` that read one take it. ADR-122 has the entry, with what was checked.
+Counted over program code by the two patterns above and the constants used as keys, `av-record` went from 296 places to 178; the rest are the writer's and the other records'. No reader was found to rely on a key being read two ways.
+What an edit to part 2 should know: a test (`every_key_the_hook_writes_has_a_field_here`) holds the writer's keys to the type's fields both ways until the writer builds its line from the type; the chain is still over the loose value, and the type has no `Serialize`, so that nothing can hash one.

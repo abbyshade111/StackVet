@@ -3,6 +3,7 @@
 //! cleared. The rest of what the looks do is in `turn_files_tests.rs`.
 
 use super::*;
+use crate::hook_line::HookLine;
 
 fn rules() -> &'static sv_check::secrets::SecretRules {
     sv_check::secrets::SecretRules::shared().expect("the rules sv ships")
@@ -153,7 +154,7 @@ fn a_line_that_names_every_changed_file_says_nothing_of_more_or_of_any_gone() {
 #[test]
 fn each_reason_a_turn_was_not_compared_is_said_in_its_own_words() {
     let why = |not: &str| {
-        compared_of(&json!({ COMPARED: { "not": not } }))
+        compared_of(&HookLine::of(&json!({ COMPARED: { "not": not } })))
             .unwrap()
             .why_not()
             .expect("a reason was given")

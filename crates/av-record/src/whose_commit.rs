@@ -13,8 +13,8 @@
 //! runs. A record is a file on the person's computer: lines taken out of it make a commit read as it did before
 //! (by its message), and nothing here makes a commit read as a person's.
 
+use crate::hook_line;
 use crate::hook_record;
-use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -101,16 +101,12 @@ pub(crate) fn noted_in(bytes: &[u8]) -> BTreeMap<String, String> {
     // The call a line belongs to: the session, the helper, the tool, and the fingerprint of what it was given, as
     // the line before a call and the line after it both hold them.
     let mut begun: BTreeMap<(String, String, String, String), String> = BTreeMap::new();
-    for line in String::from_utf8_lossy(bytes)
-        .lines()
-        .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
-    {
-        let text = |name: &str| line[name].as_str().unwrap_or_default().to_owned();
+    for line in hook_line::lines(&String::from_utf8_lossy(bytes)) {
         let key = (
-            text("session"),
-            text(hook_record::HELPER),
-            text("tool"),
-            text("print"),
+            line.session.clone().unwrap_or_default(),
+            line.helper.clone().unwrap_or_default(),
+            line.tool.clone().unwrap_or_default(),
+            line.print.clone().unwrap_or_default(),
         );
         if hook_record::goes_to_commit(&line) {
             // A line with no note takes an earlier call's note away: it is not this call's.
@@ -120,11 +116,9 @@ pub(crate) fn noted_in(bytes: &[u8]) -> BTreeMap<String, String> {
             };
         } else if hook_record::commits(&line) {
             let before = begun.remove(&key);
-            if let (Some(before), Some(after), Some(command)) = (
-                before,
-                hook_record::head_of(&line),
-                line["command"].as_str(),
-            ) && before != after
+            if let (Some(before), Some(after), Some(command)) =
+                (before, hook_record::head_of(&line), line.command.as_deref())
+                && before != after
                 && !hook_record::left_running_of(&line)
                 && only_commit_moves(command)
             {

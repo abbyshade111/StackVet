@@ -17,8 +17,8 @@
 //! A record is a file on the person's computer, and what is in it could be anything: a line counts only when it
 //! names one of the tools the hook keeps a line for, a fingerprint, and a command or a file.
 
-use crate::hook_record::{ASKED, BEFORE, TOOLS};
-use serde_json::Value;
+use crate::hook_line::{Event, HookLine};
+use crate::hook_record::TOOLS;
 use std::collections::HashMap;
 use sv_report::hook::{HookSeen, NoEnd};
 
@@ -55,13 +55,12 @@ pub(crate) struct Calls {
 
 impl Calls {
     /// Takes in line `number` of the record.
-    pub(crate) fn note(&mut self, number: usize, value: &Value) {
-        let text = |key: &str| value[key].as_str().unwrap_or_default().to_owned();
-        let session = text("session");
+    pub(crate) fn note(&mut self, number: usize, value: &HookLine) {
+        let session = value.session.clone().unwrap_or_default();
         self.last.insert(session.clone(), number);
         let (Some(tool), Some(print)) = (
-            value["tool"].as_str().filter(|tool| TOOLS.contains(tool)),
-            value["print"].as_str().filter(|print| !print.is_empty()),
+            value.tool.as_deref().filter(|tool| TOOLS.contains(tool)),
+            value.print.as_deref().filter(|print| !print.is_empty()),
         ) else {
             return;
         };
@@ -72,17 +71,18 @@ impl Calls {
             tool.to_owned(),
             print.to_owned(),
         );
-        match value["event"].as_str() {
-            Some(BEFORE) => {
-                let Some(what) = value["command"].as_str().or(value["file"].as_str()) else {
+        match value.event {
+            Some(Event::Before) => {
+                let Some(what) = value.command.as_deref().or(value.file.as_deref()) else {
                     return;
                 };
                 self.before += 1;
-                self.since.get_or_insert_with(|| text("at"));
+                self.since
+                    .get_or_insert_with(|| value.at.clone().unwrap_or_default());
                 self.open.entry(key).or_default().push(Open {
                     line: number,
                     asked_at: None,
-                    at: text("at"),
+                    at: value.at.clone().unwrap_or_default(),
                     session,
                     helper,
                     tool: tool.to_owned(),
@@ -91,7 +91,7 @@ impl Calls {
                 });
             }
             // The person was asked about the newest such call that has no asking yet.
-            Some(ASKED) => {
+            Some(Event::Asked) => {
                 if let Some(open) = self
                     .open
                     .get_mut(&key)
@@ -102,12 +102,12 @@ impl Calls {
             }
             // A line after the call ends the newest one open: when a call is stopped and the tool makes it
             // again, the second is the one that ran.
-            Some("PostToolUse" | "PostToolUseFailure") => {
+            Some(Event::PostToolUse | Event::PostToolUseFailure) => {
                 if let Some(calls) = self.open.get_mut(&key) {
                     calls.pop();
                 }
             }
-            _ => {}
+            Some(Event::Ran | Event::Said | Event::Stop | Event::Other) | None => {}
         }
     }
 

@@ -7,6 +7,7 @@
 //! are not test runs. And a command the reader cannot tell about keeps the record's silence from showing anything:
 //! a command it does know runs no test (`ls`, `git`, `echo make test`) does not.
 
+use crate::hook_line::HookLine;
 use crate::hook_record::{
     BEFORE, RUNS, Runs, TEST_RUN, TestRun, append, line_of, read, runs_tests,
 };
@@ -221,17 +222,29 @@ fn the_hook_writes_its_word_from_the_command_read_whole() {
         assert_eq!(TestRun::of_command(copy), TestRun::No, "the setup: {copy}");
         assert_eq!(kept[TEST_RUN], "cannot-tell", "{event}: {kept}");
         assert_eq!(kept[RUNS], json!([]), "{event}: {kept}");
-        assert!(Runs::of_line(&kept).may_test, "{event}: {kept}");
-        assert!(!Runs::of_line(&kept).tests, "{event}: {kept}");
+        assert!(
+            Runs::of_line(&HookLine::of(&kept)).may_test,
+            "{event}: {kept}"
+        );
+        assert!(
+            !Runs::of_line(&HookLine::of(&kept)).tests,
+            "{event}: {kept}"
+        );
 
         let tests = line(event, "cd app\nmake test");
         assert_eq!(tests[TEST_RUN], "yes");
         assert_eq!(tests[RUNS], json!(["tests"]));
-        assert!(Runs::of_line(&tests).tests && !Runs::of_line(&tests).may_test);
+        assert!(
+            Runs::of_line(&HookLine::of(&tests)).tests
+                && !Runs::of_line(&HookLine::of(&tests)).may_test
+        );
 
         let none = line(event, "ls -la");
         assert_eq!(none[TEST_RUN], "no");
-        assert!(!Runs::of_line(&none).tests && !Runs::of_line(&none).may_test);
+        assert!(
+            !Runs::of_line(&HookLine::of(&none)).tests
+                && !Runs::of_line(&HookLine::of(&none)).may_test
+        );
     }
     // A file write's line has no such word.
     let wrote = line_of(
@@ -255,7 +268,7 @@ fn a_line_is_read_by_the_hook_s_word_and_an_older_line_by_its_command_which_only
         if !word.is_null() {
             line[TEST_RUN] = word;
         }
-        Runs::of_line(&line)
+        Runs::of_line(&HookLine::of(&line))
     };
     // The hook's word is taken over what the line's copy of the command shows, both ways.
     assert!(with("ls", json!([]), json!("cannot-tell")).may_test);
@@ -278,9 +291,9 @@ fn a_line_is_read_by_the_hook_s_word_and_an_older_line_by_its_command_which_only
     assert!(with("make ci", json!([]), json!(1)).may_test);
 
     // A line from before `runs` is read by its command for all of it, as it was.
-    let oldest = Runs::of_line(&bash("make test"));
+    let oldest = Runs::of_line(&HookLine::of(&bash("make test")));
     assert!(oldest.tests && !oldest.may_test);
-    assert!(Runs::of_line(&bash("make ci")).may_test);
+    assert!(Runs::of_line(&HookLine::of(&bash("make ci"))).may_test);
 }
 
 fn scratch(name: &str) -> sv_frameworks::scratch::Scratch {

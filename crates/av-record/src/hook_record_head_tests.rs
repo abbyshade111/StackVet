@@ -2,6 +2,7 @@
 //! 10 December 2026): which lines get the note, what it is, what happens when git cannot say, and what a reader
 //! takes for a note.
 
+use crate::hook_line::HookLine;
 use crate::hook_record::{self, HEAD, commits, head_of, line_of, note_head};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -87,7 +88,7 @@ fn a_command_that_commits_is_one_the_claim_reader_s_rule_reads_as_git_commit() {
         "git -C /work/app commit -m fix",
         "GIT_AUTHOR_NAME=x git commit --amend --no-edit",
     ] {
-        assert!(commits(&ran(app, command)), "{command}");
+        assert!(commits(&HookLine::of(&ran(app, command))), "{command}");
         // As the reader reads it: the two never part.
         assert!(crate::claims::runs_git(command, "commit"), "{command}");
     }
@@ -96,12 +97,12 @@ fn a_command_that_commits_is_one_the_claim_reader_s_rule_reads_as_git_commit() {
         ("PostToolUseFailure", "Bash"),
         ("PostToolUse", "PowerShell"),
     ] {
-        assert!(commits(&line(
+        assert!(commits(&HookLine::of(&line(
             app,
             event,
             tool,
             json!({ "command": "git commit -m fix" })
-        )));
+        ))));
     }
     for command in [
         "git push origin main",
@@ -111,7 +112,7 @@ fn a_command_that_commits_is_one_the_claim_reader_s_rule_reads_as_git_commit() {
         "pytest -q",
         "git log --grep commit",
     ] {
-        assert!(!commits(&ran(app, command)), "{command}");
+        assert!(!commits(&HookLine::of(&ran(app, command))), "{command}");
     }
     // A file the tool's editor wrote, though its name says commit.
     let wrote = line(
@@ -120,13 +121,13 @@ fn a_command_that_commits_is_one_the_claim_reader_s_rule_reads_as_git_commit() {
         "Write",
         json!({ "file_path": "/work/app/git commit" }),
     );
-    assert!(!commits(&wrote), "{wrote}");
+    assert!(!commits(&HookLine::of(&wrote)), "{wrote}");
     // A line that only looks like one: an asking, and a line with no tool.
     let asked =
         json!({ "event": hook_record::ASKED, "tool": "Bash", "command": "git commit -m fix" });
-    assert!(!commits(&asked));
+    assert!(!commits(&HookLine::of(&asked)));
     let no_tool = json!({ "event": "PostToolUse", "command": "git commit -m fix" });
-    assert!(!commits(&no_tool));
+    assert!(!commits(&HookLine::of(&no_tool)));
 }
 
 #[test]
@@ -144,7 +145,7 @@ fn the_line_of_a_command_that_commits_gains_the_commit_s_full_name_and_nothing_e
     let mut without = after.clone();
     without.as_object_mut().unwrap().remove(HEAD);
     assert_eq!(without, before);
-    assert_eq!(head_of(&after), Some(head.clone()));
+    assert_eq!(head_of(&HookLine::of(&after)), Some(head.clone()));
 
     // One that failed is noted too: where the branch stood is worth as much.
     let mut failed = line(
@@ -191,7 +192,7 @@ fn a_commit_left_running_in_the_background_gains_no_note_though_git_could_answer
     let before = left.clone();
     note_head(&mut left, &app);
     assert_eq!(left, before, "nothing was added");
-    assert_eq!(head_of(&left), None);
+    assert_eq!(head_of(&HookLine::of(&left)), None);
     // A note someone wrote onto such a line is still only text: a reader takes it as the line gives it.
     std::fs::remove_dir_all(&app).ok();
 }
@@ -265,7 +266,7 @@ fn when_git_cannot_say_the_line_is_left_exactly_as_it_was() {
         let mut after = before.clone();
         note_head(&mut after, app);
         assert_eq!(after, before, "{}", app.display());
-        assert_eq!(head_of(&after), None);
+        assert_eq!(head_of(&HookLine::of(&after)), None);
     }
     std::fs::remove_dir_all(&unborn).ok();
     std::fs::remove_dir_all(&plain).ok();
@@ -279,7 +280,7 @@ fn a_reader_takes_a_note_only_from_a_command_that_commits_and_only_a_commit_s_fu
     let noted = |command: &str, head: Value| {
         let mut line = ran(app, command);
         line[HEAD] = head;
-        head_of(&line)
+        head_of(&HookLine::of(&line))
     };
     assert_eq!(
         noted("git commit -m fix", json!(forty)),

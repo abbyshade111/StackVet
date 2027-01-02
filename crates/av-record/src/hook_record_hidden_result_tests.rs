@@ -3,6 +3,7 @@
 //! these read as a test run that finished without an error, so "the tests pass" was borne out by a run nobody saw
 //! the end of. The record now says it cannot say, as it does for a run left in the background.
 
+use crate::hook_line::HookLine;
 use crate::hook_record::{
     HIDES_RESULT, Hides, append, hides_tests_result, line_of, read, runs_tests,
 };
@@ -279,7 +280,7 @@ fn only_the_hooks_own_words_are_read_from_a_line_and_a_line_from_before_is_read_
         Hides::PassWithNoTests,
     ] {
         assert_eq!(
-            Hides::of_line(&json!({ HIDES_RESULT: hides.word() })),
+            Hides::of_line(&HookLine::of(&json!({ HIDES_RESULT: hides.word() }))),
             Some(hides)
         );
     }
@@ -290,7 +291,10 @@ fn only_the_hooks_own_words_are_read_from_a_line_and_a_line_from_before_is_read_
         json!(null),
         json!(["piped"]),
     ] {
-        assert_eq!(Hides::of_line(&json!({ HIDES_RESULT: other })), None);
+        assert_eq!(
+            Hides::of_line(&HookLine::of(&json!({ HIDES_RESULT: other }))),
+            None
+        );
     }
     // A record written before the hook kept the field: the command the line holds is read.
     let dir = scratch("before");

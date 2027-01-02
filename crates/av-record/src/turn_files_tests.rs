@@ -3,6 +3,7 @@
 //! comparison. Each test makes a real git repository, since the list of files is git's.
 
 use super::*;
+use crate::hook_line::HookLine;
 use std::process::Command;
 
 fn rules() -> &'static sv_check::secrets::SecretRules {
@@ -103,7 +104,7 @@ fn second_look(place: &Place) -> Compared {
     let held = end(&place.app, &place.note, rules())
         .expect("the second look is taken")
         .expect("a first look was noted");
-    compared_of(&json!({ COMPARED: held })).expect("the line holds a comparison")
+    compared_of(&HookLine::of(&json!({ COMPARED: held }))).expect("the line holds a comparison")
 }
 
 #[test]
@@ -391,7 +392,7 @@ fn more_changed_files_than_a_line_names_are_counted() {
         "the line names more files than its limit"
     );
     assert_eq!(held["more"], json!(7));
-    let compared = compared_of(&json!({ COMPARED: held })).unwrap();
+    let compared = compared_of(&HookLine::of(&json!({ COMPARED: held }))).unwrap();
     assert_eq!(compared.changed.len(), MOST_NAMED);
     assert_eq!(compared.more, 7);
     assert!(!compared.names_all());
@@ -484,31 +485,34 @@ fn an_old_note_of_this_app_is_cleared_and_nothing_else_is() {
 
 #[test]
 fn a_reader_takes_a_comparison_as_text_that_could_be_anything() {
-    assert_eq!(compared_of(&json!({ "event": "Stop" })), None);
+    assert_eq!(
+        compared_of(&HookLine::of(&json!({ "event": "Stop" }))),
+        None
+    );
     for junk in [
         json!("changed everything"),
         json!(7),
         json!(["a"]),
         Value::Null,
     ] {
-        assert_eq!(compared_of(&json!({ COMPARED: junk })), None);
+        assert_eq!(compared_of(&HookLine::of(&json!({ COMPARED: junk }))), None);
     }
-    let odd = compared_of(&json!({ COMPARED: {
+    let odd = compared_of(&HookLine::of(&json!({ COMPARED: {
         "since": "x".repeat(500),
         "not": "because the tool said so",
         "files": -3,
         "changed": "src/app.py",
         "more": "many",
-    } }))
+    } })))
     .unwrap();
     assert_eq!(odd.not, Some(OTHER));
     assert!(odd.since.chars().count() < 80, "{}", odd.since);
     assert_eq!((odd.files, odd.more, odd.gone), (0, 0, 0));
     assert!(odd.changed.is_empty() && !odd.names_all());
     assert_eq!(odd.why_not(), Some("of something av has no words for"));
-    let long = compared_of(&json!({ COMPARED: {
+    let long = compared_of(&HookLine::of(&json!({ COMPARED: {
         "changed": (0..MOST_NAMED + 50).map(|n| json!(format!("f{n}"))).chain([json!(4)]).collect::<Vec<_>>(),
-    } }))
+    } })))
     .unwrap();
     assert_eq!(long.changed.len(), MOST_NAMED);
 }

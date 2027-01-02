@@ -4,6 +4,8 @@
 //!
 //! - `build_loop` (ADR-076): one line for each call the tool made to `sv`'s MCP server.
 //! - `hook_record` (ADR-122): one line for each command the tool ran and each file it wrote, kept by a hook.
+//! - `hook_line` (ADR-122): one such line as it is read, a field for each thing it may hold. Every reader of the hook
+//!   record takes it. New on 1 January 2027 (backlog 0922).
 //! - `asked` (ADR-159, part 12; backlog 0718): what the hook record shows of the permissions a person was asked for,
 //!   and which were not followed by the tool running. New on 22 November 2026.
 //! - `envelope` (ADR-159, decision 8): the task envelope, `agentvet.toml`, read and never judged here. New on 21
@@ -60,6 +62,7 @@ pub mod groups;
 pub mod held;
 pub mod hidden_git;
 pub mod hook_before;
+pub mod hook_line;
 pub mod hook_record;
 pub mod http_messages;
 pub mod kept_against;

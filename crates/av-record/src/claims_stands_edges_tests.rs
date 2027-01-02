@@ -3,6 +3,7 @@
 //! read from.
 
 use super::*;
+use crate::hook_line::HookLine;
 
 const HEAD: &str = "c0b722b9aa5d0229b41633f8c697975dc3208190";
 
@@ -11,7 +12,7 @@ impl Session {
     fn with_head_noted(mut self, head: &str) -> Session {
         let line = self.hook.last_mut().expect("a line to note it on");
         assert!(
-            hook_record::commits(line),
+            hook_record::commits(&HookLine::of(line)),
             "the setup: a note goes on a command that commits: {line}"
         );
         line[hook_record::HEAD] = json!(head);
