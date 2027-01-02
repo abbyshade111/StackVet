@@ -58,6 +58,7 @@ pub mod fetch;
 pub mod left_out;
 pub mod oscal;
 pub mod own_log;
+pub mod read_as_the_app;
 pub mod report_lock;
 pub mod static_scan;
 pub mod weaken;

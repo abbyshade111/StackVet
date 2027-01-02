@@ -384,6 +384,10 @@ mod settings;
 #[path = "ecosystems/named.rs"]
 mod named;
 
+#[path = "ecosystems/not_svs.rs"]
+mod not_svs;
+pub use not_svs::ReadAsTheApp;
+
 /// Whether `eco` is a lockfile standing as its own manifest (`Pipfile.lock` alone) and another
 /// manifest of the same kind in `dir` already lists it as a lockfile, so that project reads it.
 /// Counted twice, the same packages would be listed under two projects, and one of them named a
@@ -1095,7 +1099,19 @@ pub enum Skip {
 /// `sv` does not write. It is read as the app's own, and the report says so: the marker can be put
 /// anywhere, by anyone, and an AI tool could once put it there through `stackvet_write_report`.
 pub fn marker_refused(dir: &Path) -> bool {
-    claims_to_be_report(dir) && !holds_only_report_files(dir)
+    refused_for(dir).is_some()
+}
+
+/// `marker_refused`, with what the folder holds that `sv` does not write there, for the report to name (backlog 0842):
+/// empty when the folder could not be read. `None` for a folder that is `sv`'s own report, or never claimed to be one.
+pub fn refused_for(dir: &Path) -> Option<Vec<String>> {
+    if !claims_to_be_report(dir) {
+        return None;
+    }
+    match not_svs::not_svs(dir) {
+        Some(found) if found.is_empty() => None,
+        found => Some(found.unwrap_or_default()),
+    }
 }
 
 fn claims_to_be_report(dir: &Path) -> bool {
@@ -1131,42 +1147,6 @@ pub fn default_report_dir_in(app_dir: &Path) -> std::path::PathBuf {
         return old;
     }
     new
-}
-
-/// Every entry is one of the names `sv` writes, compared without regard to capitals, and each is a
-/// plain file, or a folder that holds no file and no link at any depth. An empty folder holds nothing
-/// to hide, and other programs leave them where they run: the Claude Code app left an empty
-/// `.claude/.cc-writes/` in a report folder, and the report was then read as the app's code (backlog
-/// 0842). A folder holding anything at all, whatever its name, still makes the report the app's own.
-fn holds_only_report_files(dir: &Path) -> bool {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return false;
-    };
-    entries.flatten().all(|entry| {
-        let name = entry.file_name().to_string_lossy().to_lowercase();
-        match entry.file_type() {
-            Ok(k) if k.is_file() => REPORT_FOLDER_NAMES.iter().any(|n| n.to_lowercase() == name),
-            Ok(k) if k.is_dir() => holds_nothing(&entry.path(), 0),
-            _ => false,
-        }
-    })
-}
-
-/// How deep `holds_nothing` looks before it stops and says the folder may hold something.
-const EMPTY_DEPTH: usize = 16;
-
-/// A folder with no file and no link in it at any depth: only folders, each as empty. A folder it
-/// cannot read, or one nested past `EMPTY_DEPTH`, is taken to hold something.
-fn holds_nothing(dir: &Path, depth: usize) -> bool {
-    if depth >= EMPTY_DEPTH {
-        return false;
-    }
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return false;
-    };
-    entries.flatten().all(|entry| {
-        entry.file_type().is_ok_and(|k| k.is_dir()) && holds_nothing(&entry.path(), depth + 1)
-    })
 }
 
 /// Why a walk of the app should leave this folder out, if it should.
@@ -1210,7 +1190,7 @@ pub fn skip_dir(dir: &Path) -> bool {
 /// A folder `sv report` wrote: it carries the marker, or has the default name, and holds nothing but
 /// what `sv` writes.
 pub fn is_sv_output(dir: &Path) -> bool {
-    claims_to_be_report(dir) && holds_only_report_files(dir)
+    claims_to_be_report(dir) && not_svs::not_svs(dir).is_some_and(|found| found.is_empty())
 }
 
 /// Every language whose files appear in the app, from the extensions actually seen.

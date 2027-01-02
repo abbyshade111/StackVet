@@ -196,9 +196,15 @@ pub(super) fn output_schema(tool: &str) -> Option<Value> {
                         "why": string,
                         "reason": { "type": "string", "enum": [
                             "not-asked", "not-installed", "could-not-read", "no-reader", "stopped",
-                            "person-only", "planned", "partial", "left-out", "outdated",
+                            "person-only", "planned", "partial", "left-out", "outdated", "crashed",
                         ] },
                         "requirements": strings,
+                        // For a gap left out, which kind; and every path a gap is about (backlog 0751).
+                        "kind": { "type": "string", "enum": [
+                            "left-out-folder", "not-the-app", "link", "installed-code", "tool-left-out",
+                            "loosened-setting",
+                        ] },
+                        "paths": strings,
                     }),
                     &["what", "why", "reason"],
                 ) },

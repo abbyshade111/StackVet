@@ -49,6 +49,8 @@ mod check_sections_structured_tests;
 #[cfg(test)]
 mod deep_file_tests;
 #[cfg(test)]
+mod gap_shape_tests;
+#[cfg(test)]
 mod not_counted_container_tests;
 mod structured_app_text;
 #[cfg(test)]
