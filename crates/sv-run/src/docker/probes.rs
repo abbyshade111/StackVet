@@ -283,12 +283,6 @@ impl DockerBackend {
         let (_, out) = self
             .inside_fence_with_input(via, &["sh", "-c", &script], &raw)
             .ok()?;
-        eprintln!(
-            "DBG {path} len {} head {:?} tail {:?}",
-            out.len(),
-            out.chars().take(200).collect::<String>(),
-            out.chars().rev().take(120).collect::<String>()
-        );
         let (head, body) = out.split_once("\r\n\r\n")?;
         head.split_whitespace()
             .nth(1)

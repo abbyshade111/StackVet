@@ -48,6 +48,35 @@ fn every_crate_root_refuses_unwrap_and_its_kin_outside_tests() {
     }
 }
 
+/// Backlog 1101: a library gives what it has to say back to the program, and only the three programs speak to a person.
+/// A line left in for finding a fault then does not build, instead of printing what a run was reading. `dbg!` was
+/// refused already, and the line that got through was an `eprintln!`.
+#[test]
+fn a_crate_with_no_program_in_it_prints_nothing() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let (mut libraries, mut programs) = (0, Vec::new());
+    for (name, roots, src) in roots_by_crate() {
+        if crates.join(&name).join("src").join("main.rs").is_file() {
+            programs.push(name);
+            continue;
+        }
+        libraries += 1;
+        for root in roots {
+            let at = root.find("#![cfg_attr(not(test),deny(").unwrap();
+            let end = root[at..].find(")]").map_or(root.len(), |n| at + n);
+            for lint in ["clippy::print_stderr", "clippy::print_stdout"] {
+                assert!(
+                    root[at..end].contains(lint),
+                    "{} does not refuse {lint}",
+                    src.display()
+                );
+            }
+        }
+    }
+    assert!(libraries >= 11, "the setup: the libraries are found");
+    assert_eq!(programs, ["av-cli", "cv-cli", "sv-cli"]);
+}
+
 /// The crates, and the files of others, that read text somebody else wrote and take nothing by its position in it
 /// (backlog 0883). Each was gone through place by place; one added here is another gone through, and none comes off.
 const NOTHING_BY_POSITION: [&str; 8] = [

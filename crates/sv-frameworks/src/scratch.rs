@@ -127,10 +127,14 @@ impl Drop for Scratch {
     fn drop(&mut self) {
         if std::thread::panicking() {
             if self.path.exists() {
-                eprintln!(
-                    "the failing test's scratch folder is kept, to be read: {}",
-                    self.path.display()
-                );
+                // For whoever runs the test that is failing: nothing else ever reads this.
+                #[allow(clippy::print_stderr)]
+                {
+                    eprintln!(
+                        "the failing test's scratch folder is kept, to be read: {}",
+                        self.path.display()
+                    );
+                }
             }
             return;
         }

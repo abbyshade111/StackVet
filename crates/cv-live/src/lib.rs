@@ -20,6 +20,9 @@
     deny(
         clippy::unwrap_used,
         clippy::dbg_macro,
+        // A library prints nothing: what it has to say goes back to the program, which says it (backlog 1101).
+        clippy::print_stderr,
+        clippy::print_stdout,
         clippy::todo,
         clippy::unimplemented
     )
