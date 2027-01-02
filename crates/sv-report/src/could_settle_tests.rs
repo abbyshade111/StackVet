@@ -223,3 +223,31 @@ fn each_kind_of_run_is_named_with_how_to_run_it() {
         "sv's own reading of the code; the advisory data, once it is downloaded"
     );
 }
+
+#[test]
+fn tests_that_could_not_be_started_are_not_said_to_be_undeclared() {
+    let said = |state: &str| {
+        let RunStatus::Started { image, asked, .. } = started(false) else {
+            panic!("the setup")
+        };
+        RunStatus::Started {
+            image,
+            asked,
+            answered: asked,
+            signed_in: false,
+            tests: state.into(),
+            database_lost: None,
+        }
+        .line()
+    };
+    assert!(
+        said("not-declared").contains("declares no test command"),
+        "the control"
+    );
+    let line = said("could-not-start");
+    assert!(
+        line.contains("could not be started, so they credit nothing"),
+        "{line}"
+    );
+    assert!(!line.contains("declares no test command"), "{line}");
+}

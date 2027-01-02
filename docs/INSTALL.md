@@ -385,7 +385,9 @@ before. **This is in the repository and in no release yet.**
 The folder is sealed, as `sv` seals its reports: a file `.configvet-report` holds a seal made with this computer's
 report key, the same key `sv` uses. `cv verify <report folder>` then says whether `cv` on this computer wrote those
 files there and nothing has changed them since, the pages included, or why it cannot show that. A report written on another computer
-cannot be checked on this one. `cv live` seals its report the same way.
+cannot be checked on this one. `cv live` seals its report the same way. It exits 0 when the seal holds, 1 when it does not, and 3 when
+it could not look: the path is no folder, or this computer's report key cannot be read. **The 3 for a key is in the
+repository and in no release yet.**
 
 What a seal that holds rests on, which `cv verify` says each time: the key is kept in a file on this computer, which
 anything that runs as you can read, your AI coding tool included. So a seal shows the report was not changed by

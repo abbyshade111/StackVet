@@ -78,7 +78,10 @@ fn a_marker_of_the_largest_size_is_read_and_one_a_byte_larger_is_not() {
     text.push('\n');
     std::fs::write(&marker, &text).unwrap();
     let why = check(&KIND, &keys, &out, &marker, &missing).unwrap_err();
-    assert_eq!(why, "its marker is not one sv writes");
+    assert_eq!(
+        why,
+        NotShown::Looked("its marker is not one sv writes".to_owned())
+    );
 }
 
 #[test]

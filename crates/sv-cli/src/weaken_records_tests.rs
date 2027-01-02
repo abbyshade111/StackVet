@@ -234,6 +234,7 @@ fn only_the_apps_own_pages_are_counted_and_what_the_setup_step_printed_is_not_sa
         report_empty: false,
         stopped_after: None,
         database_lost: None,
+        not_started: None,
     });
     let seen = super::seen(&outcome, &asked).unwrap();
     let pages: Vec<&str> = seen.pages.keys().map(String::as_str).collect();

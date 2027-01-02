@@ -39,11 +39,11 @@ fn a_head_larger_than_the_limit_is_not_read() {
     let big = format!("GET / HTTP/1.1\r\nX: {}\r\n\r\n", "a".repeat(MAX_HEAD + 10));
     assert_eq!(
         read_head(Vec::new(), &mut big.as_bytes()).err(),
-        Some("too large")
+        Some(HeadNotRead::TooLarge)
     );
     assert_eq!(
         read_head(Vec::new(), &mut &b"GET / HTTP/1.1\r\n"[..]).err(),
-        Some("ended")
+        Some(HeadNotRead::Ended)
     );
 }
 

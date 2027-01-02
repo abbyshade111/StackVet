@@ -12,6 +12,7 @@ fn up(after: &str) -> Liveness {
         out_of_memory: false,
         answered: true,
         turned_away: None,
+        not_asked: None,
     }
 }
 
@@ -95,5 +96,52 @@ fn an_app_that_went_down_is_found_whatever_was_answered_before_or_in_its_place()
         assert!(found.description.contains(words), "{}", found.description);
         assert_eq!(found.evidence, ["liveness-2"]);
         assert!(out.verified.is_empty() && out.not_assessed.is_empty());
+    }
+}
+
+/// Up by its container, and the question never left.
+fn not_asked(after: &str) -> Liveness {
+    Liveness {
+        answered: false,
+        not_asked: Some("the container the questions are sent from was gone".into()),
+        ..up(after)
+    }
+}
+
+#[test]
+fn an_app_that_could_not_be_asked_is_neither_blamed_nor_credited() {
+    // The control: the same reading, had the question reached it.
+    assert_eq!(judged(&[silent("the last questions")]).findings.len(), 1);
+    for readings in [
+        [up("a"), not_asked("the last questions")],
+        [not_asked("the last questions"), up("b")],
+    ] {
+        let out = judged(&readings);
+        assert!(out.findings.is_empty(), "{:?}", out.findings);
+        assert!(out.verified.is_empty(), "{:?}", out.verified);
+        let [(requirement, why)] = out.not_assessed.as_slice() else {
+            panic!("{:?}", out.not_assessed)
+        };
+        assert_eq!(requirement, "V16.5.4");
+        assert!(
+            why.contains("After the last questions") && why.contains("was gone"),
+            "{why}"
+        );
+    }
+}
+
+#[test]
+fn a_question_that_never_left_hides_no_app_that_was_taken_down() {
+    // Its container had stopped, which needs no question to see.
+    let stopped = Liveness {
+        status: "exited".into(),
+        exit_code: 1,
+        ..not_asked("the questions before")
+    };
+    // And one that was silent when it was asked, at another reading.
+    for down in [stopped, silent("the questions before")] {
+        let out = judged(&[down, not_asked("the last questions")]);
+        assert_eq!(out.findings.len(), 1, "{:?}", out.findings);
+        assert!(out.findings[0].description.contains("the questions before"));
     }
 }

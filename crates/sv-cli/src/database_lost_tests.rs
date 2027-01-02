@@ -31,6 +31,7 @@ fn stayed_up(status: &str, database_lost: Option<DatabaseLost>) -> (usize, usize
         out_of_memory: false,
         answered: status == "running",
         turned_away: None,
+        not_asked: None,
     }];
     outcome.database_lost = database_lost;
     let (findings, verified, not_assessed) = running_app_evidence(&outcome, &plan, &[], &[], &[]);
@@ -74,6 +75,7 @@ fn an_app_that_turned_requests_away_as_its_database_went_is_given_one_reason() {
         out_of_memory: false,
         answered: false,
         turned_away: Some(429),
+        not_asked: None,
     };
     let mut out = sv_check::running::evaluate(&[], &[], &[], &[reading]);
     assert!(

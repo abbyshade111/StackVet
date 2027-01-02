@@ -415,6 +415,7 @@ fn each_reading_of_the_container_is_kept_with_the_id_it_is_named_by() {
             out_of_memory: false,
             answered,
             turned_away: None,
+            not_asked: None,
         };
     let readings = [
         reading(

@@ -901,7 +901,8 @@ fn export_oscal(folder: &Path, file: Option<&Path>) -> u8 {
 }
 
 /// `cv verify <folder>`: whether `cv` on this computer wrote the report there and nothing has changed it since
-/// (backlog 0735). 0 when it holds, 1 when it does not, 3 when there is no folder to look at.
+/// (backlog 0735). 0 when it holds, 1 when it does not, and 3 when nobody could look: there is no folder, or this
+/// computer's report key cannot be read (backlog 0923).
 fn verify(folder: &Path) -> u8 {
     if !folder.is_dir() {
         eprintln!("cv: {} is not a folder", folder.display());
@@ -937,7 +938,10 @@ fn verify(folder: &Path) -> u8 {
         }
         Err(why) => {
             println!("cv cannot show it wrote this report: {why}.");
-            ATTENTION
+            match why {
+                sv_check::report_seal::NotShown::CouldNotLook(_) => FAILED,
+                sv_check::report_seal::NotShown::Looked(_) => ATTENTION,
+            }
         }
     }
 }

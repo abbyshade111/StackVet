@@ -200,12 +200,12 @@ impl Key {
                 .and_then(|()| out.sync_all())
                 .map_err(|e| format!("{} could not be written ({e})", draft.display()))
         })();
-        let linked = written.and_then(|()| {
+        let linked = written.map_err(NotMade::Failed).and_then(|()| {
             std::fs::hard_link(&draft, &path).map_err(|e| {
                 if e.kind() == std::io::ErrorKind::AlreadyExists {
-                    String::new()
+                    NotMade::AnotherRunDid
                 } else {
-                    format!("{} could not be made ({e})", path.display())
+                    NotMade::Failed(format!("{} could not be made ({e})", path.display()))
                 }
             })
         });
@@ -213,10 +213,10 @@ impl Key {
         match linked {
             Ok(()) => Ok((key, true)),
             // Another run made it first, whole: use theirs.
-            Err(why) if why.is_empty() => Key::load_named(folder, file)?
+            Err(NotMade::AnotherRunDid) => Key::load_named(folder, file)?
                 .map(|key| (key, false))
                 .ok_or_else(|| format!("{} vanished as it was made", path.display())),
-            Err(why) => Err(why),
+            Err(NotMade::Failed(why)) => Err(why),
         }
     }
 
@@ -277,6 +277,13 @@ impl Key {
             )
         }
     }
+}
+
+/// Why a run did not make a key itself (`Key::load_or_make_named`).
+enum NotMade {
+    /// Another run's key was there first, whole: that one is used.
+    AnotherRunDid,
+    Failed(String),
 }
 
 /// The app a seal is made for: sixteen hex characters of a SHA-256 of the folder it is in, with

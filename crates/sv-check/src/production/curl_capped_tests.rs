@@ -91,5 +91,5 @@ fn a_cut_answer_is_not_read_as_the_sites_headers() {
     let answer = answer_from(&printed, "x");
     assert_eq!(answer.status, 0);
     assert!(answer.headers.is_empty(), "{:?}", answer.headers);
-    assert_eq!(answer.failure, Some(too_long()));
+    assert_eq!(answer.failure, Some(Failure::Other(too_long())));
 }

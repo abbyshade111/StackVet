@@ -40,7 +40,29 @@ const COUNT_THE_TESTS: &str = "\nTo have your tests counted, ask your AI coding 
     under `[stack.run]`. Then check that the report names every test.\"";
 
 /// Starts the copy, asks the questions, and runs the app's tests; or says in words why it could not.
-pub type Start<'a> = dyn Fn(&RunPlan, &[ProbeRequest]) -> Result<Seen, String> + 'a;
+pub type Start<'a> = dyn Fn(&RunPlan, &[ProbeRequest]) -> Result<Seen, NothingSeen> + 'a;
+
+/// Why a start of the copy showed nothing, in words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NothingSeen {
+    /// The app answered, and had stopped before its tests. With a check taken out, that is what taking it out did.
+    AppStopped(String),
+    /// Anything else, which need not be the app's doing.
+    Other(String),
+}
+
+impl std::fmt::Display for NothingSeen {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (NothingSeen::AppStopped(why) | NothingSeen::Other(why)) = self;
+        f.write_str(why)
+    }
+}
+
+impl From<String> for NothingSeen {
+    fn from(why: String) -> NothingSeen {
+        NothingSeen::Other(why)
+    }
+}
 
 /// `sv weaken` for the app in `app_dir`, on the container program of this computer.
 pub fn run(app_dir: &Path, most: usize) -> Result<i32> {
@@ -89,18 +111,28 @@ fn copies_folder() -> PathBuf {
 }
 
 /// What one start showed, or why it shows nothing.
-fn seen(outcome: &RunOutcome, asked: &[ProbeRequest]) -> Result<Seen, String> {
+fn seen(outcome: &RunOutcome, asked: &[ProbeRequest]) -> Result<Seen, NothingSeen> {
     let Some(tests) = &outcome.tests else {
-        return Err("your tests could not be started in the app's container".to_owned());
+        return Err("your tests could not be started in the app's container"
+            .to_owned()
+            .into());
     };
     if let Some(limit) = tests.stopped_after {
         return Err(format!(
             "your tests were still running after {}, and were stopped",
             minutes(limit)
-        ));
+        )
+        .into());
+    }
+    if let Some(why) = &tests.not_started {
+        let said = format!("your tests could not be started: {why}");
+        return Err(match why {
+            sv_run::NotStarted::AppStopped(_) => NothingSeen::AppStopped(said),
+            sv_run::NotStarted::CouldNotAsk(_) => NothingSeen::Other(said),
+        });
     }
     if let Some(lost) = &tests.database_lost {
-        return Err(format!("the app's database had stopped: {lost}"));
+        return Err(format!("the app's database had stopped: {lost}").into());
     }
     // ADR-124: nothing the setup step printed is said. As in `sv run`, a value under four characters would match ordinary
     // text.
@@ -225,7 +257,7 @@ pub fn weaken(
         Ok(seen) => seen,
         // Stopped with Ctrl-C, which says nothing about the app.
         Err(_) if sv_run::interrupted() => return Ok(exit::INTERRUPTED),
-        Err(why) => return not_assessed(say, why),
+        Err(why) => return not_assessed(say, why.to_string()),
     };
     if sv_run::interrupted() {
         return Ok(exit::INTERRUPTED);
@@ -235,7 +267,7 @@ pub fn weaken(
         Ok(seen) => seen,
         // Stopped with Ctrl-C, which says nothing about the app.
         Err(_) if sv_run::interrupted() => return Ok(exit::INTERRUPTED),
-        Err(why) => return not_assessed(say, why),
+        Err(why) => return not_assessed(say, why.to_string()),
     };
     let each = began.elapsed();
     let before = match Before::of(first, second) {
@@ -321,7 +353,12 @@ pub fn weaken(
     for check in trying {
         let verdict = copy.without(check, || {
             start(&plan, &asked).map_or_else(
-                |why| Verdict::CouldNotTell(Unclear::DidNotRun(why)),
+                |why| {
+                    Verdict::CouldNotTell(match why {
+                        NothingSeen::AppStopped(_) => Unclear::Stopped,
+                        NothingSeen::Other(why) => Unclear::DidNotRun(why),
+                    })
+                },
                 |after| match &check.group {
                     Some(pages) => {
                         let named = |p: &removable::GroupPage| {

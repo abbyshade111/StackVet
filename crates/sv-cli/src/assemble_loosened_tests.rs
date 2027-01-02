@@ -97,3 +97,32 @@ fn every_rule_the_table_bears_on_is_one_of_svs() {
         );
     }
 }
+
+#[test]
+fn the_checklist_names_the_setting_from_the_start_command_and_the_one_from_a_file() {
+    // Backlog 0923: the page knew one of the two ways the gap is worded, and left the other setting off.
+    let credits = || vec![credit("probe.session-cookie-attributes", &["V3.3.2"])];
+    let mut gaps = loosened_for_the_run(
+        &mut [],
+        &mut credits(),
+        "SESSION_COOKIE_SECURE=False python app.py",
+    );
+    gaps.extend(loosened_in_env_file(
+        &mut [],
+        &mut credits(),
+        "COOKIE_SECURE=False",
+        "dev.env",
+    ));
+    assert_eq!(gaps.len(), 2, "the setup: each withheld a credit: {gaps:?}");
+    let page: Vec<_> = gaps
+        .iter()
+        .filter_map(sv_report::checklist::loosened_setting)
+        .collect();
+    assert_eq!(
+        page,
+        [
+            ("SESSION_COOKIE_SECURE=False", None),
+            ("COOKIE_SECURE=False", Some("dev.env"))
+        ]
+    );
+}

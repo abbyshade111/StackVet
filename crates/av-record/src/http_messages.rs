@@ -76,9 +76,18 @@ fn value_of(line: &[u8]) -> &[u8] {
     parts.nth(1).unwrap_or_default()
 }
 
+/// Why no head was read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeadNotRead {
+    /// It is larger than `MAX_HEAD`.
+    TooLarge,
+    /// The connection ended first.
+    Ended,
+}
+
 /// Reads a head from `from`, after the bytes `got` already read of it, and gives what came after the head in the
 /// same reads. `Err` when the connection ended first or the head is larger than `MAX_HEAD`, saying which.
-pub fn read_head(mut got: Vec<u8>, from: &mut impl Read) -> Result<(Head, Vec<u8>), &'static str> {
+pub fn read_head(mut got: Vec<u8>, from: &mut impl Read) -> Result<(Head, Vec<u8>), HeadNotRead> {
     let mut buf = [0u8; 8192];
     // How much is known to hold no end, so a head that comes a few bytes at a time is not looked through again each time.
     let mut looked = 0;
@@ -89,15 +98,15 @@ pub fn read_head(mut got: Vec<u8>, from: &mut impl Read) -> Result<(Head, Vec<u8
         }
         looked = got.len().saturating_sub(3);
         if got.len() > MAX_HEAD {
-            return Err("too large");
+            return Err(HeadNotRead::TooLarge);
         }
         match from.read(&mut buf) {
-            Ok(0) | Err(_) => return Err("ended"),
+            Ok(0) | Err(_) => return Err(HeadNotRead::Ended),
             Ok(n) => got.extend(buf.iter().take(n)),
         }
     };
     if end > MAX_HEAD {
-        return Err("too large");
+        return Err(HeadNotRead::TooLarge);
     }
     let rest = got.split_off(end + 4);
     got.truncate(end);

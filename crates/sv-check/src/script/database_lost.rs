@@ -62,6 +62,7 @@ impl DatabaseLost {
             token_fields: _,
             outside_hosts: _,
             issued,
+            code_account_not_made: _,
         } = asked;
         let mut ids: Vec<String> = Vec::new();
         let spoken_of = findings

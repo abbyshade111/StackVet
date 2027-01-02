@@ -1781,7 +1781,8 @@ pub enum RunStatus {
         signed_in: bool,
         /// Its own tests: `passed`, `failed`, `stopped` (for taking too long), `could-not-write` (stopped on the app's
         /// read-only folder), `database-stopped` (a database it needs had stopped by the end of them, or before them),
-        /// `none-passed` (the command ended well and its report names no test that passed), or `not-declared`.
+        /// `none-passed` (the command ended well and its report names no test that passed), `could-not-start` (a command
+        /// was declared, and nothing could run it), or `not-declared`.
         tests: String,
         /// When a database `sv` started beside it had stopped, in words, when one had (backlog 1050).
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -1844,6 +1845,9 @@ impl RunStatus {
                     }
                     "database-stopped" => {
                         "Its own tests credit nothing, since a database it needs had stopped."
+                    }
+                    "could-not-start" => {
+                        "Its own tests could not be started, so they credit nothing; the report says why."
                     }
                     "none-passed" => {
                         "Its test command ended well, and the report it wrote names no test that passed, so its own \
@@ -2455,6 +2459,12 @@ fn reading_line(r: &seen::Reading) -> String {
     }
     if r.out_of_memory {
         state.push_str(", out of memory");
+    }
+    if let Some(why) = &r.not_asked {
+        return format!(
+            "The app's container, {}: it {state}, and its health path could not be asked: {why}",
+            r.after
+        );
     }
     format!(
         "The app's container, {}: it {state}, and {} its health path{}",

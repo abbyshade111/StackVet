@@ -1202,6 +1202,44 @@ pub struct TestResult {
     /// When a database had stopped by the end of the tests, or before them, in words (backlog 1050): whatever they printed
     /// then says nothing about the app. Before them, they were not run.
     pub database_lost: Option<String>,
+    /// Why the command could not be started, when it could not (backlog 0923): nothing ran, so nothing passed or failed.
+    /// Told apart from no command at all, which is no `TestResult`, and from a suite that failed.
+    pub not_started: Option<NotStarted>,
+}
+
+/// Why the app's own tests were not started, in words. What the two say of the app is not the same, and `sv weaken` goes
+/// by which it is (backlog 0923).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotStarted {
+    /// The app's container, which they run in, had stopped before them.
+    AppStopped(String),
+    /// The container program could not be run, which says nothing of the app.
+    CouldNotAsk(String),
+}
+
+impl std::fmt::Display for NotStarted {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (NotStarted::AppStopped(why) | NotStarted::CouldNotAsk(why)) = self;
+        f.write_str(why)
+    }
+}
+
+impl TestResult {
+    /// Tests that were declared and never ran: no exit code, no output, no report, and the reason given to `said`.
+    fn that_never_ran(said: impl FnOnce(&mut TestResult)) -> TestResult {
+        let mut none = TestResult {
+            exit_code: -1,
+            output: String::new(),
+            report: None,
+            report_note: None,
+            report_empty: false,
+            stopped_after: None,
+            database_lost: None,
+            not_started: None,
+        };
+        said(&mut none);
+        none
+    }
 }
 
 /// Which fence was in force. Reports say which applied, as v1's do.

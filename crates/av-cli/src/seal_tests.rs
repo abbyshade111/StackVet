@@ -49,7 +49,7 @@ fn a_folder_av_sealed_holds_until_one_of_its_files_changes() {
         let path = dir.join(file);
         let was = std::fs::read(&path).unwrap();
         std::fs::write(&path, b"changed afterwards\n").unwrap();
-        let why = verify_with(&s.keys(), &dir).unwrap_err();
+        let why = verify_with(&s.keys(), &dir).unwrap_err().to_string();
         assert!(
             why.contains("seal") || why.contains("changed"),
             "{file}: {why}"
@@ -64,18 +64,18 @@ fn a_missing_file_an_added_file_and_no_marker_are_each_said() {
     let s = Scratch::new("missing");
     let dir = s.sealed("report");
     std::fs::write(dir.join("notes.txt"), b"mine\n").unwrap();
-    let why = verify_with(&s.keys(), &dir).unwrap_err();
+    let why = verify_with(&s.keys(), &dir).unwrap_err().to_string();
     assert!(
         why.contains("notes.txt") && why.contains("does not write"),
         "{why}"
     );
     std::fs::remove_file(dir.join("notes.txt")).unwrap();
     std::fs::remove_file(dir.join("report.md")).unwrap();
-    let why = verify_with(&s.keys(), &dir).unwrap_err();
+    let why = verify_with(&s.keys(), &dir).unwrap_err().to_string();
     assert!(why.contains("report.md is missing"), "{why}");
     let bare = s.base.join("bare");
     std::fs::create_dir_all(&bare).unwrap();
-    let why = verify_with(&s.keys(), &bare).unwrap_err();
+    let why = verify_with(&s.keys(), &bare).unwrap_err().to_string();
     assert!(why.contains(MARKER), "{why}");
 }
 
@@ -121,6 +121,6 @@ fn a_folder_with_no_report_key_here_is_said_to_be_from_another_computer() {
     let dir = s.sealed("report");
     let empty = s.base.join("empty-keys");
     std::fs::create_dir_all(&empty).unwrap();
-    let why = verify_with(&empty, &dir).unwrap_err();
+    let why = verify_with(&empty, &dir).unwrap_err().to_string();
     assert!(why.contains("another computer"), "{why}");
 }

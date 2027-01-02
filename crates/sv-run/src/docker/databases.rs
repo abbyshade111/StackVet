@@ -81,7 +81,7 @@ impl DockerBackend {
     }
 
     /// Docker's "status exit-code out-of-memory" for a container, or `None` when it will not say.
-    fn state_of(&self, container: &str) -> Option<String> {
+    pub(super) fn state_of(&self, container: &str) -> Option<String> {
         let asked = "{{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}}";
         (0..TRIES).find_map(|attempt| {
             if attempt > 0 {

@@ -70,6 +70,9 @@ pub struct Reading {
     /// What it answered with, when it answered and not with a page.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub answered_with: Option<u16>,
+    /// Why it could not be asked, when it could not (backlog 0923).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub not_asked: Option<String>,
 }
 
 fn is_zero(n: &usize) -> bool {

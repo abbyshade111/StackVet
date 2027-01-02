@@ -310,6 +310,9 @@ pub struct Outcome {
     /// The sign-in codes and tokens the app's own authorization server issued to the test client (ADR-151), blanked
     /// from everything the run writes down once the suite is done (`script::keep_out`), as the seed's values are.
     pub issued: Vec<String>,
+    /// The account made for the emailed-code checks could not sign in, as the first of them found (ADR-119). The later
+    /// ones read it rather than signing in again.
+    pub code_account_not_made: bool,
 }
 
 /// An origin the app has certainly never heard of, for the forgery check.

@@ -121,7 +121,14 @@ pub fn liveness(rules: &SecretRules, readings: &[sv_check::running::Liveness], s
     for (index, reading) in readings.iter().enumerate() {
         let (after, cut_after) = redact_text(rules, &reading.after);
         let (status, cut_status) = redact_text(rules, &reading.status);
-        seen.credentials_removed += cut_after + cut_status;
+        let (not_asked, cut_why) = match &reading.not_asked {
+            Some(why) => {
+                let (why, cut) = redact_text(rules, why);
+                (Some(why), cut)
+            }
+            None => (None, 0),
+        };
+        seen.credentials_removed += cut_after + cut_status + cut_why;
         seen.liveness.push(sv_report::seen::Reading {
             id: sv_check::running::liveness_id(index),
             after,
@@ -131,6 +138,7 @@ pub fn liveness(rules: &SecretRules, readings: &[sv_check::running::Liveness], s
             out_of_memory: reading.out_of_memory,
             answered: reading.answered,
             answered_with: reading.turned_away,
+            not_asked,
         });
     }
 }

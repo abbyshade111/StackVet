@@ -7,7 +7,7 @@
 //! cannot be checked here, and says so.
 
 use std::path::{Path, PathBuf};
-use sv_check::report_seal::{self as shared, Kind, Place};
+use sv_check::report_seal::{self as shared, Kind, NotShown, Place};
 
 /// The marker `av` writes, last, into a report folder it sealed.
 pub const MARKER: &str = ".agentvet-report";
@@ -56,17 +56,15 @@ pub(crate) fn seal_with(
 /// Whether `av` on this computer wrote the report in `dir` and nothing has changed it since, and in which folder it
 /// was sealed; otherwise why not, as the end of a sentence beginning "av cannot show it wrote this report:". The
 /// folder must hold the marker and the report's files and nothing else.
-pub fn verify(dir: &Path) -> Result<Place, String> {
-    verify_with(&keys()?, dir)
+pub fn verify(dir: &Path) -> Result<Place, NotShown> {
+    verify_with(&keys().map_err(NotShown::CouldNotLook)?, dir)
 }
 
 /// `verify`, with the report key kept in `keys`.
-pub(crate) fn verify_with(keys: &Path, dir: &Path) -> Result<Place, String> {
+pub(crate) fn verify_with(keys: &Path, dir: &Path) -> Result<Place, NotShown> {
     let marker = dir.join(MARKER);
     if std::fs::symlink_metadata(&marker).is_err() {
-        return Err(format!(
-            "the folder holds no {MARKER}, the marker av writes"
-        ));
+        return Err(format!("the folder holds no {MARKER}, the marker av writes").into());
     }
     let entries =
         std::fs::read_dir(dir).map_err(|e| format!("the folder could not be opened: {e}"))?;
@@ -75,7 +73,8 @@ pub(crate) fn verify_with(keys: &Path, dir: &Path) -> Result<Place, String> {
         if name != MARKER && !FILES.contains(&name.as_str()) {
             return Err(format!(
                 "the folder holds {name}, which av does not write in a report folder"
-            ));
+            )
+            .into());
         }
     }
     let missing = |name: &str| format!("{name} is missing");
